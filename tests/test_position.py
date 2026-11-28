@@ -211,7 +211,7 @@ def test_the_position_on_terminus_from_a_misread_zone_name():
 def test_the_system_position_is_read_in_km_and_checked_against_the_root_line():
     p = position.system_position(ON_FOOT)
     assert (p["x"], p["y"], p["z"]) == (-18987730.0, -2708970.2, -228.7)
-    assert p["checked"] == ["root"]
+    assert p["checked"] == ["root"] and p["zone"] == "926655998358"
     # In open space the block has no Root line: the two readings in a row are the check.
     q = position.system_position(OPEN_SPACE)
     assert (q["x"], q["y"]) == (-13499926.6, -23382659.9) and q["z"] == pytest.approx(-5.2, abs=0.01)
@@ -230,9 +230,9 @@ def test_the_space_position_counts_after_two_readings_and_is_sent_only_when_shar
     r.look(OPEN_SPACE)
     assert t.screen_space is None                    # one reading is not enough
     r.look(OPEN_SPACE)
-    assert set(t.screen_space) == {"x", "y", "z", "at"}
+    assert set(t.screen_space) == {"sys", "x", "y", "z", "at"}
     snap = t.snapshot()
-    assert snap["space"] == {"x": -13499926.6, "y": -23382659.9, "z": pytest.approx(-5.2, abs=0.01)}
+    assert snap["space"] == {"sys": "nyx", "x": -13499926.6, "y": -23382659.9, "z": pytest.approx(-5.2, abs=0.01)}
     assert "pos" not in snap                         # no planet or moon here
 
     r2, t2 = reader(False)
@@ -257,3 +257,33 @@ def test_an_old_space_position_is_not_sent_and_no_block_clears_it():
     assert "space" not in t.snapshot()
     r.look("nothing here")
     assert t.screen_space is None
+
+
+# ---- 0.9.1: which system the numbers belong to comes from the screen, never from Game.log
+
+DEEP_SPACE_NYX = "Zone: AEGS_Idris_M_900000000001 Pos: -1.91m -11.22m 21.06m\nZone: SolarSystem_926655998363 Pos: -13499926.6148km -23382659.9120km -5200.68m\nNo Current Planet"
+
+
+def test_space_is_not_sent_until_the_screen_has_named_a_place_in_that_system():
+    r, t = reader(True)
+    t.system, t.body, t._body_by = "stanton", "stanton/hurston", "name"   # Game.log: hours ago, in Stanton
+    r.look(DEEP_SPACE_NYX); r.look(DEEP_SPACE_NYX)
+    assert t.screen_space is None                    # the zone's system is not known: nothing to send
+    assert "space" not in t.snapshot()
+    r.look(OPEN_SPACE); r.look(OPEN_SPACE)           # the jump point's zone names a place in Nyx
+    r.look(DEEP_SPACE_NYX); r.look(DEEP_SPACE_NYX)   # back out in the open: the zone is known now
+    assert t.screen_space["sys"] == "nyx"
+
+
+def test_a_place_from_game_log_carries_its_age_and_a_screen_place_does_not():
+    r, t = reader(True)
+    now = [1000.0]
+    t.clock = lambda: now[0]
+    t.system, t.body, t._body_by = "stanton", "stanton/hurston", "name"
+    assert t.snapshot()["age_s"] == 0
+    now[0] += 3600
+    snap = t.snapshot()
+    assert snap["place_id"] == "stanton/hurston" and snap["age_s"] == 3600
+    r.look(OPEN_SPACE); r.look(OPEN_SPACE)
+    snap = t.snapshot()
+    assert snap["source"] == "screen" and "age_s" not in snap

@@ -168,16 +168,17 @@ ROOT_SLACK_M = 1000.0          # the "Root" line repeats the system line: they m
 def system_position(text: str | None) -> dict | None:
     """Where the player is in the solar system's own frame, from the "SolarSystem" zone line,
     or None when the block has none that checks out: {"x", "y", "z"} in km to one decimal,
-    "checked": which checks it passed.
+    "checked": which checks it passed, "zone": the digits of the line's name.
 
     The block usually repeats the same numbers on a "Root" line. When it is there the two
     must agree, which catches a misread digit; screen.py also wants two readings in a row
     that lie close together.
     """
-    system = root = None
+    system = root = zone = None
     for name, xyz in zone_positions(text):
         if RE_SYSTEM.match(name.strip()):
-            system = system or xyz
+            if system is None:
+                system, zone = xyz, name.strip()
         elif name.strip().lower() == "root":
             root = root or xyz
     if not system or max(abs(v) for v in system) / 1000.0 > SYSTEM_MAX_KM:
@@ -187,7 +188,10 @@ def system_position(text: str | None) -> dict | None:
         if max(abs(a - b) for a, b in zip(system, root)) > ROOT_SLACK_M:
             return None
         checked.append("root")
-    return {"x": round(system[0] / 1000.0, 1), "y": round(system[1] / 1000.0, 1), "z": round(system[2] / 1000.0, 1), "checked": checked}
+    # "zone": the line's own name, e.g. SolarSystem_926655998358. Its number differs per system
+    # (and per patch), which is how screen.py tells which system the numbers belong to.
+    return {"x": round(system[0] / 1000.0, 1), "y": round(system[1] / 1000.0, 1), "z": round(system[2] / 1000.0, 1),
+            "checked": checked, "zone": re.sub(r"\D", "", zone or "")}
 
 
 def space_apart_km(a: dict, b: dict) -> float:

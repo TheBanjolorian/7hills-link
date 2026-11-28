@@ -468,6 +468,9 @@ class Tracker:
         # {"x", "y", "z" (km), "at"}. It is what places a member in open space. Sent under the same
         # switch as the exact position, and only while it is fresh.
         self.screen_space: dict | None = None
+        self._log_pid: str | None = None       # what Game.log last said, and since when (see snapshot)
+        self._log_pid_at: float = 0.0
+        self._screen_live_at: float = 0.0      # when the screen last named a place itself
         self.share_position = False
         # The ship whose zone the debug text shows (screen.py): {"name", "number", "at"}. You are
         # inside it, seated or on foot. Sent with the place so 7Net can tell who is aboard the
@@ -886,11 +889,19 @@ class Tracker:
             # the log knows the station on it.
             # A station you only left is not such a spot: the screen then says where you are now.
             log_pid = "|".join(str(x) for x in (self.port, self.body, self._body_by, self.system))
+            # How long the place Game.log gives has stood without the log saying anything new (0.9.1).
+            # In Pyro and Nyx the log names no place, so the last one it gave can be hours old and in
+            # another system. Sent as `age_s` when the screen is not what places you, so 7Net can
+            # call it "last known" instead of where you are.
+            if log_pid != self._log_pid:
+                self._log_pid, self._log_pid_at = log_pid, self.clock()
             scr = self.screen.get("place_id") if self.screen else None
             if scr and scr not in self.places.by_id:
                 scr, self._screen_kept = None, None
+            scr_live = bool(scr)
             if scr:
                 self._screen_kept = (scr, log_pid)
+                self._screen_live_at = self.clock()
             elif self._screen_kept and self._screen_kept[1] == log_pid and self._screen_kept[0] in self.places.by_id:
                 # The debug text is gone (the game is in the background, or it was switched
                 # off) and Game.log has said nothing new since: the place it last showed stands.
@@ -910,6 +921,11 @@ class Tracker:
                    "shard": self.shard, "raw_id": self.raw_id,
                    "jurisdiction": self.jurisdiction, "transit": transit,
                    "event": {"text": self.event[1], "at": _iso(self.event[0])} if self.event else None}
+            if src != "screen":
+                out["age_s"] = int(max(0.0, self.clock() - self._log_pid_at))
+            elif not scr_live:
+                # The place the screen last showed, kept while the debug text is gone.
+                out["age_s"] = int(max(0.0, self.clock() - self._screen_live_at))
             # The exact position: only when the member shares it, it is fresh, and it is on the
             # body the place is on. Absent otherwise, which clears it on 7Net.
             sp = self.screen_pos
@@ -920,7 +936,7 @@ class Tracker:
             # Where in the solar system (0.9.0): what places you in open space. Same switch, same freshness.
             sx = self.screen_space
             if self.share_position and sx and time.time() - sx["at"] <= POS_STALE_S:
-                out["space"] = {"x": sx["x"], "y": sx["y"], "z": sx["z"]}
+                out["space"] = {"sys": sx["sys"], "x": sx["x"], "y": sx["y"], "z": sx["z"]}
             # The ship you are inside, while the screen shows its zone.
             ss = self.screen_ship
             if ss and time.time() - ss["at"] <= POS_STALE_S:
