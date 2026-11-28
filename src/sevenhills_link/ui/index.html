@@ -213,7 +213,7 @@
     <div class="sec" id="secUpdates">
       <div class="label" style="margin-bottom:6px">Updates</div>
       <div class="srow"><div class="grow"><div>Install automatically</div><div class="dim" style="font-size:12px">Only when the game is not running</div></div><button class="switch" id="prefAuto" onclick="call('set_auto_update', !(S && S.update && S.update.auto))" aria-label="Install updates automatically"><span></span></button></div>
-      <div class="srow"><div class="grow dim" style="font-size:13px" id="updInfo"></div><button class="btn outline small" id="checkBtn" onclick="checkNow()">Check now</button></div>
+      <div class="srow"><div class="grow dim" style="font-size:13px" id="updInfo"></div><button class="btn small hidden" id="updBtn2" onclick="updAction()"></button><button class="btn outline small" id="checkBtn" onclick="checkNow()">Check now</button></div>
     </div>
 
     <div class="sec" id="secAccount">
@@ -396,6 +396,10 @@
     $('updText').textContent = failed ? 'Kept v' + s.version + '. ' + (u.error || '') + ' Details in update.log.' : u.state === 'installing' ? 'The window closes and the new version opens in a moment.' : 'Installs when you quit the game, or now. You stay linked.'
     $('updBtn').textContent = failed ? 'Try again' : 'Restart now'
     $('updBtn').disabled = u.state === 'installing'
+    // The same button in Settings, beside "Check now": update from there without going back to the main view.
+    show('updBtn2', u.state === 'ready' || u.state === 'installing' || failed)
+    $('updBtn2').textContent = failed ? 'Try again' : u.state === 'installing' ? 'Updating…' : 'Update to v' + u.latest + ' and restart'
+    $('updBtn2').disabled = u.state === 'installing'
 
     // Install screen: shown instead of everything else until they install or decline.
     const ins = s.install || {}
