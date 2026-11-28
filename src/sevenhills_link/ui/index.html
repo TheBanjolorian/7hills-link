@@ -54,10 +54,6 @@
   .mt { font-size: 14px; }
   .mi { font-size: 11px; margin-top: 3px; }
   .mi.y { color: var(--ok); } .mi.n { color: var(--faint); }
-  .extras { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: 12px; }
-  .extras label { display: flex; gap: 7px; align-items: center; cursor: pointer; }
-  .extras input { accent-color: var(--gold); }
-  .extras.off { opacity: .4; pointer-events: none; }
   .notice { border: 1px solid rgba(239,159,39,.4); background: rgba(239,159,39,.06); border-radius: 10px; padding: 14px 16px; margin-top: 14px; }
   .notice.gold { border-color: rgba(240,180,67,.4); background: rgba(240,180,67,.05); }
   .notice.red { border-color: rgba(226,75,74,.45); background: rgba(226,75,74,.06); }
@@ -127,11 +123,7 @@
         </div>
       </div>
       <div class="steps" style="margin-top:18px" id="steps"></div>
-      <div class="hidden" id="whereCard" style="margin-top:16px;border:1px solid var(--line2);border-radius:10px;padding:12px 16px">
-        <div class="label">Where · only you see this</div>
-        <div class="display" style="font-size:20px;margin-top:2px" id="whereNow"></div>
-        <div class="dim" style="font-size:12px" id="wherePath"></div>
-      </div>
+      <div class="dim hidden" style="font-size:12px;margin-top:10px" id="screenLine"></div>
 
       <div class="notice gold hidden" id="linkCard">
         <div class="display" style="font-size:19px">Link this PC to 7Net</div>
@@ -161,18 +153,19 @@
 
     <div class="sec">
       <div class="display" style="font-size:19px">Who can see your telemetry</div>
-      <div class="dim" style="font-size:12px;margin:2px 0 12px">You always see everything on your own dashboard. This decides what Org Command (manager and up) sees. Your place is shown only to you. A party you join sees what its lead chose, whatever is set here. Live data is deleted after 24 hours.</div>
+      <div class="dim" style="font-size:12px;margin:2px 0 12px">You always see everything on your own dashboard. This decides what Org Command (manager and up) sees. A party you join sees what its lead chose, whatever is set here. Live data is deleted after 24 hours.</div>
       <div class="modes" id="modes" role="radiogroup" aria-label="Share with Org Command">
         <button type="button" class="mode" role="radio" data-mode="off" onclick="setMode('off')"><div class="mt">Off</div><div class="dim mi">Invisible to the org</div></button>
-        <button type="button" class="mode" role="radio" data-mode="online" onclick="setMode('online')"><div class="mt">Online only</div><div class="dim mi">A green dot, nothing else</div></button>
-        <button type="button" class="mode" role="radio" data-mode="full" onclick="setMode('full')"><div class="mt">Full</div><div class="dim mi">Ship, seat and ship status</div></button>
-      </div>
-      <div class="extras" id="extras">
-        <span class="dim">Also share with Full:</span>
-        <label><input type="checkbox" id="optVitals" onchange="share({share_vitals:this.checked})"> Health and vitals</label>
-        <label><input type="checkbox" id="optUec" onchange="share({share_uec:this.checked})"> aUEC balance</label>
+        <button type="button" class="mode" role="radio" data-mode="online" onclick="setMode('online')"><div class="mt">Online only</div><div class="dim mi">That you are in game</div></button>
+        <button type="button" class="mode" role="radio" data-mode="full" onclick="setMode('full')"><div class="mt">Full</div><div class="dim mi">Ship, health and where you are, for Org Command and your party</div></button>
       </div>
       <p class="dim hidden" id="shareLinkHint" style="margin:10px 0 0;font-size:12px">Link this PC first.</p>
+      <div class="srow" style="margin-top:14px"><div class="grow"><div>Share exact position</div><div class="dim" style="font-size:12px">With the debug text on screen (<span class="mono">r_displayinfo 3</span>), where you are on a planet or moon and which way you are heading is worked out on this PC and sent with your place, so the map shows a dot where you are and can point you to a waypoint. In open space your position in the solar system is sent too, so you can save a bookmark there and get the nearest quantum travel point. Seen by those who see your place: your party and, while you share Full, Org Command. Only the latest position is kept.</div></div><button class="switch" id="prefPos" onclick="togglePref('exact_position')" aria-label="Share exact position"><span></span></button></div>
+    </div>
+
+    <div class="sec">
+      <div class="display" style="font-size:19px">Blueprints</div>
+      <div class="srow" style="margin-top:8px"><div class="grow"><div>Add my blueprints to 7Net</div><div class="dim" style="font-size:12px">Reads the blueprints you receive from the game's own log on this PC (LIVE only) and adds them on <button class="link" style="font-size:12px" onclick="api('open_link','blueprints')">7hills.space/blueprints</button>. Turning it on reads your current log and all your old ones once. You get a notice on 7Net, and a Discord DM for blueprints you receive while playing.</div><div class="dim" style="font-size:12px;margin-top:4px" id="bpLine"></div></div><button class="switch" id="prefBp" onclick="call('set_blueprints', !(S && S.prefs && S.prefs.blueprints))" aria-label="Add my blueprints to 7Net"><span></span></button></div>
     </div>
 
     <div class="sec row" style="padding-top:14px;padding-bottom:14px;gap:10px">
@@ -220,12 +213,20 @@
       <div id="channels"></div>
       <p class="err" id="pathErr"></p>
       <div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="btn outline small" onclick="call('rescan')">Scan again</button></div>
+      <div class="srow" style="margin-top:10px"><div class="grow"><div>Place from the screen</div><div class="dim" style="font-size:12px">While you share Full and the game window is in front, the debug text in the top-right corner (<span class="mono">r_displayinfo 3</span> in the game console) is read on this PC. Only the place goes to 7Net.</div></div><button class="btn outline small" id="scrBtn" onclick="toggleScreenTest()">Test screen reading</button></div>
+      <div class="mono hidden" id="scrReport" style="font-size:12px;line-height:1.6;margin-top:8px;padding:10px 12px;border:1px solid #2a2a2a;border-radius:6px;white-space:pre-wrap;word-break:break-word"></div>
+      <div id="scrCopyRow" style="margin-top:8px;display:none;gap:10px;align-items:center"><button class="btn outline small" id="scrCopy" onclick="copyScreenTest()">Copy text</button><span class="dim" style="font-size:12px" id="scrCopied"></span></div>
+    </div>
+
+    <div class="sec" id="secBlueprints">
+      <div class="label" style="margin-bottom:6px">Blueprints</div>
+      <div class="srow"><div class="grow"><div>Read all old logs</div><div class="dim" style="font-size:12px" id="bpOldHint">Reads every file in LIVE's <span class="mono">logbackups</span> folder again and adds the blueprints 7Net does not have. No Discord DM for these.</div></div><button class="btn outline small" id="bpOldBtn" onclick="readOldBlueprints()">Read all old logs</button></div>
     </div>
 
     <div class="sec" id="secUpdates">
       <div class="label" style="margin-bottom:6px">Updates</div>
       <div class="srow"><div class="grow"><div>Install automatically</div><div class="dim" style="font-size:12px">Only when the game is not running</div></div><button class="switch" id="prefAuto" onclick="call('set_auto_update', !(S && S.update && S.update.auto))" aria-label="Install updates automatically"><span></span></button></div>
-      <div class="srow"><div class="grow dim" style="font-size:13px" id="updInfo"></div><button class="btn outline small" id="checkBtn" onclick="checkNow()">Check now</button></div>
+      <div class="srow"><div class="grow dim" style="font-size:13px" id="updInfo"></div><button class="btn small hidden" id="updBtn2" onclick="updAction()"></button><button class="btn outline small" id="checkBtn" onclick="checkNow()">Check now</button></div>
     </div>
 
     <div class="sec" id="secAccount">
@@ -248,8 +249,8 @@
     vol: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>',
     mute: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>',
   }
-  const SEES = { off: [0, 0, 0], online: [1, 0, 0], full: [1, 1, 1] }
-  const SEES_LABELS = ['In game', 'Ship and seat', 'Ship status']
+  const SEES = { off: [0, 0, 0, 0, 0], online: [1, 0, 0, 0, 0], full: [1, 1, 1, 1, 1] }
+  const SEES_LABELS = ['In game', 'Ship and seat', 'Ship status', 'Health and vitals', 'Where you are']
   document.querySelectorAll('.mode').forEach(b => {
     b.insertAdjacentHTML('beforeend', SEES[b.dataset.mode].map((v, i) => '<div class="mi ' + (v ? 'y">✓ ' : 'n">✕ ') + SEES_LABELS[i] + '</div>').join(''))
   })
@@ -308,6 +309,89 @@
     if (open) { $('gearBtn').blur(); $('settingsView').focus({ preventScroll: true }) }
     if (open && typeof section === 'string') $(section).scrollIntoView({ block: 'start' })
   }
+  // Settings → Blueprints: read every logbackups file again (only while the switch on the main view is on).
+  let bpAsked = 0
+  function readOldBlueprints() { bpAsked = Date.now(); call('read_old_blueprint_logs') }
+  function paintBlueprints(s) {
+    const b = s.blueprints || {}, on = !!(s.prefs && s.prefs.blueprints)
+    setSwitch('prefBp', on)
+    const last = b.last_added ? ' · last added +' + b.last_added + (b.last_ago !== null && b.last_ago !== undefined ? ' ' + (b.last_ago < 60 ? 'just now' : b.last_ago < 3600 ? Math.round(b.last_ago / 60) + ' min ago' : Math.round(b.last_ago / 3600) + ' h ago') : '') : ''
+    const line = !on ? '' : {
+      no_live: 'LIVE was not found on this PC. Pick it under Settings → Game.',
+      not_linked: 'Link this PC first.',
+      reading: 'Reading your logs' + (b.files_left ? ' · ' + b.files_left + ' old file' + (b.files_left === 1 ? '' : 's') + ' to send' : '') + '…',
+      watching: 'On · following LIVE\'s Game.log' + last,
+      error: 'Could not reach 7Net (' + (b.error || 'no answer') + '). Trying again shortly.',
+    }[b.state] || ''
+    $('bpLine').textContent = line
+    $('bpLine').style.color = on && (b.state === 'error' || b.state === 'no_live') ? 'var(--warn)' : ''
+    $('bpOldBtn').disabled = !on || b.state === 'reading'
+    $('bpOldBtn').style.opacity = on ? 1 : .4
+    const busy = on && (b.state === 'reading' || Date.now() - bpAsked < 3000)
+    $('bpOldBtn').textContent = busy ? 'Reading…' : 'Read all old logs'
+    if (!on) $('bpOldHint').textContent = 'Turn on Blueprints on the main view first.'
+    else $('bpOldHint').innerHTML = 'Reads every file in LIVE\'s <span class="mono">logbackups</span> folder again and adds the blueprints 7Net does not have. No Discord DM for these.'
+  }
+
+  // Settings → Game → Test screen reading: what the last look at the game's corner found.
+  // It stays on this PC; the place id goes to 7Net, and the position only with Share exact position on.
+  let screenTestOpen = false
+  function toggleScreenTest() { screenTestOpen = !screenTestOpen; if (S) renderScreenTest(S) }
+  function screenTestText(s) {
+    const r = s.screen_report || {}
+    const mode = s.settings ? (s.settings.share_mode || (s.settings.share_org ? 'full' : 'online')) : null
+    const lines = []
+    if (r.status === 'unavailable') {
+      lines.push(s.platform === 'windows' ? 'Not available on this PC: ' + (r.error || 'Windows text recognition is missing') : 'Only on Windows.')
+      if (s.platform === 'windows') lines.push('Windows has no text recognition (OCR) for any of your languages. Adding English (United States) under Windows Settings → Time & language → Language & region usually installs it; restart 7Hills Link afterwards.')
+      return lines.join('\n')
+    }
+    if (mode !== 'full') lines.push('Off: the screen is read only while you share Full.')
+    lines.push('Text recognition: Windows' + (r.language ? ' (' + r.language + ')' : ''))
+    const l = r.last
+    if (!l) {
+      lines.push('No look yet. Share Full, type r_displayinfo 3 in the game console, keep the game window in front for half a minute and come back here.')
+      return lines.join('\n')
+    }
+    const ago = l.ago < 90 ? l.ago + ' s ago' : Math.round(l.ago / 60) + ' min ago'
+    if (l.error) { lines.push('Last look ' + ago + ' failed: ' + l.error); return lines.join('\n') }
+    lines.push('Last look ' + ago + (l.size ? ' · ' + l.size[0] + ' × ' + l.size[1] + ' px' + (l.scale > 1 ? ' (enlarged ×' + l.scale + ')' : '') : '') + ' · ' + l.lines + ' lines of text' + (l.ms != null ? ' · read in ' + l.ms + ' ms' : ''))
+    if (!l.block) {
+      lines.push(l.lines ? 'Debug text: not found among them. Type r_displayinfo 3 in the game console; it sits in the top-right corner.'
+        : 'No text read at all. If the game runs in exclusive fullscreen the capture can come out black: try borderless or windowed.')
+      return lines.join('\n')
+    }
+    lines.push('Debug text: found · zones: ' + (l.zones || []).join(', '))
+    if (l.location) lines.push('Location line: ' + l.location)
+    lines.push(l.place ? 'Place: ' + (l.place_name || l.place) + ' (' + l.place + ')' : 'Place: none of these names is on the place list yet')
+    if (l.ship) lines.push('Ship: ' + l.ship + ' (you are inside it; sent with your place so 7Net can group the crew)')
+    const p = l.position
+    const deg = (v, pos, neg) => Math.abs(v).toFixed(3) + '° ' + (v < 0 ? neg : pos)
+    lines.push(p ? 'Position: ' + deg(p.lat, 'N', 'S') + ', ' + deg(p.lon, 'E', 'W') + ', ' + (p.alt >= 1000 ? (p.alt / 1000).toFixed(1) + ' km' : p.alt + ' m') + ' above the radius · checked against: ' + (p.checked || []).join(', ') + ' · ' + (p.hdg != null ? 'course ' + p.hdg + '° · ' : '') + (s.prefs && s.prefs.exact_position ? 'shared' : 'not shared (Share exact position is off)')
+      : 'Position: none that checks out on this look (it needs the planet\'s Zone line and the Radius line, both read without a wrong digit)')
+    const sp = l.space
+    lines.push(sp ? 'In the solar system: ' + sp.x + ' km, ' + sp.y + ' km, ' + sp.z + ' km' + ((sp.checked || []).length ? ' · checked against: ' + sp.checked.join(', ') : '') + ' · ' + (s.prefs && s.prefs.exact_position ? 'shared after two readings that agree' : 'not shared (Share exact position is off)')
+      : 'In the solar system: no SolarSystem line read on this look')
+    return lines.join('\n')
+  }
+  function renderScreenTest(s) {
+    show('scrReport', screenTestOpen)
+    $('scrBtn').textContent = screenTestOpen ? 'Hide' : 'Test screen reading'
+    if (screenTestOpen) $('scrReport').textContent = screenTestText(s)
+    // "Copy text": the box rewrites itself every second, so it is hard to select by hand.
+    $('scrCopyRow').style.display = screenTestOpen ? 'flex' : 'none'
+  }
+  async function copyScreenTest() {
+    const text = '7Hills Link ' + ((S && S.version) || '') + '\n' + $('scrReport').textContent
+    let ok = false
+    try { await navigator.clipboard.writeText(text); ok = true } catch (e) {
+      // No clipboard permission in this web view: the old way, through a hidden text box.
+      const t = document.createElement('textarea'); t.value = text; t.style.position = 'absolute'; t.style.left = '-9999px'
+      document.body.appendChild(t); t.select(); try { ok = document.execCommand('copy') } catch (e2) { ok = false } document.body.removeChild(t)
+    }
+    $('scrCopied').textContent = ok ? 'Copied' : 'Could not copy: select the text and press Ctrl+C'
+    setTimeout(() => { $('scrCopied').textContent = '' }, 4000)
+  }
   function togglePref(key) { call('set_pref', key, !(S && S.prefs && S.prefs[key])) }
   const setSwitch = (id, on) => $(id).classList.toggle('on', !!on)
   async function checkNow() { $('checkBtn').disabled = true; $('updInfo').textContent = 'Checking…'; try { await call('check_updates') } finally { $('checkBtn').disabled = false } }
@@ -348,8 +432,6 @@
     return { steps, head: blocked < 0 ? { text: 'Live on 7Net', color: 'g' } : { text: steps[blocked].head, color: steps[blocked].bad } }
   }
 
-  const live0 = s => !!(s.game_connected && s.linked)
-
   function render(s) {
     S = s
     const snd = s.sound || {}
@@ -373,6 +455,10 @@
     $('updText').textContent = failed ? 'Kept v' + s.version + '. ' + (u.error || '') + ' Details in update.log.' : u.state === 'installing' ? 'The window closes and the new version opens in a moment.' : 'Installs when you quit the game, or now. You stay linked.'
     $('updBtn').textContent = failed ? 'Try again' : 'Restart now'
     $('updBtn').disabled = u.state === 'installing'
+    // The same button in Settings, beside "Check now": update from there without going back to the main view.
+    show('updBtn2', u.state === 'ready' || u.state === 'installing' || failed)
+    $('updBtn2').textContent = failed ? 'Try again' : u.state === 'installing' ? 'Updating…' : 'Update to v' + u.latest + ' and restart'
+    $('updBtn2').disabled = u.state === 'installing'
 
     // Install screen: shown instead of everything else until they install or decline.
     const ins = s.install || {}
@@ -393,10 +479,19 @@
     const where = n.ship ? n.ship + (n.seat ? ', seated' : '') : n.locomotion === 'on_foot' ? 'On foot' : ''
     $('subline').textContent = [name || (s.linked ? 'Linked' : 'Not linked'), where, s.game_found ? s.channel : ''].filter(Boolean).join(' · ')
     const extra = n.ship ? ['Gear ' + (n.gear || '?'), n.mode, n.power_on ? 'Power on' : 'Power off'].filter(Boolean).join(' · ') : ''
-    // Place from Game.log joined with what the telemetry says you are doing there.
-    show('whereCard', !!s.where && live0(s))
-    $('whereNow').textContent = s.situation || (s.where ? s.where.split(' › ').pop() : '')
-    $('wherePath').textContent = s.where || ''
+    // The place itself is shown on 7Net (/live, party, Org Command), not here. Only whether the
+    // screen corner (r_displayinfo) is being read, while sharing Full. What was read is under
+    // Settings → Game → Test screen reading.
+    const scr = {
+      reading: 'Screen: reading the debug text',
+      no_text: 'Screen: no debug text · type r_displayinfo 3 in the game console',
+      idle: 'Screen: read while the game window is in front',
+      error: 'Screen: could not be read · see Settings → Game',
+      unavailable: 'Screen: not available (Windows text recognition missing)',
+    }[s.screen]
+    show('screenLine', !!scr)
+    $('screenLine').textContent = scr || ''
+    renderScreenTest(s)
     $('steps').innerHTML = p.steps.map(st => '<span><span class="bub ' + st.color + '"></span>' + esc(st.name) + '</span>').join('') + (extra ? '<span style="margin-left:auto">' + esc(extra) + '</span>' : '')
 
     const d = s.delay || {}, t = s.traffic || {}
@@ -426,13 +521,11 @@
       const on = s.linked && b.dataset.mode === mode
       b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); b.disabled = !s.linked
     })
-    $('extras').classList.toggle('off', !s.linked || mode !== 'full')
     show('shareLinkHint', !s.linked)
-    $('optVitals').checked = !!(s.settings && s.settings.share_vitals)
-    $('optUec').checked = !!(s.settings && s.settings.share_uec)
 
+    paintBlueprints(s)
     const pr = s.prefs || {}
-    setSwitch('prefStart', pr.start_with_windows); setSwitch('prefTray', pr.tray); setSwitch('prefMusic', pr.play_on_start)
+    setSwitch('prefStart', pr.start_with_windows); setSwitch('prefTray', pr.tray); setSwitch('prefMusic', pr.play_on_start); setSwitch('prefPos', pr.exact_position)
     $('prefStart').disabled = !s.can_autostart
     const linux = String(s.platform || '').startsWith('linux')
     $('startLabel').textContent = linux ? 'Start when you log in' : 'Start with Windows'

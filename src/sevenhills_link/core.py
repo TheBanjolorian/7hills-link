@@ -11,8 +11,9 @@ import threading
 import time
 from collections import deque
 import webbrowser
+from pathlib import Path
 
-from . import __version__, api, detect, gamecfg, location, protoset, situation, updater
+from . import __version__, api, blueprints, detect, gamecfg, location, protoset, screen, situation, updater
 from .paths import data_dir
 from .prefs import Prefs, can_autostart
 from .stream import GameStream
@@ -66,6 +67,16 @@ def _summary(frame: dict | None) -> dict:
             "power_on": all((vs.get("power") or {}).get(k, True) for k in ("powerplants", "engines")),
         })
     return out
+
+
+def without_uec(frame: dict | None) -> dict | None:
+    """The frame as it is uploaded: the aUEC balance never leaves the PC."""
+    st = ((frame or {}).get("actor") or {}).get("state")
+    if not isinstance(st, dict) or "uec_balance" not in st:
+        return frame
+    actor = dict(frame["actor"])
+    actor["state"] = {k: v for k, v in st.items() if k != "uec_balance"}
+    return {**frame, "actor": actor}
 
 
 def _smooth(prev: float | None, value: float, k: float = 0.2) -> float:
@@ -189,10 +200,22 @@ class Core:
         self.delay_wait = None    # s from the game's frame to the start of its upload (smoothed)
         self.delay_upload = None  # s the upload to 7Net took (smoothed)
         # Where the player is, from Game.log next to the game's exe (see location.py).
-        self.tracker = location.Tracker(location.Places.load())
+        # The game's location numbers: the shipped list plus what this PC's own log has shown.
+        self.tracker = location.Tracker(location.Places.load(), location.LocationTable.load())
         self.gamelog: location.GameLogFollower | None = None
+        # The exact place from the r_displayinfo text on screen, while sharing Full (see screen.py).
+        self.screen = screen.ScreenReader(self.tracker, self.tracker.places)
+        # The exact position is sent only when the member turned it on (Settings → Game).
+        self.tracker.share_position = self.prefs.get("exact_position")
+        self.screen.start()
         # What the player is doing there, from the telemetry (see situation.py).
         self.steady = situation.Steady()
+        # Blueprints the player receives, from LIVE's Game.log and logbackups (see blueprints.py).
+        self.blueprints = blueprints.Watcher(
+            send=self._send_blueprints, folder=self._live_folder, ready=lambda: bool(self.token),
+            state_path=data_dir() / "blueprints.json", on_error=self._blueprints_error)
+        self.blueprints.set_enabled(self.prefs.get("blueprints"))
+        self.blueprints.start()
 
     # ---------------------------------------------------------------- setup
 
@@ -269,6 +292,28 @@ class Core:
         time.sleep(1.5 if result["needs_admin"] else 0)
         self.scan()
         return result
+
+    # ---------------------------------------------------------------- blueprints
+
+    def _live_folder(self) -> Path | None:
+        """LIVE's folder: blueprints are read there only, whichever channel is chosen."""
+        inst = next((i for i in self.installs if i.channel == "LIVE"), None)
+        return inst.folder if inst else None
+
+    def _send_blueprints(self, live: bool, sessions: list[dict]) -> dict:
+        token = self.token
+        if not token:
+            raise api.ApiError(0, "This PC is not linked.")
+        return api.send_blueprints(token, live, sessions)
+
+    def _blueprints_error(self, e: Exception) -> None:
+        if isinstance(e, api.ApiError) and refused_key(e):
+            self._lost_key(e)
+
+    def set_blueprints(self, on: bool) -> None:
+        """The Blueprints switch on the main view. Turning it on reads every log once."""
+        self.prefs.set("blueprints", bool(on))
+        self.blueprints.set_enabled(bool(on), fresh=True)
 
     # ---------------------------------------------------------------- stream
 
@@ -367,7 +412,10 @@ class Core:
     # ---------------------------------------------------------------- sharing
 
     def refresh_settings(self, force: bool = False) -> None:
-        if not self.token or (not force and time.time() - self._last_settings < SETTINGS_EVERY):
+        if not self.token:
+            self.screen.set_enabled(False)
+            return
+        if not force and time.time() - self._last_settings < SETTINGS_EVERY:
             return
         self._last_settings = time.time()
         try:
@@ -376,15 +424,23 @@ class Core:
         except api.ApiError as e:
             if refused_key(e):
                 self._lost_key(e)
+        self._screen_by_share()
+
+    def _screen_by_share(self) -> None:
+        # The screen is read only while the member shares Full with Org Command.
+        st = self.settings or {}
+        mode = st.get("share_mode") or ("full" if st.get("share_org") else "online")
+        self.screen.set_enabled(bool(self.token) and mode == "full")
 
     def set_share(self, patch: dict) -> dict:
         if self.token:
             try:
-                body = {k: bool(v) for k, v in patch.items() if k in ("share_org", "share_vitals", "share_uec")}
+                body = {k: bool(v) for k, v in patch.items() if k == "share_org"}
                 if patch.get("share_mode") in ("off", "online", "full"):
                     body["share_mode"] = patch["share_mode"]
                 r = api.patch_settings(self.token, body)
                 self.member, self.settings = r.get("member"), r.get("settings")
+                self._screen_by_share()
             except api.ApiError as e:
                 if refused_key(e):
                     self._lost_key(e)
@@ -426,6 +482,7 @@ class Core:
             if not (new_frame or has_events or heartbeat or loc_due):
                 continue
             frame, at, events = self.stream.take()
+            frame = without_uec(frame)
             # The game sends ~17 frames a second; upload only when the content changed.
             frame_json = json.dumps(frame, sort_keys=True, default=str) if frame is not None else ""
             if frame_json == last_sent_json and not events and not heartbeat and not loc_due:
@@ -489,6 +546,8 @@ class Core:
             self.stream.stop()
         if self.gamelog:
             self.gamelog.stop()
+        self.screen.stop()
+        self.blueprints.stop()
 
     # ---------------------------------------------------------------- status for the window
 
@@ -548,6 +607,9 @@ class Core:
                 "upload_error": self.upload_error,
                 "now": _summary(frame),
                 "where": self.tracker.describe(),
+                "screen": self.screen.status,
+                "screen_report": self.screen.report(),   # for Settings → Game → Test screen reading; never uploaded
                 "situation": self._situation(frame),
                 "gamelog_error": self.gamelog.error if self.gamelog else None,
+                "blueprints": {**self.blueprints.status(), "live_found": self._live_folder() is not None},
             }

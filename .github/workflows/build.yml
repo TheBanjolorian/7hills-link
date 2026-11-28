@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install grpcio protobuf pytest
+      - run: pip install grpcio protobuf pytest pillow
       - run: python -m pytest -q tests
         env:
           PYTHONPATH: src
@@ -45,12 +45,102 @@ jobs:
           --hidden-import keyring.backends.Windows
           --hidden-import pystray._win32
           --hidden-import win32com.client
+          --collect-submodules winrt
+          --hidden-import mss.windows
           run_client.py
       - name: Smoke test
         shell: pwsh
         run: |
           $v = & .\dist\7HillsLink.exe --version | Out-String
           Write-Host "version: $v"
+      # The screen reading (screen.py) can only be tried on Windows, so the build does it: the exe
+      # just made reads a drawn stand-in for a game screenshot with Windows' own text
+      # recognition, in the client's own way and in every other way the corner could be
+      # prepared (the log shows how each went), and then looks at this runner's screen.
+      # A missing OCR language on the runner is a warning; anything else that goes wrong
+      # stops the build.
+      - name: Windows OCR language
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Get-WindowsCapability -Online -Name "Language.OCR*" | Format-Table Name, State
+          $cap = Get-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"
+          if ($cap.State -ne 'Installed') { Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0" }
+      - name: Screen reading test
+        shell: pwsh
+        run: |
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'ocrtest'
+          New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+          $json = "$env:LOCALAPPDATA\7HillsLink\screen-test.json"
+          # The exe is a window program: its answer is read from screen-test.json, not from a pipe.
+          function Invoke-ScreenTest($arguments) {
+            Remove-Item $json -ErrorAction SilentlyContinue
+            $p = Start-Process dist/7HillsLink.exe -ArgumentList $arguments -PassThru
+            $null = $p.Handle
+            $p | Wait-Process -Timeout 180 -ErrorAction SilentlyContinue
+            if (-not $p.HasExited) { $p | Stop-Process -Force; throw 'the screen test did not finish in three minutes' }
+            $text = Get-Content $json -Raw -ErrorAction SilentlyContinue
+            Write-Host "exit code $($p.ExitCode)"
+            if (-not $text) { throw 'the exe wrote no screen-test.json' }
+            $r = $text | ConvertFrom-Json
+            # The answer (what the client settles on), the lines it read, then every way of reading, one line each.
+            $r | Select-Object ok, error, source, language, lines_from, box, scale, prepared, size, ms, lines, block, location, place, confidence, position, position_ways, other_lines | ConvertTo-Json -Compress -Depth 4 | Write-Host
+            $r.read | ForEach-Object { Write-Host "   | $_" }
+            $r.tried | ForEach-Object { Write-Host ('   {0,-6} x{1} {2,-9} {3,5} ms  {4,2} lines  location [{5}]  place [{6}]  position [{9}]  zones [{7}] {8}' -f $_.box, $_.scale, $_.prepared, $_.ms, $_.lines, $_.location, $_.place, ($_.zones -join ', '), $_.error, $(if ($_.position) { "$($_.position.lat) $($_.position.lon) $($_.position.alt)" } else { '' })) }
+            return [pscustomobject]@{ Code = $p.ExitCode; Result = $r }
+          }
+          # The same block at the two commonest screen sizes: both must come back as Grim HEX at Yela, read
+          # with the lines put together from the words, and with the position on it.
+          foreach ($size in @(@(2560, 1440), @(1920, 1080))) {
+            $shot = Join-Path $env:RUNNER_TEMP "shot-$($size[1]).png"
+            python tools/make_debug_screenshot.py $shot $size[0] $size[1]
+            $t = Invoke-ScreenTest @('--screen-test', "`"$shot`"")
+            if ($t.Code -eq 3 -and $t.Result.error -match 'no OCR language installed') {
+              Write-Host "::warning::Windows has no OCR language on this runner: the screen reading in the exe was NOT tried"
+              exit 0
+            }
+            if ($t.Code -ne 0 -or -not $t.Result.ok) { Write-Error "the screen test failed (exit code $($t.Code)): $($t.Result.error)"; exit 1 }
+            if ($t.Result.lines_from -ne 'words') { Write-Error "the lines were not put together from the words: $($t.Result.lines_from)"; exit 1 }
+            if (-not $t.Result.block) { Write-Error "$($size[1])p: the debug block was not found in the picture"; exit 1 }
+            # Grim HEX is on the place list since 0.8.1: the location line names it, inside the zone of Yela.
+            if ($t.Result.place -ne 'stanton/crusader/yela/grim-hex') { Write-Error "$($size[1])p: the debug text was read as '$($t.Result.place)', not Grim HEX at Yela"; exit 1 }
+            if ($t.Result.confidence -ne 'exact') { Write-Error "$($size[1])p: a station from the screen must be 'exact', got '$($t.Result.confidence)'"; exit 1 }
+                        # The exact position (position.py): the picture describes 20 S, 148 W on Yela, 502 m above
+            # the radius (tools/make_debug_screenshot.py). The numbers must be read back right.
+            $pos = $t.Result.position
+            if (-not $pos) { Write-Error "$($size[1])p: no position was read from the debug text (ways that gave one: $($t.Result.position_ways))"; exit 1 }
+            if ($pos.body -ne 'stanton/crusader/yela' -or [math]::Abs($pos.lat + 20) -gt 0.02 -or [math]::Abs($pos.lon + 148) -gt 0.02 -or [math]::Abs($pos.alt - 502) -gt 20) {
+              Write-Error "$($size[1])p: the position was read as $($pos.body) $($pos.lat) $($pos.lon) $($pos.alt) m, not Yela -20 -148 502 m"; exit 1
+            }
+          }
+          # Pyro: the zone there is the short name "pyro6", which the reader takes for "pyr06" on a real
+          # screen. Either reading must come back as Terminus with the position on it.
+          $shot = Join-Path $env:RUNNER_TEMP "shot-pyro.png"
+          python tools/make_debug_screenshot.py $shot 2560 1440 pyro
+          $env:SEVENHILLS_SCREEN_DEBUG = '1'
+          $t = Invoke-ScreenTest @('--screen-test', "`"$shot`"")
+          if ($t.Code -ne 0 -or -not $t.Result.ok) { Write-Error "the Pyro screen test failed (exit code $($t.Code)): $($t.Result.error)"; exit 1 }
+          Write-Host "Pyro: zones [$($t.Result.zones -join ', ')] place [$($t.Result.place)]"
+          $t.Result.read | ForEach-Object { Write-Host "   read: $_" }
+          $t.Result.debug_lines | ForEach-Object { Write-Host "   line: $_" }
+          if ($t.Result.place -ne 'pyro/terminus') { Write-Error "Pyro: the debug text was read as '$($t.Result.place)', not Terminus (zones: $($t.Result.zones -join ', '))"; exit 1 }
+          $pos = $t.Result.position
+          if (-not $pos -or $pos.body -ne 'pyro/terminus' -or [math]::Abs($pos.lat + 20) -gt 0.02 -or [math]::Abs($pos.lon + 148) -gt 0.02) {
+            Write-Error "Pyro: the position was read as $($pos.body) $($pos.lat) $($pos.lon), not Terminus -20 -148"; exit 1
+          }
+          # The Pyro picture is drawn from inside a ship: its zone line must come back as that ship.
+          # A warning, not a failure: on this drawn picture Windows text recognition leaves the ship's
+          # name out altogether ("Zone: Pos: ..."), which says nothing sure about a real screen.
+          if ($t.Result.ship -notmatch '^AEGS_Gladius_\d{12}$') { Write-Host "::warning::Pyro: the ship zone was read as '$($t.Result.ship)', not AEGS_Gladius_<number>" }
+          if ($t.Result.ship -ne 'AEGS_Gladius_955474563856') { Write-Host "::warning::the ship's number was read as $($t.Result.ship), not AEGS_Gladius_955474563856" }
+          Write-Host "Pyro: ship [$($t.Result.ship)]"
+          # The live path: capture this screen's corner with mss and read it. There is no game on
+          # the runner, so no place is expected; a runner without a screen to capture is a warning.
+          try { $live = Invoke-ScreenTest @('--screen-test') } catch { $live = [pscustomobject]@{ Code = -1; Result = [pscustomobject]@{ error = "$_" } } }
+          if ($live.Result.error -match 'ModuleNotFoundError|ImportError') { Write-Error "a module is missing from the exe: $($live.Result.error)"; exit 1 }
+          if ($live.Code -ne 0 -or -not $live.Result.captured) {
+            Write-Host "::warning::this runner's screen could not be captured and read (exit code $($live.Code)): $($live.Result.error) The live path was NOT confirmed"
+          }
       - name: Single instance test
         shell: pwsh
         run: |
@@ -81,8 +171,9 @@ jobs:
           Get-Content $log
           Get-Process 7HillsLink -ErrorAction SilentlyContinue | Stop-Process -Force
           if (-not (Select-String -Path $log -Pattern ' updated$' -Quiet)) { Write-Error 'install did not complete'; exit 1 }
-          # The log, not the file: the new version removes 7HillsLink.old.exe soon after it starts.
-          if (-not (Select-String -Path $log -Pattern ' kept 7HillsLink\.old\.exe$' -Quiet)) { Write-Error 'no backup kept'; exit 1 }
+          # The backup is checked in the log, not on disk: the new version removes 7HillsLink.old.exe as
+          # soon as it runs, and now and then it got there before this step looked.
+          if (-not (Select-String -Path $log -Pattern 'kept the old version as 7HillsLink\.old\.exe$' -Quiet)) { Write-Error 'no backup kept'; exit 1 }
       - name: Checksum
         shell: pwsh
         run: |
