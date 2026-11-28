@@ -11,8 +11,9 @@ import threading
 import time
 from collections import deque
 import webbrowser
+from pathlib import Path
 
-from . import __version__, api, detect, gamecfg, location, protoset, screen, situation, updater
+from . import __version__, api, blueprints, detect, gamecfg, location, protoset, screen, situation, updater
 from .paths import data_dir
 from .prefs import Prefs, can_autostart
 from .stream import GameStream
@@ -207,6 +208,12 @@ class Core:
         self.screen.start()
         # What the player is doing there, from the telemetry (see situation.py).
         self.steady = situation.Steady()
+        # Blueprints the player receives, from LIVE's Game.log and logbackups (see blueprints.py).
+        self.blueprints = blueprints.Watcher(
+            send=self._send_blueprints, folder=self._live_folder, ready=lambda: bool(self.token),
+            state_path=data_dir() / "blueprints.json", on_error=self._blueprints_error)
+        self.blueprints.set_enabled(self.prefs.get("blueprints"))
+        self.blueprints.start()
 
     # ---------------------------------------------------------------- setup
 
@@ -283,6 +290,28 @@ class Core:
         time.sleep(1.5 if result["needs_admin"] else 0)
         self.scan()
         return result
+
+    # ---------------------------------------------------------------- blueprints
+
+    def _live_folder(self) -> Path | None:
+        """LIVE's folder: blueprints are read there only, whichever channel is chosen."""
+        inst = next((i for i in self.installs if i.channel == "LIVE"), None)
+        return inst.folder if inst else None
+
+    def _send_blueprints(self, live: bool, sessions: list[dict]) -> dict:
+        token = self.token
+        if not token:
+            raise api.ApiError(0, "This PC is not linked.")
+        return api.send_blueprints(token, live, sessions)
+
+    def _blueprints_error(self, e: Exception) -> None:
+        if isinstance(e, api.ApiError) and refused_key(e):
+            self._lost_key(e)
+
+    def set_blueprints(self, on: bool) -> None:
+        """The Blueprints switch on the main view. Turning it on reads every log once."""
+        self.prefs.set("blueprints", bool(on))
+        self.blueprints.set_enabled(bool(on), fresh=True)
 
     # ---------------------------------------------------------------- stream
 
@@ -516,6 +545,7 @@ class Core:
         if self.gamelog:
             self.gamelog.stop()
         self.screen.stop()
+        self.blueprints.stop()
 
     # ---------------------------------------------------------------- status for the window
 
@@ -578,4 +608,5 @@ class Core:
                 "screen_report": self.screen.report(),   # for Settings → Game → Test screen reading; never uploaded
                 "situation": self._situation(frame),
                 "gamelog_error": self.gamelog.error if self.gamelog else None,
+                "blueprints": {**self.blueprints.status(), "live_found": self._live_folder() is not None},
             }

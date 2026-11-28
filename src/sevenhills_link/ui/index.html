@@ -162,6 +162,11 @@
       <div class="srow" style="margin-top:14px"><div class="grow"><div>Share exact position</div><div class="dim" style="font-size:12px">With the debug text on screen (<span class="mono">r_displayinfo 3</span>), where you are on a planet or moon and which way you are heading is worked out on this PC and sent with your place, so the map shows a dot where you are and can point you to a waypoint. In open space your position in the solar system is sent too, so you can save a bookmark there and get the nearest quantum travel point. Seen by those who see your place: your party and, while you share Full, Org Command. Only the latest position is kept.</div></div><button class="switch" id="prefPos" onclick="togglePref('exact_position')" aria-label="Share exact position"><span></span></button></div>
     </div>
 
+    <div class="sec">
+      <div class="display" style="font-size:19px">Blueprints</div>
+      <div class="srow" style="margin-top:8px"><div class="grow"><div>Add my blueprints to 7Net</div><div class="dim" style="font-size:12px">Reads the blueprints you receive from the game's own log on this PC (LIVE only) and adds them on <button class="link" style="font-size:12px" onclick="api('open_link','blueprints')">7hills.space/blueprints</button>. Turning it on reads your current log and all your old ones once. You get a notice on 7Net, and a Discord DM for blueprints you receive while playing.</div><div class="dim" style="font-size:12px;margin-top:4px" id="bpLine"></div></div><button class="switch" id="prefBp" onclick="call('set_blueprints', !(S && S.prefs && S.prefs.blueprints))" aria-label="Add my blueprints to 7Net"><span></span></button></div>
+    </div>
+
     <div class="sec row" style="padding-top:14px;padding-bottom:14px;gap:10px">
       <button class="icon" id="sndPlay" onclick="togglePlay()" aria-label="Play"></button>
       <button class="icon" onclick="stopMusic()" aria-label="Stop"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></button>
@@ -209,6 +214,11 @@
       <div class="srow" style="margin-top:10px"><div class="grow"><div>Place from the screen</div><div class="dim" style="font-size:12px">While you share Full and the game window is in front, the debug text in the top-right corner (<span class="mono">r_displayinfo 3</span> in the game console) is read on this PC. Only the place goes to 7Net.</div></div><button class="btn outline small" id="scrBtn" onclick="toggleScreenTest()">Test screen reading</button></div>
       <div class="mono hidden" id="scrReport" style="font-size:12px;line-height:1.6;margin-top:8px;padding:10px 12px;border:1px solid #2a2a2a;border-radius:6px;white-space:pre-wrap;word-break:break-word"></div>
       <div id="scrCopyRow" style="margin-top:8px;display:none;gap:10px;align-items:center"><button class="btn outline small" id="scrCopy" onclick="copyScreenTest()">Copy text</button><span class="dim" style="font-size:12px" id="scrCopied"></span></div>
+    </div>
+
+    <div class="sec" id="secBlueprints">
+      <div class="label" style="margin-bottom:6px">Blueprints</div>
+      <div class="srow"><div class="grow"><div>Read all old logs</div><div class="dim" style="font-size:12px" id="bpOldHint">Reads every file in LIVE's <span class="mono">logbackups</span> folder again and adds the blueprints 7Net does not have. No Discord DM for these.</div></div><button class="btn outline small" id="bpOldBtn" onclick="readOldBlueprints()">Read all old logs</button></div>
     </div>
 
     <div class="sec" id="secUpdates">
@@ -287,6 +297,30 @@
     if (open) { $('gearBtn').blur(); $('settingsView').focus({ preventScroll: true }) }
     if (open && typeof section === 'string') $(section).scrollIntoView({ block: 'start' })
   }
+  // Settings → Blueprints: read every logbackups file again (only while the switch on the main view is on).
+  let bpAsked = 0
+  function readOldBlueprints() { bpAsked = Date.now(); call('read_old_blueprint_logs') }
+  function paintBlueprints(s) {
+    const b = s.blueprints || {}, on = !!(s.prefs && s.prefs.blueprints)
+    setSwitch('prefBp', on)
+    const last = b.last_added ? ' · last added +' + b.last_added + (b.last_ago !== null && b.last_ago !== undefined ? ' ' + (b.last_ago < 60 ? 'just now' : b.last_ago < 3600 ? Math.round(b.last_ago / 60) + ' min ago' : Math.round(b.last_ago / 3600) + ' h ago') : '') : ''
+    const line = !on ? '' : {
+      no_live: 'LIVE was not found on this PC. Pick it under Settings → Game.',
+      not_linked: 'Link this PC first.',
+      reading: 'Reading your logs' + (b.files_left ? ' · ' + b.files_left + ' old file' + (b.files_left === 1 ? '' : 's') + ' to send' : '') + '…',
+      watching: 'On · following LIVE\'s Game.log' + last,
+      error: 'Could not reach 7Net (' + (b.error || 'no answer') + '). Trying again shortly.',
+    }[b.state] || ''
+    $('bpLine').textContent = line
+    $('bpLine').style.color = on && (b.state === 'error' || b.state === 'no_live') ? 'var(--warn)' : ''
+    $('bpOldBtn').disabled = !on || b.state === 'reading'
+    $('bpOldBtn').style.opacity = on ? 1 : .4
+    const busy = on && (b.state === 'reading' || Date.now() - bpAsked < 3000)
+    $('bpOldBtn').textContent = busy ? 'Reading…' : 'Read all old logs'
+    if (!on) $('bpOldHint').textContent = 'Turn on Blueprints on the main view first.'
+    else $('bpOldHint').innerHTML = 'Reads every file in LIVE\'s <span class="mono">logbackups</span> folder again and adds the blueprints 7Net does not have. No Discord DM for these.'
+  }
+
   // Settings → Game → Test screen reading: what the last look at the game's corner found.
   // It stays on this PC; the place id goes to 7Net, and the position only with Share exact position on.
   let screenTestOpen = false
@@ -478,6 +512,7 @@
     })
     show('shareLinkHint', !s.linked)
 
+    paintBlueprints(s)
     const pr = s.prefs || {}
     setSwitch('prefStart', pr.start_with_windows); setSwitch('prefTray', pr.tray); setSwitch('prefMusic', pr.play_on_start); setSwitch('prefPos', pr.exact_position)
     $('prefStart').disabled = !s.can_autostart

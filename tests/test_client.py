@@ -109,14 +109,14 @@ def test_sound_and_prefs_survive_restart(tmp_path, monkeypatch):
     assert c.status()["sound"] == {"muted": False, "volume": 0.1, "repeat": False, "stopped": False}
     c.set_sound(stopped=True)
     assert c.status()["prefs"] == {"start_with_windows": True, "tray": True, "play_on_start": True, "install_declined": False,
-                                  "exact_position": True}      # the exact position is on until the member turns it off
+                                  "exact_position": True, "blueprints": False}      # the exact position is on until the member turns it off; blueprints are off until turned on
     c.prefs.set("play_on_start", False)
     c.prefs.set("start_with_windows", False)          # no registry outside the packaged exe
     c.set_sound(muted=True, volume=1.7)
     c2 = core_mod.Core()
     assert c2.sound_muted and c2.sound_volume == 1.0 and c2.sound_stopped
     assert c2.prefs.as_dict() == {"start_with_windows": False, "tray": True, "play_on_start": False, "install_declined": False,
-                                  "exact_position": True}
+                                  "exact_position": True, "blueprints": False}
 
 
 def test_chosen_game_path_wins(tmp_path, monkeypatch):
@@ -335,3 +335,34 @@ def test_a_401_that_is_not_from_7net_keeps_the_key(tmp_path, monkeypatch):
     monkeypatch.setattr(core_mod.api, "get_settings", seven_net)
     c.refresh_settings(force=True)
     assert c.token is None and calls == ["forget"]
+
+
+def test_blueprints_switch_is_off_until_turned_on(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    from sevenhills_link import core as core_mod
+    c = core_mod.Core()
+    try:
+        assert c.status()["blueprints"]["state"] == "off" and not c.blueprints.enabled
+        c.set_blueprints(True)
+        assert c.prefs.get("blueprints") and c.blueprints.enabled
+        assert core_mod.Core().blueprints.enabled          # remembered across restarts
+        c.set_blueprints(False)
+        assert c.status()["blueprints"]["state"] == "off" and not c.prefs.get("blueprints")
+    finally:
+        c.stop()
+
+
+def test_blueprints_are_read_from_live_only(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    from sevenhills_link import core as core_mod, detect
+    c = core_mod.Core()
+    try:
+        c.installs = [detect.Install("PTU", tmp_path / "PTU")]
+        c.channel = "PTU"
+        assert c._live_folder() is None
+        c.installs.append(detect.Install("LIVE", tmp_path / "LIVE"))
+        assert c._live_folder() == tmp_path / "LIVE"       # PTU stays the chosen channel
+    finally:
+        c.stop()

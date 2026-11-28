@@ -17,6 +17,7 @@ SITE = "https://www.7hills.space"
 # The org's channels, as on the 7Net public site (lib/cms.ts). Only these open from the window.
 LINKS = {
     "site": SITE,
+    "blueprints": SITE + "/blueprints",
     "discord": "https://discord.gg/7hills",
     "youtube": "https://www.youtube.com/@7hillsindustries",
     "spotify": "https://open.spotify.com/artist/2Y8asDjzVsVYEUFS1xnyk9",
@@ -112,10 +113,20 @@ class JsApi:
         return self.status()
 
     def set_pref(self, key, value):
+        if str(key) == "blueprints":
+            return self.set_blueprints(value)
         if str(key) in DEFAULTS:
             self._core.prefs.set(str(key), bool(value))
             if str(key) == "exact_position":
                 self._core.tracker.share_position = bool(value)
+        return self.status()
+
+    def set_blueprints(self, on):
+        self._core.set_blueprints(bool(on))
+        return self.status()
+
+    def read_old_blueprint_logs(self):
+        self._core.blueprints.read_all()
         return self.status()
 
     def open_link(self, key):
