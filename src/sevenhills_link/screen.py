@@ -147,7 +147,12 @@ class ScreenReader:
         self._course: int | None = None                    # the last course, whole degrees
         self.position: dict | None = None                  # the last position that counted, for "Test screen reading"
         self._space_prev: tuple[dict, float] | None = None # the last position in the system's frame read, and when
-        self.space: dict | None = None                     # the last one that counted: {"x", "y", "z" (km), "at"}
+        self.space: dict | None = None                     # the last one that counted: {"sys", "x", "y", "z" (km), "at"}
+        # Which solar system a SolarSystem zone line belongs to (0.9.1). The numbers on that line do
+        # not say; the number in its name does, and it is learnt whenever the same screen also names
+        # a place we know. Game.log is not asked: in Pyro and Nyx it says nothing, and the last place
+        # it gave can be hours old and in another system. Kept for the session.
+        self._system_of_zone: dict[str, str] = {}
         self._last: str | None = None
         self._ship_last: str | None = None                 # the ship the look before this one named
         self.ship: str | None = None                       # the ship two looks agreed on, for "Test screen reading"
@@ -189,21 +194,25 @@ class ScreenReader:
 
     # ------------------------------------------------------------ work
 
-    def _clear(self) -> None:
+    def _clear(self, keep_space: bool = False) -> None:
+        """Forget what the screen said. `keep_space`: the debug text is still there but names no
+        place we know (deep space), so the position in the solar system's frame stays."""
         self.place_id = None
         self._last = None
         self._pos_prev = None
         self._course_from = None
         self._course = None
         self.position = None
-        self._space_prev = None
-        self.space = None
+        if not keep_space:
+            self._space_prev = None
+            self.space = None
         self._ship_last = None
         self.ship = None
         with self.tracker._lock:
             self.tracker.screen = None
             self.tracker.screen_pos = None
-            self.tracker.screen_space = None
+            if not keep_space:
+                self.tracker.screen_space = None
             self.tracker.screen_ship = None
 
     def _look_position(self, text: str | None, now: float) -> dict | None:
@@ -233,11 +242,16 @@ class ScreenReader:
                 self.tracker.screen_pos = dict(self.position)
         return pos
 
-    def _look_space(self, text: str | None, now: float) -> dict | None:
+    def _look_space(self, text: str | None, now: float, pid: str | None = None) -> dict | None:
         """The position in the solar system's frame this reading gives (position.system_position).
-        It counts, and is handed to the tracker, once it lies close to the reading before it;
-        the tracker sends it only when the member has turned on "Share exact position"."""
+        It counts, and is handed to the tracker, once it lies close to the reading before it and
+        the system it is in is known from the screen itself (`pid`: the place this same reading
+        names); the tracker sends it only when the member has turned on "Share exact position"."""
         sp = position.system_position(text)
+        if sp:
+            if pid and sp["zone"]:
+                self._system_of_zone[sp["zone"]] = self.places.system_of(pid)
+            sp["sys"] = self._system_of_zone.get(sp["zone"])
         prev, self._space_prev = self._space_prev, ((sp, now) if sp else None)
         if not sp:
             if self.space and now - self.space["at"] > STALE_S:
@@ -245,8 +259,15 @@ class ScreenReader:
                 with self.tracker._lock:
                     self.tracker.screen_space = None
             return None
-        if prev and position.space_apart_km(prev[0], sp) <= SPACE_SLACK_KM + SPACE_SPEED_KMS * max(0.0, now - prev[1]):
-            self.space = {"x": sp["x"], "y": sp["y"], "z": sp["z"], "at": now}
+        if not sp["sys"]:
+            # Which system is not known yet (no place has been read beside this zone): not sent.
+            if self.space:
+                self.space = None
+                with self.tracker._lock:
+                    self.tracker.screen_space = None
+            return sp
+        if prev and prev[0].get("zone") == sp["zone"] and position.space_apart_km(prev[0], sp) <= SPACE_SLACK_KM + SPACE_SPEED_KMS * max(0.0, now - prev[1]):
+            self.space = {"sys": sp["sys"], "x": sp["x"], "y": sp["y"], "z": sp["z"], "at": now}
             with self.tracker._lock:
                 self.tracker.screen_space = dict(self.space)
         return sp
@@ -339,7 +360,7 @@ class ScreenReader:
         pid = self.place_of(seen) if seen["block"] else None
         pos = self._look_position(text, time.time()) if seen["block"] else None
         ship = self._look_ship(seen, time.time()) if seen["block"] else None
-        space = self._look_space(text, time.time()) if seen["block"] else None
+        space = self._look_space(text, time.time(), pid) if seen["block"] else None
         self.last = {"at": time.time(), "ship": ship, "space": space, "position": {**{k: pos[k] for k in ("body", "lat", "lon", "alt", "checked")}, "hdg": self._course} if pos else None, "size": list(size) if size else None, "scale": scale, "prepared": prep, "ms": ms,
                      "lines": len([x for x in (text or "").splitlines() if x.strip()]),
                      "block": seen["block"], "zones": seen["zones"][:6], "location": seen["location"] or seen["lz"],
@@ -359,7 +380,7 @@ class ScreenReader:
                 with self.tracker._lock:
                     self.tracker.screen = {"place_id": pid, "at": self._at}
             elif self.place_id:
-                self._clear()      # twice in a row the block names no place we know: the old one is over
+                self._clear(keep_space=True)      # twice in a row the block names no place we know: the old one is over
         self._last = pid
         return pid
 

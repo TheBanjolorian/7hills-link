@@ -197,7 +197,9 @@ def test_nothing_about_other_players_or_positions_is_sent():
             continue
         text = json.dumps(snap)
         assert "PartyMember" not in text and "TestPilot" not in text
-        assert set(snap) == {"place_id", "confidence", "source", "armistice", "shard", "raw_id", "jurisdiction", "transit", "event"}
+        # age_s (0.9.1): how long the Game.log place has stood, a number of seconds.
+        assert set(snap) - {"age_s"} == {"place_id", "confidence", "source", "armistice", "shard", "raw_id", "jurisdiction", "transit", "event"}
+        assert isinstance(snap.get("age_s", 0), int)
         assert snap["place_id"] in PLACES.by_id
         if snap["transit"]:
             assert set(snap["transit"]) == {"from", "to", "to_label", "state", "since"}
