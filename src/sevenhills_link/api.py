@@ -115,6 +115,12 @@ def ingest(token: str, frame: dict | None, events: list[str], location=_UNSET) -
     return _call("POST", "/api/telemetry/ingest", body, token=token)
 
 
+def send_blueprints(token: str, live: bool, sessions: list[dict]) -> dict:
+    """Received Blueprint lines from LIVE's Game.log (blueprints.py). live: seen as they were written."""
+    body = {"client_version": __version__, "live": bool(live), "sessions": sessions}
+    return _call("POST", "/api/link/blueprints", body, token=token, timeout=30)
+
+
 def get_settings(token: str) -> dict:
     return _call("GET", "/api/telemetry/device/settings", token=token)
 
