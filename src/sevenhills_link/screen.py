@@ -397,6 +397,12 @@ class ScreenReader:
         spot = None
         for name in (seen.get("location"), seen.get("lz")):
             pid = self.places.named(name) if name else None
+            if not pid and name:
+                # A name the place list does not have still says where it is (0.9.3): out at a
+                # gas cloud in Nyx the line reads "Nyx_TSG_QVExtractionStation_005" and no zone
+                # names the system, so without this the screen placed you nowhere and the last
+                # place from Game.log (another system) stood.
+                pid = self.places.hint(name)
             if not pid:
                 continue
             if self.places.is_spot(pid):

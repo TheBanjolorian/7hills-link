@@ -287,3 +287,28 @@ def test_a_place_from_game_log_carries_its_age_and_a_screen_place_does_not():
     r.look(OPEN_SPACE); r.look(OPEN_SPACE)
     snap = t.snapshot()
     assert snap["source"] == "screen" and "age_s" not in snap
+
+
+# ---- 0.9.3: an unknown name on the location line still says which system (seen in Nyx, 2026-11-28)
+
+NYX_GAS_CLOUD = """Zone: AEGS_Idris_m_960434414469 Pos: -1.91m -11.22m 21.06m
+Zone: tsg_gascloud_005 Pos: 120.5km -33.1km 2.2km
+Zone: SolarSystem_926901610001 Pos: 27106.1000km 16034847.7000km -1300.00m
+Zone: Root Pos: 27106.1000km 16034847.7000km -1300.00m
+Current player location : Nyx_TSG_QVExtractionStation_005  (LZ : Nyx_TSG_QVExtractionStation_005)
+No Current Planet"""
+
+
+def test_a_station_the_place_list_lacks_still_places_you_in_its_system():
+    r, t = reader(True)
+    t.system, t.body, t._body_by = "stanton", "stanton/hurston", "name"   # what Game.log last said
+    assert r.look(NYX_GAS_CLOUD) == "nyx"
+    r.look(NYX_GAS_CLOUD)
+    snap = t.snapshot()
+    assert snap["place_id"] == "nyx" and snap["source"] == "screen"
+    assert snap["space"] == {"sys": "nyx", "x": 27106.1, "y": 16034847.7, "z": -1.3}
+
+
+def test_the_location_line_as_the_screen_shows_it_with_the_underscores_lost():
+    r, _ = reader(True)
+    assert r.look(NYX_GAS_CLOUD.replace("Nyx_TSG_QVExtractionStation_005", "Nyx•TS QVExtractionStation 005").replace("tsg_gascloud_005", "tsg_gascloud 005")) == "nyx"
