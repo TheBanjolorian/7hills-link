@@ -366,7 +366,8 @@ class ScreenReader:
         self.last = {"at": time.time(), "ship": ship, "space": space, "position": {**{k: pos[k] for k in ("body", "lat", "lon", "alt", "checked")}, "hdg": self._course} if pos else None, "size": list(size) if size else None, "scale": scale, "prepared": prep, "ms": ms,
                      "lines": len([x for x in (text or "").splitlines() if x.strip()]),
                      "block": seen["block"], "zones": seen["zones"][:6], "location": seen["location"] or seen["lz"],
-                     "place": pid, "error": None}
+                     "place": pid, "error": None,
+                     "cut": position.cut_at_edge(text) if seen["block"] else False}
         if not pid:
             self.way = (self.way + 1) % len(WAYS)
         if not seen["block"]:

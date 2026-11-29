@@ -335,3 +335,77 @@ def test_the_share_switch_survives_a_reset_and_a_server_join():
     r2.look(ON_FOOT); r2.look(ON_FOOT)
     assert "pos" not in t2.snapshot()                # off stays off
     assert r2.report()["sending"] is False
+
+
+# A PTU 5.0 screen on Nyx I, 2026-11-29: the game ran windowed at the screen's own size, so
+# the last character of every line of the block lay outside the screen. {u} is what was left
+# of the last "km", {m} of the last "m". Session and server lines are not kept here.
+CUT_AT_EDGE = """Zone: TMBL_Cyclone_883357600144 Pos: -0.45m 0.47m 0.77{m}
+Zone: nyx1 Pos: -461.2609km -888.8961km 25.6973{u}
+Zone: SolarSystem_881311687118 Pos: 6468576.1063km -3793776.9664km 25.6973{u}
+Zone: Root Pos: 6468576.1063km -3793776.9664km 25.6973{u}
+Planet:nyx1  (Load Complete
+CamPos Planet Zone: -461260.883950 -888896.105346 25697.27669
+Radius: 1000000.000000 ElevationUnderCam: 1775.375000 Altitude 2.16477
+XYPos: -518914.275546 28909.202136 Page: 3 (-Y"""
+
+
+@pytest.mark.parametrize("u, m", [("km", "m"), ("kn", "n"), ("k", ""), ("kr", ""), ("k|", "r"), ("", ""), ("kI", "I")])
+def test_a_unit_cut_off_at_the_screen_edge_is_worked_out_from_the_decimals(u, m):
+    text = CUT_AT_EDGE.format(u=u, m=m)
+    p = position.body_position(text, PLACES)
+    assert p and p["body"] == "nyx/nyx-i"
+    assert p["lat"] == pytest.approx(1.47, abs=0.002) and p["lon"] == pytest.approx(-117.425, abs=0.002)
+    assert p["alt"] == pytest.approx(1778, abs=3) and p["checked"] == ["distance", "side"]
+    s = position.system_position(text)
+    assert s and (s["x"], s["y"], s["z"]) == (6468576.1, -3793777.0, 25.7) and s["checked"] == ["root"]
+    assert position.cut_at_edge(text) is (u not in ("km", "kn"))
+    # the vehicle's own line: two decimals, so metres
+    assert position.zone_positions(text)[0] == ("TMBL_Cyclone_883357600144", (-0.45, 0.47, 0.77))
+
+
+def test_a_cut_line_that_lost_a_digit_too_is_still_no_position():
+    for left in ("25.697", "25.69", "25.", "25", "25.69731"):
+        text = CUT_AT_EDGE.replace("25.6973{u}", left).format(m="m")
+        assert position.body_position(text, PLACES) is None
+        assert position.system_position(text) is None
+    # a whole line is never touched by the rule for cut ones
+    whole = CUT_AT_EDGE.format(u="km", m="m")
+    assert position.cut_at_edge(whole) is False
+    assert position.cut_at_edge(ON_FOOT) is False
+
+
+def test_the_window_is_told_when_the_text_is_cut_at_the_edge():
+    r, t = reader(True)
+    r.look(CUT_AT_EDGE.format(u="k", m=""))
+    assert r.last["cut"] is True and r.last["place"] == "nyx/nyx-i"
+    r.look(CUT_AT_EDGE.format(u="kr", m=""))
+    snap = t.snapshot()
+    assert snap["pos"]["body"] == "nyx/nyx-i" and snap["space"]["sys"] == "nyx"
+    assert snap["ship"] == "TMBL_Cyclone_883357600144"
+    r.look(ON_FOOT)
+    assert r.last["cut"] is False
+
+
+# Near the plane through the body's middle the last number is small and written in metres.
+# With its unit cut off it has two decimals, and so has a kilometre number that lost two
+# digits as well: only the camera's line, or a four-decimal number elsewhere in the block,
+# tells them apart.
+LOW_Z = """Zone: nyx1 Pos: -461.2609km -889.2670km 512.33
+Zone: SolarSystem_881311687118 Pos: 6468576.1063km -3793776.9664km 512.33
+Zone: Root Pos: 6468576.1063km -3793776.9664km 512.33
+{cam}Radius: 1000000.000000 ElevationUnderCam: 1775.375000 Altitude 2.16477
+XYPos: -518914.275546 28909.202136 Page: 3 (-Y"""
+
+
+def test_a_cut_metre_number_counts_only_when_something_confirms_it():
+    cam = "CamPos Planet Zone: -461260.883950 -889267.012346 512.3312\n"
+    p = position.body_position(LOW_Z.format(cam=cam), PLACES)
+    assert p and p["body"] == "nyx/nyx-i" and p["lat"] == pytest.approx(0.029, abs=0.002)
+    # no camera line and no four-decimal number in the block: it could be 512 km cut short
+    assert position.body_position(LOW_Z.format(cam=""), PLACES) is None
+    assert position.system_position(LOW_Z.format(cam=cam)) is None
+    # the camera's line says something else: the guess is wrong
+    wrong = "CamPos Planet Zone: -461260.883950 -889267.012346 512331.2\n"
+    assert position.body_position(LOW_Z.format(cam=wrong), PLACES) is None
+    assert position.cam_position(cam) == (-461260.88395, -889267.012346, 512.3312)

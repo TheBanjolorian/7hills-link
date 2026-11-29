@@ -351,6 +351,7 @@
       return lines.join('\n')
     }
     lines.push('Debug text: found · zones: ' + (l.zones || []).join(', '))
+    if (l.cut) lines.push('The debug text is cut off at the right edge of the screen: run the game borderless or fullscreen so the whole text shows. The last number of a line is worked out from what is left.')
     if (l.location) lines.push('Location line: ' + l.location)
     lines.push(l.place ? 'Place: ' + (l.place_name || l.place) + ' (' + l.place + ')' : 'Place: none of these names is on the place list yet')
     if (l.ship) lines.push('Ship: ' + l.ship + ' (you are inside it; sent with your place so 7Net can group the crew)')

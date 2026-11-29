@@ -50,9 +50,14 @@ import re
 _NUM = r"([-−–—~]?)\s?([0-9øØOo]+(?:[.,]\s?[0-9øØOo]+)?)\s?(km|krn|kn|k\s?m|m|n)\b"
 RE_ZONE_POS = re.compile(r"Z[o0]ne\s*[^\w\s-]?\s*(\S.*?)\s+P[o0]s\s*[^\w\s-]?\s*(.*)$", re.I)
 RE_NUM = re.compile(_NUM, re.I)
+# What is left of a line after its two whole numbers: one more number with a decimal point,
+# then at most three characters of a damaged unit ("k", "kr", "k|") and nothing else.
+RE_CUT = re.compile(r"\s*([-−–—~]?)\s?([0-9øØOo]+[.,]\s?[0-9øØOo]+)\s?[^\s0-9]{0,3}\s*$")
 _PLAIN = r"([-−–—~]?\s?[0-9øØOo]+(?:[.,][0-9øØOo]+)?)"
 # The colon after a word can come back as any mark ("ElevationUnderCam?").
 RE_RADIUS = re.compile(r"Radius\s*[^\w\s-]?\s*" + _PLAIN + r".*?Elevati[o0]nUnderCam\s*[^\w\s-]?\s*" + _PLAIN + r".*?Altitude\s*[^\w\s-]?\s*" + _PLAIN, re.I)
+RE_CAMPOS = re.compile(r"CamP[o0]s\s+Planet\s+Z[o0]ne\s*[^\w\s-]?\s*" + _PLAIN + r"\s+" + _PLAIN + r"\s+" + _PLAIN, re.I)
+CAM_SLACK_M = 100.0      # how far the camera's line may lie from a zone line whose unit was cut off
 RE_PAGE = re.compile(r"Page\s*[:;.]?\s*\S+\s*[(\[{]\s*([-+−–—~])\s*([XYZ])\s*[)\]}]?", re.I)
 
 TOLERANCE = 0.002        # the distance check: 0.2 % of the radius (about 500 m on a moon)
@@ -74,14 +79,46 @@ def _plain(s: str) -> float | None:
     return -v if neg else v
 
 
-def zone_positions(text: str | None) -> list[tuple[str, tuple[float, float, float]]]:
-    """Every "Zone: NAME Pos: x y z" line that has three numbers, as (name, metres)."""
+def _cut_last(tail: str, found: list) -> tuple[str, str, str] | None:
+    """The third number of a zone line whose unit was cut off at the screen's right edge.
+
+    The block is drawn against the right edge, and in windowed mode at the screen's own size
+    the window's frame pushes the last character of every line outside it: "25.6973km" is
+    then read as "25.6973k", "25.6973kr" or "25.6973". The game writes metres with two
+    decimals and kilometres with four, so the number alone says which it is. Anything else
+    (a digit lost too) is no number.
+
+    Four decimals can only be kilometres. Two decimals are metres only when no more than the
+    unit is gone: a kilometre number that lost two digits as well looks the same and would
+    be 1000 times too small. So _zone_lines keeps a "metres" guess only when another line of
+    the same block shows four decimals (every line is cut by the same width), and
+    body_position also holds a cut line against the "CamPos Planet Zone:" line.
+    """
+    if len(found) != 2:
+        return None
+    m = RE_CUT.match(tail[found[1].end():])
+    if not m:
+        return None
+    decimals = len(re.sub(r"\s", "", m.group(2)).replace(",", ".").partition(".")[2])
+    unit = {2: "m", 4: "km"}.get(decimals)
+    return (m.group(1), m.group(2), unit) if unit else None
+
+
+def _zone_lines(text: str | None, unsure: bool = False) -> list[tuple[str, tuple[float, float, float], str | None]]:
+    """Every "Zone: NAME Pos: x y z" line that has three numbers, as (name, metres, the unit
+    worked out for a last number whose own was cut off: "km", "m" or None for a whole line).
+    A "m" guess is left out unless the block shows that only units are cut (see _cut_last);
+    `unsure` keeps it, for a caller that has another way to check it."""
     out = []
     for line in (text or "").splitlines():
         m = RE_ZONE_POS.search(line.strip())
         if not m:
             continue
-        nums = RE_NUM.findall(m.group(2))
+        found = list(RE_NUM.finditer(m.group(2)))
+        nums = [f.groups() for f in found]
+        last = _cut_last(m.group(2), found)
+        if last:
+            nums.append(last)
         if len(nums) != 3:
             continue
         xyz = []
@@ -94,8 +131,34 @@ def zone_positions(text: str | None) -> list[tuple[str, tuple[float, float, floa
                 v *= 1000.0
             xyz.append(-v if sign else v)
         if len(xyz) == 3:
-            out.append((m.group(1), (xyz[0], xyz[1], xyz[2])))
+            out.append((m.group(1), (xyz[0], xyz[1], xyz[2]), last[2] if last else None))
+    if not unsure and not any(cut == "km" for _, _, cut in out):
+        out = [line for line in out if line[2] != "m"]
     return out
+
+
+def zone_positions(text: str | None) -> list[tuple[str, tuple[float, float, float]]]:
+    """Every "Zone: NAME Pos: x y z" line that has three numbers, as (name, metres)."""
+    return [(name, xyz) for name, xyz, _ in _zone_lines(text)]
+
+
+def cut_at_edge(text: str | None) -> bool:
+    """Whether the block's lines are cut off at the right edge of the screen (a zone line's
+    last unit had to be worked out). The window then says so: borderless or fullscreen
+    shows the whole text."""
+    return any(cut for _, _, cut in _zone_lines(text, unsure=True))
+
+
+def cam_position(text: str | None) -> tuple[float, float, float] | None:
+    """The "CamPos Planet Zone: x y z" line: the same spot as the planet's zone line, in
+    metres and without units, so a cut right edge costs it decimals but never a unit."""
+    for line in (text or "").splitlines():
+        m = RE_CAMPOS.search(line)
+        if m:
+            vals = [_plain(g) for g in m.groups()]
+            if None not in vals:
+                return vals[0], vals[1], vals[2]   # type: ignore[return-value]
+    return None
 
 
 def radius_line(text: str | None) -> tuple[float, float, float] | None:
@@ -135,10 +198,20 @@ def body_position(text: str | None, places) -> dict | None:
     if not rad:
         return None
     radius, elevation, altitude = rad
-    for name, (x, y, z) in zone_positions(text):
+    lines = _zone_lines(text, unsure=True)
+    narrow = any(c == "km" for _, _, c in lines)     # only units are cut: a two-decimal number is metres
+    cam = cam_position(text)
+    for name, (x, y, z), cut in lines:
         pid = places.named(name) or places.hint(name)
         if not pid or places.kind(pid) not in ("planet", "moon"):
             continue
+        if cut:
+            # A unit that was worked out: the camera's line must say the same where it was read,
+            # and without it a "metres" guess needs the block to show that only units are cut.
+            if cam and max(abs(a - b) for a, b in zip((x, y, z), cam)) > CAM_SLACK_M:
+                return None
+            if cut == "m" and not (cam or narrow):
+                return None
         lat, lon, dist = lat_lon(x, y, z)
         if dist <= 0 or dist > radius * MAX_ALT_FACTOR:
             return None
