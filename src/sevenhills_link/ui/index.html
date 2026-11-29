@@ -123,6 +123,7 @@
       </div>
       <div class="steps" style="margin-top:18px" id="steps"></div>
       <div class="dim hidden" style="font-size:12px;margin-top:10px" id="screenLine"></div>
+      <div class="dim hidden" style="font-size:12px;margin-top:6px" id="teleLine">No telemetry from the game: your place and blueprints are still sent. Health, seat and ship state are not.</div>
 
       <div class="notice gold hidden" id="linkCard">
         <div class="display" style="font-size:19px">Link this PC to 7Net</div>
@@ -407,19 +408,30 @@
   }
   function updAction() { const u = (S && S.update) || {}; if (u.state === 'error') checkNow(); else call('update_now') }
 
-  // The data path: each step is green, or the first one that is not decides the headline.
+  // Three boxes, each on its own (0.10.2): the game is found, 7Net gets what this PC sends,
+  // and the game sends telemetry. Before, Telemetry and Connected stood between Game and 7Net
+  // and a game without telemetry made the whole row look dead, although the place from
+  // Game.log and the screen, and the blueprints, need no telemetry.
   function pathOf(s) {
-    const steps = [
-      { name: 'Game', ok: s.game_found, bad: 'y', head: 'Star Citizen not found' },
-      { name: 'Telemetry', ok: s.cfg_ok && s.env_ok !== false, bad: 'r', head: 'Telemetry is off' },
-      { name: 'Connected', ok: s.game_connected, bad: 'y', head: s.needs_restart ? 'Restart Star Citizen' : (s.proto_error ? 'Game connection failed' : 'Start the game and load in') },
-      { name: '7Net', ok: s.linked && !s.upload_error && s.last_upload_ago !== null, bad: !s.linked ? 'y' : s.upload_error ? 'r' : 'y',
-        head: !s.linked ? 'Link this PC' : s.upload_error ? '7Net: ' + s.upload_error : 'Waiting for game data' },
-    ]
-    if (s.proto_error && !s.game_connected) steps[2].bad = 'r'
-    let blocked = -1
-    steps.forEach((st, i) => { st.color = blocked >= 0 ? 'x' : st.ok ? 'g' : st.bad; if (!st.ok && blocked < 0) blocked = i })
-    return { steps, head: blocked < 0 ? { text: 'Live on 7Net', color: 'g' } : { text: steps[blocked].head, color: steps[blocked].bad } }
+    const sent = s.last_upload_ago !== null && s.last_upload_ago !== undefined
+    const cfgOn = s.cfg_ok && s.env_ok !== false
+    const net = { name: '7Net', ok: s.linked && !s.upload_error && sent, bad: s.linked && s.upload_error ? 'r' : 'y' }
+    // Red: the game runs and sends none, it is switched off, or it could not be read from the exe.
+    // Grey: nothing to say yet, the game is not running.
+    const tele = { name: 'Telemetry', ok: s.game_connected, bad: s.place_only || s.proto_error || (s.game_found && !cfgOn) ? 'r' : 'x' }
+    const steps = [{ name: 'Game', ok: s.game_found, bad: 'y' }, net, tele]
+    steps.forEach(st => { st.color = st.ok ? 'g' : st.bad })
+    let head
+    if (!s.game_found) head = { text: 'Star Citizen not found', color: 'y' }
+    else if (!s.linked) head = { text: 'Link this PC', color: 'y' }
+    else if (s.upload_error) head = { text: '7Net: ' + s.upload_error, color: 'r' }
+    else if (s.game_connected) head = sent ? { text: 'Live on 7Net', color: 'g' } : { text: 'Waiting for game data', color: 'y' }
+    else if (s.place_only) head = sent ? { text: 'Live on 7Net \u00b7 place only', color: 'g' } : { text: 'Waiting for game data', color: 'y' }
+    else if (!cfgOn) head = { text: 'Telemetry is off', color: 'r' }
+    else if (s.needs_restart) head = { text: 'Restart Star Citizen', color: 'y' }
+    else if (s.proto_error) head = { text: 'Game connection failed', color: 'r' }
+    else head = { text: 'Start the game and load in', color: 'y' }
+    return { steps, head }
   }
 
   function render(s) {
@@ -482,6 +494,7 @@
     }[s.screen]
     show('screenLine', !!scr)
     $('screenLine').textContent = scr || ''
+    show('teleLine', !!s.place_only)
     renderScreenTest(s)
     $('steps').innerHTML = p.steps.map(st => '<span><span class="bub ' + st.color + '"></span>' + esc(st.name) + '</span>').join('') + (extra ? '<span style="margin-left:auto">' + esc(extra) + '</span>' : '')
 
