@@ -307,7 +307,7 @@ def test_something_in_a_space_of_the_root_line_does_not_cost_the_position():
     between two numbers into a character. The SolarSystem line is whole and every character
     of the Root line's numbers says the same, so the two still agree."""
     img = Image.open(DATA / "debug_numbers_nebula.png").convert("RGB")
-    _scribble(img, 537, 66)                                    # the space after the Root line's first number
+    _scribble(img, 545, 66)                                    # the space after the Root line's first number
     found = numbers_in(img.tobytes("raw", "BGRX"), *img.size)
     assert found and found["system"] == "-13499930.5501km -23382702.7140km -35.5364km"
 
@@ -327,7 +327,7 @@ def test_something_in_the_spaces_of_both_lines():
     line. Read as a character it would glue two numbers together; set aside as "something
     there", the numbers stand."""
     img = Image.open(DATA / "debug_numbers_nebula.png").convert("RGB")
-    _scribble(img, 537, 53)
-    _scribble(img, 657, 66)
+    _scribble(img, 545, 53)
+    _scribble(img, 545, 66)
     found = numbers_in(img.tobytes("raw", "BGRX"), *img.size)
     assert found and found["system"] == "-13499930.5501km -23382702.7140km -35.5364km"
