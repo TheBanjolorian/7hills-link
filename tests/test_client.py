@@ -366,3 +366,66 @@ def test_blueprints_are_read_from_live_only(tmp_path, monkeypatch):
         assert c._live_folder() == tmp_path / "LIVE"       # PTU stays the chosen channel
     finally:
         c.stop()
+
+
+def _place_only_core(tmp_path, monkeypatch, running: bool, stream=None):
+    """A linked core whose game sends no telemetry, with a place already known from Game.log."""
+    import threading, time
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    from sevenhills_link import core as core_mod
+    sent = []
+    monkeypatch.setattr(core_mod.api, "ingest", lambda token, frame, events, **kw: sent.append((frame, events, kw)))
+    c = core_mod.Core()
+    monkeypatch.setattr(c, "scan", lambda: None)
+    monkeypatch.setattr(c, "ensure_stream", lambda: None)
+    monkeypatch.setattr(c, "refresh_settings", lambda force=False: None)
+    monkeypatch.setattr(c, "_game_running", lambda now: running)
+    c.token, c.stream = "7hl_test", stream
+    c.tracker.system = "stanton"
+    t = threading.Thread(target=c.run, daemon=True); t.start()
+    time.sleep(0.8)
+    c.stop(); t.join(2)
+    return c, sent
+
+
+def test_the_place_is_sent_when_the_game_runs_without_telemetry(tmp_path, monkeypatch):
+    # No stream at all: the telemetry definitions could not be read from the exe.
+    c, sent = _place_only_core(tmp_path, monkeypatch, running=True)
+    assert sent and c.place_only is True
+    frame, events, kw = sent[0]
+    assert frame is None and events == []                     # no frame is made up
+    assert kw["location"]["place_id"] == "stanton" and kw["location"]["state"] is None
+    assert c.status()["place_only"] is True and c.status()["game_connected"] is False
+
+
+def test_a_stream_that_went_quiet_does_not_send_its_old_frame(tmp_path, monkeypatch):
+    class Quiet:
+        connected = False
+        def pending(self, since): return True, True
+        def peek(self): return {"actor": {"vitals": {"health": {"current": 1, "max": 100}}}}
+        def take(self): raise AssertionError("the old frame must stay where it is")
+        def stop(self): pass
+    c, sent = _place_only_core(tmp_path, monkeypatch, running=True, stream=Quiet())
+    assert sent and all(frame is None for frame, _, _ in sent)
+
+
+def test_nothing_is_sent_when_the_game_is_closed(tmp_path, monkeypatch):
+    c, sent = _place_only_core(tmp_path, monkeypatch, running=False)
+    assert sent == [] and c.place_only is False
+
+
+def test_game_running_is_the_chosen_channels_game(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    from sevenhills_link import core as core_mod
+    c = core_mod.Core()
+    live, ptu = tmp_path / "StarCitizen" / "LIVE", tmp_path / "StarCitizen" / "PTU"
+    live.mkdir(parents=True); ptu.mkdir(parents=True)
+
+    class Inst:
+        folder = ptu
+    monkeypatch.setattr(c, "current", lambda: Inst())
+    monkeypatch.setattr(core_mod.detect, "running_game_folders", lambda: [live])
+    assert c._game_running(100.0) is False
+    monkeypatch.setattr(core_mod.detect, "running_game_folders", lambda: [ptu])
+    assert c._game_running(101.0) is False                    # read again only every few seconds
+    assert c._game_running(100.0 + core_mod.RUNNING_EVERY) is True
