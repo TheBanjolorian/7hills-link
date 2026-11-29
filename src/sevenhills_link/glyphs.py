@@ -71,6 +71,9 @@ BRIGHT = 200             # darkest colour of the white text is 230 and up; a sky
 # screens: 0.82 and up on a dark picture, down to 0.5 with cloud, leaves or a hologram behind
 # it. No number is believed for its score alone: every one is held against a second line
 # (SolarSystem = Root, planet = CamPos, Radius = the planet's distance from the middle).
+OFF = 2                  # in how many places the SolarSystem and the Root line may differ ...
+OFF_BELOW = 0.65         # ... when the differing character matched its shape less well than this
+OFF_SURE = 0.80          # ... and the one on the whole line at least this well
 UNSURE = 0.45            # below this a shape is no character of a number at all ("?")
 MIN_SCORE = 0.50
 CAM_SLACK_M = 100.0      # how far the camera's line may lie from the planet's zone line (position.py uses the same)
@@ -89,7 +92,7 @@ _S = r"[ ?]"             # between two numbers: a space, or a space with somethi
 # number that follows is then not taken for a positive one. Between two numbers there is one
 # place for the space, so a lost sign there gives itself away the same way.
 RE_ZONE = re.compile(rf"{_W}{{4}} ({_N}{_S}{_N}{_S}{_N})$")                               # "Pos: N N N"
-RE_ROOT_WORDS = re.compile(rf"(?:^|{_S}){_W}{{5}}{_S}{_W}{{4}}{_S}{_W}{{4}} $")                # "Zone: Root Pos: "
+RE_ROOT_WORDS = re.compile(rf"(?:^|{_S}){_W}{{5}}{_S}{_W}{{4}}{_S}{_W}{{4}}{_S}$")                # "Zone: Root Pos: "
 RE_CAM = re.compile(rf"{_W}{{5}} ({_SIX}){_S}({_SIX}){_S}({_SIX})$")                          # "... Zone: N N N": the one line that ends in three such numbers
 RE_RADIUS = re.compile(rf"{_W}{{7}} ({_SIX}){_S}{_W}{{18}}{_S}({_SIX}){_S}{_W}{{8}}{_S}({_SIX})$")  # "Radius: N ElevationUnderCam: N Altitude N"
 RE_LAST = re.compile(rf"(?:^|{_S})(?:{_N}|{_SIX})$")
@@ -236,7 +239,7 @@ def read_numbers(g: bytes | None, w: int, h: int, edge: int = EDGE) -> dict | No
         return None
     right = w - edge
     # Every line that ends like a zone line: (baseline, the text its pattern was found in, the text as read, the match)
-    lines: list[tuple[int, str, str, re.Match | None]] = []
+    lines: list[tuple[int, str, str, re.Match | None, list[float]]] = []
     cam = radius = None
     for base in _baselines(g, w, h, right):
         end = read_line(g, w, h, base, right, SURE)
@@ -247,7 +250,7 @@ def read_numbers(g: bytes | None, w: int, h: int, edge: int = EDGE) -> dict | No
             got = read_line(g, w, h, base, right, ZONE_CHARS)
             if got:
                 fit = _fit(RE_ZONE, *got)
-                lines.append((base, fit[1] if fit else got[0], got[0], fit[0] if fit else None))
+                lines.append((base, fit[1] if fit else got[0], got[0], fit[0] if fit else None, got[1]))
             continue
         got = read_line(g, w, h, base, right, LONG_CHARS)
         if not got:
@@ -260,7 +263,7 @@ def read_numbers(g: bytes | None, w: int, h: int, edge: int = EDGE) -> dict | No
             radius = list(fit[0].groups())
     # The SolarSystem line and the Root line under it: the lowest two lines one line apart
     # that carry the same numbers, the lower one with "Zone: Root Pos:" before them. One of
-    # the two must be whole. The other must show the same character in every place of the
+    # the two must be whole. The other must show the same character in the places of the
     # numbers; what it shows in the spaces between them does not
     # count (a hologram behind the Root line turned one into a character on a real screen).
     system = None
@@ -274,7 +277,12 @@ def read_numbers(g: bytes | None, w: int, h: int, edge: int = EDGE) -> dict | No
             if not m:
                 continue
             at = [k for k in range(m.start(1), m.end(1)) if whole[1][k] not in " ?"]
-            if (all(other[2][k] == whole[1][k] for k in at)
+            # Where the two differ, the other line's character must be one it was unsure of
+            # and the whole line's one it was sure of, and that in no more than OFF places
+            # (0.11.2: a HUD plate stood over a member's Root line on every look and turned
+            # a "." of it into an "m").
+            off = [k for k in at if other[2][k] != whole[1][k]]
+            if (len(off) <= OFF and all(other[4][k] < OFF_BELOW and whole[4][k] >= OFF_SURE for k in off)
                     and any(RE_ROOT_WORDS.search(x[:m.start(1)]) for x in (lower[1], lower[2]))):
                 system, used = m.group(1).replace("?", " "), (i - 1, i)
                 break
@@ -286,7 +294,7 @@ def read_numbers(g: bytes | None, w: int, h: int, edge: int = EDGE) -> dict | No
     planet = None
     if cam:
         spot = tuple(float(x) for x in cam)
-        for _, _, _, m in lines[:used[0]]:
+        for _, _, _, m, _ in lines[:used[0]]:
             triple = m.group(1).replace("?", " ") if m else None
             if triple and max(abs(a - b) for a, b in zip(metres(triple), spot)) <= CAM_SLACK_M:
                 planet = triple
