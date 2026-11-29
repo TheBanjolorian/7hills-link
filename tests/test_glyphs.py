@@ -225,3 +225,47 @@ def test_a_misread_solarsystem_name_still_gets_the_numbers():
     # A zone that only has "system" somewhere in its name is not it.
     other, _ = _with_numbers("Zone: life_system_room Pos: 1.00m 2.00m 3.00m\nZone: Root Pos: x", found, PLACES)
     assert "SolarSystem" not in other
+
+
+def _space_text(x_km: float) -> str:
+    line = f"{x_km:.4f}km 13539980.2368km 12526208.9056km"
+    return (f"Zone: AEGS_Eclipse_883339861166 Pos: -0.00m 6.89m 0.73m\nZone: SolarSystem_879573084226 Pos: {line}\n"
+            f"Zone: Root Pos: {line}\nCurrent player location : StantonSolarSystem")
+
+
+def test_the_position_follows_a_ship_through_quantum_travel():
+    """On a PTU 5.0 recording an Eclipse in quantum travel moved 464 486 km in 3.5 s. Numbers
+    matched by shape are already confirmed by the Root line, so two such readings count
+    when light could have covered the distance; numbers from the OCR alone still do not."""
+    from sevenhills_link.screen import _space_matched
+    r = ScreenReader(Tracker(PLACES), PLACES)
+    assert r._look_space(_space_text(-45822364.7470), 100.0, "stanton", sure=True) and r.space is None   # the first reading
+    r._look_space(_space_text(-46087783.0), 102.0, "stanton", sure=True)                 # 265 000 km in 2 s
+    assert r.space and r.space["x"] == -46087783.0 and r.space["sys"] == "stanton"
+    assert r.tracker.screen_space["x"] == -46087783.0
+    r._look_space(_space_text(-46286850.1443), 103.5, "stanton", sure=True)
+    assert r.space["x"] == -46286850.1
+    # Faster than light is no position: a million km in two seconds.
+    r._look_space(_space_text(-47286850.0), 105.5, "stanton", sure=True)
+    assert r.space["x"] == -46286850.1
+    # The same jump read by the OCR alone: nothing counts, as before 0.11.1.
+    o = ScreenReader(Tracker(PLACES), PLACES)
+    o._look_space(_space_text(-45822364.7470), 100.0, "stanton")
+    o._look_space(_space_text(-46087783.0), 102.0, "stanton")
+    assert o.space is None
+    # One matched reading after one from the OCR: the narrow limit still holds.
+    o._look_space(_space_text(-46286850.1443), 103.5, "stanton", sure=True)
+    assert o.space is None
+    # Which reading is "matched": the text's position is the one found by shape.
+    found = {"system": "-45822364.7470km 13539980.2368km 12526208.9056km"}
+    assert _space_matched(_space_text(-45822364.7470), found)
+    assert not _space_matched(_space_text(-45822364.7470), None)
+    assert not _space_matched(_space_text(-45822999.0), found)
+    assert not _space_matched("nothing", found)
+
+
+def test_standing_still_counts_as_before():
+    r = ScreenReader(Tracker(PLACES), PLACES)
+    for now, sure in ((100.0, False), (102.0, True), (104.0, False)):
+        r._look_space(_space_text(-45822364.7470), now, "stanton", sure=sure)
+    assert r.space and r.space["x"] == -45822364.7

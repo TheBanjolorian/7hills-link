@@ -78,7 +78,7 @@ COURSE_MIN_M = 20.0      # the course is taken between two positions at least th
 # The position in the solar system's frame (position.system_position): two readings in a row
 # must lie this close together. A ship in quantum travel moves far faster, so nothing counts
 # (and nothing is sent) while it jumps.
-SPACE_SPEED_KMS = 5.0
+SPACE_SPEED_KMS = 5.0    # ... for numbers the OCR read; matched by shape, LIGHT_KMS (0.11.1, _look_space)
 SPACE_SLACK_KM = 5.0
 LIGHT_KMS = 300000.0     # no ship is faster, in quantum travel either: the furthest a position can move in a second
 BOX = (760, 420)         # px in the window's top-right corner: the block is about 640 × 330 px on a real screen
@@ -196,6 +196,21 @@ def _with_numbers(text: str | None, found: dict | None, places) -> tuple[str, in
         lines.append(f"Radius: {r} ElevationUnderCam: {e} Altitude {a}")
         done += 1
     return "\n".join(lines), done
+
+
+def _space_matched(text: str | None, found: dict | None) -> bool:
+    """Whether the position in space this text gives is the one matched by shape (and so
+    confirmed by the Root line), not one the OCR read."""
+    if not found or not found.get("system"):
+        return False
+    sp = position.system_position(text)
+    if not sp:
+        return False
+    try:
+        x, y, z = (round(v / 1000.0, 1) for v in glyphs.metres(found["system"]))
+    except ValueError:
+        return False
+    return max(abs(sp["x"] - x), abs(sp["y"] - y), abs(sp["z"] - z)) < 0.05
 
 
 def numbers_in(pixels: bytes, w: int, h: int) -> dict | None:
@@ -357,16 +372,24 @@ class ScreenReader:
             return was["body"] != new["body"] or position.apart_m(was, new) <= POS_SLACK_M + POS_SPEED_MS * dt
         return was.get("zone") != new.get("zone") or position.space_apart_km(was, new) <= SPACE_SLACK_KM + LIGHT_KMS * dt
 
-    def _look_space(self, text: str | None, now: float, pid: str | None = None) -> dict | None:
+    def _look_space(self, text: str | None, now: float, pid: str | None = None, sure: bool = False) -> dict | None:
         """The position in the solar system's frame this reading gives (position.system_position).
         It counts, and is handed to the tracker, once it lies close to the reading before it and
         the system it is in is known from the screen itself (`pid`: the place this same reading
-        names); the tracker sends it only when the member has turned on "Share exact position"."""
+        names); the tracker sends it only when the member has turned on "Share exact position".
+
+        `sure` (0.11.1): the numbers were matched by shape, so the Root line has confirmed them
+        already. Two such readings in a row need only lie within what light travels in
+        between: the position then follows a ship through quantum travel (130 000 km/s on a
+        PTU 5.0 recording), where before nothing counted until it dropped out. Numbers from
+        the OCR alone keep the narrow limit: those can be misread the same way twice."""
         sp = position.system_position(text)
         if sp:
             if pid and sp["zone"]:
                 self._system_of_zone[sp["zone"]] = self.places.system_of(pid)
             sp["sys"] = self._system_of_zone.get(sp["zone"])
+        if sp:
+            sp["sure"] = bool(sure)
         prev, self._space_prev = self._space_prev, ((sp, now) if sp else None)
         if not sp:
             if self.space and now - self.space["at"] > STALE_S:
@@ -381,7 +404,8 @@ class ScreenReader:
                 with self.tracker._lock:
                     self.tracker.screen_space = None
             return sp
-        if (prev and prev[0].get("zone") == sp["zone"] and position.space_apart_km(prev[0], sp) <= SPACE_SLACK_KM + SPACE_SPEED_KMS * max(0.0, now - prev[1])
+        speed = LIGHT_KMS if prev and sp["sure"] and prev[0].get("sure") else SPACE_SPEED_KMS
+        if (prev and prev[0].get("zone") == sp["zone"] and position.space_apart_km(prev[0], sp) <= SPACE_SLACK_KM + speed * max(0.0, now - prev[1])
                 and self._reachable(self._space_ok, sp, now)):
             self._space_ok = (sp, now)
             self.space = {"sys": sp["sys"], "x": sp["x"], "y": sp["y"], "z": sp["z"], "at": now}
@@ -516,7 +540,7 @@ class ScreenReader:
                 self.status = "idle"
             return
         self.error = None
-        self.look(text, size=(bw, bh), scale=scale, ms=ms, prep=prep, matched=lines)
+        self.look(text, size=(bw, bh), scale=scale, ms=ms, prep=prep, matched=lines, found=matched.get("found"))
 
     def _numbers(self, text: str | None) -> bool:
         """This reading names a place and gives a position, on a body or in space."""
@@ -531,7 +555,7 @@ class ScreenReader:
         return bool(seen["block"] and self.place_of(seen)) and not self._numbers(text)
 
     def look(self, text: str | None, size: tuple[int, int] | None = None, scale: int = 1, ms: int | None = None,
-             prep: str | None = None, matched: int | None = None) -> str | None:
+             prep: str | None = None, matched: int | None = None, found: dict | None = None) -> str | None:
         """One reading of the corner: update the status, the last look and, after two that
         agree, the place. A look that names no place moves the reader on to the next of
         WAYS. Returns the place this reading names (also used by the tests)."""
@@ -539,7 +563,7 @@ class ScreenReader:
         pid = self.place_of(seen) if seen["block"] else None
         pos = self._look_position(text, time.time()) if seen["block"] else None
         ship = self._look_ship(seen, time.time()) if seen["block"] else None
-        space = self._look_space(text, time.time(), pid) if seen["block"] else None
+        space = self._look_space(text, time.time(), pid, sure=_space_matched(text, found)) if seen["block"] else None
         self.last = {"at": time.time(), "ship": ship, "space": space, "position": {**{k: pos[k] for k in ("body", "lat", "lon", "alt", "checked")}, "hdg": self._course} if pos else None, "size": list(size) if size else None, "scale": scale, "prepared": prep, "ms": ms,
                      "matched": matched,      # how many lines got their numbers by shape (glyphs.py); None: not tried
                      "lines": len([x for x in (text or "").splitlines() if x.strip()]),

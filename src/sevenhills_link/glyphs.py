@@ -191,7 +191,8 @@ def _sure(scores: list[float], m: re.Match, least: float) -> bool:
     return all(min(s for s in scores[m.start(i):m.end(i)] if s) >= least for i in range(1, (m.lastindex or 0) + 1))
 
 
-def _metres(triple: str) -> tuple[float, ...]:
+def metres(triple: str) -> tuple[float, ...]:
+    """Three numbers as the block writes them ("12.7409km -3.16m ...") in metres."""
     return tuple(float(n[:-2]) * 1000.0 if n.endswith("km") else float(n[:-1]) for n in triple.split(" "))
 
 
@@ -245,6 +246,6 @@ def read_numbers(g: bytes | None, w: int, h: int) -> dict | None:
     if cam:
         spot = tuple(float(x) for x in cam)
         for _, triple, _ in zones[:pair]:
-            if max(abs(a - b) for a, b in zip(_metres(triple), spot)) <= CAM_SLACK_M:
+            if max(abs(a - b) for a, b in zip(metres(triple), spot)) <= CAM_SLACK_M:
                 planet = triple
     return {"system": zones[pair][1], "planet": planet, "cam": cam if planet else None, "radius": radius}
