@@ -164,6 +164,7 @@ jobs:
             $t.Result.tried | Select-Object -First 6 | ForEach-Object { Write-Host ('   {0,-6} x{1} {2,-9} space with the matched numbers [{3}], by the OCR alone [{4}]' -f $_.box, $_.scale, $_.prepared, $_.space, $_.space_ocr) }
             if (-not $m.system) { Write-Error "real ${real}: the system line's numbers were not matched"; exit 1 }
             if ($real -ne 'nebula' -and (-not $m.planet -or -not $m.radius)) { Write-Error "real ${real}: the planet's or the radius line's numbers were not matched"; exit 1 }
+            if (-not ($t.Result.tried | Select-Object -First 6 | Where-Object { $_.space })) { Write-Host "::warning::real ${real}: no way of reading gave a position in space: the SolarSystem line's name was not read by Windows text recognition" }
             if ($real -ne 'nebula' -and (-not $t.Result.position -or $t.Result.position.body -ne 'nyx/nyx-i')) { Write-Host "::warning::real ${real}: no position on Nyx I came of it (place [$($t.Result.place)]): the names were not read by Windows text recognition" }
           }
           # The live path: capture this screen's corner with mss and read it. There is no game on

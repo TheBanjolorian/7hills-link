@@ -101,6 +101,7 @@ RE_ZONE_NO_HEAD = re.compile(r"^\W*" + _ZONE_NAME + r"\s+P[o0]s\b", re.I)
 RE_ZONE_NO_TAIL = re.compile(r"\bZ[o0]ne\s*[:;.]\s*" + _ZONE_NAME + r"\W*$", re.I)
 # "Current player location : GrimHEX  (LZ : GrimHEX)"; the bracket is read as "[" or "{" at times.
 RE_PLAYER_AT = re.compile(r"\bl[o0]cati[o0]n\s*[:;.]?\s*(.*?)\s*(?:[(\[{]\s*LZ\s*[:;.]?\s*(.*?)\s*[)\]}]?)?\s*$", re.I)
+RE_SYSTEM_NAME = re.compile(r"system[_ ]?(\d{9,})$", re.I)     # the end of the SolarSystem line's name, whatever its start was read as
 MIN_ZONE_LINES = 2       # fewer: not the debug block
 
 IS_WINDOWS = sys.platform == "win32"
@@ -156,7 +157,16 @@ def _with_numbers(text: str | None, found: dict | None, places) -> tuple[str, in
         if m:
             zones.append((i, m.group(1).strip()))
     done = 0
-    systems = [(i, name) for i, name in zones if position.RE_SYSTEM.match(name)]
+    # The SolarSystem line by its name, also where the OCR misread its first letters
+    # ("50tarsystem_881311687118" on a real sky): it is then written as the game writes it,
+    # with the number the name ends in, which is all that is used of it.
+    systems = []
+    for i, name in zones:
+        m = RE_SYSTEM_NAME.search(name)
+        if position.RE_SYSTEM.match(name):
+            systems.append((i, name))
+        elif m:
+            systems.append((i, "SolarSystem_" + m.group(1)))
     if found.get("system") and systems:
         for i, name in systems:
             lines[i] = f"Zone: {name} Pos: {found['system']}"

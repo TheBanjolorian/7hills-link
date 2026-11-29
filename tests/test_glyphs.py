@@ -210,3 +210,18 @@ def test_a_failed_matching_never_fails_the_look(monkeypatch):
     from sevenhills_link import screen
     monkeypatch.setattr(screen.glyphs, "read_numbers", lambda *a: 1 / 0)
     assert numbers_in(*corner("sky")) is None
+
+
+def test_a_misread_solarsystem_name_still_gets_the_numbers():
+    """Windows read "SolarSystem_881311687118" as "50tarsystem_881311687118" on the real sky
+    picture (the build, 29 Nov 2026), so the system's numbers had no line to go on."""
+    found = numbers_in(*corner("sky"))
+    read = OCR_SKY.replace("Zone: SolarSystem_881311687118 Pos:", "Zone: 50tarsystem_881311687118 Pos:")
+    assert position.system_position(read) is None
+    text, lines = _with_numbers(read, found, PLACES)
+    assert lines == 5 and "Zone: SolarSystem_881311687118 Pos: 6468834.6490km" in text
+    space = position.system_position(text)
+    assert space and space["zone"] == "881311687118" and space["checked"] == ["root"]
+    # A zone that only has "system" somewhere in its name is not it.
+    other, _ = _with_numbers("Zone: life_system_room Pos: 1.00m 2.00m 3.00m\nZone: Root Pos: x", found, PLACES)
+    assert "SolarSystem" not in other
