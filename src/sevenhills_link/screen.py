@@ -31,6 +31,11 @@ showed, and what is done about it:
     are several WAYS and the reader moves on to the next one whenever a look names
     no place, and stays with the one that does.
     A way that names a place but reads no numbers (0.10.4) has the others tried at once.
+  - The numbers are what the OCR reads worst: 12 px digits, and with a nebula, clouds or a
+    daylight sky behind them none at all. From 0.11.0 the numbers of the lines a position
+    is read from are read by matching each character's shape (glyphs.py) and put in place
+    of the OCR's (_with_numbers). The names still come from the OCR, and where the
+    matching finds nothing the OCR's numbers stand as before.
 
 The same text also gives the exact position on a planet or moon (position.py). It is
 read with the place, shown under "Test screen reading", and sent only when the member
@@ -57,7 +62,7 @@ import sys
 import threading
 import time
 
-from . import position
+from . import glyphs, position
 from .location import ship_zone
 from .log import log
 
@@ -129,6 +134,68 @@ def read_debug_text(text: str | None) -> dict:
             lz = (m.group(2) or "").strip()[:60] or None
     block = len(zones) >= MIN_ZONE_LINES
     return {"block": block, "zones": zones, "ships": ships if block else [], "location": location if block else None, "lz": lz if block else None}
+
+
+def _with_numbers(text: str | None, found: dict | None, places) -> tuple[str, int]:
+    """What the OCR read, with the numbers glyphs.read_numbers found in place of its own:
+    (the text, how many lines got their numbers that way).
+
+    The names stay the OCR's: the SolarSystem line and the Root line get the system's
+    numbers, the line of a planet or moon gets the planet's (when the zones name one body
+    and no other), and the "Radius:" and "CamPos" lines are written anew. A line the OCR
+    did not read at all is not made up, but for the Root line, which has no name to read.
+    """
+    text = text or ""
+    if not found:
+        return text, 0
+    lines = text.splitlines()
+    zones: list[tuple[int, str]] = []
+    for i, line in enumerate(lines):
+        line = line.strip()
+        m = RE_ZONE.search(line) or RE_ZONE_NO_HEAD.search(line) or RE_ZONE_NO_TAIL.search(line)
+        if m:
+            zones.append((i, m.group(1).strip()))
+    done = 0
+    systems = [(i, name) for i, name in zones if position.RE_SYSTEM.match(name)]
+    if found.get("system") and systems:
+        for i, name in systems:
+            lines[i] = f"Zone: {name} Pos: {found['system']}"
+        roots = [i for i, name in zones if name.lower() == "root"]
+        for i in roots:
+            lines[i] = f"Zone: Root Pos: {found['system']}"
+        if not roots:
+            lines.append(f"Zone: Root Pos: {found['system']}")
+        done += len(systems) + 1
+    if found.get("planet"):
+        bodies = []
+        for i, name in zones:
+            pid = places.named(name) or places.hint(name)
+            if pid and places.kind(pid) in ("planet", "moon"):
+                bodies.append((i, name, pid))
+        if bodies and len({pid for _, _, pid in bodies}) == 1:
+            for i, name, _ in bodies:
+                lines[i] = f"Zone: {name} Pos: {found['planet']}"
+            done += len(bodies)
+            if found.get("cam"):
+                lines = [x for x in lines if not position.RE_CAMPOS.search(x)]
+                lines.append("CamPos Planet Zone: " + " ".join(found["cam"]))
+                done += 1
+    if found.get("radius"):
+        r, e, a = found["radius"]
+        lines = [x for x in lines if not position.RE_RADIUS.search(x)]
+        lines.append(f"Radius: {r} ElevationUnderCam: {e} Altitude {a}")
+        done += 1
+    return "\n".join(lines), done
+
+
+def numbers_in(pixels: bytes, w: int, h: int) -> dict | None:
+    """glyphs.read_numbers on a capture of the "box" (BGRA). Never raises: None means the
+    OCR's own numbers stand."""
+    try:
+        return glyphs.read_numbers(glyphs.darkest(pixels, w, h), w, h)
+    except Exception as e:  # noqa: BLE001
+        log.debug("matching the numbers failed: %s: %s", type(e).__name__, e)
+        return None
 
 
 class _LookFailed(Exception):
@@ -386,7 +453,9 @@ class ScreenReader:
             return
         self._looked = time.time()
 
-        def read(way: int) -> tuple[str, int, int, int, int, str]:
+        matched: dict = {}      # {"found": the numbers matched by shape}, read once a look
+
+        def read(way: int) -> tuple[str, int, int, int, int, str, int | None]:
             which, scale, prep = WAYS[way % len(WAYS)]
             try:
                 pixels, bw, bh = _grab(_box(*rect, which))
@@ -394,14 +463,20 @@ class ScreenReader:
                 raise _LookFailed("capturing the screen", e) from None
             try:
                 began = time.perf_counter()
+                box = (pixels, bw, bh) if which == "box" else None
                 pixels, bw, bh, scale = _enlarge(pixels, bw, bh, _max_side(self._engine), scale, prep)
                 text = loop.run_until_complete(_recognize(self._engine, pixels, bw, bh))
-                return text, bw, bh, scale, round((time.perf_counter() - began) * 1000), prep
+                # The numbers by shape: only when the OCR read a zone line to put them on (most
+                # members never switch the debug text on), and once a look.
+                if "found" not in matched and read_debug_text(text)["zones"]:
+                    matched["found"] = numbers_in(*(box or _grab(_box(*rect, "box"))))
+                text, lines = _with_numbers(text, matched.get("found"), self.places)
+                return text, bw, bh, scale, round((time.perf_counter() - began) * 1000), prep, lines if "found" in matched else None
             except Exception as e:  # noqa: BLE001
                 raise _LookFailed("reading the text", e) from None
 
         try:
-            text, bw, bh, scale, ms, prep = read(self.way)
+            text, bw, bh, scale, ms, prep, lines = read(self.way)
         except _LookFailed as e:
             return None if behind else self._fail(e.what, e.error)
         # A way that names a place but reads no numbers (0.10.4): under a bright sky or in
@@ -421,7 +496,7 @@ class ScreenReader:
                     continue
                 if self._numbers(found[0]):
                     self.way = other
-                    text, bw, bh, scale, ms, prep = found
+                    text, bw, bh, scale, ms, prep, lines = found
                     break
         if behind and not read_debug_text(text)["block"]:
             # Behind another window a look without the block proves nothing: it does not
@@ -431,7 +506,7 @@ class ScreenReader:
                 self.status = "idle"
             return
         self.error = None
-        self.look(text, size=(bw, bh), scale=scale, ms=ms, prep=prep)
+        self.look(text, size=(bw, bh), scale=scale, ms=ms, prep=prep, matched=lines)
 
     def _numbers(self, text: str | None) -> bool:
         """This reading names a place and gives a position, on a body or in space."""
@@ -446,7 +521,7 @@ class ScreenReader:
         return bool(seen["block"] and self.place_of(seen)) and not self._numbers(text)
 
     def look(self, text: str | None, size: tuple[int, int] | None = None, scale: int = 1, ms: int | None = None,
-             prep: str | None = None) -> str | None:
+             prep: str | None = None, matched: int | None = None) -> str | None:
         """One reading of the corner: update the status, the last look and, after two that
         agree, the place. A look that names no place moves the reader on to the next of
         WAYS. Returns the place this reading names (also used by the tests)."""
@@ -456,6 +531,7 @@ class ScreenReader:
         ship = self._look_ship(seen, time.time()) if seen["block"] else None
         space = self._look_space(text, time.time(), pid) if seen["block"] else None
         self.last = {"at": time.time(), "ship": ship, "space": space, "position": {**{k: pos[k] for k in ("body", "lat", "lon", "alt", "checked")}, "hdg": self._course} if pos else None, "size": list(size) if size else None, "scale": scale, "prepared": prep, "ms": ms,
+                     "matched": matched,      # how many lines got their numbers by shape (glyphs.py); None: not tried
                      "lines": len([x for x in (text or "").splitlines() if x.strip()]),
                      "block": seen["block"], "zones": seen["zones"][:6], "location": seen["location"] or seen["lz"],
                      "place": pid, "error": None,
@@ -810,6 +886,9 @@ def check_screenshot(path: str | None) -> int:
     setting and the "game window in front" rule).
 
     The answer is what the client would settle on: the first of WAYS that names a place.
+    `matched` says what the matching by shape found (glyphs.py: the numbers of the system
+    line, of the planet's line, of the "Radius:" line), which every way then reads with;
+    `space_ocr` on a way says whether the OCR alone gave a position in space.
     `tried` lists how every way of reading went (both boxes, enlarged two and three times,
     each preparation) and how long it took, so the ways can be chosen from real screens.
 
@@ -856,6 +935,12 @@ def check_screenshot(path: str | None) -> int:
         limit = _max_side(engine)
         places = Places.load()
         reader = ScreenReader(Tracker(places), places)
+        # The numbers matched by shape (glyphs.py), as the running client does once a look.
+        began = time.perf_counter()
+        corner = img.crop(_box(0, 0, *img.size, "box"))
+        found = numbers_in(corner.tobytes("raw", "BGRX"), corner.width, corner.height)
+        out["matched"] = {"ms": round((time.perf_counter() - began) * 1000), "system": bool(found and found["system"]),
+                          "planet": bool(found and found["planet"]), "radius": bool(found and found["radius"])}
 
         def read(which: str, scale: int, prep: str) -> dict:
             crop = img.crop(_box(0, 0, *img.size, which))
@@ -863,10 +948,14 @@ def check_screenshot(path: str | None) -> int:
             px, w2, h2, used = _enlarge(crop.tobytes("raw", "BGRX"), crop.width, crop.height, limit, scale, prep)   # what a screen capture hands over
             text = loop.run_until_complete(_recognize(engine, px, w2, h2))
             ms = round((time.perf_counter() - began) * 1000)
+            ocr_space = bool(read_debug_text(text)["block"] and position.system_position(text))
+            text, lines_matched = _with_numbers(text, found, places)
             seen = read_debug_text(text)
             pos = position.body_position(text, places) if seen["block"] else None
             space = position.system_position(text) if seen["block"] else None
             return {"box": which, "scale": used, "prepared": prep, "ms": ms, "size": [w2, h2], "space": bool(space),
+                    "space_ocr": ocr_space,      # ... and whether the OCR alone gave it, without the numbers matched by shape
+                    "matched": lines_matched,
                     "position": {k: pos[k] for k in ("body", "lat", "lon", "alt", "checked")} if pos else None,
                     "lines": len([x for x in text.splitlines() if x.strip()]), "block": seen["block"], "zones": seen["zones"][:6],
                     "location": seen["location"] or seen["lz"], "place": reader.place_of(seen) if seen["block"] else None, "text": text}
@@ -881,8 +970,8 @@ def check_screenshot(path: str | None) -> int:
         # the first that names a place, else the first that finds the block.
         best = (next((x for x in looks if x["place"] and (x["position"] or x["space"])), None)
                 or next((x for x in looks if x["place"]), None) or next((x for x in looks if x["block"]), looks[0]))
-        reader.look(best["text"], size=tuple(best["size"]), scale=best["scale"], ms=best["ms"], prep=best["prepared"])
-        reader.look(best["text"], size=tuple(best["size"]), scale=best["scale"], ms=best["ms"], prep=best["prepared"])   # a place counts after two readings that agree
+        for _ in range(2):      # a place counts after two readings that agree
+            reader.look(best["text"], size=tuple(best["size"]), scale=best["scale"], ms=best["ms"], prep=best["prepared"], matched=best["matched"])
         snap = reader.tracker.snapshot()
         kept, others = _place_lines(best["text"], places)
         # The exact position: what this way of reading gave, and how many of the ways gave one.

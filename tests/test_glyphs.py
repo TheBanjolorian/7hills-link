@@ -1,0 +1,212 @@
+"""glyphs.py: the numbers of the debug text read by matching each character's shape.
+
+The pictures in tests/data are the top-right 760 × 420 px of real PTU 5.0 screens at
+2560 × 1440 (29 Nov 2026), everything blacked out but the lines the matching reads: the
+zone lines and, where the screen had them, the "CamPos" and "Radius:" lines (see
+tests/data/README.md). What they say was read off the screenshots by eye.
+"""
+
+from pathlib import Path
+
+import pytest
+
+PIL = pytest.importorskip("PIL")
+from PIL import Image  # noqa: E402
+
+from sevenhills_link import glyphs, position  # noqa: E402
+from sevenhills_link.location import Places, Tracker  # noqa: E402
+from sevenhills_link.screen import ScreenReader, _with_numbers, numbers_in, read_debug_text  # noqa: E402
+
+DATA = Path(__file__).parent / "data"
+PLACES = Places.load()
+
+
+def corner(name: str) -> tuple[bytes, int, int]:
+    """A test picture as a screen capture hands it over (BGRA)."""
+    img = Image.open(DATA / f"debug_numbers_{name}.png").convert("RGB")
+    return img.tobytes("raw", "BGRX"), img.width, img.height
+
+
+# What Windows' reader makes of such a screen: the names, and numbers that are no numbers.
+OCR_SKY = """Zone: cluster_ht_a_science_l_003_remote_arctic (Big Ridge) Pos: -14.7B73km B99Ø.73m 1139.b9m
+Zone: sector_ht_a_arctic_001 (Northern Reach) Pos: -11.4352km 4B.54B7km
+Zone: nyx1 Pos: -2bb.b924km -5B1.245bkm
+Zone: SolarSystem_881311687118 Pos: b4bBB34.b49Økm -3794Ø32
+Zone: Root Pos: b4bBB34.b49Økm
+Current player location : sector ht a arctic 001 (Northern Reach) (LZ : sector ht a arctic 001 (Northern Reach))
+Planet:nyx1 (working) (Load Complete)
+XYPos: -343429.399256 -748490.911895 Page: 5 (-Z)"""
+
+
+def test_the_shapes_are_all_there():
+    assert {ch for ch, _ in glyphs.SHAPES} == set("0123456789.-km")
+    assert all(len(bytes.fromhex(v)) == glyphs.ROWS * glyphs.COLS for v in glyphs.SHAPES.values())
+    assert len(glyphs.TEMPLATES[0]) == len(glyphs.TEMPLATES[1]) == 14
+
+
+def test_a_daylight_sky_with_a_planet_line():
+    found = numbers_in(*corner("sky"))
+    assert found == {"system": "6468834.6490km -3794032.5574km -776.5567km",
+                     "planet": "-266.6924km -581.2456km -776.5567km",
+                     "cam": ["-266692.383899", "-581245.641523", "-776556.680939"],
+                     "radius": ["1000000.000000", "4694.187500", "1293.686279"]}
+
+
+def test_clouds_behind_the_text():
+    found = numbers_in(*corner("clouds"))
+    assert found["system"] == "6468837.5948km -3794025.0537km -779.3512km"
+    assert found["planet"] == "-266.2084km -584.0319km -779.3512km"
+    assert found["radius"] == ["1000000.000000", "4745.312500", "4882.550781"]
+
+
+def test_a_nebula_and_no_planet_near():
+    """In open space the zone above the SolarSystem line is no planet's: the camera's line
+    (a planet millions of km away) does not confirm it, and it is not taken for one."""
+    found = numbers_in(*corner("nebula"))
+    assert found["system"] == "-13499930.5501km -23382702.7140km -35.5364km"
+    assert found["planet"] is None and found["cam"] is None
+
+
+def test_something_white_behind_the_text_gives_nothing():
+    """A white mesh right behind the first number: its minus sign is washed out on both the
+    SolarSystem and the Root line, so the two agree on a number without it, 27 million km
+    from where the player is. The space the sign leaves gives it away."""
+    assert numbers_in(*corner("white_mesh")) is None
+
+
+def test_not_the_debug_text_gives_nothing():
+    assert numbers_in(bytes(760 * 420 * 4), 760, 420) is None                  # a black corner
+    assert numbers_in(bytes([255]) * (760 * 420 * 4), 760, 420) is None        # a white one
+    assert numbers_in(b"", 0, 0) is None
+    assert numbers_in(bytes(100), 760, 420) is None                            # a capture that is too short
+    # The same text 3 px further left (a window whose frame covers the edge, another layout): nothing agrees.
+    img = Image.open(DATA / "debug_numbers_sky.png").convert("RGB")
+    moved = Image.new("RGB", img.size)
+    moved.paste(img, (-3, 0))
+    assert numbers_in(moved.tobytes("raw", "BGRX"), *img.size) is None
+
+
+def test_a_line_not_one_line_apart_is_no_pair():
+    """Two lines with the same numbers count only one line apart, the lower one shaped like
+    the Root line."""
+    img = Image.open(DATA / "debug_numbers_nebula.png").convert("RGB")
+    apart = Image.new("RGB", img.size)
+    apart.paste(img.crop((0, 43, 760, 57)), (0, 43))       # the SolarSystem line where it was
+    apart.paste(img.crop((0, 56, 760, 70)), (0, 86))       # the Root line 30 px lower
+    assert numbers_in(apart.tobytes("raw", "BGRX"), *img.size) is None
+
+
+def test_the_numbers_go_where_the_names_are():
+    found = numbers_in(*corner("sky"))
+    text, lines = _with_numbers(OCR_SKY, found, PLACES)
+    assert lines == 5                                       # SolarSystem, Root, nyx1, CamPos, Radius
+    assert "Zone: nyx1 Pos: -266.6924km -581.2456km -776.5567km" in text
+    assert "Zone: SolarSystem_881311687118 Pos: 6468834.6490km -3794032.5574km -776.5567km" in text
+    assert "Zone: Root Pos: 6468834.6490km -3794032.5574km -776.5567km" in text
+    assert "Radius: 1000000.000000 ElevationUnderCam: 4694.187500 Altitude 1293.686279" in text
+    # The lines no position is read from keep what the OCR made of them.
+    assert "Pos: -14.7B73km" in text and "Current player location" in text
+    # Before: no position at all from this reading. Now both, and they pass every check.
+    assert position.body_position(OCR_SKY, PLACES) is None and position.system_position(OCR_SKY) is None
+    pos = position.body_position(text, PLACES)
+    assert pos and pos["body"] == "nyx/nyx-i" and pos["checked"] == ["distance", "side"]
+    assert abs(pos["alt"] - 5988) <= 2          # 4694 m of ground above the radius, 1294 m above the ground
+    space = position.system_position(text)
+    assert space and (space["x"], space["y"], space["z"]) == (6468834.6, -3794032.6, -776.6) and space["checked"] == ["root"]
+
+
+def test_nothing_found_leaves_the_text_alone():
+    assert _with_numbers(OCR_SKY, None, PLACES) == (OCR_SKY, 0)
+    assert _with_numbers(None, None, PLACES) == ("", 0)
+
+
+def test_no_line_is_made_up_for_a_name_the_ocr_did_not_read():
+    """Without a SolarSystem line in what the OCR read there is no name to say which system
+    the numbers belong to, and without the planet's name no body: nothing is written."""
+    found = numbers_in(*corner("sky"))
+    bare = "Zone: cluster_ht_a Pos: 1.00m 2.00m 3.00m\nZone: other-thing Pos: 1.00m 2.00m 3.00m\nCurrent player location : X (LZ : X)"
+    text, lines = _with_numbers(bare, found, PLACES)
+    assert "SolarSystem" not in text and "Root" not in text and "nyx1" not in text
+    assert lines == 1 and "Radius: 1000000.000000" in text       # the radius line alone says nothing
+    assert position.body_position(text, PLACES) is None and position.system_position(text) is None
+
+
+def test_two_bodies_named_get_no_planet_numbers():
+    """The planet's numbers go to the one body the zones name. Two different ones (a misread
+    name, a moon and its planet): which line is the planet's is not known, the OCR's stand."""
+    found = numbers_in(*corner("sky"))
+    two = OCR_SKY.replace("Zone: sector_ht_a_arctic_001 (Northern Reach) Pos:", "Zone: OOC_Stanton_2c_Yela Pos:")
+    text, _ = _with_numbers(two, found, PLACES)
+    assert "Zone: nyx1 Pos: -2bb" in text and "CamPos" not in text
+
+
+def test_the_reader_sends_what_the_matching_read():
+    """Two looks at the same screen: the place, the position on the body and the one in the
+    system's frame all count, where the OCR's numbers alone gave only the place."""
+    found = numbers_in(*corner("sky"))
+    text, lines = _with_numbers(OCR_SKY, found, PLACES)
+    reader = ScreenReader(Tracker(PLACES), PLACES)
+    reader.look(text, matched=lines)
+    reader.look(text, matched=lines)
+    assert reader.place_id and reader.place_id.startswith("nyx")
+    assert reader.last["matched"] == 5
+    assert reader.position and reader.position["body"] == "nyx/nyx-i" and reader.position["r"] == 1000
+    assert abs(reader.position["lat"] - (-50.52)) < 0.05 and abs(reader.position["lon"] - (-114.65)) < 0.05
+    assert reader.space and reader.space["sys"] == "nyx" and reader.space["x"] == 6468834.6
+    alone = ScreenReader(Tracker(PLACES), PLACES)
+    alone.look(OCR_SKY)
+    alone.look(OCR_SKY)
+    assert alone.place_id and alone.position is None and alone.space is None and alone.last["matched"] is None
+
+
+def test_the_block_is_still_the_ocrs_to_find():
+    """The matching adds numbers to lines the OCR found; whether the debug block is there
+    is still decided by the zone lines in the text."""
+    found = numbers_in(*corner("sky"))
+    text, _ = _with_numbers("FPS 35.7\nSession: x", found, PLACES)
+    assert not read_debug_text(text)["block"]
+
+
+def test_a_look_matches_the_numbers_once_and_uses_them(monkeypatch):
+    """ScreenReader._once: the corner is captured, its numbers matched by shape once (not
+    once per way of reading), and put into what the OCR read before anything is decided:
+    with them the reading is not "a place but no numbers", so the other ways are not tried."""
+    import asyncio
+
+    from sevenhills_link import screen
+    grabs, ocr_runs, matchings = [], [], []
+    pixels, w, h = corner("sky")
+    real = screen.numbers_in
+
+    def numbers(*a):
+        matchings.append(1)
+        return real(*a)
+
+    async def recognize(_e, _px, _w, _h):
+        ocr_runs.append(1)
+        return OCR_SKY
+
+    monkeypatch.setattr(screen, "_game_rect", lambda: (0, 0, 2560, 1440))
+    monkeypatch.setattr(screen, "_grab", lambda box: (grabs.append(box), (pixels, w, h))[1])
+    monkeypatch.setattr(screen, "numbers_in", numbers)
+    monkeypatch.setattr(screen, "_max_side", lambda e: 4000)
+    monkeypatch.setattr(screen, "_enlarge", lambda px, w_, h_, m, s, p: (px, w_, h_, 1))
+    monkeypatch.setattr(screen, "_recognize", recognize)
+    r = ScreenReader(Tracker(PLACES), PLACES)
+    r.set_enabled(True)
+    loop = asyncio.new_event_loop()
+    try:
+        r._once(loop)
+        r._once(loop)
+    finally:
+        loop.close()
+    assert grabs == [(2560 - 760, 0, 2560, 420)] * 2 and len(ocr_runs) == 2 and len(matchings) == 2
+    assert r.way == 0 and r.last["matched"] == 5
+    assert r.position and r.position["body"] == "nyx/nyx-i" and r.space and r.space["sys"] == "nyx"
+    assert r.tracker.screen_pos and r.tracker.screen_space
+
+
+def test_a_failed_matching_never_fails_the_look(monkeypatch):
+    from sevenhills_link import screen
+    monkeypatch.setattr(screen.glyphs, "read_numbers", lambda *a: 1 / 0)
+    assert numbers_in(*corner("sky")) is None

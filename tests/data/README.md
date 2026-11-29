@@ -29,3 +29,25 @@ What happens in it, for reading the tests ([`test_sessions.py`](../test_sessions
 
 To add a session: `python tools/extract_gamelog.py Game.log > tests/data/<name>.log`, and read
 the result before committing it.
+
+# Debug text pictures
+
+`debug_numbers_*.png` are the top-right 760 × 420 px of four real PTU 5.0 screens at
+2560 × 1440 (29 November 2026), for [`test_glyphs.py`](../test_glyphs.py) and the build:
+the numbers of the debug text are read from them by shape
+([`glyphs.py`](../../src/sevenhills_link/glyphs.py)).
+
+Everything is blacked out but the strips with the lines that are read: the `Zone:` lines
+and, where the screen had them, the `CamPos Planet Zone:` and `Radius:` lines. The lines
+with the account's name, the session, the shard and the server are not in them. What is
+left is zone names and a position in Nyx on a test server.
+
+| Picture | Behind the text | What it is for |
+|---|---|---|
+| `sky` | daylight sky on Nyx I | system, planet, camera and radius lines all read |
+| `clouds` | cloud and sky | the same with cloud behind the text |
+| `nebula` | cyan nebula, open space | no planet near: the zone above the system line is not taken for one |
+| `white_mesh` | a white mesh right behind the numbers | must give nothing: the first minus sign is washed out on two lines alike |
+
+To add one: a lossless screenshot (PNG, not the game's JPEG), cropped and blacked out the
+same way, and looked at before committing it.

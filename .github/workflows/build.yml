@@ -151,6 +151,21 @@ jobs:
           if ($t.Result.ship -notmatch '^AEGS_Gladius_\d{12}$') { Write-Host "::warning::Pyro: the ship zone was read as '$($t.Result.ship)', not AEGS_Gladius_<number>" }
           if ($t.Result.ship -ne 'AEGS_Gladius_955474563856') { Write-Host "::warning::the ship's number was read as $($t.Result.ship), not AEGS_Gladius_955474563856" }
           Write-Host "Pyro: ship [$($t.Result.ship)]"
+          # The numbers matched by shape (0.11.0, glyphs.py), inside the exe, on the corner of a real PTU 5.0
+          # screen under a daylight sky (tests/data): the system's, the planet's and the radius line's
+          # numbers must be found. Whether Windows text recognition reads the names on this real
+          # picture, and so whether a position comes of it here, is printed and warned about, not
+          # demanded: that is what the picture is in the build to find out.
+          foreach ($real in @('sky', 'clouds', 'nebula')) {
+            $t = Invoke-ScreenTest @('--screen-test', "`"tests/data/debug_numbers_$real.png`"")
+            if ($t.Code -ne 0 -or -not $t.Result.ok) { Write-Error "real ${real}: the screen test failed (exit code $($t.Code)): $($t.Result.error)"; exit 1 }
+            $m = $t.Result.matched
+            Write-Host "real ${real}: matched in $($m.ms) ms: system [$($m.system)] planet [$($m.planet)] radius [$($m.radius)]; place [$($t.Result.place)] position [$($t.Result.position.lat) $($t.Result.position.lon) $($t.Result.position.alt)] zones [$($t.Result.zones -join ', ')]"
+            $t.Result.tried | Select-Object -First 6 | ForEach-Object { Write-Host ('   {0,-6} x{1} {2,-9} space with the matched numbers [{3}], by the OCR alone [{4}]' -f $_.box, $_.scale, $_.prepared, $_.space, $_.space_ocr) }
+            if (-not $m.system) { Write-Error "real ${real}: the system line's numbers were not matched"; exit 1 }
+            if ($real -ne 'nebula' -and (-not $m.planet -or -not $m.radius)) { Write-Error "real ${real}: the planet's or the radius line's numbers were not matched"; exit 1 }
+            if ($real -ne 'nebula' -and (-not $t.Result.position -or $t.Result.position.body -ne 'nyx/nyx-i')) { Write-Host "::warning::real ${real}: no position on Nyx I came of it (place [$($t.Result.place)]): the names were not read by Windows text recognition" }
+          }
           # The live path: capture this screen's corner with mss and read it. There is no game on
           # the runner, so no place is expected; a runner without a screen to capture is a warning.
           try { $live = Invoke-ScreenTest @('--screen-test') } catch { $live = [pscustomobject]@{ Code = -1; Result = [pscustomobject]@{ error = "$_" } } }
