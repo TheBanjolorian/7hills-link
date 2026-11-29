@@ -30,6 +30,7 @@ showed, and what is done about it:
   - Which preparation reads best depends on the picture behind the text, so there
     are several WAYS and the reader moves on to the next one whenever a look names
     no place, and stays with the one that does.
+    A way that names a place but reads no numbers (0.10.4) has the others tried at once.
 
 The same text also gives the exact position on a planet or moon (position.py). It is
 read with the place, shown under "Test screen reading", and sent only when the member
@@ -61,6 +62,7 @@ from .location import ship_zone
 from .log import log
 
 POLL_S = 2.0
+SEARCH_EVERY_S = 20.0    # how often the other ways are tried when the reader's own reads a place but no numbers
 IDLE_POLL_S = 10.0       # how often it looks once the debug text has not been there for a while
 STALE_S = 15.0           # a screen place older than this no longer counts
 # The exact position (position.py): two readings in a row must lie this close together,
@@ -128,6 +130,12 @@ def read_debug_text(text: str | None) -> dict:
     return {"block": block, "zones": zones, "ships": ships if block else [], "location": location if block else None, "lz": lz if block else None}
 
 
+class _LookFailed(Exception):
+    def __init__(self, what: str, error: BaseException) -> None:
+        super().__init__(what)
+        self.what, self.error = what, error
+
+
 class ScreenReader:
     """A thread that keeps tracker.screen set to the place the screen shows, or None."""
 
@@ -146,6 +154,7 @@ class ScreenReader:
         self.last: dict | None = None       # the last look, for "Test screen reading"
         self.way = 0                        # which of WAYS the next look uses
         self.misses = 0                     # looks in a row that found no debug block
+        self._searched = 0.0                # when the other ways were last tried for one that reads the numbers
         self._looked = 0.0
         self._pos_prev: tuple[dict, float] | None = None   # the last position read, and when
         self._course_from: tuple[str, tuple[float, float]] | None = None   # (body, where the course is measured from)
@@ -352,18 +361,44 @@ class ScreenReader:
                 self.status = "idle"
             return
         self._looked = time.time()
-        which, scale, prep = WAYS[self.way % len(WAYS)]
+
+        def read(way: int) -> tuple[str, int, int, int, int, str]:
+            which, scale, prep = WAYS[way % len(WAYS)]
+            try:
+                pixels, bw, bh = _grab(_box(*rect, which))
+            except Exception as e:  # noqa: BLE001
+                raise _LookFailed("capturing the screen", e) from None
+            try:
+                began = time.perf_counter()
+                pixels, bw, bh, scale = _enlarge(pixels, bw, bh, _max_side(self._engine), scale, prep)
+                text = loop.run_until_complete(_recognize(self._engine, pixels, bw, bh))
+                return text, bw, bh, scale, round((time.perf_counter() - began) * 1000), prep
+            except Exception as e:  # noqa: BLE001
+                raise _LookFailed("reading the text", e) from None
+
         try:
-            pixels, bw, bh = _grab(_box(*rect, which))
-        except Exception as e:  # noqa: BLE001
-            return None if behind else self._fail("capturing the screen", e)
-        try:
-            began = time.perf_counter()
-            pixels, bw, bh, scale = _enlarge(pixels, bw, bh, _max_side(self._engine), scale, prep)
-            text = loop.run_until_complete(_recognize(self._engine, pixels, bw, bh))
-            ms = round((time.perf_counter() - began) * 1000)
-        except Exception as e:  # noqa: BLE001
-            return None if behind else self._fail("reading the text", e)
+            text, bw, bh, scale, ms, prep = read(self.way)
+        except _LookFailed as e:
+            return None if behind else self._fail(e.what, e.error)
+        # A way that names a place but reads no numbers (0.10.4): under a bright sky or in
+        # front of a nebula a way can read the letters and not the digits, and it used to be
+        # kept for the place alone. Every block has its SolarSystem line, so numbers can
+        # always be read. The other ways are tried at once, and the first that gives a place
+        # and numbers is the reader's way from then on. Not more often than every
+        # SEARCH_EVERY_S: on a screen no way reads, that would be six readings every look.
+        if self._weak(text) and time.time() - self._searched >= SEARCH_EVERY_S:
+            self._searched = time.time()
+            for other in range(len(WAYS)):
+                if other == self.way % len(WAYS):
+                    continue
+                try:
+                    found = read(other)
+                except _LookFailed:
+                    continue
+                if self._numbers(found[0]):
+                    self.way = other
+                    text, bw, bh, scale, ms, prep = found
+                    break
         if behind and not read_debug_text(text)["block"]:
             # Behind another window a look without the block proves nothing: it does not
             # count as "the debug text is gone", only as no look. The next way gets its turn.
@@ -373,6 +408,18 @@ class ScreenReader:
             return
         self.error = None
         self.look(text, size=(bw, bh), scale=scale, ms=ms, prep=prep)
+
+    def _numbers(self, text: str | None) -> bool:
+        """This reading names a place and gives a position, on a body or in space."""
+        seen = read_debug_text(text)
+        if not seen["block"] or not self.place_of(seen):
+            return False
+        return bool(position.body_position(text, self.places) or position.system_position(text))
+
+    def _weak(self, text: str | None) -> bool:
+        """This reading names a place but gives no position at all."""
+        seen = read_debug_text(text)
+        return bool(seen["block"] and self.place_of(seen)) and not self._numbers(text)
 
     def look(self, text: str | None, size: tuple[int, int] | None = None, scale: int = 1, ms: int | None = None,
              prep: str | None = None) -> str | None:
@@ -389,10 +436,7 @@ class ScreenReader:
                      "block": seen["block"], "zones": seen["zones"][:6], "location": seen["location"] or seen["lz"],
                      "place": pid, "error": None,
                      "cut": position.cut_at_edge(text) if seen["block"] else False}
-        # Stay with a way that names a place and reads numbers; else try the next one. Every
-        # block has its SolarSystem line, so a way that gives a place but no position at all
-        # reads the letters and not the digits (0.10.4: it used to be kept for the place alone).
-        if not pid or not (pos or space):
+        if not pid:
             self.way = (self.way + 1) % len(WAYS)
         if not seen["block"]:
             self.misses += 1

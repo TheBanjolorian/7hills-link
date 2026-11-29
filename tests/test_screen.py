@@ -564,17 +564,6 @@ def test_white_text_on_a_bright_sky_stands_out_on_the_darkest_colour():
     assert WAYS[0] == ("box", 3, "white_inv")
 
 
-def test_a_way_that_names_a_place_but_reads_no_numbers_is_not_kept():
-    r = reader()
-    names_only = "\n".join(line for line in BLOCK.splitlines() if "SolarSystem" not in line and "Root" not in line).replace("300.0000km", "3OO.OOOOkrn x")
-    assert r.way == 0
-    r.look(names_only)
-    assert r.last["place"] == "stanton/crusader/yela/grim-hex" and r.way == 1      # a place, no number: try the next way
-    r.look(BLOCK)
-    r.look(BLOCK)
-    assert r.way == 1 and r.place_id == "stanton/crusader/yela/grim-hex"           # this one reads the numbers too: stay
-
-
 def _once_with(monkeypatch, r, front, behind, text):
     from sevenhills_link import screen
     import asyncio
@@ -584,7 +573,7 @@ def _once_with(monkeypatch, r, front, behind, text):
     monkeypatch.setattr(screen, "_max_side", lambda e: 4000)
     monkeypatch.setattr(screen, "_enlarge", lambda px, w, h, m, s, p: (px, w, h, 1))
     async def recognize(_e, _px, _w, _h):
-        return text
+        return text() if callable(text) else text
     monkeypatch.setattr(screen, "_recognize", recognize)
     loop = asyncio.new_event_loop()
     try:
@@ -626,3 +615,33 @@ def test_the_screen_is_read_while_the_game_shows_behind_another_window(monkeypat
     loop = asyncio.new_event_loop()
     r2._once(loop); loop.close()
     assert r2.status == "idle" and r2.error is None
+
+
+def test_a_way_that_reads_a_place_but_no_numbers_gives_way_to_one_that_reads_both(monkeypatch):
+    from sevenhills_link import screen
+    rect = (0, 0, 2560, 1440)
+    names_only = "\n".join(line for line in BLOCK.splitlines() if "SolarSystem" not in line and "Root" not in line).replace("300.0000km", "3OO.OOOOkrn x")
+    r = reader()
+    r.set_enabled(True)
+    assert r._weak(names_only) and not r._numbers(names_only) and r._numbers(BLOCK) and not r._weak(BLOCK)
+    # The reader's own way reads the letters only; the third way tried reads the digits too.
+    calls = []
+    def by_call():
+        calls.append(1)
+        return BLOCK if len(calls) >= 3 else names_only
+    _once_with(monkeypatch, r, rect, None, by_call)
+    assert len(calls) == 3 and r.way == 2 and r.last["space"] is not None
+    assert r.last["prepared"] == screen.WAYS[2][2]
+    # From then on that way is the reader's own: one reading a look.
+    _once_with(monkeypatch, r, rect, None, by_call)
+    assert len(calls) == 4 and r.way == 2 and r.place_id == "stanton/crusader/yela/grim-hex"
+    # A screen no way reads the numbers on: every way is tried once, then not again for a while.
+    r2 = reader(); r2.set_enabled(True)
+    tries = []
+    def never():
+        tries.append(1)
+        return names_only
+    _once_with(monkeypatch, r2, rect, None, never)
+    assert len(tries) == len(screen.WAYS) and r2.way == 0 and r2.last["place"] == "stanton/crusader/yela/grim-hex"
+    _once_with(monkeypatch, r2, rect, None, never)
+    assert len(tries) == len(screen.WAYS) + 1 and r2.place_id == "stanton/crusader/yela/grim-hex"
