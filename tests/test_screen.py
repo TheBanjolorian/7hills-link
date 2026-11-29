@@ -364,14 +364,14 @@ def test_screen_test_reads_a_saved_screenshot_the_way_the_client_reads_the_scree
     assert '"place": "stanton/crusader/yela/grim-hex"' in capsys.readouterr().out
     # Then every other way of reading: both boxes, twice and three times, each preparation; none twice.
     ways = [(t["box"], t["scale"], t["prepared"]) for t in out["tried"]]
-    assert ways[:len(screen.WAYS)] == screen.WAYS and len(ways) == len(set(ways)) == 12 == len(seen)
+    assert ways[:len(screen.WAYS)] == screen.WAYS and len(ways) == len(set(ways)) == 20 == len(seen)
     assert all(t["place"] == "stanton/crusader/yela/grim-hex" and t["location"] == "GrimHEX" and len(t["zones"]) == 4 for t in out["tried"])
     assert not any("text" in t for t in out["tried"])               # what was read is not kept here
 
 
 def test_screen_test_answers_with_the_first_way_that_names_a_place(monkeypatch, tmp_path):
     from sevenhills_link import screen
-    # The first two ways find no block; the third (the wider corner) reads it.
+    # The first two ways find no block; the third reads it.
     code, out, _ = _screen_test(monkeypatch, tmp_path, _picture(tmp_path), text=lambda i: BLOCK if i >= 3 else "Zcne: nothing readable")
     assert code == 0 and (out["box"], out["scale"], out["prepared"]) == screen.WAYS[2]
     assert out["block"] is True and out["place"] == "stanton/crusader/yela/grim-hex"
@@ -543,3 +543,86 @@ def test_a_ship_name_the_reader_put_on_a_line_of_its_own_still_counts():
     r2 = reader()
     r2.look(two); r2.look(two)
     assert r2.ship is None                                     # two ships named and no zone line says which
+
+
+def test_white_text_on_a_bright_sky_stands_out_on_the_darkest_colour():
+    # A PTU 5.0 screen under a daylight sky (29 Nov 2026): the sky's brightest colour is as
+    # high as the text's, so "soft" turned the whole corner white and nothing was read
+    # unless the game's menu darkened the picture. On the darkest colour only the text is bright.
+    pytest.importorskip("PIL.Image")
+    sky, text = bytes((235, 170, 100, 0)), bytes((250, 250, 250, 0))       # BGRX: light blue, white
+    pixels = sky * 8 + text * 8
+    def grey(prep):
+        out, w, h, _ = _enlarge(pixels, 16, 1, 4000, 1, prep)
+        return out[0], out[-4]                                             # a sky pixel, a text pixel
+    assert grey("soft") == (255, 255)                                      # the text is gone
+    assert grey("white") == (0, 255) and grey("white_inv") == (255, 0)
+    nebula = bytes((190, 175, 60, 0))                                      # cyan
+    out, *_ = _enlarge(nebula * 8 + text * 8, 16, 1, 4000, 1, "white")
+    assert (out[0], out[-4]) == (0, 255)
+    from sevenhills_link.screen import WAYS
+    assert WAYS[0] == ("box", 3, "white_inv")
+
+
+def test_a_way_that_names_a_place_but_reads_no_numbers_is_not_kept():
+    r = reader()
+    names_only = "\n".join(line for line in BLOCK.splitlines() if "SolarSystem" not in line and "Root" not in line).replace("300.0000km", "3OO.OOOOkrn x")
+    assert r.way == 0
+    r.look(names_only)
+    assert r.last["place"] == "stanton/crusader/yela/grim-hex" and r.way == 1      # a place, no number: try the next way
+    r.look(BLOCK)
+    r.look(BLOCK)
+    assert r.way == 1 and r.place_id == "stanton/crusader/yela/grim-hex"           # this one reads the numbers too: stay
+
+
+def _once_with(monkeypatch, r, front, behind, text):
+    from sevenhills_link import screen
+    import asyncio
+    monkeypatch.setattr(screen, "_game_rect", lambda: front)
+    monkeypatch.setattr(screen, "_game_rect_behind", lambda: behind)
+    monkeypatch.setattr(screen, "_grab", lambda box: (b"\0" * 16, 2, 2))
+    monkeypatch.setattr(screen, "_max_side", lambda e: 4000)
+    monkeypatch.setattr(screen, "_enlarge", lambda px, w, h, m, s, p: (px, w, h, 1))
+    async def recognize(_e, _px, _w, _h):
+        return text
+    monkeypatch.setattr(screen, "_recognize", recognize)
+    loop = asyncio.new_event_loop()
+    try:
+        r._once(loop)
+    finally:
+        loop.close()
+
+
+def test_the_screen_is_read_while_the_game_shows_behind_another_window(monkeypatch):
+    rect = (0, 0, 2560, 1440)
+    r = reader()
+    r.set_enabled(True)
+    # In front: two looks place the member.
+    _once_with(monkeypatch, r, rect, None, BLOCK)
+    _once_with(monkeypatch, r, rect, None, BLOCK)
+    assert r.place_id == "stanton/crusader/yela/grim-hex"
+    # The member clicks on another screen; the game still shows: the place keeps being read.
+    before = r._at
+    _once_with(monkeypatch, r, None, rect, BLOCK)
+    assert r.place_id == "stanton/crusader/yela/grim-hex" and r._at >= before and r.status == "reading"
+    # Behind, and the corner reads as something else: no look at all, nothing is cleared or counted.
+    way, misses = r.way, r.misses
+    _once_with(monkeypatch, r, None, rect, "a chat window")
+    assert r.place_id == "stanton/crusader/yela/grim-hex" and r.misses == misses and r.way == (way + 1) % 6
+    # In front without the block is still "the debug text is gone".
+    _once_with(monkeypatch, r, rect, None, "no debug text")
+    assert r.place_id is None and r.status == "no_text"
+    # Minimized or covered: nothing to look at.
+    r2 = reader(); r2.set_enabled(True)
+    _once_with(monkeypatch, r2, None, None, BLOCK)
+    assert r2.last is None and r2.status == "idle"
+    # A failure while behind is not shown as an error.
+    from sevenhills_link import screen
+    def boom(box): raise OSError("no screen")
+    monkeypatch.setattr(screen, "_game_rect", lambda: None)
+    monkeypatch.setattr(screen, "_game_rect_behind", lambda: rect)
+    monkeypatch.setattr(screen, "_grab", boom)
+    import asyncio
+    loop = asyncio.new_event_loop()
+    r2._once(loop); loop.close()
+    assert r2.status == "idle" and r2.error is None
