@@ -6,6 +6,7 @@ Independent of the window, so it can be tested and run headless.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
 import time
@@ -24,6 +25,7 @@ HEARTBEAT = 15.0        # upload at least this often while connected, even if no
 SETTINGS_EVERY = 30.0   # refresh sharing settings from 7Net
 UPDATE_EVERY = 6 * 3600 # look for a new release
 LOC_REFRESH = 60.0      # resend the place now and then even when it did not change
+RUNNING_EVERY = 5.0      # how often the list of processes is read to see whether the game runs
 
 UNLINK_UNCONFIRMED = ("7Net did not confirm the unlink, so this PC is only unlinked here. "
                       "Unlink it on 7hills.space too: Profile \u2192 PCs.")
@@ -67,6 +69,14 @@ def _summary(frame: dict | None) -> dict:
             "power_on": all((vs.get("power") or {}).get(k, True) for k in ("powerplants", "engines")),
         })
     return out
+
+
+def _same_folder(a, b) -> bool:
+    """Two paths to the same folder, however they are spelled (Windows ignores case)."""
+    try:
+        return os.path.normcase(os.path.realpath(str(a))) == os.path.normcase(os.path.realpath(str(b)))
+    except OSError:
+        return False
 
 
 def without_uec(frame: dict | None) -> dict | None:
@@ -193,6 +203,9 @@ class Core:
         self.upload_error: str | None = None
         self.uploads = 0
         self._last_settings = 0.0
+        self._running = False       # the game of the chosen channel runs (see _game_running)
+        self._running_at = 0.0
+        self.place_only = False     # uploading without telemetry: the place from Game.log and the screen only
         self._stop = threading.Event()
         self._traffic: deque = deque(maxlen=120)   # (time, bytes out, bytes in), one per tick second
         self.delay_wait = None    # s from the game's frame to the start of its upload (smoothed)
@@ -466,21 +479,35 @@ class Core:
                 last_scan = time.time()
             self.refresh_settings()
             self.updates.tick()
-            if not (self.token and self.stream) or now < backoff_until or now - last_try < MIN_GAP:
+            if not self.token or now < backoff_until or now - last_try < MIN_GAP:
                 continue
-            new_frame, has_events = self.stream.pending(last_sent_frame_at)
-            heartbeat = self.stream.connected and now - self.last_upload >= HEARTBEAT
+            connected = bool(self.stream and self.stream.connected)
+            # Place only (0.10.2): the game runs but sends no telemetry (switched off, a build
+            # without it, or its definitions could not be read from the exe). What Game.log and
+            # the screen give is sent all the same, with no frame: the member is online on 7Net
+            # with a place, and ship, seat and health stay empty. Nothing is sent once the game
+            # is closed, so nobody stays online after quitting.
+            place_only = not connected and self._game_running(now)
+            self.place_only = place_only
+            if not (connected or place_only) and not self.stream:
+                continue
+            new_frame, has_events = self.stream.pending(last_sent_frame_at) if self.stream and not place_only else (False, False)
+            heartbeat = (connected or place_only) and now - self.last_upload >= HEARTBEAT
             # The place from Game.log: sent when it changed (or cleared), and once a minute.
             loc = self.tracker.snapshot()
-            state = self.steady.feed(situation.state_of(self._peek_frame()), now) if self.stream.connected else None
+            state = self.steady.feed(situation.state_of(self._peek_frame()), now) if connected else None
             if loc:
                 loc["state"] = state
             loc_json = json.dumps(loc, sort_keys=True) if loc else ""
-            loc_due = self.stream.connected and (loc_json != last_loc_json or (bool(loc) and now - last_loc_sent >= LOC_REFRESH))
+            loc_due = (connected or place_only) and (loc_json != last_loc_json or (bool(loc) and now - last_loc_sent >= LOC_REFRESH))
             if not (new_frame or has_events or heartbeat or loc_due):
                 continue
-            frame, at, events = self.stream.take()
-            frame = without_uec(frame)
+            if place_only:
+                # Never the last frame the stream held: it is from before the telemetry stopped.
+                frame, at, events = None, 0.0, []
+            else:
+                frame, at, events = self.stream.take()
+                frame = without_uec(frame)
             # The game sends ~17 frames a second; upload only when the content changed.
             frame_json = json.dumps(frame, sort_keys=True, default=str) if frame is not None else ""
             if frame_json == last_sent_json and not events and not heartbeat and not loc_due:
@@ -499,7 +526,8 @@ class Core:
                 self.delay_upload = _smooth(self.delay_upload, t1 - t0)
                 self.last_upload, self.upload_error = time.time(), None
                 self.uploads += 1
-                last_sent_frame_at, last_sent_json = at, frame_json
+                if not place_only:
+                    last_sent_frame_at, last_sent_json = at, frame_json
             except api.ApiError as e:
                 self.upload_error = e.message
                 if refused_key(e):
@@ -549,6 +577,18 @@ class Core:
 
     # ---------------------------------------------------------------- status for the window
 
+    def _game_running(self, now: float) -> bool:
+        """Whether the game of the chosen channel runs right now. Read from the list of
+        processes at most every RUNNING_EVERY seconds."""
+        if now - self._running_at >= RUNNING_EVERY:
+            self._running_at = now
+            try:
+                inst = self.current()
+                self._running = bool(inst) and any(_same_folder(f, inst.folder) for f in detect.running_game_folders())
+            except Exception:  # noqa: BLE001
+                self._running = False
+        return self._running
+
     def _peek_frame(self) -> dict | None:
         """The latest telemetry frame, without draining the game events."""
         return self.stream.peek() if self.stream else None
@@ -592,6 +632,7 @@ class Core:
                 "needs_restart": self.needs_restart,
                 "proto_error": self.proto_error,
                 "game_connected": bool(self.stream and self.stream.connected),
+                "place_only": self.place_only,
                 "fps": round(self.stream.fps, 1) if self.stream else 0,
                 "port": self.stream.port if self.stream else gamecfg.DEFAULT_PORT,
                 "stream_error": self.stream.error if self.stream else None,
