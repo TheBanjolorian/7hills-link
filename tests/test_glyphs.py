@@ -21,6 +21,13 @@ DATA = Path(__file__).parent / "data"
 PLACES = Places.load()
 
 
+@pytest.fixture(autouse=True)
+def _edge_as_new():
+    """The place the text was last found at is kept between looks: every test starts fresh."""
+    from sevenhills_link import screen
+    screen._EDGE.update(px=screen.EDGES[0], searched=0.0)
+
+
 def corner(name: str) -> tuple[bytes, int, int]:
     """A test picture as a screen capture hands it over (BGRA)."""
     img = Image.open(DATA / f"debug_numbers_{name}.png").convert("RGB")
@@ -225,3 +232,102 @@ def test_a_misread_solarsystem_name_still_gets_the_numbers():
     # A zone that only has "system" somewhere in its name is not it.
     other, _ = _with_numbers("Zone: life_system_room Pos: 1.00m 2.00m 3.00m\nZone: Root Pos: x", found, PLACES)
     assert "SolarSystem" not in other
+
+
+def _space_text(x_km: float) -> str:
+    line = f"{x_km:.4f}km 13539980.2368km 12526208.9056km"
+    return (f"Zone: AEGS_Eclipse_883339861166 Pos: -0.00m 6.89m 0.73m\nZone: SolarSystem_879573084226 Pos: {line}\n"
+            f"Zone: Root Pos: {line}\nCurrent player location : StantonSolarSystem")
+
+
+def test_the_position_follows_a_ship_through_quantum_travel():
+    """On a PTU 5.0 recording an Eclipse in quantum travel moved 464 486 km in 3.5 s. Numbers
+    matched by shape are already confirmed by the Root line, so two such readings count
+    when light could have covered the distance; numbers from the OCR alone still do not."""
+    from sevenhills_link.screen import _space_matched
+    r = ScreenReader(Tracker(PLACES), PLACES)
+    assert r._look_space(_space_text(-45822364.7470), 100.0, "stanton", sure=True) and r.space is None   # the first reading
+    r._look_space(_space_text(-46087783.0), 102.0, "stanton", sure=True)                 # 265 000 km in 2 s
+    assert r.space and r.space["x"] == -46087783.0 and r.space["sys"] == "stanton"
+    assert r.tracker.screen_space["x"] == -46087783.0
+    r._look_space(_space_text(-46286850.1443), 103.5, "stanton", sure=True)
+    assert r.space["x"] == -46286850.1
+    # Faster than light is no position: a million km in two seconds.
+    r._look_space(_space_text(-47286850.0), 105.5, "stanton", sure=True)
+    assert r.space["x"] == -46286850.1
+    # The same jump read by the OCR alone: nothing counts, as before 0.11.1.
+    o = ScreenReader(Tracker(PLACES), PLACES)
+    o._look_space(_space_text(-45822364.7470), 100.0, "stanton")
+    o._look_space(_space_text(-46087783.0), 102.0, "stanton")
+    assert o.space is None
+    # One matched reading after one from the OCR: the narrow limit still holds.
+    o._look_space(_space_text(-46286850.1443), 103.5, "stanton", sure=True)
+    assert o.space is None
+    # Which reading is "matched": the text's position is the one found by shape.
+    found = {"system": "-45822364.7470km 13539980.2368km 12526208.9056km"}
+    assert _space_matched(_space_text(-45822364.7470), found)
+    assert not _space_matched(_space_text(-45822364.7470), None)
+    assert not _space_matched(_space_text(-45822999.0), found)
+    assert not _space_matched("nothing", found)
+
+
+def test_standing_still_counts_as_before():
+    r = ScreenReader(Tracker(PLACES), PLACES)
+    for now, sure in ((100.0, False), (102.0, True), (104.0, False)):
+        r._look_space(_space_text(-45822364.7470), now, "stanton", sure=sure)
+    assert r.space and r.space["x"] == -45822364.7
+
+
+def test_the_text_is_found_nearer_the_edge_and_the_place_is_kept():
+    """A window that shows a few pixels less of the picture than the game draws (2555 and
+    2559 px wide pictures from a member's PC): the lines end nearer the right edge."""
+    from sevenhills_link import screen
+    img = Image.open(DATA / "debug_numbers_sky.png").convert("RGB")
+    moved = Image.new("RGB", img.size)
+    moved.paste(img, (5, 0))                                   # the text now ends 1 px from the edge
+    pixels = moved.tobytes("raw", "BGRX")
+    assert numbers_in(pixels, *img.size, search=False) is None
+    found = numbers_in(pixels, *img.size)
+    assert found and found["system"] == "6468834.6490km -3794032.5574km -776.5567km" and found["planet"]
+    assert screen._EDGE["px"] == 1
+    # From then on it is read there at once, and a screen with nothing on it is not searched again for a while.
+    assert numbers_in(pixels, *img.size, search=False) == found
+    assert numbers_in(bytes(760 * 420 * 4), 760, 420) is None and screen._EDGE["px"] == 1
+
+
+def _scribble(img, x: int, base: int):
+    """Something of the picture showing in one character's place: a bright stroke."""
+    for i in range(8):
+        img.putpixel((x + i, base - 8 + i), (250, 250, 250))
+        img.putpixel((x + i, base - 7 + i), (250, 250, 250))
+
+
+def test_something_in_a_space_of_the_root_line_does_not_cost_the_position():
+    """A member's own name plate (a hologram) stood behind his Root line and turned the space
+    between two numbers into a character. The SolarSystem line is whole and every character
+    of the Root line's numbers says the same, so the two still agree."""
+    img = Image.open(DATA / "debug_numbers_nebula.png").convert("RGB")
+    _scribble(img, 545, 66)                                    # the space after the Root line's first number
+    found = numbers_in(img.tobytes("raw", "BGRX"), *img.size)
+    assert found and found["system"] == "-13499930.5501km -23382702.7140km -35.5364km"
+
+
+def test_a_digit_that_differs_on_the_root_line_still_costs_it():
+    """... but not a number: one character of the Root line's numbers painted over, and the
+    lines no longer agree."""
+    img = Image.open(DATA / "debug_numbers_nebula.png").convert("RGB")
+    for x in range(560, 568):                                  # a digit of the second number
+        for y in range(57, 69):
+            img.putpixel((x, y), (250, 250, 250))
+    assert numbers_in(img.tobytes("raw", "BGRX"), *img.size) is None
+
+
+def test_something_in_the_spaces_of_both_lines():
+    """Grass behind the text: something in a space of the SolarSystem line and of the Root
+    line. Read as a character it would glue two numbers together; set aside as "something
+    there", the numbers stand."""
+    img = Image.open(DATA / "debug_numbers_nebula.png").convert("RGB")
+    _scribble(img, 545, 53)
+    _scribble(img, 545, 66)
+    found = numbers_in(img.tobytes("raw", "BGRX"), *img.size)
+    assert found and found["system"] == "-13499930.5501km -23382702.7140km -35.5364km"
