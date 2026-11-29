@@ -13,7 +13,8 @@ What is known about how the game draws the block (measured on lossless screensho
 
   - a character is 7.5 px wide, so every other one starts on a half pixel and is drawn
     slightly differently: there are two shapes of each (glyphdata.py);
-  - a line ends 6 px from the window's right edge; one with an odd number of characters
+  - a line ends 6 px from the window's right edge (nearer when the window shows less of
+    the picture than the game draws: screen.numbers_in looks for it); one with an odd number of characters
     starts on a half pixel, rounded either way, so both are tried;
   - the zone lines stand 13 px apart, the first with its baseline at 40 px.
 
@@ -66,10 +67,12 @@ ROWS, COLS = 12, 8       # the part of a character's cell that is compared: 9 px
 FIRST_ZONE = 40          # baseline of the first zone line, px from the top of the window
 LINE = 13                # px from one zone line to the next
 BRIGHT = 200             # darkest colour of the white text is 230 and up; a sky's or a nebula's 60 to 120
-# How well a character of a number must match its shape (1.0: exactly). Measured on fifteen
-# screens: right readings 0.82 and up on a dark picture, down to 0.56 with cloud behind them.
-MIN_SCORE = 0.50         # ... on a zone line, which a second line must confirm
-MIN_SCORE_ALONE = 0.80   # ... on the "Radius:" and "CamPos" lines, which stand alone (0.85 and up there)
+# How well a character of a number must match its shape (1.0: exactly). Measured on real
+# screens: 0.82 and up on a dark picture, down to 0.5 with cloud, leaves or a hologram behind
+# it. No number is believed for its score alone: every one is held against a second line
+# (SolarSystem = Root, planet = CamPos, Radius = the planet's distance from the middle).
+UNSURE = 0.45            # below this a shape is no character of a number at all ("?")
+MIN_SCORE = 0.50
 CAM_SLACK_M = 100.0      # how far the camera's line may lie from the planet's zone line (position.py uses the same)
 SURE = 14                # the characters at a line's end that decide how the line stands (a number's worth)
 ZONE_CHARS = 70          # how much of a zone line is read from its end: "Zone: Root Pos: " and three numbers of up to 17 characters
@@ -80,14 +83,21 @@ _KM = r"-?\d+\.\d{4}km"
 _N = rf"(?:{_M}|{_KM})"
 _SIX = r"-?\d+\.\d{6}"
 _W = r"[^ ]"             # any character: the letters of a line are not read, only counted
-# What stands before the numbers is part of the check: one space, the word before it, one
-# space. A minus sign washed out by something bright behind it leaves two spaces there, and
-# the number that follows is then not taken for a positive one.
-RE_ZONE = re.compile(rf"(?:^| ){_W}{{4}} ({_N} {_N} {_N})$")                           # "Pos: N N N"
-RE_ROOT = re.compile(rf"(?:^| ){_W}{{5}} {_W}{{4}} {_W}{{4}} ({_N} {_N} {_N})$")           # "Zone: Root Pos: N N N"
-RE_CAM = re.compile(rf"(?:^| ){_W}{{6}} {_W}{{6}} {_W}{{5}} ({_SIX}) ({_SIX}) ({_SIX})$")  # "CamPos Planet Zone: N N N"
-RE_RADIUS = re.compile(rf"(?:^| ){_W}{{7}} ({_SIX}) {_W}{{18}} ({_SIX}) {_W}{{8}} ({_SIX})$")  # "Radius: N ElevationUnderCam: N Altitude N"
-RE_LAST = re.compile(rf"(?:^| )(?:{_N}|{_SIX})$")
+_S = r"[ ?]"             # between two numbers: a space, or a space with something of the picture showing in it
+# What stands before the numbers is part of the check: the word before them, then one space.
+# A minus sign washed out by something bright behind it leaves two spaces there, and the
+# number that follows is then not taken for a positive one. Between two numbers there is one
+# place for the space, so a lost sign there gives itself away the same way.
+RE_ZONE = re.compile(rf"{_W}{{4}} ({_N}{_S}{_N}{_S}{_N})$")                               # "Pos: N N N"
+RE_ROOT_WORDS = re.compile(rf"(?:^|{_S}){_W}{{5}}{_S}{_W}{{4}}{_S}{_W}{{4}} $")                # "Zone: Root Pos: "
+RE_CAM = re.compile(rf"{_W}{{5}} ({_SIX}){_S}({_SIX}){_S}({_SIX})$")                          # "... Zone: N N N": the one line that ends in three such numbers
+RE_RADIUS = re.compile(rf"{_W}{{7}} ({_SIX}){_S}{_W}{{18}}{_S}({_SIX}){_S}{_W}{{8}}{_S}({_SIX})$")  # "Radius: N ElevationUnderCam: N Altitude N"
+RE_LAST = re.compile(rf"(?:^|{_S})(?:{_N}|{_SIX})$")
+# Grass, leaves or a hologram behind a space can look enough like a character to be read as
+# one ("km7267.7870km" on a real screen), only less well than a real one. So a line is also
+# tried with everything that matched its shape less well than this taken for "something
+# there". A real character caught by it breaks its number, which then fits no pattern.
+WEAK = (0.0, 0.55, 0.65)
 
 
 def _templates() -> tuple[list, list]:
@@ -145,7 +155,9 @@ def _read(g: bytes, w: int, h: int, base: int, right: int, count: int, start: in
             continue
         size = sum(map(mul, cell, cell)) ** 0.5
         best, ch = max((sum(map(mul, cell, shape)), c) for c, shape in TEMPLATES[at & 1])
-        text.append(ch)
+        # Something is there that is none of the fourteen: a letter, or part of the picture
+        # behind a space (a branch, a hologram). "?": no character of a number, no space.
+        text.append(ch if best / size >= UNSURE else "?")
         scores.append(best / size)
     return "".join(text), scores
 
@@ -186,9 +198,20 @@ def _baselines(g: bytes, w: int, h: int, right: int) -> list[int]:
     return sorted(found)
 
 
-def _sure(scores: list[float], m: re.Match, least: float) -> bool:
+def _fit(pattern: re.Pattern, text: str, scores: list[float]) -> tuple[re.Match, str] | None:
+    """The line against a pattern, as read and then with its weak characters set aside:
+    (the match, the text it was found in)."""
+    for least in WEAK:
+        tried = "".join("?" if c not in " ?" and v < least else c for c, v in zip(text, scores)) if least else text
+        m = pattern.search(tried)
+        if m and _sure(tried, scores, m, MIN_SCORE):
+            return m, tried
+    return None
+
+
+def _sure(text: str, scores: list[float], m: re.Match, least: float) -> bool:
     """Every character of the numbers a line's pattern found matched its shape this well."""
-    return all(min(s for s in scores[m.start(i):m.end(i)] if s) >= least for i in range(1, (m.lastindex or 0) + 1))
+    return all(scores[i] >= least for g in range(1, (m.lastindex or 0) + 1) for i in range(m.start(g), m.end(g)) if text[i] not in " ?")
 
 
 def metres(triple: str) -> tuple[float, ...]:
@@ -196,10 +219,11 @@ def metres(triple: str) -> tuple[float, ...]:
     return tuple(float(n[:-2]) * 1000.0 if n.endswith("km") else float(n[:-1]) for n in triple.split(" "))
 
 
-def read_numbers(g: bytes | None, w: int, h: int) -> dict | None:
+def read_numbers(g: bytes | None, w: int, h: int, edge: int = EDGE) -> dict | None:
     """The numbers of the debug block in the top-right corner of a window, or None when
     they are not there to be read this way. `g`: the corner as `darkest` gives it, its
-    right and top edges being the window's.
+    right and top edges being the window's. `edge`: how far from the right edge the lines
+    end (a window's frame can cover some of it, see screen.numbers_in).
 
     {"system": the three numbers of the SolarSystem line as text ("6468834.6490km ..."),
                which the Root line under it repeats,
@@ -210,42 +234,60 @@ def read_numbers(g: bytes | None, w: int, h: int) -> dict | None:
     """
     if not g or w < 500 or h < FIRST_ZONE + 2 * LINE or len(g) < w * h:
         return None
-    right = w - EDGE
-    zones: list[tuple[int, str, bool]] = []          # (baseline, the three numbers, it has the Root line's shape)
+    right = w - edge
+    # Every line that ends like a zone line: (baseline, the text its pattern was found in, the text as read, the match)
+    lines: list[tuple[int, str, str, re.Match | None]] = []
     cam = radius = None
     for base in _baselines(g, w, h, right):
         end = read_line(g, w, h, base, right, SURE)
-        if not end or not RE_LAST.search(end[0]):
+        fit = _fit(RE_LAST, *end) if end else None
+        if not fit:
             continue
-        if end[0].endswith("m"):
+        if fit[1].endswith("m"):
             got = read_line(g, w, h, base, right, ZONE_CHARS)
-            m = RE_ZONE.search(got[0]) if got else None
-            if m and _sure(got[1], m, MIN_SCORE):
-                zones.append((base, m.group(1), bool(RE_ROOT.search(got[0]))))
+            if got:
+                fit = _fit(RE_ZONE, *got)
+                lines.append((base, fit[1] if fit else got[0], got[0], fit[0] if fit else None))
             continue
         got = read_line(g, w, h, base, right, LONG_CHARS)
         if not got:
             continue
-        m = RE_CAM.search(got[0])
-        if m and not cam and _sure(got[1], m, MIN_SCORE_ALONE):
-            cam = list(m.groups())
-        m = RE_RADIUS.search(got[0])
-        if m and not radius and _sure(got[1], m, MIN_SCORE_ALONE):
-            radius = list(m.groups())
-    # The SolarSystem line and the Root line under it: the lowest two zone lines one line
-    # apart that carry the same numbers, the lower one shaped "Zone: Root Pos: ...".
-    pair = None
-    for i in range(len(zones) - 1, 0, -1):
-        if abs(zones[i][0] - zones[i - 1][0] - LINE) <= 1 and zones[i][1] == zones[i - 1][1] and zones[i][2]:
-            pair = i - 1
+        fit = _fit(RE_CAM, *got)
+        if fit and not cam:
+            cam = list(fit[0].groups())
+        fit = _fit(RE_RADIUS, *got)
+        if fit and not radius:
+            radius = list(fit[0].groups())
+    # The SolarSystem line and the Root line under it: the lowest two lines one line apart
+    # that carry the same numbers, the lower one with "Zone: Root Pos:" before them. One of
+    # the two must be whole. The other must show the same character in every place of the
+    # numbers; what it shows in the spaces between them does not
+    # count (a hologram behind the Root line turned one into a character on a real screen).
+    system = None
+    used: tuple[int, int] = (-1, -1)
+    for i in range(len(lines) - 1, 0, -1):
+        upper, lower = lines[i - 1], lines[i]
+        if abs(lower[0] - upper[0] - LINE) > 1:
+            continue
+        for whole, other in ((upper, lower), (lower, upper)):
+            m = whole[3]
+            if not m:
+                continue
+            at = [k for k in range(m.start(1), m.end(1)) if whole[1][k] not in " ?"]
+            if (all(other[2][k] == whole[1][k] for k in at)
+                    and any(RE_ROOT_WORDS.search(x[:m.start(1)]) for x in (lower[1], lower[2]))):
+                system, used = m.group(1).replace("?", " "), (i - 1, i)
+                break
+        if system:
             break
-    if pair is None:
+    if not system:
         return None
-    # The planet's line: a zone line above them that says what the camera's line says.
+    # The planet's line: a whole zone line above them that says what the camera's line says.
     planet = None
     if cam:
         spot = tuple(float(x) for x in cam)
-        for _, triple, _ in zones[:pair]:
-            if max(abs(a - b) for a, b in zip(metres(triple), spot)) <= CAM_SLACK_M:
+        for _, _, _, m in lines[:used[0]]:
+            triple = m.group(1).replace("?", " ") if m else None
+            if triple and max(abs(a - b) for a, b in zip(metres(triple), spot)) <= CAM_SLACK_M:
                 planet = triple
-    return {"system": zones[pair][1], "planet": planet, "cam": cam if planet else None, "radius": radius}
+    return {"system": system, "planet": planet, "cam": cam if planet else None, "radius": radius}

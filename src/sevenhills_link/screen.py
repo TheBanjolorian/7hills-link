@@ -213,11 +213,36 @@ def _space_matched(text: str | None, found: dict | None) -> bool:
     return max(abs(sp["x"] - x), abs(sp["y"] - y), abs(sp["z"] - z)) < 0.05
 
 
-def numbers_in(pixels: bytes, w: int, h: int) -> dict | None:
+EDGES = (6, 5, 4, 3, 2, 1, 0, 7, 8)     # px from the window's right edge to the end of a line: the game's own first
+_EDGE = {"px": EDGES[0], "searched": 0.0}
+EDGE_SEARCH_S = 20.0
+
+
+def numbers_in(pixels: bytes, w: int, h: int, search: bool | None = None) -> dict | None:
     """glyphs.read_numbers on a capture of the "box" (BGRA). Never raises: None means the
-    OCR's own numbers stand."""
+    OCR's own numbers stand.
+
+    The lines end 6 px from the window's right edge. A window with a frame on a screen of
+    the game's own size shows a few pixels less of the picture (2555 of 2560 px on a
+    member's PC, 0.11.1), and the text then ends nearer the edge: when nothing is found
+    where it was last, the other places are tried and the one that works is kept. Not
+    more often than every EDGE_SEARCH_S (`search` None), since on a screen that cannot be
+    read this way it is nine readings instead of one."""
     try:
-        return glyphs.read_numbers(glyphs.darkest(pixels, w, h), w, h)
+        g = glyphs.darkest(pixels, w, h)
+        found = glyphs.read_numbers(g, w, h, _EDGE["px"])
+        if found or search is False or (search is None and time.time() - _EDGE["searched"] < EDGE_SEARCH_S):
+            return found
+        _EDGE["searched"] = time.time()
+        for px in EDGES:
+            if px == _EDGE["px"]:
+                continue
+            found = glyphs.read_numbers(g, w, h, px)
+            if found:
+                log.info("the debug text ends %d px from the window's edge", px)
+                _EDGE["px"] = px
+                return found
+        return None
     except Exception as e:  # noqa: BLE001
         log.debug("matching the numbers failed: %s: %s", type(e).__name__, e)
         return None
@@ -972,9 +997,9 @@ def check_screenshot(path: str | None) -> int:
         # The numbers matched by shape (glyphs.py), as the running client does once a look.
         began = time.perf_counter()
         corner = img.crop(_box(0, 0, *img.size, "box"))
-        found = numbers_in(corner.tobytes("raw", "BGRX"), corner.width, corner.height)
+        found = numbers_in(corner.tobytes("raw", "BGRX"), corner.width, corner.height, search=True)
         out["matched"] = {"ms": round((time.perf_counter() - began) * 1000), "system": bool(found and found["system"]),
-                          "planet": bool(found and found["planet"]), "radius": bool(found and found["radius"])}
+                          "planet": bool(found and found["planet"]), "radius": bool(found and found["radius"]), "edge": _EDGE["px"]}
 
         def read(which: str, scale: int, prep: str) -> dict:
             crop = img.crop(_box(0, 0, *img.size, which))

@@ -21,6 +21,13 @@ DATA = Path(__file__).parent / "data"
 PLACES = Places.load()
 
 
+@pytest.fixture(autouse=True)
+def _edge_as_new():
+    """The place the text was last found at is kept between looks: every test starts fresh."""
+    from sevenhills_link import screen
+    screen._EDGE.update(px=screen.EDGES[0], searched=0.0)
+
+
 def corner(name: str) -> tuple[bytes, int, int]:
     """A test picture as a screen capture hands it over (BGRA)."""
     img = Image.open(DATA / f"debug_numbers_{name}.png").convert("RGB")
@@ -269,3 +276,58 @@ def test_standing_still_counts_as_before():
     for now, sure in ((100.0, False), (102.0, True), (104.0, False)):
         r._look_space(_space_text(-45822364.7470), now, "stanton", sure=sure)
     assert r.space and r.space["x"] == -45822364.7
+
+
+def test_the_text_is_found_nearer_the_edge_and_the_place_is_kept():
+    """A window that shows a few pixels less of the picture than the game draws (2555 and
+    2559 px wide pictures from a member's PC): the lines end nearer the right edge."""
+    from sevenhills_link import screen
+    img = Image.open(DATA / "debug_numbers_sky.png").convert("RGB")
+    moved = Image.new("RGB", img.size)
+    moved.paste(img, (5, 0))                                   # the text now ends 1 px from the edge
+    pixels = moved.tobytes("raw", "BGRX")
+    assert numbers_in(pixels, *img.size, search=False) is None
+    found = numbers_in(pixels, *img.size)
+    assert found and found["system"] == "6468834.6490km -3794032.5574km -776.5567km" and found["planet"]
+    assert screen._EDGE["px"] == 1
+    # From then on it is read there at once, and a screen with nothing on it is not searched again for a while.
+    assert numbers_in(pixels, *img.size, search=False) == found
+    assert numbers_in(bytes(760 * 420 * 4), 760, 420) is None and screen._EDGE["px"] == 1
+
+
+def _scribble(img, x: int, base: int):
+    """Something of the picture showing in one character's place: a bright stroke."""
+    for i in range(8):
+        img.putpixel((x + i, base - 8 + i), (250, 250, 250))
+        img.putpixel((x + i, base - 7 + i), (250, 250, 250))
+
+
+def test_something_in_a_space_of_the_root_line_does_not_cost_the_position():
+    """A member's own name plate (a hologram) stood behind his Root line and turned the space
+    between two numbers into a character. The SolarSystem line is whole and every character
+    of the Root line's numbers says the same, so the two still agree."""
+    img = Image.open(DATA / "debug_numbers_nebula.png").convert("RGB")
+    _scribble(img, 537, 66)                                    # the space after the Root line's first number
+    found = numbers_in(img.tobytes("raw", "BGRX"), *img.size)
+    assert found and found["system"] == "-13499930.5501km -23382702.7140km -35.5364km"
+
+
+def test_a_digit_that_differs_on_the_root_line_still_costs_it():
+    """... but not a number: one character of the Root line's numbers painted over, and the
+    lines no longer agree."""
+    img = Image.open(DATA / "debug_numbers_nebula.png").convert("RGB")
+    for x in range(560, 568):                                  # a digit of the second number
+        for y in range(57, 69):
+            img.putpixel((x, y), (250, 250, 250))
+    assert numbers_in(img.tobytes("raw", "BGRX"), *img.size) is None
+
+
+def test_something_in_the_spaces_of_both_lines():
+    """Grass behind the text: something in a space of the SolarSystem line and of the Root
+    line. Read as a character it would glue two numbers together; set aside as "something
+    there", the numbers stand."""
+    img = Image.open(DATA / "debug_numbers_nebula.png").convert("RGB")
+    _scribble(img, 537, 53)
+    _scribble(img, 657, 66)
+    found = numbers_in(img.tobytes("raw", "BGRX"), *img.size)
+    assert found and found["system"] == "-13499930.5501km -23382702.7140km -35.5364km"
