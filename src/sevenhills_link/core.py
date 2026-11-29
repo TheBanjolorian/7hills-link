@@ -471,7 +471,8 @@ class Core:
         backoff_until = 0.0
         last_scan = time.time()
         while not self._stop.is_set():
-            self._stop.wait(TICK)
+            if self._stop.wait(TICK):
+                break       # stopped while waiting: no last round (it would scan, ask 7Net for the settings and upload once more)
             now = time.time()
             if now - last_scan > 20:
                 self.scan()

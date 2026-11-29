@@ -93,6 +93,8 @@ def test_uploads_on_change_at_most_4_per_second(tmp_path, monkeypatch):
     with s.lock: s.events.append("GAME_EVENT_TYPE_ACTOR_ENTER_SEAT"); s.at = time.time()
     time.sleep(1.0)
     c.stop()
+    t.join(2)       # the loop must be gone before the stand-ins above are: its last round would otherwise reach 7Net for real
+    assert not t.is_alive()
     changing = [x for x in sent if x[0] < end + 0.01]
     assert 3 <= len(changing) <= 5, len(changing)                 # ~4 a second, not 20
     assert any("GAME_EVENT_TYPE_ACTOR_ENTER_SEAT" in e for _, _, e in sent)
@@ -429,3 +431,22 @@ def test_game_running_is_the_chosen_channels_game(tmp_path, monkeypatch):
     monkeypatch.setattr(core_mod.detect, "running_game_folders", lambda: [ptu])
     assert c._game_running(101.0) is False                    # read again only every few seconds
     assert c._game_running(100.0 + core_mod.RUNNING_EVERY) is True
+
+
+def test_stop_ends_the_loop_without_a_last_round(tmp_path, monkeypatch):
+    # stop() used to be followed by one more round: with the stand-ins of a test already
+    # gone, that round asked 7Net for the settings with a made-up key, was refused, and
+    # "forgot the key" in the middle of whichever test ran next.
+    import threading, time
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    from sevenhills_link import core as core_mod
+    c = core_mod.Core()
+    rounds = []
+    monkeypatch.setattr(c, "scan", lambda: None)
+    monkeypatch.setattr(c, "ensure_stream", lambda: None)
+    monkeypatch.setattr(c, "refresh_settings", lambda force=False: rounds.append(c._stop.is_set()))
+    t = threading.Thread(target=c.run, daemon=True); t.start()
+    time.sleep(0.3)
+    c.stop(); t.join(2)
+    assert not t.is_alive()
+    assert rounds and rounds[1:] and not any(rounds[1:])      # after the forced first call, never once stopped
