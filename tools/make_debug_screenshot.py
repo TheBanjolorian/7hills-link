@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Draw a stand-in for a game screenshot with the `r_displayinfo` debug block in its corner.
 
-    python tools/make_debug_screenshot.py out.png [width height]
+    python tools/make_debug_screenshot.py out.png [width height [place [backdrop]]]
+
+place: yela (default) or pyro. backdrop: dark (default), sky or nebula.
 
 For `7HillsLink.exe --screen-test out.png` on a PC without the game, and for the build,
 which reads this picture with Windows' own text recognition inside the exe it just
@@ -13,6 +15,12 @@ right-aligned in the top-right corner, a 12 px monospace face (7.2 px a letter, 
 line), white, yellow and orange on a dark picture that is not flat, with a lit sign
 running through the middle of the block. The text is the same size in pixels whatever
 the size of the picture, as the game's debug text is as far as is known.
+
+Two bright backdrops were added on 29 Nov 2026, after two PTU 5.0 screens on which the
+client read a place but no numbers: "sky", a daylight sky as over Nyx I (light blue,
+brightest colour about 237 of 255, with a few white clouds), and "nebula", the cyan cloud
+at the Castra jump point. On both the older preparations lose the text (screen._enlarge);
+the build checks that the exe reads the position back from them.
 """
 
 from __future__ import annotations
@@ -91,7 +99,45 @@ def font(size: int):
     return ImageFont.load_default(size)
 
 
-def draw(width: int = 2560, height: int = 1440, where: str = "yela") -> Image.Image:
+BACKDROPS = ("dark", "sky", "nebula")
+
+
+def _bright(width: int, height: int, backdrop: str) -> Image.Image:
+    """A bright picture behind the text: a daylight sky or a cyan nebula, never flat."""
+    rnd = random.Random(11)
+    if backdrop == "sky":
+        top, low = (88, 160, 232), (120, 185, 240)
+    else:
+        top, low = (40, 150, 170), (70, 190, 205)
+    img = Image.new("RGB", (width, height), top)
+    d = ImageDraw.Draw(img)
+    for y in range(height):
+        k = y / max(1, height - 1)
+        d.line([0, y, width, y], fill=tuple(round(a + (b - a) * k) for a, b in zip(top, low)))
+    # Clouds (sky) or lit wisps (nebula): soft patches, some of them behind the block itself.
+    soft = Image.new("L", (width, height), 0)
+    sd = ImageDraw.Draw(soft)
+    for _ in range(70):
+        x, y = rnd.randrange(width), rnd.randrange(height)
+        rx, ry = rnd.randrange(80, 520), rnd.randrange(20, 120)
+        sd.ellipse([x - rx, y - ry, x + rx, y + ry], fill=rnd.randrange(40, 150))
+    from PIL import ImageFilter
+    soft = soft.filter(ImageFilter.GaussianBlur(28))
+    lit = (236, 242, 250) if backdrop == "sky" else (110, 236, 240)
+    return Image.composite(Image.new("RGB", (width, height), lit), img, soft)
+
+
+def draw(width: int = 2560, height: int = 1440, where: str = "yela", backdrop: str = "dark") -> Image.Image:
+    if backdrop != "dark":
+        img = _bright(width, height, backdrop)
+        d = ImageDraw.Draw(img)
+        f = font(TEXT_PX)
+        y = 2
+        for text, colour in block(where):
+            w = d.textlength(text, font=f)
+            d.text((width - 4 - w, y), text, font=f, fill=(250, 250, 250) if colour == "w" else COLOURS[colour])
+            y += LINE_PX
+        return img
     img = Image.new("RGB", (width, height), (10, 9, 9))
     d = ImageDraw.Draw(img)
     rnd = random.Random(7)
@@ -136,8 +182,12 @@ def main(argv: list[str]) -> int:
     if where not in WHERE:
         print(f"unknown place {where!r}: one of {', '.join(WHERE)}", file=sys.stderr)
         return 2
-    draw(*size, where).save(argv[0])
-    print(f"wrote {argv[0]} ({size[0]}x{size[1]}, {where})")
+    backdrop = argv[4] if len(argv) >= 5 else "dark"
+    if backdrop not in BACKDROPS:
+        print(f"unknown backdrop {backdrop!r}: one of {', '.join(BACKDROPS)}", file=sys.stderr)
+        return 2
+    draw(*size, where, backdrop).save(argv[0])
+    print(f"wrote {argv[0]} ({size[0]}x{size[1]}, {where}, {backdrop})")
     return 0
 
 

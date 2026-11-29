@@ -30,6 +30,7 @@ showed, and what is done about it:
   - Which preparation reads best depends on the picture behind the text, so there
     are several WAYS and the reader moves on to the next one whenever a look names
     no place, and stays with the one that does.
+    A way that names a place but reads no numbers (0.10.4) has the others tried at once.
 
 The same text also gives the exact position on a planet or moon (position.py). It is
 read with the place, shown under "Test screen reading", and sent only when the member
@@ -42,7 +43,8 @@ replaces a station the log knows with the moon it sits on. No picture is kept or
 sent; the zone names of the last look stay in memory for "Test screen reading"
 under Settings and nowhere else.
 
-It runs only on Windows, only while the game window is in front, and only when the
+It runs only on Windows, only while the game window is in front or still showing with
+nothing over that corner (0.10.4: before, only in front), and only when the
 member shares Full (core.py decides). Anything missing (no Windows OCR, no game, no
 debug text) just leaves the Game.log place in charge, and the window says which.
 """
@@ -60,6 +62,7 @@ from .location import ship_zone
 from .log import log
 
 POLL_S = 2.0
+SEARCH_EVERY_S = 20.0    # how often the other ways are tried when the reader's own reads a place but no numbers
 IDLE_POLL_S = 10.0       # how often it looks once the debug text has not been there for a while
 STALE_S = 15.0           # a screen place older than this no longer counts
 # The exact position (position.py): two readings in a row must lie this close together,
@@ -72,12 +75,17 @@ COURSE_MIN_M = 20.0      # the course is taken between two positions at least th
 # (and nothing is sent) while it jumps.
 SPACE_SPEED_KMS = 5.0
 SPACE_SLACK_KM = 5.0
+LIGHT_KMS = 300000.0     # no ship is faster, in quantum travel either: the furthest a position can move in a second
 BOX = (760, 420)         # px in the window's top-right corner: the block is about 640 × 330 px on a real screen
 CORNER = (0.55, 0.0, 1.0, 0.40)   # the wider corner, as fractions of the window, should a screen draw the text larger
 # The ways a look can be made, in the order they are tried: which part of the window,
 # enlarged how many times, prepared how (see _enlarge). The first is the reader's own;
 # it moves on to the next whenever a look names no place and stays with one that does.
-WAYS = [("box", 3, "soft_inv"), ("box", 3, "none"), ("corner", 2, "soft_inv"), ("corner", 2, "none")]
+# "white_inv" first (0.10.4): under a bright sky or in front of a nebula the two older
+# preparations read a place at best and no numbers, see _enlarge.
+WAYS = [("box", 3, "white_inv"), ("box", 3, "soft_inv"), ("box", 3, "none"),
+        ("corner", 2, "white_inv"), ("corner", 2, "soft_inv"), ("corner", 2, "none")]
+PREPS = ("none", "soft", "soft_inv", "white", "white_inv")
 
 # A zone line of the debug block. The OCR often loses the underscores and reads ":" as ";".
 RE_ZONE = re.compile(r"\bZ[o0]ne\s*[:;.]?\s*(\S.*?)\s+P[o0]s\b", re.I)
@@ -123,6 +131,12 @@ def read_debug_text(text: str | None) -> dict:
     return {"block": block, "zones": zones, "ships": ships if block else [], "location": location if block else None, "lz": lz if block else None}
 
 
+class _LookFailed(Exception):
+    def __init__(self, what: str, error: BaseException) -> None:
+        super().__init__(what)
+        self.what, self.error = what, error
+
+
 class ScreenReader:
     """A thread that keeps tracker.screen set to the place the screen shows, or None."""
 
@@ -141,12 +155,16 @@ class ScreenReader:
         self.last: dict | None = None       # the last look, for "Test screen reading"
         self.way = 0                        # which of WAYS the next look uses
         self.misses = 0                     # looks in a row that found no debug block
+        self._searched = 0.0                # when the other ways were last tried for one that reads the numbers
         self._looked = 0.0
         self._pos_prev: tuple[dict, float] | None = None   # the last position read, and when
         self._course_from: tuple[str, tuple[float, float]] | None = None   # (body, where the course is measured from)
         self._course: int | None = None                    # the last course, whole degrees
         self.position: dict | None = None                  # the last position that counted, for "Test screen reading"
         self._space_prev: tuple[dict, float] | None = None # the last position in the system's frame read, and when
+        # The last positions that counted, and when: a new one must be reachable from there (_reachable).
+        self._pos_ok: tuple[dict, float] | None = None
+        self._space_ok: tuple[dict, float] | None = None
         self.space: dict | None = None                     # the last one that counted: {"sys", "x", "y", "z" (km), "at"}
         # Which solar system a SolarSystem zone line belongs to (0.9.1). The numbers on that line do
         # not say; the number in its name does, and it is learnt whenever the same screen also names
@@ -229,7 +247,9 @@ class ScreenReader:
                 with self.tracker._lock:
                     self.tracker.screen_pos = None
             return None
-        if prev and prev[0]["body"] == pos["body"] and position.apart_m(prev[0], pos) <= POS_SLACK_M + POS_SPEED_MS * max(0.0, now - prev[1]):
+        if (prev and prev[0]["body"] == pos["body"] and position.apart_m(prev[0], pos) <= POS_SLACK_M + POS_SPEED_MS * max(0.0, now - prev[1])
+                and self._reachable(self._pos_ok, pos, now)):
+            self._pos_ok = (pos, now)
             # The course: from the spot it was last measured from to here, once that is far
             # enough to say anything. Standing still keeps the last course.
             here = pos["exact"]
@@ -243,6 +263,22 @@ class ScreenReader:
             with self.tracker._lock:
                 self.tracker.screen_pos = dict(self.position)
         return pos
+
+    @staticmethod
+    def _reachable(last: tuple[dict, float] | None, new: dict, now: float) -> bool:
+        """Whether a position can be reached from the last one that counted, in the time since
+        (0.10.4). Two readings in a row that agree are not enough: a number misread the same
+        way twice agrees with itself. On a body the limit is the speed already used between
+        two readings; in the solar system's frame nothing, quantum travel included, is faster
+        than light. A position on another body, or in another system, has nothing to be held
+        against."""
+        if not last:
+            return True
+        was, at = last
+        dt = max(0.0, now - at)
+        if "body" in new:
+            return was["body"] != new["body"] or position.apart_m(was, new) <= POS_SLACK_M + POS_SPEED_MS * dt
+        return was.get("zone") != new.get("zone") or position.space_apart_km(was, new) <= SPACE_SLACK_KM + LIGHT_KMS * dt
 
     def _look_space(self, text: str | None, now: float, pid: str | None = None) -> dict | None:
         """The position in the solar system's frame this reading gives (position.system_position).
@@ -268,7 +304,9 @@ class ScreenReader:
                 with self.tracker._lock:
                     self.tracker.screen_space = None
             return sp
-        if prev and prev[0].get("zone") == sp["zone"] and position.space_apart_km(prev[0], sp) <= SPACE_SLACK_KM + SPACE_SPEED_KMS * max(0.0, now - prev[1]):
+        if (prev and prev[0].get("zone") == sp["zone"] and position.space_apart_km(prev[0], sp) <= SPACE_SLACK_KM + SPACE_SPEED_KMS * max(0.0, now - prev[1])
+                and self._reachable(self._space_ok, sp, now)):
+            self._space_ok = (sp, now)
             self.space = {"sys": sp["sys"], "x": sp["x"], "y": sp["y"], "z": sp["z"], "at": now}
             with self.tracker._lock:
                 self.tracker.screen_space = dict(self.space)
@@ -331,27 +369,81 @@ class ScreenReader:
             rect = _game_rect()
         except Exception as e:  # noqa: BLE001
             return self._fail("finding the game window", e)
+        behind = False
         if not rect:
-            # Game in the background (or this window in front): keep what the last look
-            # found, so the window can say it; the place itself expires after STALE_S.
+            # Not in front, but perhaps still showing (0.10.4): the member clicked on another
+            # screen, Discord say. Before, the position was gone 15 seconds later.
+            try:
+                rect = _game_rect_behind()
+            except Exception:  # noqa: BLE001
+                rect = None
+            behind = bool(rect)
+        if not rect:
+            # Game minimized or covered (or this window over its corner): keep what the last
+            # look found, so the window can say it; the place itself expires after STALE_S.
             if self.status not in ("reading", "no_text", "error"):
                 self.status = "idle"
             return
         self._looked = time.time()
-        which, scale, prep = WAYS[self.way % len(WAYS)]
+
+        def read(way: int) -> tuple[str, int, int, int, int, str]:
+            which, scale, prep = WAYS[way % len(WAYS)]
+            try:
+                pixels, bw, bh = _grab(_box(*rect, which))
+            except Exception as e:  # noqa: BLE001
+                raise _LookFailed("capturing the screen", e) from None
+            try:
+                began = time.perf_counter()
+                pixels, bw, bh, scale = _enlarge(pixels, bw, bh, _max_side(self._engine), scale, prep)
+                text = loop.run_until_complete(_recognize(self._engine, pixels, bw, bh))
+                return text, bw, bh, scale, round((time.perf_counter() - began) * 1000), prep
+            except Exception as e:  # noqa: BLE001
+                raise _LookFailed("reading the text", e) from None
+
         try:
-            pixels, bw, bh = _grab(_box(*rect, which))
-        except Exception as e:  # noqa: BLE001
-            return self._fail("capturing the screen", e)
-        try:
-            began = time.perf_counter()
-            pixels, bw, bh, scale = _enlarge(pixels, bw, bh, _max_side(self._engine), scale, prep)
-            text = loop.run_until_complete(_recognize(self._engine, pixels, bw, bh))
-            ms = round((time.perf_counter() - began) * 1000)
-        except Exception as e:  # noqa: BLE001
-            return self._fail("reading the text", e)
+            text, bw, bh, scale, ms, prep = read(self.way)
+        except _LookFailed as e:
+            return None if behind else self._fail(e.what, e.error)
+        # A way that names a place but reads no numbers (0.10.4): under a bright sky or in
+        # front of a nebula a way can read the letters and not the digits, and it used to be
+        # kept for the place alone. Every block has its SolarSystem line, so numbers can
+        # always be read. The other ways are tried at once, and the first that gives a place
+        # and numbers is the reader's way from then on. Not more often than every
+        # SEARCH_EVERY_S: on a screen no way reads, that would be six readings every look.
+        if self._weak(text) and time.time() - self._searched >= SEARCH_EVERY_S:
+            self._searched = time.time()
+            for other in range(len(WAYS)):
+                if other == self.way % len(WAYS):
+                    continue
+                try:
+                    found = read(other)
+                except _LookFailed:
+                    continue
+                if self._numbers(found[0]):
+                    self.way = other
+                    text, bw, bh, scale, ms, prep = found
+                    break
+        if behind and not read_debug_text(text)["block"]:
+            # Behind another window a look without the block proves nothing: it does not
+            # count as "the debug text is gone", only as no look. The next way gets its turn.
+            self.way = (self.way + 1) % len(WAYS)
+            if self.status not in ("reading", "no_text", "error"):
+                self.status = "idle"
+            return
         self.error = None
         self.look(text, size=(bw, bh), scale=scale, ms=ms, prep=prep)
+
+    def _numbers(self, text: str | None) -> bool:
+        """This reading names a place and gives a position, on a body or in space."""
+        seen = read_debug_text(text)
+        if not seen["block"] or not self.place_of(seen):
+            return False
+        return bool(position.body_position(text, self.places) or position.system_position(text))
+
+    def _weak(self, text: str | None) -> bool:
+        """This reading names a place but gives no position at all."""
+        seen = read_debug_text(text)
+        return bool(seen["block"] and self.place_of(seen)) and not self._numbers(text)
 
     def look(self, text: str | None, size: tuple[int, int] | None = None, scale: int = 1, ms: int | None = None,
              prep: str | None = None) -> str | None:
@@ -503,6 +595,65 @@ def _game_rect() -> tuple[int, int, int, int] | None:
     return x, y, x + (r - l), y + (b - t)
 
 
+_BEHIND = {"hwnd": None, "searched": 0.0}
+BEHIND_SEARCH_S = 10.0       # how often every window is gone through to find the game's
+
+
+def _game_rect_behind() -> tuple[int, int, int, int] | None:
+    """Screen rectangle of the game's client area while another window is in front: the
+    game window is still showing (not minimized) and nothing lies over the corner the debug
+    text is in. None otherwise.
+
+    The corner must be the game's own: what is captured is the screen, and a picture of
+    somebody else's debug text over that corner (a screenshot open in a chat window) would
+    else be read as this member's place.
+    """
+    import psutil  # type: ignore
+    import win32gui  # type: ignore
+    import win32process  # type: ignore
+
+    def is_game(hwnd) -> bool:
+        try:
+            _, pid = win32process.GetWindowThreadProcessId(hwnd)
+            return psutil.Process(pid).name().lower() == "starcitizen.exe"
+        except Exception:  # noqa: BLE001
+            return False
+
+    def showing(hwnd) -> bool:
+        return bool(hwnd) and win32gui.IsWindow(hwnd) and win32gui.IsWindowVisible(hwnd) and not win32gui.IsIconic(hwnd)
+
+    hwnd = _BEHIND["hwnd"]
+    if not (showing(hwnd) and is_game(hwnd)):
+        hwnd = _BEHIND["hwnd"] = None
+        if time.time() - _BEHIND["searched"] < BEHIND_SEARCH_S:
+            return None
+        _BEHIND["searched"] = time.time()
+        found: list = []
+
+        def each(h, _):
+            if showing(h) and is_game(h):
+                l, t, r, b = win32gui.GetClientRect(h)
+                found.append(((r - l) * (b - t), h))
+            return True
+
+        win32gui.EnumWindows(each, None)
+        if not found:
+            return None
+        hwnd = _BEHIND["hwnd"] = max(found)[1]
+    l, t, r, b = win32gui.GetClientRect(hwnd)
+    if r - l < 200 or b - t < 200:
+        return None
+    x, y = win32gui.ClientToScreen(hwnd, (l, t))
+    rect = (x, y, x + (r - l), y + (b - t))
+    # Nothing over the corner: the window found at a few spots of it must be the game's own.
+    bl, bt, br, bb = _box(*rect, "corner")
+    for fx, fy in ((0.05, 0.1), (0.5, 0.1), (0.95, 0.1), (0.5, 0.5), (0.05, 0.9), (0.95, 0.9)):
+        at = win32gui.WindowFromPoint((int(bl + (br - bl - 1) * fx), int(bt + (bb - bt - 1) * fy)))
+        if not at or win32gui.GetAncestor(at, 2) != hwnd:      # 2: GA_ROOT
+            return None
+    return rect
+
+
 def _grab(box: tuple[int, int, int, int]) -> tuple[bytes, int, int]:
     import mss  # type: ignore
 
@@ -513,6 +664,10 @@ def _grab(box: tuple[int, int, int, int]) -> tuple[bytes, int, int]:
 
 
 SOFT_FROM, SOFT_TO = 90, 190    # "soft": darker than the first is black, brighter than the second white
+# "white": the same on the darkest of a pixel's three colours. Measured on two PTU 5.0 screens
+# (29 Nov 2026): a daylight sky and a cyan nebula have a darkest colour of 60 to 120, the
+# white text 230 and up.
+WHITE_FROM, WHITE_TO = 140, 210
 
 
 def _enlarge(pixels: bytes, w: int, h: int, max_side: int, scale: int = 2, prep: str = "none") -> tuple[bytes, int, int, int]:
@@ -524,6 +679,13 @@ def _enlarge(pixels: bytes, w: int, h: int, max_side: int, scale: int = 2, prep:
     with everything dark made black and everything bright white, so the white, yellow and
     orange debug text stands on a flat black background instead of on the game's picture.
     "soft_inv": the same, black text on white.
+    "white": the darkest of the three colours instead. "soft" fails on a bright picture: the
+    brightest colour of a daylight sky or a nebula is as high as the text's, so the whole
+    corner comes out white and the text is gone (it was read only with the game's menu up,
+    which darkens the picture). White text is bright in all three colours and a blue sky or
+    a cyan cloud is not, so on the darkest colour the text stands out again. The yellow and
+    orange lines of the block are lost this way; no line the place or the position is read
+    from is one of them. "white_inv": the same, black text on white.
     """
     while scale > 1 and (w * scale > max_side or h * scale > max_side):
         scale -= 1
@@ -541,12 +703,14 @@ def _enlarge(pixels: bytes, w: int, h: int, max_side: int, scale: int = 2, prep:
         big = img.resize((w * scale, h * scale), bicubic)
     else:
         r, g, b = img.split()
-        light = ImageChops.lighter(ImageChops.lighter(r, g), b)
+        white = prep.startswith("white")
+        pick = ImageChops.darker if white else ImageChops.lighter
+        light = pick(pick(r, g), b)
         if scale > 1:
             light = light.resize((w * scale, h * scale), bicubic)
-        span = SOFT_TO - SOFT_FROM
-        light = light.point([0 if v <= SOFT_FROM else 255 if v >= SOFT_TO else round((v - SOFT_FROM) * 255 / span) for v in range(256)])
-        if prep == "soft_inv":
+        lo, hi = (WHITE_FROM, WHITE_TO) if white else (SOFT_FROM, SOFT_TO)
+        light = light.point([0 if v <= lo else 255 if v >= hi else round((v - lo) * 255 / (hi - lo)) for v in range(256)])
+        if prep.endswith("_inv"):
             light = ImageChops.invert(light)
         big = Image.merge("RGB", (light, light, light))
     return big.tobytes("raw", "BGRX"), w * scale, h * scale, scale
@@ -701,7 +865,8 @@ def check_screenshot(path: str | None) -> int:
             ms = round((time.perf_counter() - began) * 1000)
             seen = read_debug_text(text)
             pos = position.body_position(text, places) if seen["block"] else None
-            return {"box": which, "scale": used, "prepared": prep, "ms": ms, "size": [w2, h2],
+            space = position.system_position(text) if seen["block"] else None
+            return {"box": which, "scale": used, "prepared": prep, "ms": ms, "size": [w2, h2], "space": bool(space),
                     "position": {k: pos[k] for k in ("body", "lat", "lon", "alt", "checked")} if pos else None,
                     "lines": len([x for x in text.splitlines() if x.strip()]), "block": seen["block"], "zones": seen["zones"][:6],
                     "location": seen["location"] or seen["lz"], "place": reader.place_of(seen) if seen["block"] else None, "text": text}
@@ -712,8 +877,10 @@ def check_screenshot(path: str | None) -> int:
             out["error"] = f"reading the text failed: {type(e).__name__}: {e}"
             return
         out["lines_from"] = (LINES_FROM["how"] or "?") + (f" ({LINES_FROM['why']})" if LINES_FROM["why"] else "")
-        # What the client settles on: the first way that names a place, else the first that finds the block.
-        best = next((x for x in looks if x["place"]), None) or next((x for x in looks if x["block"]), looks[0])
+        # What the client settles on: the first way that names a place and reads numbers, else
+        # the first that names a place, else the first that finds the block.
+        best = (next((x for x in looks if x["place"] and (x["position"] or x["space"])), None)
+                or next((x for x in looks if x["place"]), None) or next((x for x in looks if x["block"]), looks[0]))
         reader.look(best["text"], size=tuple(best["size"]), scale=best["scale"], ms=best["ms"], prep=best["prepared"])
         reader.look(best["text"], size=tuple(best["size"]), scale=best["scale"], ms=best["ms"], prep=best["prepared"])   # a place counts after two readings that agree
         snap = reader.tracker.snapshot()
@@ -734,7 +901,7 @@ def check_screenshot(path: str | None) -> int:
         tried = [{k: v for k, v in x.items() if k not in ("text", "size", "block")} for x in looks]
         for which in ("box", "corner"):
             for scale in (2, 3):
-                for prep in ("none", "soft", "soft_inv"):
+                for prep in PREPS:
                     if (which, scale, prep) in WAYS:
                         continue
                     try:

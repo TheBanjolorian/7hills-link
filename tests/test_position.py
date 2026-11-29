@@ -409,3 +409,69 @@ def test_a_cut_metre_number_counts_only_when_something_confirms_it():
     wrong = "CamPos Planet Zone: -461260.883950 -889267.012346 512331.2\n"
     assert position.body_position(LOW_Z.format(cam=wrong), PLACES) is None
     assert position.cam_position(cam) == (-461260.88395, -889267.012346, 512.3312)
+
+
+# A PTU 5.0 screen at the Castra jump point in Nyx, 2026-11-29 (the lines position.py reads).
+AT_CASTRA = """Zone: AEGS_Gladius_879522643281 Pos: -0.00m 8.31m 0.30m
+Zone: jumppoint_nyx_castra Pos: 5164.26m 33.8278km -29.4051km
+Zone: SolarSystem_881311687118 Pos: -13499930.4862km -23382681.3101km -29.4051km
+Zone: Root Pos: -13499930.4862km -23382681.3101km -29.4051km"""
+
+
+def test_a_number_read_in_two_pieces_is_no_position():
+    # 7Net got y = 170 km for a member at y = -23 382 702 km: the reader had split the number,
+    # its tail alone was taken, and the Root line, misread the same way, agreed.
+    s = position.system_position(AT_CASTRA)
+    assert s and (s["x"], s["y"], s["z"]) == (-13499930.5, -23382681.3, -29.4)
+    for broken in ("-23382 170.3101km", "-23382l70.3101km", "-233826B1.3101km", "- 2338268 1.3101km"):
+        text = AT_CASTRA.replace("-23382681.3101km", broken)
+        assert position.system_position(text) is None, broken
+        assert [n for n, _ in position.zone_positions(text)] == ["AEGS_Gladius_879522643281", "jumppoint_nyx_castra"]
+    # stray marks the reader adds between the numbers are not digits and do no harm
+    assert position.system_position(AT_CASTRA.replace("km -29.4051km", "km | -29.4051km"))
+
+
+def test_a_number_with_the_wrong_count_of_decimals_is_no_position():
+    for broken in ("-23382681.310km", "-23382681.31012km", "-23382681km", "-23382681.3101m"):
+        assert position.system_position(AT_CASTRA.replace("-23382681.3101km", broken)) is None, broken
+    assert position.zone_positions("Zone: X_1 Pos: 1.00m -2.00m -3.00m") == [("X_1", (1.0, -2.0, -3.0))]
+    assert position.zone_positions("Zone: X_1 Pos: 1.0m -2.00m -3.00m") == []
+
+
+def test_the_camera_line_must_agree_with_the_planets_line_when_it_checks_out():
+    whole = CUT_AT_EDGE.format(u="km", m="m")
+    assert position.body_position(whole, PLACES)["body"] == "nyx/nyx-i"
+    # The planet's line misread in a way that keeps its distance from the middle (two numbers
+    # swapped places): only the camera's line shows it.
+    swapped = whole.replace("-461.2609km -888.8961km", "-888.8961km -461.2609km")
+    assert position.body_position(swapped, PLACES) is None
+    # A camera line that was misread itself says nothing: the planet's line stands.
+    bad_cam = whole.replace("-461260.883950", "-46126.883950")
+    assert position.body_position(bad_cam, PLACES)["lat"] == pytest.approx(1.47, abs=0.002)
+    no_cam = "\n".join(x for x in swapped.splitlines() if "CamPos" not in x)
+    assert position.body_position(no_cam, PLACES) is not None       # without the camera's line there is nothing to hold it against
+
+
+def test_a_position_must_be_reachable_from_the_last_one_that_counted():
+    r, t = reader(True)
+    now = [1000.0]
+    import sevenhills_link.screen as screen_mod
+    real = screen_mod.time.time
+    screen_mod.time.time = lambda: now[0]
+    try:
+        r.look(AT_CASTRA); now[0] += 2; r.look(AT_CASTRA)
+        assert t.screen_space and t.screen_space["y"] == -23382681.3
+        # The same misreading twice in a row, 23 million km away: it agrees with itself, and is not believed.
+        far = AT_CASTRA.replace("-23382681.3101km", "-170.3101km")
+        now[0] += 2; r.look(far); now[0] += 2; r.look(far)
+        assert t.screen_space["y"] == -23382681.3
+        # Back at the right reading it goes on.
+        now[0] += 2; r.look(AT_CASTRA); now[0] += 2; r.look(AT_CASTRA.replace("-29.4051km", "-29.9051km"))
+        assert t.screen_space["z"] == -29.9
+        # A quantum jump: far away, but after a time in which it can be flown.
+        now[0] += 120
+        jumped = AT_CASTRA.replace("-23382681.3101km", "-3382681.3101km")
+        r.look(jumped); now[0] += 2; r.look(jumped)
+        assert t.screen_space["y"] == -3382681.3
+    finally:
+        screen_mod.time.time = real
