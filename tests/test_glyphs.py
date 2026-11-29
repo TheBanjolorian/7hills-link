@@ -312,13 +312,27 @@ def test_something_in_a_space_of_the_root_line_does_not_cost_the_position():
     assert found and found["system"] == "-13499930.5501km -23382702.7140km -35.5364km"
 
 
-def test_a_digit_that_differs_on_the_root_line_still_costs_it():
-    """... but not a number: one character of the Root line's numbers painted over, and the
-    lines no longer agree."""
-    img = Image.open(DATA / "debug_numbers_nebula.png").convert("RGB")
-    for x in range(560, 568):                                  # a digit of the second number
-        for y in range(57, 69):
+def _paint_over(img, chars_from_right: int, base: int, count: int = 1):
+    """White over `count` characters of a line, the last of them `chars_from_right` from its end."""
+    left = round(754 - (chars_from_right + count) * 7.5)
+    for x in range(left, left + round(count * 7.5)):
+        for y in range(base - 9, base + 3):
             img.putpixel((x, y), (250, 250, 250))
+
+
+def test_one_character_of_the_root_line_lost_behind_a_hud_plate():
+    """A HUD plate stood over a member's Root line on every look and turned one character of
+    a number into another (0.11.2). The SolarSystem line is whole and sure of that
+    character, the Root line was not sure of its own: the two still agree."""
+    img = Image.open(DATA / "debug_numbers_nebula.png").convert("RGB")
+    _paint_over(img, 20, 66)                                   # one digit of the Root line's second number
+    found = numbers_in(img.tobytes("raw", "BGRX"), *img.size)
+    assert found and found["system"] == "-13499930.5501km -23382702.7140km -35.5364km"
+
+
+def test_more_of_the_root_line_lost_and_it_confirms_nothing():
+    img = Image.open(DATA / "debug_numbers_nebula.png").convert("RGB")
+    _paint_over(img, 20, 66, count=3)
     assert numbers_in(img.tobytes("raw", "BGRX"), *img.size) is None
 
 
