@@ -430,6 +430,12 @@ class Tracker:
         self.table = table if table is not None else LocationTable()
         self.table.keep_known(places)
         self._lock = threading.Lock()
+        # The member's "Share exact position" switch, set by core.py. A setting, not something
+        # the session knows: it is kept here and not in reset(), which runs when the client
+        # finds Game.log, when the game starts a new one and at every <Join PU>. Up to 0.10.0
+        # reset() switched it off, so the position stopped being sent at the first server join
+        # while the window still said "shared".
+        self.share_position = False
         self.reset()
 
     def reset(self) -> None:
@@ -471,7 +477,6 @@ class Tracker:
         self._log_pid: str | None = None       # what Game.log last said, and since when (see snapshot)
         self._log_pid_at: float = 0.0
         self._screen_live_at: float = 0.0      # when the screen last named a place itself
-        self.share_position = False
         # The ship whose zone the debug text shows (screen.py): {"name", "number", "at"}. You are
         # inside it, seated or on foot. Sent with the place so 7Net can tell who is aboard the
         # same ship also when the game sends no telemetry.

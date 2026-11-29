@@ -312,3 +312,26 @@ def test_a_station_the_place_list_lacks_still_places_you_in_its_system():
 def test_the_location_line_as_the_screen_shows_it_with_the_underscores_lost():
     r, _ = reader(True)
     assert r.look(NYX_GAS_CLOUD.replace("Nyx_TSG_QVExtractionStation_005", "Nyx•TS QVExtractionStation 005").replace("tsg_gascloud_005", "tsg_gascloud 005")) == "nyx"
+
+
+JOIN_PU = "<2026-11-29T14:30:00.000Z> [Notice] <Join PU> address[1.2.3.4] port[64298] shard[pub_euw1b_13165946_330] locationId[562954248454145] [Team_GameServices]"
+
+
+def test_the_share_switch_survives_a_reset_and_a_server_join():
+    # Up to 0.10.0 Tracker.reset() switched "Share exact position" off. reset() runs when the
+    # client finds Game.log, when the game starts a new one and at every <Join PU>, so the
+    # position stopped being sent at the first server join while the window still said "shared".
+    r, t = reader(True)
+    t.reset()
+    assert t.share_position is True
+    t.feed(JOIN_PU)
+    assert t.share_position is True and t.shard == "pub_euw1b_13165946_330"
+    r.look(ON_FOOT); r.look(ON_FOOT)
+    assert t.snapshot()["pos"]["body"] == "stanton/crusader/cellin"
+    assert r.report()["sending"] is True
+
+    r2, t2 = reader(False)
+    t2.reset(); t2.feed(JOIN_PU)
+    r2.look(ON_FOOT); r2.look(ON_FOOT)
+    assert "pos" not in t2.snapshot()                # off stays off
+    assert r2.report()["sending"] is False
