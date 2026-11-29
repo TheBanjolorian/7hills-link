@@ -50,6 +50,7 @@ import re
 _NUM = r"([-−–—~]?)\s?([0-9øØOo]+(?:[.,]\s?[0-9øØOo]+)?)\s?(km|krn|kn|k\s?m|m|n)\b"
 RE_ZONE_POS = re.compile(r"Z[o0]ne\s*[^\w\s-]?\s*(\S.*?)\s+P[o0]s\s*[^\w\s-]?\s*(.*)$", re.I)
 RE_NUM = re.compile(_NUM, re.I)
+RE_DIGIT = re.compile(r"[0-9øØ]")
 # What is left of a line after its two whole numbers: one more number with a decimal point,
 # then at most three characters of a damaged unit ("k", "kr", "k|") and nothing else.
 RE_CUT = re.compile(r"\s*([-−–—~]?)\s?([0-9øØOo]+[.,]\s?[0-9øØOo]+)\s?[^\s0-9]{0,3}\s*$")
@@ -79,6 +80,11 @@ def _plain(s: str) -> float | None:
     return -v if neg else v
 
 
+def _decimals(digits: str) -> int:
+    """How many digits stand after the decimal point of a number as it was read."""
+    return len(re.sub(r"\s", "", digits).replace(",", ".").partition(".")[2])
+
+
 def _cut_last(tail: str, found: list) -> tuple[str, str, str] | None:
     """The third number of a zone line whose unit was cut off at the screen's right edge.
 
@@ -99,8 +105,7 @@ def _cut_last(tail: str, found: list) -> tuple[str, str, str] | None:
     m = RE_CUT.match(tail[found[1].end():])
     if not m:
         return None
-    decimals = len(re.sub(r"\s", "", m.group(2)).replace(",", ".").partition(".")[2])
-    unit = {2: "m", 4: "km"}.get(decimals)
+    unit = {2: "m", 4: "km"}.get(_decimals(m.group(2)))
     return (m.group(1), m.group(2), unit) if unit else None
 
 
@@ -114,12 +119,24 @@ def _zone_lines(text: str | None, unsure: bool = False) -> list[tuple[str, tuple
         m = RE_ZONE_POS.search(line.strip())
         if not m:
             continue
-        found = list(RE_NUM.finditer(m.group(2)))
+        tail = m.group(2)
+        found = list(RE_NUM.finditer(tail))
         nums = [f.groups() for f in found]
-        last = _cut_last(m.group(2), found)
+        last = _cut_last(tail, found)
         if last:
             nums.append(last)
         if len(nums) != 3:
+            continue
+        # Nothing but the three numbers may stand after "Pos:" (0.10.4). A number the reader
+        # split in two ("-23382 170.5km", or a letter where a digit was) leaves digits over,
+        # and its tail alone used to be taken for the number: 170 km where it said
+        # -23 382 170 km. The "Root" line is misread the same way, so it did not catch it.
+        rest, at = "", 0
+        for f in found:
+            rest, at = rest + tail[at:f.start()], f.end()
+        if not last:
+            rest += tail[at:]
+        if RE_DIGIT.search(rest):
             continue
         xyz = []
         for sign, digits, unit in nums:
@@ -127,7 +144,12 @@ def _zone_lines(text: str | None, unsure: bool = False) -> list[tuple[str, tuple
                 v = float(_digits(digits.replace(" ", "")))
             except ValueError:
                 break
-            if unit.lower().replace(" ", "") not in ("m", "n"):
+            metres = unit.lower().replace(" ", "") in ("m", "n")
+            # The game writes metres with two decimals and kilometres with four: any other
+            # shape is a misread number.
+            if _decimals(digits) != (2 if metres else 4):
+                break
+            if not metres:
                 v *= 1000.0
             xyz.append(-v if sign else v)
         if len(xyz) == 3:
@@ -205,13 +227,17 @@ def body_position(text: str | None, places) -> dict | None:
         pid = places.named(name) or places.hint(name)
         if not pid or places.kind(pid) not in ("planet", "moon"):
             continue
-        if cut:
-            # A unit that was worked out: the camera's line must say the same where it was read,
-            # and without it a "metres" guess needs the block to show that only units are cut.
-            if cam and max(abs(a - b) for a, b in zip((x, y, z), cam)) > CAM_SLACK_M:
-                return None
-            if cut == "m" and not (cam or narrow):
-                return None
+        # The camera's line says the same spot in metres. Where it was read and checks out
+        # itself (it lies as far from the middle as the "Radius:" line says), the zone line
+        # must agree with it (0.10.4: for every line, before only for a cut one). A camera
+        # line that does not check out was misread itself and says nothing.
+        tol = max(MIN_TOLERANCE_M, radius * TOLERANCE)
+        cam_ok = bool(cam) and abs(math.sqrt(sum(c * c for c in cam)) - (radius + elevation + altitude)) <= tol
+        if cam_ok and max(abs(a - b) for a, b in zip((x, y, z), cam)) > CAM_SLACK_M:
+            return None
+        if cut == "m" and not (cam_ok or narrow):
+            # A "metres" guess for a cut unit needs something that confirms it.
+            return None
         lat, lon, dist = lat_lon(x, y, z)
         if dist <= 0 or dist > radius * MAX_ALT_FACTOR:
             return None

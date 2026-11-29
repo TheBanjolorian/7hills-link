@@ -75,6 +75,7 @@ COURSE_MIN_M = 20.0      # the course is taken between two positions at least th
 # (and nothing is sent) while it jumps.
 SPACE_SPEED_KMS = 5.0
 SPACE_SLACK_KM = 5.0
+LIGHT_KMS = 300000.0     # no ship is faster, in quantum travel either: the furthest a position can move in a second
 BOX = (760, 420)         # px in the window's top-right corner: the block is about 640 × 330 px on a real screen
 CORNER = (0.55, 0.0, 1.0, 0.40)   # the wider corner, as fractions of the window, should a screen draw the text larger
 # The ways a look can be made, in the order they are tried: which part of the window,
@@ -161,6 +162,9 @@ class ScreenReader:
         self._course: int | None = None                    # the last course, whole degrees
         self.position: dict | None = None                  # the last position that counted, for "Test screen reading"
         self._space_prev: tuple[dict, float] | None = None # the last position in the system's frame read, and when
+        # The last positions that counted, and when: a new one must be reachable from there (_reachable).
+        self._pos_ok: tuple[dict, float] | None = None
+        self._space_ok: tuple[dict, float] | None = None
         self.space: dict | None = None                     # the last one that counted: {"sys", "x", "y", "z" (km), "at"}
         # Which solar system a SolarSystem zone line belongs to (0.9.1). The numbers on that line do
         # not say; the number in its name does, and it is learnt whenever the same screen also names
@@ -243,7 +247,9 @@ class ScreenReader:
                 with self.tracker._lock:
                     self.tracker.screen_pos = None
             return None
-        if prev and prev[0]["body"] == pos["body"] and position.apart_m(prev[0], pos) <= POS_SLACK_M + POS_SPEED_MS * max(0.0, now - prev[1]):
+        if (prev and prev[0]["body"] == pos["body"] and position.apart_m(prev[0], pos) <= POS_SLACK_M + POS_SPEED_MS * max(0.0, now - prev[1])
+                and self._reachable(self._pos_ok, pos, now)):
+            self._pos_ok = (pos, now)
             # The course: from the spot it was last measured from to here, once that is far
             # enough to say anything. Standing still keeps the last course.
             here = pos["exact"]
@@ -257,6 +263,22 @@ class ScreenReader:
             with self.tracker._lock:
                 self.tracker.screen_pos = dict(self.position)
         return pos
+
+    @staticmethod
+    def _reachable(last: tuple[dict, float] | None, new: dict, now: float) -> bool:
+        """Whether a position can be reached from the last one that counted, in the time since
+        (0.10.4). Two readings in a row that agree are not enough: a number misread the same
+        way twice agrees with itself. On a body the limit is the speed already used between
+        two readings; in the solar system's frame nothing, quantum travel included, is faster
+        than light. A position on another body, or in another system, has nothing to be held
+        against."""
+        if not last:
+            return True
+        was, at = last
+        dt = max(0.0, now - at)
+        if "body" in new:
+            return was["body"] != new["body"] or position.apart_m(was, new) <= POS_SLACK_M + POS_SPEED_MS * dt
+        return was.get("zone") != new.get("zone") or position.space_apart_km(was, new) <= SPACE_SLACK_KM + LIGHT_KMS * dt
 
     def _look_space(self, text: str | None, now: float, pid: str | None = None) -> dict | None:
         """The position in the solar system's frame this reading gives (position.system_position).
@@ -282,7 +304,9 @@ class ScreenReader:
                 with self.tracker._lock:
                     self.tracker.screen_space = None
             return sp
-        if prev and prev[0].get("zone") == sp["zone"] and position.space_apart_km(prev[0], sp) <= SPACE_SLACK_KM + SPACE_SPEED_KMS * max(0.0, now - prev[1]):
+        if (prev and prev[0].get("zone") == sp["zone"] and position.space_apart_km(prev[0], sp) <= SPACE_SLACK_KM + SPACE_SPEED_KMS * max(0.0, now - prev[1])
+                and self._reachable(self._space_ok, sp, now)):
+            self._space_ok = (sp, now)
             self.space = {"sys": sp["sys"], "x": sp["x"], "y": sp["y"], "z": sp["z"], "at": now}
             with self.tracker._lock:
                 self.tracker.screen_space = dict(self.space)
