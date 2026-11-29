@@ -190,7 +190,9 @@ class ScreenReader:
             last["ago"] = round(max(0.0, time.time() - last.pop("at")))
             pid = last.get("place")
             last["place_name"] = self.places.name_of(pid) if pid else None
-        return {"status": self.status, "language": self.language, "error": self.error, "last": last}
+        # `sending`: what the tracker really does with a position, not what the switch says.
+        return {"status": self.status, "language": self.language, "error": self.error, "last": last,
+                "sending": bool(getattr(self.tracker, "share_position", False))}
 
     # ------------------------------------------------------------ work
 
