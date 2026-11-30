@@ -23,6 +23,7 @@ LINKS = {
     "spotify": "https://open.spotify.com/artist/2Y8asDjzVsVYEUFS1xnyk9",
     "apple": "https://music.apple.com/us/artist/7hills-industries/1843073599",
     "rsi": "https://robertsspaceindustries.com/en/orgs/7HILLS",
+    "deck_plugin": "https://github.com/TheBanjolorian/7hills-deck/releases/latest",
 }
 
 
@@ -61,6 +62,19 @@ class JsApi:
 
     def set_channel(self, channel):
         self._core.set_channel(str(channel))
+        return self.status()
+
+    # Stream Deck (deckfeed.py)
+    def set_deck(self, on):
+        self._core.set_deck(bool(on))
+        return self.status()
+
+    def set_ship_actions(self, on):
+        r = self._core.set_ship_actions(bool(on))
+        return {"result": r, "status": self.status()}
+
+    def deck_new_key(self):
+        self._core.deck.new_key()
         return self.status()
 
     def start_link(self):
@@ -115,6 +129,10 @@ class JsApi:
     def set_pref(self, key, value):
         if str(key) == "blueprints":
             return self.set_blueprints(value)
+        if str(key) == "deck_feed":
+            return self.set_deck(value)
+        if str(key) == "ship_actions":
+            return self.set_ship_actions(value)["status"]
         if str(key) in DEFAULTS:
             self._core.prefs.set(str(key), bool(value))
             if str(key) == "exact_position":

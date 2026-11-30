@@ -1,6 +1,7 @@
 """Entry point: `7HillsLink.exe`, or `python -m sevenhills_link`.
 
-  --write-cfg <path>   (used by the client itself, elevated) add the telemetry lines to user.cfg
+  --write-cfg <path>   (used by the client itself, elevated) add the telemetry lines to user.cfg;
+                       with --actions 1|0 only the Stream Deck ship actions line
   --headless           run without a window, log status to the console
   --game-dir <path>    a Star Citizen folder to look in (repeatable): the StarCitizen folder,
                        a channel folder, StarCitizen.exe or a whole Wine prefix. Same as
@@ -98,6 +99,10 @@ def main(argv: list[str] | None = None) -> int:
         path = Path(argv[i + 1]) if i + 1 < len(argv) else None
         if not path or path.name.lower() != "user.cfg":
             return 2
+        if "--actions" in argv:
+            j = argv.index("--actions")
+            gamecfg.set_actions(path, j + 1 < len(argv) and argv[j + 1] == "1")
+            return 0
         gamecfg.apply(path)
         return 0
 

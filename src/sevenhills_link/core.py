@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, api, blueprints, detect, gamecfg, location, protoset, screen, situation, updater
+from . import __version__, api, blueprints, deckfeed, detect, gamecfg, location, protoset, screen, situation, updater
 from .paths import data_dir
 from .prefs import Prefs, can_autostart
 from .stream import GameStream
@@ -227,6 +227,8 @@ class Core:
             state_path=data_dir() / "blueprints.json", on_error=self._blueprints_error)
         self.blueprints.set_enabled(self.prefs.get("blueprints"))
         self.blueprints.start()
+        # The Stream Deck plugin's feed on 127.0.0.1 (deckfeed.py); started in run().
+        self.deck = deckfeed.DeckFeed(self)
 
     # ---------------------------------------------------------------- setup
 
@@ -325,6 +327,37 @@ class Core:
         """The Blueprints switch on the main view. Turning it on reads every log once."""
         self.prefs.set("blueprints", bool(on))
         self.blueprints.set_enabled(bool(on), fresh=True)
+
+    # ---------------------------------------------------------------- Stream Deck
+
+    def set_deck(self, on: bool) -> None:
+        """The "Feed my Stream Deck" switch on the main view."""
+        self.prefs.set("deck_feed", bool(on))
+        if on:
+            self.deck.start()
+        else:
+            self.deck.stop()
+
+    def set_ship_actions(self, on: bool) -> dict:
+        """Settings → Stream Deck → Ship actions: the actions line in every install's user.cfg.
+        7Hills Link never sends actions itself; this only lets the plugin do it (5.0 and later)."""
+        result = {"changed": [], "needs_admin": [], "errors": []}
+        for inst in self.installs:
+            try:
+                if gamecfg.set_actions(inst.user_cfg, on):
+                    result["changed"].append(inst.channel)
+            except gamecfg.NeedsAdmin:
+                if gamecfg.apply_elevated(inst.user_cfg, actions=on):
+                    result["needs_admin"].append(inst.channel)
+                else:
+                    result["errors"].append(inst.channel + ": no permission")
+            except Exception as e:
+                result["errors"].append(f"{inst.channel}: {e}")
+        if not result["errors"]:
+            self.prefs.set("ship_actions", bool(on))
+        if result["changed"] or result["needs_admin"]:
+            self.needs_restart = True
+        return result
 
     # ---------------------------------------------------------------- stream
 
@@ -463,6 +496,8 @@ class Core:
         self.scan()
         self.ensure_stream()
         self.refresh_settings(force=True)
+        if self.prefs.get("deck_feed"):
+            self.deck.start()
         last_sent_frame_at = 0.0
         last_sent_json = ""
         last_loc_json = ""
@@ -575,6 +610,7 @@ class Core:
             self.gamelog.stop()
         self.screen.stop()
         self.blueprints.stop()
+        self.deck.stop()
 
     # ---------------------------------------------------------------- status for the window
 
@@ -651,4 +687,6 @@ class Core:
                 "situation": self._situation(frame),
                 "gamelog_error": self.gamelog.error if self.gamelog else None,
                 "blueprints": {**self.blueprints.status(), "live_found": self._live_folder() is not None},
+                "deck": self.deck.status(),
+                "ship_actions_cfg": bool(inst) and gamecfg.actions_on(inst.user_cfg),
             }

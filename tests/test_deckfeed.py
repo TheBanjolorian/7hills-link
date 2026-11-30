@@ -1,0 +1,158 @@
+"""The Stream Deck feed (deckfeed.py): who may read it, what it streams, the ship view."""
+
+import http.client
+import json
+import threading
+import time
+from pathlib import Path
+
+from sevenhills_link import deckfeed, gamecfg
+
+
+class FakeStream:
+    connected = True
+    port = 50051
+
+    def __init__(self):
+        self.frame = {"vehicle": {"state": {"class_name": "AEGS_Idris_P"}}, "actor": {"state": {"uec_balance": 123}}}
+
+    def peek(self):
+        return self.frame
+
+
+class FakePrefs:
+    def __init__(self):
+        self.v = {"ship_actions": True}
+
+    def get(self, k):
+        return self.v.get(k)
+
+
+class FakeCore:
+    def __init__(self):
+        self.stream = FakeStream()
+        self.channel = "PTU"
+        self.linked = True
+        self.last_upload = time.time()
+        self.upload_error = None
+        self.place_only = False
+        self.prefs = FakePrefs()
+        self.member = {"handle": "TheBanjolorian"}
+        self.token = "7hl_test"
+
+
+VIEW = {
+    "party": {"id": "p1", "name": "Nightfall", "share_vitals": True},
+    "my_ship_id": "AEGS_Idris_P_1",
+    "ships": [{"vehicle_id": "AEGS_Idris_P_1", "label": "AEGS Idris P", "crew_seated": ["a", "b"], "crew_aboard": ["me"], "stations": []}],
+}
+
+
+def _feed(tmp_path: Path, view=VIEW, calls=None):
+    def get_view(token):
+        if calls is not None:
+            calls.append(token)
+        return view
+    f = deckfeed.DeckFeed(FakeCore(), folder=tmp_path, port=0, get_view=get_view)
+    f.start()
+    return f
+
+
+def _req(feed, path="/v1/state", key=None, headers=None):
+    c = http.client.HTTPConnection("127.0.0.1", feed.port, timeout=5)
+    h = {"Host": f"127.0.0.1:{feed.port}"}
+    if key is not None:
+        h["Authorization"] = "Bearer " + key
+    h.update(headers or {})
+    c.request("GET", path, headers=h)
+    r = c.getresponse()
+    return r, c
+
+
+def test_writes_deck_json_with_port_and_key(tmp_path):
+    f = _feed(tmp_path)
+    try:
+        d = json.loads((tmp_path / "deck.json").read_text())
+        assert d["port"] == f.port and d["key"] == f.key and d["api"] == 1
+    finally:
+        f.stop()
+    assert not (tmp_path / "deck.json").exists()
+
+
+def test_refuses_without_key_browsers_and_other_hosts(tmp_path):
+    f = _feed(tmp_path)
+    try:
+        assert _req(f)[0].status == 401
+        assert _req(f, key="wrong")[0].status == 401
+        assert _req(f, key=f.key, headers={"Origin": "https://evil.example"})[0].status == 403
+        assert _req(f, key=f.key, headers={"Host": "evil.example:80"})[0].status == 403
+        r, _ = _req(f, key=f.key)
+        assert r.status == 200
+        state = json.loads(r.read())
+        assert state["status"]["channel"] == "PTU" and state["status"]["ship_actions"] is True
+        assert "uec_balance" not in json.dumps(state["frame"])
+    finally:
+        f.stop()
+
+
+def test_stream_sends_hello_status_frame_and_view(tmp_path):
+    calls = []
+    f = _feed(tmp_path, calls=calls)
+    try:
+        r, c = _req(f, "/v1/stream", key=f.key, headers={"User-Agent": "7HillsDeck/0.2.0"})
+        assert r.status == 200 and r.getheader("Content-Type") == "text/event-stream"
+        seen, buf, end = {}, b"", time.time() + 5
+        # The first view event is null (nothing fetched yet); wait for the fetched one.
+        while time.time() < end and not ({"hello", "status", "frame"} <= set(seen) and seen.get("view")):
+            buf += r.fp.read1(65536) if hasattr(r.fp, "read1") else r.read(1)
+            while b"\n\n" in buf:
+                block, buf = buf.split(b"\n\n", 1)
+                lines = dict(line.split(": ", 1) for line in block.decode().splitlines() if ": " in line)
+                if "event" in lines:
+                    seen[lines["event"]] = json.loads(lines["data"])
+        assert seen["hello"]["api"] == 1
+        assert seen["frame"]["vehicle"]["state"]["class_name"] == "AEGS_Idris_P"
+        assert seen["view"]["party"]["name"] == "Nightfall"
+        assert calls and calls[0] == "7hl_test"
+        st = f.status()
+        assert st["clients"][0]["name"] == "7HillsDeck/0.2.0"
+        assert st["ship"] == "AEGS Idris P" and st["aboard"] == 3 and st["party"] == "Nightfall"
+        c.close()
+    finally:
+        f.stop()
+
+
+def test_new_key_cuts_off_old_streams(tmp_path):
+    f = _feed(tmp_path)
+    try:
+        old = f.key
+        f.new_key()
+        assert f.key != old
+        assert _req(f, key=old)[0].status == 401
+        assert json.loads((tmp_path / "deck.json").read_text())["key"] == f.key
+    finally:
+        f.stop()
+
+
+def test_no_view_requests_without_a_plugin(tmp_path):
+    calls = []
+    f = _feed(tmp_path, calls=calls)
+    try:
+        time.sleep(1.3)
+        assert calls == []
+    finally:
+        f.stop()
+
+
+def test_ship_actions_line(tmp_path):
+    cfg = tmp_path / "user.cfg"
+    cfg.write_text("server.game.telemetry.enabled = 1\n")
+    assert gamecfg.actions_on(cfg) is False
+    assert gamecfg.set_actions(cfg, False) is False, "off and absent: nothing to write"
+    assert gamecfg.set_actions(cfg, True) is True
+    assert gamecfg.actions_on(cfg) is True
+    assert "server.game.telemetry.enabled = 1" in cfg.read_text()
+    assert gamecfg.set_actions(cfg, True) is False
+    assert gamecfg.set_actions(cfg, False) is True
+    assert gamecfg.actions_on(cfg) is False
+    assert gamecfg.missing(cfg) == {k: v for k, v in gamecfg.WANTED.items() if k != "server.game.telemetry.enabled"}
