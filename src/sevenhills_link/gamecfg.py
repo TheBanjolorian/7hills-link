@@ -120,17 +120,45 @@ def apply(path: Path) -> bool:
     return True
 
 
-def apply_elevated(path: Path) -> bool:
-    """Ask Windows (UAC) to run this program again as administrator just to write user.cfg."""
+def apply_elevated(path: Path, actions: bool | None = None) -> bool:
+    """Ask Windows (UAC) to run this program again as administrator just to write user.cfg.
+    With `actions` it writes only the ship actions line (see set_actions)."""
     if os.name != "nt":
         return False
     import ctypes
+    extra = "" if actions is None else f" --actions {1 if actions else 0}"
     if getattr(sys, "frozen", False):
-        exe, args = sys.executable, f'--write-cfg "{path}"'
+        exe, args = sys.executable, f'--write-cfg "{path}"{extra}'
     else:
-        exe, args = sys.executable, f'-m sevenhills_link --write-cfg "{path}"'
+        exe, args = sys.executable, f'-m sevenhills_link --write-cfg "{path}"{extra}'
     rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, args, None, 0)
     return rc > 32
+
+
+# ------------------------------------------------------------------ ship actions (Stream Deck)
+
+# Lets other programs on this PC send the game actions (TriggerGameAction, 5.0 and later):
+# the 7Hills Deck plugin uses it for gear, power, NAV/SCM and the like. 7Hills Link itself
+# never sends actions; it only writes this line when the member turns "Ship actions" on.
+ACTIONS_KEY = "server.game.telemetry.trigger.actions.enabled"
+
+
+def actions_on(path: Path) -> bool:
+    return read_cfg(path).get(ACTIONS_KEY) == "1"
+
+
+def set_actions(path: Path, on: bool) -> bool:
+    """Write the ship actions line (1 or 0). True if the file changed. Raises NeedsAdmin when not allowed."""
+    want = "1" if on else "0"
+    cur = read_cfg(path).get(ACTIONS_KEY)
+    if cur == want or (not on and cur is None):
+        return False
+    old = path.read_text(encoding="utf-8", errors="ignore") if path.exists() else ""
+    try:
+        path.write_text(patched_text(old, {ACTIONS_KEY: want}), encoding="utf-8")
+    except PermissionError as e:
+        raise NeedsAdmin(str(path)) from e
+    return True
 
 
 # ------------------------------------------------------------------ environment

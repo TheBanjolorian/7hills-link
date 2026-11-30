@@ -168,6 +168,17 @@
       <div class="srow" style="margin-top:8px"><div class="grow"><div>Add my blueprints to 7Net</div><div class="dim" style="font-size:12px">Reads the blueprints you receive from the game's own log on this PC (LIVE only) and adds them on <button class="link" style="font-size:12px" onclick="api('open_link','blueprints')">7hills.space/blueprints</button>. Turning it on reads your current log and all your old ones once. You get a notice on 7Net, and a Discord DM for blueprints you receive while playing.</div><div class="dim" style="font-size:12px;margin-top:4px" id="bpLine"></div></div><button class="switch" id="prefBp" onclick="call('set_blueprints', !(S && S.prefs && S.prefs.blueprints))" aria-label="Add my blueprints to 7Net"><span></span></button></div>
     </div>
 
+    <div class="sec">
+      <div class="display" style="font-size:19px">Stream Deck</div>
+      <div class="srow" style="margin-top:8px"><div class="grow"><div>Feed my Stream Deck</div><div class="dim" style="font-size:12px">The 7Hills Deck plugin reads from this app on this PC only. Your own data comes straight from the game; the ship you sit in comes from 7Net, with the same rules as your party view.</div></div><button class="switch" id="prefDeck" onclick="call('set_deck', !(S && S.prefs && S.prefs.deck_feed))" aria-label="Feed my Stream Deck"><span></span></button></div>
+      <div class="modes" id="deckBoxes" style="margin-top:10px">
+        <div class="mode" style="cursor:default"><div class="label">Plugin</div><div class="row" style="gap:8px;margin-top:4px"><span class="bub" id="deckPlugBub"></span><span id="deckPlug">Not connected</span></div><div class="dim mi" id="deckPlugSub"></div></div>
+        <div class="mode" style="cursor:default"><div class="label">Ship view</div><div class="row" style="gap:8px;margin-top:4px"><span class="bub" id="deckViewBub"></span><span id="deckView">No party</span></div><div class="dim mi" id="deckViewSub"></div></div>
+        <div class="mode" style="cursor:default"><div class="label">Ship actions</div><div class="row" style="gap:8px;margin-top:4px"><span class="bub" id="deckActBub"></span><span id="deckAct">Off</span></div><div class="dim mi" id="deckActSub">Settings → Stream Deck</div></div>
+      </div>
+      <div class="dim" style="font-size:12px;margin-top:10px">Not in a party: the keys show only your own ship and body, like your own dashboard. <button class="link" style="font-size:12px" onclick="api('open_link','deck_plugin')">Get the plugin</button></div>
+    </div>
+
     <div class="sec row" style="padding-top:14px;padding-bottom:14px;gap:10px">
       <button class="icon" id="sndPlay" onclick="togglePlay()" aria-label="Play"></button>
       <button class="icon" onclick="stopMusic()" aria-label="Stop"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></button>
@@ -220,6 +231,15 @@
     <div class="sec" id="secBlueprints">
       <div class="label" style="margin-bottom:6px">Blueprints</div>
       <div class="srow"><div class="grow"><div>Read all old logs</div><div class="dim" style="font-size:12px" id="bpOldHint">Reads every file in LIVE's <span class="mono">logbackups</span> folder again and adds the blueprints 7Net does not have. No Discord DM for these.</div></div><button class="btn outline small" id="bpOldBtn" onclick="readOldBlueprints()">Read all old logs</button></div>
+    </div>
+
+    <div class="sec" id="secDeck">
+      <div class="label" style="margin-bottom:6px">Stream Deck</div>
+      <div class="srow"><div class="grow"><div>7Hills Deck plugin</div><div class="dim" style="font-size:12px">Install it in the Stream Deck app (7.1 or later). It finds this app by itself.</div></div><button class="btn small" onclick="api('open_link','deck_plugin')">Get the plugin</button></div>
+      <div class="srow"><div class="grow"><div>Ship actions (5.0)</div><div class="dim" style="font-size:12px">Lets keys set gear, power, shields, NAV/SCM and the like. Adds one line to each install's <span class="mono">user.cfg</span>: <span class="mono">server.game.telemetry.trigger.actions.enabled = 1</span>. Restart the game once. Off: keys only show.</div><p class="err" id="actErr"></p></div><button class="switch" id="prefActions" onclick="setShipActions()" aria-label="Ship actions"><span></span></button></div>
+      <div class="srow"><div class="grow"><div>Connection on this PC</div><div class="dim" style="font-size:12px">Only programs on this PC that hold the key can read it, never another computer or a web page. A new key cuts off the plugin until it reads the new one (a few seconds).</div><div class="mono" style="margin-top:6px" id="deckWhere"></div></div><button class="btn outline small" id="deckKeyBtn" onclick="call('deck_new_key')">New key</button></div>
+      <div class="srow"><div class="grow"><div>Connected now</div><div class="dim" style="font-size:12px" id="deckClients">None</div></div></div>
+      <div class="srow"><div class="grow"><div>Ship view</div><div class="dim" style="font-size:12px">While you are in a party, the ship you sit in (or walk around in) is fetched from 7Net once a second: the same crew and ship your party sees on 7hills.space. Not in a party: your own data only.</div></div></div>
     </div>
 
     <div class="sec" id="secUpdates">
@@ -384,6 +404,34 @@
     $('scrCopied').textContent = ok ? 'Copied' : 'Could not copy: select the text and press Ctrl+C'
     setTimeout(() => { $('scrCopied').textContent = '' }, 4000)
   }
+  // Stream Deck (deckfeed.py): the section on the main view and Settings → Stream Deck.
+  function paintDeck(s) {
+    const d = s.deck || {}, pr = s.prefs || {}
+    const on = !!pr.deck_feed
+    setSwitch('prefDeck', on)
+    show('deckBoxes', on)
+    const clients = d.clients || []
+    $('deckPlugBub').className = 'bub ' + (clients.length ? 'g' : 'x')
+    $('deckPlug').textContent = !on ? 'Off' : d.error ? 'Could not start' : clients.length ? 'Connected' : 'Not connected'
+    $('deckPlugSub').textContent = d.error ? d.error : clients.length ? clients.map(c => c.name).join(', ') : 'Start the Stream Deck app'
+    const inShip = !!d.ship
+    $('deckViewBub').className = 'bub ' + (d.view_error ? 'r' : inShip ? 'g' : 'x')
+    $('deckView').textContent = d.view_error ? '7Net: ' + d.view_error : inShip ? d.ship + ' · ' + d.aboard + ' aboard' : d.party ? 'In party, no ship' : 'No party'
+    $('deckViewSub').textContent = d.party ? 'Party "' + d.party + '"' + (d.view_age !== null && d.view_age !== undefined ? ' · ' + d.view_age + ' s old' : '') : clients.length ? 'Your own data only' : ''
+    const act = !!s.ship_actions_cfg
+    $('deckActBub').className = 'bub ' + (act ? 'g' : 'x')
+    $('deckAct').textContent = act ? 'On (5.0)' : 'Off'
+    $('deckActSub').textContent = act ? 'Keys talk to the game' : 'Settings → Stream Deck'
+    setSwitch('prefActions', act)
+    $('deckWhere').textContent = d.port ? '127.0.0.1:' + d.port + ' · key in ' + d.file : 'Not running'
+    $('deckKeyBtn').disabled = !d.on
+    $('deckClients').textContent = clients.length ? clients.map(c => c.name + ' · since ' + c.since).join(' — ') : 'None'
+  }
+  async function setShipActions() {
+    $('actErr').textContent = ''
+    const r = await api('set_ship_actions', !(S && S.ship_actions_cfg))
+    if (r) { render(r.status); if (r.result.errors.length) $('actErr').textContent = r.result.errors.join(' · ') }
+  }
   function togglePref(key) { call('set_pref', key, !(S && S.prefs && S.prefs[key])) }
   const setSwitch = (id, on) => $(id).classList.toggle('on', !!on)
   async function checkNow() { $('checkBtn').disabled = true; $('updInfo').textContent = 'Checking…'; try { await call('check_updates') } finally { $('checkBtn').disabled = false } }
@@ -421,6 +469,8 @@
     // Grey: nothing to say yet, the game is not running.
     const tele = { name: 'Telemetry', ok: s.game_connected, bad: s.place_only || s.proto_error || (s.game_found && !cfgOn) ? 'r' : 'x' }
     const steps = [{ name: 'Game', ok: s.game_found, bad: 'y' }, net, tele]
+    // Fourth box (0.12.0): shown while the Stream Deck feed is on; green when a plugin is connected.
+    if (s.deck && s.deck.on) steps.push({ name: 'Stream Deck', ok: (s.deck.clients || []).length > 0, bad: 'x' })
     steps.forEach(st => { st.color = st.ok ? 'g' : st.bad })
     let head
     if (!s.game_found) head = { text: 'Star Citizen not found', color: 'y' }
@@ -529,6 +579,7 @@
     show('shareLinkHint', !s.linked)
 
     paintBlueprints(s)
+    paintDeck(s)
     const pr = s.prefs || {}
     setSwitch('prefStart', pr.start_with_windows); setSwitch('prefTray', pr.tray); setSwitch('prefMusic', pr.play_on_start); setSwitch('prefPos', pr.exact_position)
     $('prefStart').disabled = !s.can_autostart

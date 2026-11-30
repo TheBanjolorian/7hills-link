@@ -125,6 +125,12 @@ def get_settings(token: str) -> dict:
     return _call("GET", "/api/telemetry/device/settings", token=token)
 
 
+def get_view(token: str) -> dict:
+    """The member's running party as 7Net shows it (same as /api/party/:id/view), for the
+    Stream Deck plugin; {"party": None} when not in one."""
+    return _call("GET", "/api/telemetry/device/view", token=token, timeout=6)
+
+
 def patch_settings(token: str, patch: dict) -> dict:
     return _call("PATCH", "/api/telemetry/device/settings", patch, token=token)
 

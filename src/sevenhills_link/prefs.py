@@ -18,6 +18,12 @@ DEFAULTS = {
     # Read the blueprints the player receives from LIVE's Game.log and logbackups and add
     # them on 7hills.space/blueprints (blueprints.py). Off until the member turns it on.
     "blueprints": False,
+    # Feed the 7Hills Deck Stream Deck plugin on this PC (deckfeed.py). On by default: it
+    # only answers programs on this PC that hold the key in deck.json.
+    "deck_feed": True,
+    # Ship actions for the Stream Deck: the actions line in each install's user.cfg
+    # (gamecfg.set_actions). Off until the member turns it on.
+    "ship_actions": False,
 }
 
 

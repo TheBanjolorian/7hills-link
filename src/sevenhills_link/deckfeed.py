@@ -1,0 +1,297 @@
+"""Local feed for the 7Hills Deck Stream Deck plugin.
+
+The plugin reads everything from 7Hills Link, never from 7Net or the game's telemetry
+directly, so a crew sees the same ship on the Stream Deck as on 7hills.space:
+
+  status   game, 7Net and telemetry state, the same as the window's status line
+  frame    the member's own telemetry frame, straight from the game (up to 10 a second)
+  view     the member's running party from 7Net (GET /api/telemetry/device/view), the
+           same view as the party page on the site, about once a second while in one
+
+It is a small HTTP server on 127.0.0.1 only. At start it writes a fresh random key to
+deck.json in the client's data folder; the plugin reads the file and sends the key with
+every request. Requests without the key, with a browser's Origin header or for another
+Host are refused, so a web page cannot read it. Nothing here sends anything to the game:
+ship actions are the plugin's own (see gamecfg.set_actions).
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+import os
+import secrets
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Callable
+
+from . import __version__, api
+from .log import log
+from .paths import data_dir
+
+API = 1
+DEFAULT_PORT = 47862
+FRAME_GAP = 0.1          # at most 10 frames a second to the plugin
+KEEPALIVE = 15.0
+VIEW_EVERY = 1.0         # while in a party
+VIEW_IDLE = 10.0         # not in a party: look again now and then
+VIEW_ERROR_WAIT = 5.0
+
+
+class DeckFeed:
+    def __init__(self, core, folder: Path | None = None, port: int = DEFAULT_PORT,
+                 get_view: Callable[[str], dict] = api.get_view) -> None:
+        self.core = core
+        self.folder = folder or data_dir()
+        self.want_port = port
+        self.get_view = get_view
+        self.key = ""
+        self.generation = 0
+        self.port: int | None = None
+        self.error: str | None = None
+        self.view: dict | None = None
+        self.view_at = 0.0
+        self.view_error: str | None = None
+        self.clients: dict[int, dict] = {}
+        self._lock = threading.Lock()
+        self._server: ThreadingHTTPServer | None = None
+        self._stop = threading.Event()
+
+    @property
+    def file(self) -> Path:
+        return self.folder / "deck.json"
+
+    @property
+    def running(self) -> bool:
+        return self._server is not None
+
+    # ------------------------------------------------------------ lifecycle
+
+    def start(self) -> None:
+        if self._server:
+            return
+        self._stop.clear()
+        handler = _make_handler(self)
+        server = None
+        for port in (self.want_port, 0):
+            try:
+                server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+                break
+            except OSError as e:
+                self.error = f"port {port}: {e}"
+        if server is None:
+            log.warning("deck feed could not start: %s", self.error)
+            return
+        server.daemon_threads = True
+        self._server = server
+        self.port = server.server_address[1]
+        self.error = None
+        self._new_key()
+        threading.Thread(target=server.serve_forever, name="deck-feed", daemon=True).start()
+        threading.Thread(target=self._view_loop, name="deck-view", daemon=True).start()
+        log.info("deck feed on 127.0.0.1:%s", self.port)
+
+    def stop(self) -> None:
+        self._stop.set()
+        server, self._server = self._server, None
+        if server:
+            server.shutdown()
+            server.server_close()
+        self.generation += 1
+        try:
+            if self.file.exists() and json.loads(self.file.read_text(encoding="utf-8")).get("key") == self.key:
+                self.file.unlink()
+        except (OSError, ValueError):
+            pass
+        with self._lock:
+            self.clients.clear()
+        self.port = None
+
+    def new_key(self) -> None:
+        """A fresh key: connected plugins are cut off until they read deck.json again."""
+        if self._server:
+            self._new_key()
+
+    def _new_key(self) -> None:
+        self.key = secrets.token_urlsafe(32)
+        self.generation += 1
+        tmp = self.file.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"api": API, "port": self.port, "key": self.key, "pid": os.getpid(), "version": __version__}), encoding="utf-8")
+        os.replace(tmp, self.file)
+
+    # ------------------------------------------------------------ data
+
+    def status_payload(self) -> dict:
+        c = self.core
+        stream = getattr(c, "stream", None)
+        return {
+            "version": __version__,
+            "channel": getattr(c, "channel", None),
+            "game": bool(stream and stream.connected) or bool(getattr(c, "place_only", False)),
+            "telemetry": bool(stream and stream.connected),
+            "linked": bool(getattr(c, "linked", False)),
+            "sending": bool(getattr(c, "last_upload", 0)) and not getattr(c, "upload_error", None),
+            "ship_actions": bool(c.prefs.get("ship_actions")) if getattr(c, "prefs", None) else False,
+            "member": (getattr(c, "member", None) or {}).get("handle"),
+        }
+
+    def frame_payload(self) -> dict | None:
+        from .core import without_uec
+        stream = getattr(self.core, "stream", None)
+        if not stream or not stream.connected:
+            return None
+        return without_uec(stream.peek())
+
+    def view_payload(self) -> dict | None:
+        if self.view is None:
+            return None
+        return {**self.view, "fetched_at": self.view_at}
+
+    def snapshot(self) -> dict:
+        return {"api": API, "status": self.status_payload(), "frame": self.frame_payload(), "view": self.view_payload()}
+
+    def status(self) -> dict:
+        """For the window."""
+        with self._lock:
+            clients = [{"name": v["name"], "since": v["since"]} for v in self.clients.values()]
+        v = self.view or {}
+        ship = None
+        if v.get("my_ship_id"):
+            ship = next((s for s in v.get("ships") or [] if s.get("vehicle_id") == v["my_ship_id"]), None)
+        return {
+            "on": self.running, "port": self.port, "error": self.error, "file": str(self.file), "clients": clients,
+            "party": (v.get("party") or {}).get("name"),
+            "ship": ship.get("label") if ship else None,
+            "aboard": len(set((ship or {}).get("crew_seated") or []) | set((ship or {}).get("crew_aboard") or [])) if ship else 0,
+            "view_age": round(time.time() - self.view_at, 1) if self.view_at else None,
+            "view_error": self.view_error,
+        }
+
+    def _view_loop(self) -> None:
+        while not self._stop.is_set():
+            wait = VIEW_EVERY
+            token = getattr(self.core, "token", None)
+            with self._lock:
+                listening = bool(self.clients)
+            if not listening or not token:
+                self.view, self.view_at = (None, 0.0) if not token else (self.view, self.view_at)
+                wait = VIEW_EVERY
+            else:
+                try:
+                    v = self.get_view(token)
+                    self.view, self.view_at, self.view_error = v, time.time(), None
+                    if not v.get("party"):
+                        wait = VIEW_IDLE
+                except api.ApiError as e:
+                    self.view_error = e.message
+                    wait = VIEW_ERROR_WAIT
+                except Exception as e:  # never let the thread die
+                    self.view_error = str(e)
+                    wait = VIEW_ERROR_WAIT
+            self._stop.wait(wait)
+
+
+def _make_handler(feed: DeckFeed):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "7HillsLinkDeck"
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, fmt, *args):  # quiet: no request lines in the log
+            return
+
+        def _refuse(self, code: int, msg: str) -> None:
+            body = json.dumps({"error": msg}).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _allowed(self) -> bool:
+            host = (self.headers.get("Host") or "").lower()
+            if host not in (f"127.0.0.1:{feed.port}", f"localhost:{feed.port}"):
+                self._refuse(403, "wrong host")
+                return False
+            if self.headers.get("Origin") is not None:
+                self._refuse(403, "browsers are not allowed")
+                return False
+            got = self.headers.get("Authorization") or ""
+            if not feed.key or not hmac.compare_digest(got.encode(), ("Bearer " + feed.key).encode()):
+                self._refuse(401, "missing or wrong key")
+                return False
+            return True
+
+        def do_GET(self):  # noqa: N802
+            if not self._allowed():
+                return
+            if self.path == "/v1/state":
+                body = json.dumps(feed.snapshot(), default=str).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if self.path == "/v1/stream":
+                return self._stream()
+            self._refuse(404, "not found")
+
+        def do_POST(self):  # noqa: N802
+            if not self._allowed():
+                return
+            self._refuse(404, "not found")
+
+        def _stream(self) -> None:
+            gen = feed.generation
+            cid = id(self)
+            name = (self.headers.get("User-Agent") or "client")[:60]
+            with feed._lock:
+                feed.clients[cid] = {"name": name, "since": time.strftime("%H:%M")}
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
+                last = {"status": "", "frame": "", "view": ""}
+                last_frame_sent = 0.0
+                last_write = time.time()
+                self._event("hello", {"api": API, "version": __version__})
+                while not feed._stop.is_set() and feed.generation == gen:
+                    now = time.time()
+                    for kind, payload in (("status", feed.status_payload()), ("view", feed.view_payload())):
+                        js = json.dumps(payload, sort_keys=True, default=str)
+                        if js != last[kind]:
+                            last[kind] = js
+                            self._raw(kind, js)
+                            last_write = now
+                    if now - last_frame_sent >= FRAME_GAP:
+                        js = json.dumps(feed.frame_payload(), sort_keys=True, default=str)
+                        if js != last["frame"]:
+                            last["frame"] = js
+                            last_frame_sent = now
+                            self._raw("frame", js)
+                            last_write = now
+                    if now - last_write >= KEEPALIVE:
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+                        last_write = now
+                    time.sleep(0.05)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                pass
+            finally:
+                with feed._lock:
+                    feed.clients.pop(cid, None)
+
+        def _event(self, kind: str, payload) -> None:
+            self._raw(kind, json.dumps(payload, default=str))
+
+        def _raw(self, kind: str, js: str) -> None:
+            self.wfile.write(f"event: {kind}\ndata: {js}\n\n".encode())
+            self.wfile.flush()
+
+    return Handler
