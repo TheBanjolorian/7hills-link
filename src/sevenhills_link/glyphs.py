@@ -212,6 +212,13 @@ def _fit(pattern: re.Pattern, text: str, scores: list[float]) -> tuple[re.Match,
     return None
 
 
+def _weak_set_aside(text: str, scores: list[float]) -> str:
+    """The line with every character matched less well than WEAK's top level taken for
+    "something there" (0.12.1: a bright canopy behind the space between "Root" and "Pos:"
+    turned it into an "m", so the Root line was not known for what it is)."""
+    return "".join("?" if c not in " ?" and v < WEAK[-1] else c for c, v in zip(text, scores))
+
+
 def _sure(text: str, scores: list[float], m: re.Match, least: float) -> bool:
     """Every character of the numbers a line's pattern found matched its shape this well."""
     return all(scores[i] >= least for g in range(1, (m.lastindex or 0) + 1) for i in range(m.start(g), m.end(g)) if text[i] not in " ?")
@@ -283,7 +290,7 @@ def read_numbers(g: bytes | None, w: int, h: int, edge: int = EDGE) -> dict | No
             # a "." of it into an "m").
             off = [k for k in at if other[2][k] != whole[1][k]]
             if (len(off) <= OFF and all(other[4][k] < OFF_BELOW and whole[4][k] >= OFF_SURE for k in off)
-                    and any(RE_ROOT_WORDS.search(x[:m.start(1)]) for x in (lower[1], lower[2]))):
+                    and any(RE_ROOT_WORDS.search(x[:m.start(1)]) for x in (lower[1], lower[2], _weak_set_aside(lower[2], lower[4])))):
                 system, used = m.group(1).replace("?", " "), (i - 1, i)
                 break
         if system:
