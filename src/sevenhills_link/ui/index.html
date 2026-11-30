@@ -50,6 +50,8 @@
   .mode.on { border-color: var(--gold); background: rgba(240,180,67,.07); }
   .mode.on .mt { color: var(--gold); }
   .mode:disabled { cursor: default; opacity: .5; }
+  /* Stream Deck boxes (0.12.1): not .mode, which the sharing buttons' code walks over */
+  .dbox { border: 1px solid #222; border-radius: 8px; background: rgba(13,13,13,.6); padding: 10px 12px; }
   .mt { font-size: 14px; }
   .mi { font-size: 11px; margin-top: 3px; }
   .mi.y { color: var(--ok); } .mi.n { color: var(--faint); }
@@ -172,9 +174,9 @@
       <div class="display" style="font-size:19px">Stream Deck</div>
       <div class="srow" style="margin-top:8px"><div class="grow"><div>Feed my Stream Deck</div><div class="dim" style="font-size:12px">The 7Hills Deck plugin reads from this app on this PC only. Your own data comes straight from the game; the ship you sit in comes from 7Net, with the same rules as your party view.</div></div><button class="switch" id="prefDeck" onclick="call('set_deck', !(S && S.prefs && S.prefs.deck_feed))" aria-label="Feed my Stream Deck"><span></span></button></div>
       <div class="modes" id="deckBoxes" style="margin-top:10px">
-        <div class="mode" style="cursor:default"><div class="label">Plugin</div><div class="row" style="gap:8px;margin-top:4px"><span class="bub" id="deckPlugBub"></span><span id="deckPlug">Not connected</span></div><div class="dim mi" id="deckPlugSub"></div></div>
-        <div class="mode" style="cursor:default"><div class="label">Ship view</div><div class="row" style="gap:8px;margin-top:4px"><span class="bub" id="deckViewBub"></span><span id="deckView">No party</span></div><div class="dim mi" id="deckViewSub"></div></div>
-        <div class="mode" style="cursor:default"><div class="label">Ship actions</div><div class="row" style="gap:8px;margin-top:4px"><span class="bub" id="deckActBub"></span><span id="deckAct">Off</span></div><div class="dim mi" id="deckActSub">Settings → Stream Deck</div></div>
+        <div class="dbox"><div class="label">Plugin</div><div class="row" style="gap:8px;margin-top:4px"><span class="bub" id="deckPlugBub"></span><span id="deckPlug">Not connected</span></div><div class="dim mi" id="deckPlugSub"></div></div>
+        <div class="dbox"><div class="label">Ship view</div><div class="row" style="gap:8px;margin-top:4px"><span class="bub" id="deckViewBub"></span><span id="deckView">No party</span></div><div class="dim mi" id="deckViewSub"></div></div>
+        <div class="dbox"><div class="label">Ship actions</div><div class="row" style="gap:8px;margin-top:4px"><span class="bub" id="deckActBub"></span><span id="deckAct">Off</span></div><div class="dim mi" id="deckActSub">Settings → Stream Deck</div></div>
       </div>
       <div class="dim" style="font-size:12px;margin-top:10px">Not in a party: the keys show only your own ship and body, like your own dashboard. <button class="link" style="font-size:12px" onclick="api('open_link','deck_plugin')">Get the plugin</button></div>
     </div>
