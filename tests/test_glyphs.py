@@ -345,3 +345,19 @@ def test_something_in_the_spaces_of_both_lines():
     _scribble(img, 545, 66)
     found = numbers_in(img.tobytes("raw", "BGRX"), *img.size)
     assert found and found["system"] == "-13499930.5501km -23382702.7140km -35.5364km"
+
+
+def test_something_in_the_space_between_root_and_pos():
+    """A bright canopy behind the space between "Root" and "Pos:" turned it into a letter on a
+    member's screen (0.12.2), so the line was not known for the Root line though every number
+    on it was right."""
+    img = Image.open(DATA / "debug_numbers_nebula.png").convert("RGB")
+    # The Root line ends 42 characters after the space between "Root" and "Pos:".
+    found_before = numbers_in(img.tobytes("raw", "BGRX"), *img.size)
+    text = "-13499930.5501km -23382702.7140km -35.5364km"
+    x = round(754 - (len(text) + 6) * 7.5) + 1                # the space between "Root" and "Pos:"
+    for i in range(7):                                         # a short bright stroke: read as a weak "-"
+        for y in (62, 63):
+            img.putpixel((x + i, y), (250, 250, 250))
+    found = numbers_in(img.tobytes("raw", "BGRX"), *img.size)
+    assert found_before and found and found["system"] == found_before["system"]

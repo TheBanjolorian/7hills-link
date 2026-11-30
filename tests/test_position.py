@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from sevenhills_link import position
+from sevenhills_link import location, position
 from sevenhills_link.location import Places, Tracker
 from sevenhills_link.screen import ScreenReader
 
@@ -139,18 +139,83 @@ def test_a_jump_between_two_readings_does_not_count():
 def test_an_old_position_is_not_sent_and_one_on_another_body_neither():
     r, t = reader(True)
     r.look(ON_FOOT); r.look(ON_FOOT)
-    t.screen_pos["at"] = time.time() - 60
+    t.screen_pos["at"] = t._pos_kept[0]["at"] = time.time() - location.POS_KEEP_S - 1
     assert "pos" not in t.snapshot()
     t.screen_pos["at"] = time.time()
     t.screen = {"place_id": "stanton/crusader/daymar", "at": time.time()}
     assert "pos" not in t.snapshot()
 
 
-def test_no_debug_block_clears_the_position():
+def test_no_debug_block_puts_the_position_in_radio_shadow():
+    """0.12.2: the debug text gone (the map open, the menu, a misread) no longer clears the
+    position at once: the last one is sent on with its age (radio shadow)."""
+    r, t = reader(True)
+    t.snapshot()
+    r.look(ON_FOOT); r.look(ON_FOOT)
+    t.snapshot()                              # the client asks every moment
+    r.look("FPS 60")
+    assert t.screen_pos is None
+    pos = t.snapshot()["pos"]
+    assert pos["body"] == "stanton/crusader/cellin" and pos["hdg"] is None and abs(pos["read_at"] - time.time()) < 5
+
+
+def test_the_radio_shadow_lasts_five_minutes_on_a_body(monkeypatch):
+    r, t = reader(True)
+    t.snapshot()
+    r.look(ON_FOOT); r.look(ON_FOOT)
+    t.snapshot()
+    read = t.screen_pos["at"]
+    r.look("FPS 60")
+    real = time.time
+    for later, sent in ((location.POS_STALE_S + 1, True), (location.POS_KEEP_S - 1, True), (location.POS_KEEP_S + 1, False)):
+        monkeypatch.setattr(location.time, "time", lambda d=later: read + d)
+        snap = t.snapshot()
+        assert ("pos" in snap) == sent, later
+        if sent:
+            from sevenhills_link.core import aged
+            assert abs(aged(snap, read + later)["pos"]["seen_s"] - later) <= 1
+    monkeypatch.setattr(location.time, "time", real)
+
+
+def test_the_radio_shadow_ends_when_sharing_stops_or_screen_reading_is_switched_off():
+    r, t = reader(True)
+    t.snapshot()
+    r.look(ON_FOOT); r.look(ON_FOOT)
+    t.snapshot()                              # the client asks every moment
+    r.look("FPS 60")
+    assert "pos" in t.snapshot()
+    t.share_position = False
+    assert "pos" not in t.snapshot()
+    t.share_position = True
+    assert "pos" in t.snapshot()
+    r.set_enabled(False)
+    assert "pos" not in t.snapshot()
+
+
+def test_the_radio_shadow_ends_when_game_log_says_something_new():
+    """A landing, a new place, a server join: the last position no longer says where the
+    member is."""
+    r, t = reader(True)
+    t.snapshot()
+    r.look(ON_FOOT); r.look(ON_FOOT)
+    t.snapshot()                              # the client asks every moment
+    r.look("FPS 60")
+    assert "pos" in t.snapshot()
+    t.system = "nyx"                          # what a jump to another system sets
+    assert "pos" not in (t.snapshot() or {})
+    t2 = Tracker(PLACES); t2.share_position = True
+    r2 = ScreenReader(t2, PLACES)
+    t2.snapshot(); r2.look(ON_FOOT); r2.look(ON_FOOT); t2.snapshot(); r2.look("FPS 60")
+    t2.reset()
+    assert t2._pos_kept is None and t2._space_kept is None
+
+
+def test_a_fresh_position_has_no_age_and_nothing_but_what_was_sent_before():
+    from sevenhills_link.core import aged
     r, t = reader(True)
     r.look(ON_FOOT); r.look(ON_FOOT)
-    r.look("FPS 60")
-    assert t.screen_pos is None and "pos" not in (t.snapshot() or {})
+    snap = t.snapshot()
+    assert "read_at" not in snap["pos"] and aged(snap, time.time()) == snap
 
 
 def test_the_course_is_the_way_the_member_moves():
