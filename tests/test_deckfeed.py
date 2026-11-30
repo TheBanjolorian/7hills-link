@@ -156,3 +156,12 @@ def test_ship_actions_line(tmp_path):
     assert gamecfg.set_actions(cfg, False) is True
     assert gamecfg.actions_on(cfg) is False
     assert gamecfg.missing(cfg) == {k: v for k, v in gamecfg.WANTED.items() if k != "server.game.telemetry.enabled"}
+
+
+def test_window_mode_buttons_all_have_a_mode():
+    """0.12.0 hung on "Starting…": the Stream Deck boxes had class "mode", and the window's
+    start code reads data-mode from every .mode element. Only the sharing buttons may use it."""
+    import re
+    html = (Path(__file__).parent.parent / "src" / "sevenhills_link" / "ui" / "index.html").read_text(encoding="utf-8")
+    tags = re.findall(r'<[^>]*class="mode[ "][^>]*>', html)
+    assert tags and all("data-mode=" in t for t in tags), [t for t in tags if "data-mode=" not in t]
