@@ -314,6 +314,7 @@ class ScreenReader:
             self.status = "idle"
         if not on:
             self._clear()
+            self.tracker.forget_kept()
             self.misses = 0
             if self.status != "unavailable":
                 self.status = "off"

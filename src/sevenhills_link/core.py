@@ -79,6 +79,23 @@ def _same_folder(a, b) -> bool:
         return False
 
 
+def aged(loc: dict | None, now: float) -> dict | None:
+    """The place as sent: a position kept for the radio shadow (location.py) says how many
+    seconds ago it was read (`seen_s`) instead of when, by this PC's clock, so a clock that is
+    off does not matter. Kept apart from what is compared to tell whether the place changed,
+    or the age would make it change every second."""
+    if not loc:
+        return loc
+    out = dict(loc)
+    for key in ("pos", "space"):
+        p = out.get(key)
+        if isinstance(p, dict) and "read_at" in p:
+            p = dict(p)
+            p["seen_s"] = int(max(0.0, now - p.pop("read_at")))
+            out[key] = p
+    return out
+
+
 def without_uec(frame: dict | None) -> dict | None:
     """The frame as it is uploaded: the aUEC balance never leaves the PC."""
     st = ((frame or {}).get("actor") or {}).get("state")
@@ -518,7 +535,7 @@ class Core:
             t0 = time.time()
             try:
                 if loc_due:
-                    api.ingest(self.token, frame, events, location=loc)
+                    api.ingest(self.token, frame, events, location=aged(loc, time.time()))
                     last_loc_json, last_loc_sent = loc_json, time.time()
                 else:
                     api.ingest(self.token, frame, events)
