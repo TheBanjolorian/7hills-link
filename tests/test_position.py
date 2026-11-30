@@ -147,7 +147,7 @@ def test_an_old_position_is_not_sent_and_one_on_another_body_neither():
 
 
 def test_no_debug_block_puts_the_position_in_radio_shadow():
-    """0.12.1: the debug text gone (the map open, the menu, a misread) no longer clears the
+    """0.12.2: the debug text gone (the map open, the menu, a misread) no longer clears the
     position at once: the last one is sent on with its age (radio shadow)."""
     r, t = reader(True)
     t.snapshot()

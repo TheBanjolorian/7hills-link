@@ -214,7 +214,7 @@ def _fit(pattern: re.Pattern, text: str, scores: list[float]) -> tuple[re.Match,
 
 def _weak_set_aside(text: str, scores: list[float]) -> str:
     """The line with every character matched less well than WEAK's top level taken for
-    "something there" (0.12.1: a bright canopy behind the space between "Root" and "Pos:"
+    "something there" (0.12.2: a bright canopy behind the space between "Root" and "Pos:"
     turned it into an "m", so the Root line was not known for what it is)."""
     return "".join("?" if c not in " ?" and v < WEAK[-1] else c for c, v in zip(text, scores))
 

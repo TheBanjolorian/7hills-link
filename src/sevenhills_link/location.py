@@ -65,7 +65,7 @@ PORT_HINT_S = 600.0     # an ATC hint counts for this long when you then land or
 ROUTE_FORGET_S = 900.0  # a plotted route with no arrival is forgotten after this long
 LEFT_NEAR_S = 120.0     # "just outside the station you left" counts for this long
 POS_STALE_S = 15.0      # an exact position read from the screen counts for this long
-# Radio shadow (0.12.1): when the debug text can no longer be read, the last position is sent
+# Radio shadow (0.12.2): when the debug text can no longer be read, the last position is sent
 # on, with when it was read, for this long. 7Net draws it as "radio shadow · last known".
 POS_KEEP_S = 300.0      # on a planet or moon
 SPACE_KEEP_S = 120.0    # in open space, where a ship is far away after two minutes
@@ -942,7 +942,7 @@ class Tracker:
                 out["age_s"] = int(max(0.0, self.clock() - self._screen_live_at))
             # The exact position: only when the member shares it, it is fresh, and it is on the
             # body the place is on. Absent otherwise, which clears it on 7Net.
-            # Radio shadow (0.12.1): a position no longer read carries `read_at`, the time it
+            # Radio shadow (0.12.2): a position no longer read carries `read_at`, the time it
             # was read (this PC's clock); core.py turns it into its age when it is sent.
             sp, kept = self._fresh_or_kept(self.screen_pos, self._pos_kept, log_pid, POS_KEEP_S)
             if (self.share_position and sp

@@ -349,7 +349,7 @@ def test_something_in_the_spaces_of_both_lines():
 
 def test_something_in_the_space_between_root_and_pos():
     """A bright canopy behind the space between "Root" and "Pos:" turned it into a letter on a
-    member's screen (0.12.1), so the line was not known for the Root line though every number
+    member's screen (0.12.2), so the line was not known for the Root line though every number
     on it was right."""
     img = Image.open(DATA / "debug_numbers_nebula.png").convert("RGB")
     # The Root line ends 42 characters after the space between "Root" and "Pos:".
