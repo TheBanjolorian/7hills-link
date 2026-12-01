@@ -139,6 +139,28 @@ class JsApi:
                 self._core.tracker.share_position = bool(value)
         return self.status()
 
+    # Voice callouts (voice.py)
+    def set_callouts(self, on=None, volume=None):
+        self._core.callouts.set(on=None if on is None else bool(on), volume=None if volume is None else float(volume))
+        if on:
+            self._core.callouts.sync(force=True)
+        return self.status()
+
+    def set_callout_family(self, family, on):
+        self._core.callouts.set(family=str(family), family_on=bool(on))
+        return self.status()
+
+    def callouts_seen(self):
+        self._core.callouts.seen()
+        return self.status()
+
+    def callouts_sync(self):
+        self._core.callouts.sync(force=True)
+        return self.status()
+
+    def callouts_test(self):
+        return {"played": self._core.callouts.test(), "status": self.status()}
+
     def set_blueprints(self, on):
         self._core.set_blueprints(bool(on))
         return self.status()

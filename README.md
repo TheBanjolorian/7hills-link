@@ -79,6 +79,22 @@ The client runs natively on Linux from source (see *Run from source*; use `expor
 
 See **[docs/TELEMETRY.md](docs/TELEMETRY.md)** for everything we have found: how to switch it on, every field you can read, the actions you can send to the game, and how the API definitions are read from the exe. Useful if you want to build your own tool (button boxes, Joystick Gremlin, dashboards).
 
+## Voice callouts
+
+Spoken warnings from your own ship and body while you play: "Missile, missile", "Pull up", "Shields
+down", "Oxygen low" and more. Off until you turn them on (main view), and you pick which ones you
+want (Settings, Voice callouts).
+
+- **When** a callout is given is code here: [`callouts.py`](src/sevenhills_link/callouts.py), from
+  the same telemetry the client already reads. It never presses anything in the game.
+- **What** is said, in which voice, and the numbers each rule uses come from 7Net, where the org's
+  admins write the lines and publish or withdraw them. The client fetches only what is published
+  ([`voice.py`](src/sevenhills_link/voice.py)), checks each sound against its hash and keeps it on
+  this PC, so a warning plays without delay. A withdrawn callout disappears from the list.
+- Shield, hull and master-mode callouts need the 5.0 telemetry; on 4.x they stay silent. Shield
+  warnings are given in SCM only.
+- Sound is played with Windows' own `winsound` on the default sound device.
+
 ## Updates
 
 From v0.4.0 the client checks this repository's latest release at start and every 6 hours, downloads a newer `7HillsLink.exe` and checks its SHA-256 against the release. It installs by itself when the game is not running (you can switch that off under Settings and press *Restart now* instead). The client starts the downloaded exe as the installer and closes; the new exe copies itself over the old one (kept as `7HillsLink.old.exe`), starts, and puts the old one back if it does not start within 20 seconds. The steps are logged in `%LOCALAPPDATA%\7HillsLink\update\update.log`. v0.4.0 to v0.4.3 may not update themselves; install v0.4.4 or later by hand once. Keep the exe in a folder you can write to, such as Downloads or Desktop.

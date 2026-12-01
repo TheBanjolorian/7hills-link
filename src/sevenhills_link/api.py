@@ -6,6 +6,7 @@ import json
 import os
 import platform
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -129,6 +130,30 @@ def get_view(token: str) -> dict:
     """The member's running party as 7Net shows it (same as /api/party/:id/view), for the
     Stream Deck plugin; {"party": None} when not in one."""
     return _call("GET", "/api/telemetry/device/view", token=token, timeout=6)
+
+
+def get_callouts(token: str) -> dict:
+    """The voice callouts 7Net has published (voice.py): families, callouts, a hash per sound."""
+    return _call("GET", "/api/telemetry/device/callouts", token=token)
+
+
+def get_callout_audio(token: str, key: str, limit: int) -> bytes:
+    """The published sound of one callout, a WAV. Raises ApiError like _call."""
+    req = urllib.request.Request(BASE + "/api/telemetry/device/callouts/audio?key=" + urllib.parse.quote(key, safe=""), method="GET")
+    req.add_header("User-Agent", UA)
+    req.add_header("Authorization", "Bearer " + token)
+    traffic["out"] += 300
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            data = r.read(limit + 1)
+        traffic["in"] += len(data) + 200
+        if len(data) > limit or data[:4] != b"RIFF":
+            raise ApiError(0, "7Net sent something that is not a callout sound.")
+        return data
+    except urllib.error.HTTPError as e:
+        raise ApiError(e.code, str(e.reason)) from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise ApiError(0, str(e)) from None
 
 
 def patch_settings(token: str, patch: dict) -> dict:

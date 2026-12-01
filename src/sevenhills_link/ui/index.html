@@ -181,6 +181,10 @@
       <div class="dim" style="font-size:12px;margin-top:10px">Not in a party: the keys show only your own ship and body, like your own dashboard. <button class="link" style="font-size:12px" onclick="api('open_link','deck_plugin')">Get the plugin</button></div>
     </div>
 
+    <div class="sec">
+      <div class="srow" style="margin-top:0"><div class="grow"><div>Voice callouts</div><div class="dim" style="font-size:12px">Spoken warnings from your own ship and body while you play, such as "Missile, missile" and "Pull up". The voices and wording come from 7Net; you pick which warnings you want. Nothing is pressed in the game.</div><div class="dim" style="font-size:12px;margin-top:4px" id="coLine"></div></div><button class="btn outline small" onclick="openCallouts()">Choose</button><button class="switch" id="coOn" onclick="call('set_callouts', !(S && S.callouts && S.callouts.on))" aria-label="Voice callouts"><span></span></button></div>
+    </div>
+
     <div class="sec row" style="padding-top:14px;padding-bottom:14px;gap:10px">
       <button class="icon" id="sndPlay" onclick="togglePlay()" aria-label="Play"></button>
       <button class="icon" onclick="stopMusic()" aria-label="Stop"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></button>
@@ -233,6 +237,14 @@
     <div class="sec" id="secBlueprints">
       <div class="label" style="margin-bottom:6px">Blueprints</div>
       <div class="srow"><div class="grow"><div>Read all old logs</div><div class="dim" style="font-size:12px" id="bpOldHint">Reads every file in LIVE's <span class="mono">logbackups</span> folder again and adds the blueprints 7Net does not have. No Discord DM for these.</div></div><button class="btn outline small" id="bpOldBtn" onclick="readOldBlueprints()">Read all old logs</button></div>
+    </div>
+
+    <div class="sec" id="secCallouts">
+      <div class="label" style="margin-bottom:6px">Voice callouts</div>
+      <div class="srow"><div class="grow"><div>Callouts</div><div class="dim" style="font-size:12px" id="coInfo"></div></div><button class="btn outline small" onclick="call('callouts_sync')">Check 7Net now</button><button class="switch" id="coOn2" onclick="call('set_callouts', !(S && S.callouts && S.callouts.on))" aria-label="Voice callouts"><span></span></button></div>
+      <div class="srow"><div class="grow"><div>Volume</div><div class="dim" style="font-size:12px">Played on Windows' default sound device.</div></div><input type="range" id="coVol" min="0" max="100" step="1" style="width:160px" aria-label="Callout volume" oninput="$('coPct').textContent = this.value + ' %'" onchange="call('set_callouts', null, this.value / 100)"><span class="mono" style="min-width:42px" id="coPct"></span><button class="btn outline small" id="coTest" onclick="testCallout()">Test</button></div>
+      <p class="err" id="coErr"></p>
+      <div id="coFamilies"></div>
     </div>
 
     <div class="sec" id="secDeck">
@@ -319,6 +331,51 @@
     $('gearBtn').classList.toggle('on', open)
     if (open) { $('gearBtn').blur(); $('settingsView').focus({ preventScroll: true }) }
     if (open && typeof section === 'string') $(section).scrollIntoView({ block: 'start' })
+  }
+  // Voice callouts: the main switch, the volume and one switch per family of callouts that
+  // 7Net has published. A callout that is not published is not shown at all.
+  function openCallouts() { toggleSettings('secCallouts'); api('callouts_seen') }
+  async function testCallout() {
+    $('coErr').textContent = ''
+    const r = await api('callouts_test')
+    if (r) { render(r.status); if (!r.played) $('coErr').textContent = 'No callout sound on this PC yet. Link this PC, then press "Check 7Net now".' }
+  }
+  let coDrawn = ''
+  function paintCallouts(s) {
+    const c = s.callouts || { families: [] }
+    setSwitch('coOn', c.on); setSwitch('coOn2', c.on)
+    const fams = c.families || [], onCount = fams.filter(f => f.on).length, fresh = fams.filter(f => f.new).length
+    const none = !fams.length
+    $('coLine').textContent = !c.can_play ? 'Sound needs Windows.' : none ? (s.linked ? 'Nothing published on 7Net yet.' : 'Link this PC to get them.')
+      : (c.on ? onCount + ' of ' + fams.length + ' on' : 'Off') + (fresh ? ' · ' + fresh + ' new' : '')
+    $('coLine').style.color = fresh ? 'var(--gold)' : ''
+    $('coInfo').textContent = none ? 'Nothing published on 7Net yet.' : c.count + ' callouts from 7Net' + (c.synced_ago !== null && c.synced_ago !== undefined ? ' · checked ' + (c.synced_ago < 90 ? 'just now' : Math.round(c.synced_ago / 60) + ' min ago') : '') + (c.error ? ' · 7Net: ' + c.error : '')
+    if (document.activeElement !== $('coVol')) { $('coVol').value = Math.round((c.volume ?? 0.7) * 100); $('coPct').textContent = $('coVol').value + ' %' }
+    $('coTest').disabled = none || !c.can_play
+    const sig = JSON.stringify(fams)
+    if (sig === coDrawn) return
+    coDrawn = sig
+    const box = $('coFamilies')
+    box.textContent = ''
+    for (const [group, title] of [['flight', 'Flight help'], ['fps', 'FPS help']]) {
+      const list = fams.filter(f => f.group === group)
+      if (!list.length) continue
+      const head = document.createElement('div'); head.className = 'label'; head.style.margin = '14px 0 2px'; head.textContent = title
+      box.appendChild(head)
+      for (const f of list) {
+        const row = document.createElement('div'); row.className = 'srow'
+        const text = document.createElement('div'); text.className = 'grow'
+        const name = document.createElement('div'); name.textContent = f.label
+        if (f.new) { const n = document.createElement('span'); n.textContent = ' NEW'; n.style.cssText = 'color:var(--gold);font-size:11px;font-weight:600;letter-spacing:.08em'; name.appendChild(n) }
+        const says = document.createElement('div'); says.className = 'dim'; says.style.fontSize = '12px'
+        says.textContent = (f.says || []).map(x => '"' + x + '"').join(' · ')
+        text.appendChild(name); text.appendChild(says)
+        const sw = document.createElement('button'); sw.className = 'switch' + (f.on ? ' on' : ''); sw.setAttribute('aria-label', f.label)
+        sw.appendChild(document.createElement('span'))
+        sw.onclick = () => call('set_callout_family', f.key, !f.on)
+        row.appendChild(text); row.appendChild(sw); box.appendChild(row)
+      }
+    }
   }
   // Settings → Blueprints: read every logbackups file again (only while the switch on the main view is on).
   let bpAsked = 0
@@ -582,6 +639,7 @@
 
     paintBlueprints(s)
     paintDeck(s)
+    paintCallouts(s)
     const pr = s.prefs || {}
     setSwitch('prefStart', pr.start_with_windows); setSwitch('prefTray', pr.tray); setSwitch('prefMusic', pr.play_on_start); setSwitch('prefPos', pr.exact_position)
     $('prefStart').disabled = !s.can_autostart
