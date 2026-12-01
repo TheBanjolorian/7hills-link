@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, api, blueprints, deckfeed, detect, gamecfg, location, protoset, screen, situation, updater
+from . import __version__, api, blueprints, deckfeed, detect, gamecfg, location, protoset, screen, situation, updater, voice
 from .paths import data_dir
 from .prefs import Prefs, can_autostart
 from .stream import GameStream
@@ -25,6 +25,7 @@ HEARTBEAT = 15.0        # upload at least this often while connected, even if no
 SETTINGS_EVERY = 30.0   # refresh sharing settings from 7Net
 UPDATE_EVERY = 6 * 3600 # look for a new release
 LOC_REFRESH = 60.0      # resend the place now and then even when it did not change
+CALLOUT_TICK = 0.2      # how often the voice callouts look at the telemetry (callouts.py)
 RUNNING_EVERY = 5.0      # how often the list of processes is read to see whether the game runs
 
 UNLINK_UNCONFIRMED = ("7Net did not confirm the unlink, so this PC is only unlinked here. "
@@ -246,6 +247,26 @@ class Core:
         self.blueprints.start()
         # The Stream Deck plugin's feed on 127.0.0.1 (deckfeed.py); started in run().
         self.deck = deckfeed.DeckFeed(self)
+        # Voice callouts: what 7Net published, the member's choices, and the player (voice.py).
+        # Off until the member turns them on.
+        self.callouts = voice.Callouts(token=lambda: self.token)
+        self._callout_thread = threading.Thread(target=self._callouts_loop, name="callouts", daemon=True)
+
+    def _callouts_loop(self) -> None:
+        """Feeds the voice callouts from the telemetry, apart from the upload loop so a slow
+        upload never delays a warning. Nothing is sent anywhere from here."""
+        while not self._stop.wait(CALLOUT_TICK):
+            try:
+                self.callouts.sync()
+                stream = self.stream
+                if not self.callouts.on or not stream or not stream.connected:
+                    if stream:
+                        stream.hear()          # do not save up old events for later
+                    continue
+                frame, events = stream.hear()
+                self.callouts.feed(frame, events)
+            except Exception:
+                pass                           # a callout must never take the client down
 
     # ---------------------------------------------------------------- setup
 
@@ -510,6 +531,7 @@ class Core:
     # ---------------------------------------------------------------- upload loop
 
     def run(self) -> None:
+        self._callout_thread.start()
         self.scan()
         self.ensure_stream()
         self.refresh_settings(force=True)
@@ -628,6 +650,7 @@ class Core:
         self.screen.stop()
         self.blueprints.stop()
         self.deck.stop()
+        self.callouts.stop()
 
     # ---------------------------------------------------------------- status for the window
 
@@ -705,5 +728,6 @@ class Core:
                 "gamelog_error": self.gamelog.error if self.gamelog else None,
                 "blueprints": {**self.blueprints.status(), "live_found": self._live_folder() is not None},
                 "deck": self.deck.status(),
+                "callouts": self.callouts.status(),
                 "ship_actions_cfg": bool(inst) and gamecfg.actions_on(inst.user_cfg),
             }

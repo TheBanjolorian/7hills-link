@@ -39,6 +39,7 @@ class GameStream:
         self._frame: dict | None = None
         self._frame_at = 0.0
         self._events: list[str] = []
+        self._heard: list[str] = []     # the same events, for the voice callouts (voice.py)
         self.connected = False
         self.frames = 0
         self.fps = 0.0
@@ -62,6 +63,13 @@ class GameStream:
         with self._lock:
             return self._frame
 
+    def hear(self) -> tuple[dict | None, list[str]]:
+        """The latest frame and the game events since the last hear(), for the voice callouts.
+        Its own list: the uploader's events (take) are left alone."""
+        with self._lock:
+            ev, self._heard = self._heard, []
+            return self._frame, ev
+
     def take(self) -> tuple[dict | None, float, list[str]]:
         """Latest frame, when it arrived, and the game events seen since the last take."""
         with self._lock:
@@ -84,6 +92,8 @@ class GameStream:
                         self._frame, self._frame_at = frame, time.time()
                         self._events.extend(events[:20])
                         del self._events[:-100]
+                        self._heard.extend(events[:20])
+                        del self._heard[:-100]
                     self.connected, self.error = True, None
                     got_frame = True
                     self.frames += 1
