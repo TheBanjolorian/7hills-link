@@ -35,6 +35,7 @@ API = 1
 DEFAULT_PORT = 47862
 FRAME_GAP = 0.1          # at most 10 frames a second to the plugin
 KEEPALIVE = 15.0
+WHERE_GAP = 1.0          # position for waypoint guidance: once a second is enough
 VIEW_EVERY = 1.0         # while in a party
 VIEW_IDLE = 10.0         # not in a party: look again now and then
 VIEW_ERROR_WAIT = 5.0
@@ -144,13 +145,29 @@ class DeckFeed:
             return None
         return without_uec(stream.peek())
 
+    def where_payload(self) -> dict | None:
+        """Where the member is, for waypoint guidance on the Stream Deck: the exact position on a
+        body (`pos`) or in open space (`space`) and the place, as 7Net gets them. Only what the
+        member shares with "Share exact position"; it stays on this PC (the feed is local)."""
+        from .core import aged
+        tracker = getattr(self.core, "tracker", None)
+        if tracker is None:
+            return None
+        try:
+            snap = aged(tracker.snapshot(), time.time()) or {}
+        except Exception:  # noqa: BLE001 - a reading in progress must not end the stream
+            return None
+        out = {k: snap[k] for k in ("place_id", "pos", "space") if snap.get(k) is not None}
+        return out or None
+
     def view_payload(self) -> dict | None:
         if self.view is None:
             return None
         return {**self.view, "fetched_at": self.view_at}
 
     def snapshot(self) -> dict:
-        return {"api": API, "status": self.status_payload(), "frame": self.frame_payload(), "view": self.view_payload()}
+        return {"api": API, "status": self.status_payload(), "frame": self.frame_payload(), "view": self.view_payload(),
+                "where": self.where_payload()}
 
     def status(self) -> dict:
         """For the window."""
@@ -257,8 +274,9 @@ def _make_handler(feed: DeckFeed):
                 self.send_header("Connection", "close")
                 self.end_headers()
                 self.close_connection = True
-                last = {"status": "", "frame": "", "view": ""}
+                last = {"status": "", "frame": "", "view": "", "where": ""}
                 last_frame_sent = 0.0
+                last_where = 0.0
                 last_write = time.time()
                 self._event("hello", {"api": API, "version": __version__})
                 while not feed._stop.is_set() and feed.generation == gen:
@@ -275,6 +293,13 @@ def _make_handler(feed: DeckFeed):
                             last["frame"] = js
                             last_frame_sent = now
                             self._raw("frame", js)
+                            last_write = now
+                    if now - last_where >= WHERE_GAP:
+                        last_where = now
+                        js = json.dumps(feed.where_payload(), sort_keys=True, default=str)
+                        if js != last["where"]:
+                            last["where"] = js
+                            self._raw("where", js)
                             last_write = now
                     if now - last_write >= KEEPALIVE:
                         self.wfile.write(b": keepalive\n\n")
