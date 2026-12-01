@@ -39,6 +39,12 @@ class FakeCore:
         self.prefs = FakePrefs()
         self.member = {"handle": "TheBanjolorian"}
         self.token = "7hl_test"
+        self.tracker = FakeTracker()
+
+
+class FakeTracker:
+    def snapshot(self):
+        return {"place_id": "nyx1", "pos": {"body": "nyx1", "lat": 12.5, "lon": -40.25, "alt": 1.2, "hdg": 73, "r": 1100}, "shard": "x"}
 
 
 VIEW = {
@@ -165,3 +171,13 @@ def test_window_mode_buttons_all_have_a_mode():
     html = (Path(__file__).parent.parent / "src" / "sevenhills_link" / "ui" / "index.html").read_text(encoding="utf-8")
     tags = re.findall(r'<[^>]*class="mode[ "][^>]*>', html)
     assert tags and all("data-mode=" in t for t in tags), [t for t in tags if "data-mode=" not in t]
+
+
+def test_state_carries_where_for_waypoints_only_place_and_position(tmp_path):
+    f = _feed(tmp_path)
+    try:
+        r, _ = _req(f, key=f.key)
+        where = json.loads(r.read())["where"]
+        assert where == {"place_id": "nyx1", "pos": {"body": "nyx1", "lat": 12.5, "lon": -40.25, "alt": 1.2, "hdg": 73, "r": 1100}}
+    finally:
+        f.stop()
