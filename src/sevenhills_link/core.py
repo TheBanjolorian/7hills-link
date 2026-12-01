@@ -25,6 +25,7 @@ HEARTBEAT = 15.0        # upload at least this often while connected, even if no
 SETTINGS_EVERY = 30.0   # refresh sharing settings from 7Net
 UPDATE_EVERY = 6 * 3600 # look for a new release
 LOC_REFRESH = 60.0      # resend the place now and then even when it did not change
+SHIP_VIEW_EVERY = 1.0   # "Hear the whole ship": how often the ship is read from the party view
 CALLOUT_TICK = 0.2      # how often the voice callouts look at the telemetry (callouts.py)
 RUNNING_EVERY = 5.0      # how often the list of processes is read to see whether the game runs
 
@@ -216,6 +217,7 @@ class Core:
         self.sound_stopped = bool(snd.get("stopped", False))   # Stop pressed: no music on start until Play
         self.link_error: str | None = None
         self.member: dict | None = None
+        self.access: dict | None = None     # {feature: bool} from 7Net; None = not told (everything allowed)
         self.settings: dict | None = None
         self.last_upload: float = 0
         self.upload_error: str | None = None
@@ -255,18 +257,44 @@ class Core:
     def _callouts_loop(self) -> None:
         """Feeds the voice callouts from the telemetry, apart from the upload loop so a slow
         upload never delays a warning. Nothing is sent anywhere from here."""
+        last_ship = 0.0
         while not self._stop.wait(CALLOUT_TICK):
             try:
                 self.callouts.sync()
                 stream = self.stream
+                frame = None
                 if not self.callouts.on or not stream or not stream.connected:
                     if stream:
                         stream.hear()          # do not save up old events for later
-                    continue
-                frame, events = stream.hear()
-                self.callouts.feed(frame, events)
+                else:
+                    frame, events = stream.hear()
+                    self.callouts.feed(frame, events)
+                now = time.time()
+                if now - last_ship >= SHIP_VIEW_EVERY:
+                    last_ship = now
+                    self.callouts.feed_ship(self._party_view(), frame)
             except Exception:
                 pass                           # a callout must never take the client down
+
+    def _party_view(self) -> dict | None:
+        """The member's party as 7Net shows it, for "Hear the whole ship". The Stream Deck feed's
+        copy when it has a fresh one (so 7Net is not asked twice), else fetched here. Only asked
+        for while the member has both callouts and the whole ship switched on."""
+        if not (self.callouts.on and self.callouts.whole_ship and self.token):
+            return None
+        if self.deck.view is not None and time.time() - self.deck.view_at < 3:
+            return self.deck.view
+        now = time.time()
+        if now < getattr(self, "_view_wait", 0.0):
+            return getattr(self, "_view", None)
+        try:
+            self._view = api.get_view(self.token)
+            # Not in a party: ask again in a while, not every second.
+            in_group = self._view.get("party") or (self._view.get("hear") or {}).get("from")
+            self._view_wait = now + (0.0 if in_group else 10.0)
+        except api.ApiError:
+            self._view, self._view_wait = None, now + 15.0
+        return self._view
 
     # ---------------------------------------------------------------- setup
 
@@ -364,14 +392,14 @@ class Core:
     def set_blueprints(self, on: bool) -> None:
         """The Blueprints switch on the main view. Turning it on reads every log once."""
         self.prefs.set("blueprints", bool(on))
-        self.blueprints.set_enabled(bool(on), fresh=True)
+        self.blueprints.set_enabled(bool(on) and self.may("blueprints"), fresh=True)
 
     # ---------------------------------------------------------------- Stream Deck
 
     def set_deck(self, on: bool) -> None:
         """The "Feed my Stream Deck" switch on the main view."""
         self.prefs.set("deck_feed", bool(on))
-        if on:
+        if on and self.may("deck_own"):
             self.deck.start()
         else:
             self.deck.stop()
@@ -380,6 +408,9 @@ class Core:
         """Settings → Stream Deck → Ship actions: the actions line in every install's user.cfg.
         7Hills Link never sends actions itself; this only lets the plugin do it (5.0 and later)."""
         result = {"changed": [], "needs_admin": [], "errors": []}
+        if on and not self.may("ship_actions"):
+            result["errors"].append("Not available for your rank")
+            return result
         for inst in self.installs:
             try:
                 if gamecfg.set_actions(inst.user_cfg, on):
@@ -503,10 +534,37 @@ class Core:
         try:
             r = api.get_settings(self.token)
             self.member, self.settings = r.get("member"), r.get("settings")
+            self._apply_access(r.get("access"))
         except api.ApiError as e:
             if refused_key(e):
                 self._lost_key(e)
         self._screen_by_share()
+
+    # What the member's rank may use (7Net /admin/link), from the settings answer. 7Net refuses
+    # the rest itself; here the window greys it out, and the two things that live only on this
+    # PC (the Stream Deck feed, ship actions) are switched off.
+    def may(self, feature: str) -> bool:
+        a = self.access
+        return True if not isinstance(a, dict) else a.get(feature) is not False
+
+    def _apply_access(self, access) -> None:
+        before = self.access
+        self.access = access if isinstance(access, dict) else None
+        if self.access == before:
+            return
+        self.tracker.share_position = self.prefs.get("exact_position") and self.may("exact_position")
+        if not self.may("blueprints"):
+            self.blueprints.set_enabled(False)
+        elif isinstance(before, dict) and before.get("blueprints") is False:
+            self.blueprints.set_enabled(self.prefs.get("blueprints"))
+        if not self.may("deck_own"):
+            self.deck.stop()
+        elif self.prefs.get("deck_feed") and not self.deck.running:
+            self.deck.start()
+        try:
+            self.callouts.sync(force=True)  # the list is empty for a rank without voice callouts
+        except Exception:
+            pass
 
     def _screen_by_share(self) -> None:
         # The screen is read only while the member shares Full with Org Command.
@@ -535,7 +593,7 @@ class Core:
         self.scan()
         self.ensure_stream()
         self.refresh_settings(force=True)
-        if self.prefs.get("deck_feed"):
+        if self.prefs.get("deck_feed") and self.may("deck_own"):
             self.deck.start()
         last_sent_frame_at = 0.0
         last_sent_json = ""
@@ -729,5 +787,6 @@ class Core:
                 "blueprints": {**self.blueprints.status(), "live_found": self._live_folder() is not None},
                 "deck": self.deck.status(),
                 "callouts": self.callouts.status(),
+                "access": self.access,
                 "ship_actions_cfg": bool(inst) and gamecfg.actions_on(inst.user_cfg),
             }

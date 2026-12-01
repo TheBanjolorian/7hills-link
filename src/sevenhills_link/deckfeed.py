@@ -134,9 +134,20 @@ class DeckFeed:
             "telemetry": bool(stream and stream.connected),
             "linked": bool(getattr(c, "linked", False)),
             "sending": bool(getattr(c, "last_upload", 0)) and not getattr(c, "upload_error", None),
-            "ship_actions": bool(c.prefs.get("ship_actions")) if getattr(c, "prefs", None) else False,
+            "ship_actions": (bool(c.prefs.get("ship_actions")) and (c.may("ship_actions") if hasattr(c, "may") else True)) if getattr(c, "prefs", None) else False,
             "member": (getattr(c, "member", None) or {}).get("handle"),
+            "callouts": self._callouts(),
         }
+
+    def _callouts(self) -> dict | None:
+        """Voice callouts, for keys that show them: on or off, whole ship, and the last one said."""
+        co = getattr(self.core, "callouts", None)
+        if co is None:
+            return None
+        last = co.last_said
+        says = next((c.get("says") for c in co.published if last and c.get("key") == last[0]), None) if last else None
+        return {"on": co.on, "whole_ship": co.whole_ship,
+                "last": {"key": last[0], "says": says, "at": round(last[1], 1)} if last else None}
 
     def frame_payload(self) -> dict | None:
         from .core import without_uec

@@ -136,7 +136,7 @@ class JsApi:
         if str(key) in DEFAULTS:
             self._core.prefs.set(str(key), bool(value))
             if str(key) == "exact_position":
-                self._core.tracker.share_position = bool(value)
+                self._core.tracker.share_position = bool(value) and self._core.may("exact_position")
         return self.status()
 
     # Voice callouts (voice.py)
@@ -144,6 +144,10 @@ class JsApi:
         self._core.callouts.set(on=None if on is None else bool(on), volume=None if volume is None else float(volume))
         if on:
             self._core.callouts.sync(force=True)
+        return self.status()
+
+    def set_whole_ship(self, on):
+        self._core.callouts.set(whole_ship=bool(on))
         return self.status()
 
     def set_callout_family(self, family, on):
@@ -238,7 +242,13 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
     def toggle_mute():
         core.set_sound(muted=not core.sound_muted)
 
-    tray = Tray(show_window, lambda: webbrowser.open(SITE + "/live"), quit_app, toggle_mute, lambda: core.sound_muted)
+    def mute_callouts():
+        core.callouts.set(on=not core.callouts.on)
+
+    tray = Tray(show_window, lambda: webbrowser.open(SITE + "/live"), quit_app, toggle_mute, lambda: core.sound_muted,
+                extra=[("Mute callouts", mute_callouts, lambda: not core.callouts.on),
+                       ("Hear the whole ship", lambda: core.callouts.set(whole_ship=not core.callouts.whole_ship),
+                        lambda: core.callouts.whole_ship)])
     js_api._quit = quit_app
     instance.listen(show_window)   # a second start shows this window instead of running twice
 

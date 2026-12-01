@@ -94,6 +94,16 @@ want (Settings, Voice callouts).
 - Shield, hull and master-mode callouts need the 5.0 telemetry; on 4.x they stay silent. Shield
   warnings are given in SCM only.
 - Sound is played with Windows' own `winsound` on the default sound device.
+- **Hear the whole ship** (main view, on unless you turn it off): aboard a ship in your party, or
+  in an event you are a squad member of, you also hear that ship's callouts from a seated
+  crewmate's client, by way of 7Net, a second or two later ([`shipview.py`](src/sevenhills_link/shipview.py)).
+  7Net decides whether you get the ship at all: your rank must be allowed and the lead of the
+  party or event must have left "Crew hear their ship" on. Only the ship you are aboard, only
+  its state, never anyone's vitals or place. Flying callouts ("Pull up", gear, modes) stay with
+  the seat that flies.
+- "Mute callouts" in the tray menu silences everything at once.
+- Your rank decides what you may use (the org's admins set it on 7Net); what it may not is
+  greyed out in the window and refused by 7Net.
 
 ## Updates
 

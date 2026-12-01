@@ -183,6 +183,7 @@
 
     <div class="sec">
       <div class="srow" style="margin-top:0"><div class="grow"><div>Voice callouts</div><div class="dim" style="font-size:12px">Spoken warnings from your own ship and body while you play, such as "Missile, missile" and "Pull up". The voices and wording come from 7Net; you pick which warnings you want. Nothing is pressed in the game.</div><div class="dim" style="font-size:12px;margin-top:4px" id="coLine"></div></div><button class="btn outline small" onclick="openCallouts()">Choose</button><button class="switch" id="coOn" onclick="call('set_callouts', !(S && S.callouts && S.callouts.on))" aria-label="Voice callouts"><span></span></button></div>
+      <div class="srow"><div class="grow"><div>Hear the whole ship</div><div class="dim" style="font-size:12px">When you are aboard a ship in your party, you hear its warnings too, not only your own seat's: shields, hull, hits, missiles, damage. They come from a seated crewmate's client by way of 7Net, a second or two later. Flying callouts such as "Pull up" stay with the pilot.</div><div class="dim" style="font-size:12px;margin-top:4px" id="coShipLine"></div></div><button class="switch" id="coShip" onclick="call('set_whole_ship', !(S && S.callouts && S.callouts.whole_ship))" aria-label="Hear the whole ship"><span></span></button></div>
     </div>
 
     <div class="sec row" style="padding-top:14px;padding-bottom:14px;gap:10px">
@@ -332,6 +333,19 @@
     if (open) { $('gearBtn').blur(); $('settingsView').focus({ preventScroll: true }) }
     if (open && typeof section === 'string') $(section).scrollIntoView({ block: 'start' })
   }
+  // What the member's rank may use (7Net /admin/link): the rest is greyed out. 7Net refuses it
+  // too; this only says so before the member tries.
+  const RANK_LOCKS = { coOn: 'callouts_own', coOn2: 'callouts_own', prefPos: 'exact_position', prefBp: 'blueprints', prefDeck: 'deck_own', prefActions: 'ship_actions' }
+  function paintAccess(s) {
+    const a = s.access || {}
+    for (const [id, feature] of Object.entries(RANK_LOCKS)) {
+      const no = a[feature] === false, el = $(id)
+      if (!el) continue
+      if (no) { el.disabled = true; el.classList.remove('on'); el.title = 'Not available for your rank' }
+      else if (el.title === 'Not available for your rank') { el.disabled = false; el.title = '' }
+    }
+    if (a.callouts_own === false) $('coLine').textContent = 'Not available for your rank.'
+  }
   // Voice callouts: the main switch, the volume and one switch per family of callouts that
   // 7Net has published. A callout that is not published is not shown at all.
   function openCallouts() { toggleSettings('secCallouts'); api('callouts_seen') }
@@ -349,6 +363,19 @@
     $('coLine').textContent = !c.can_play ? 'Sound needs Windows.' : none ? (s.linked ? 'Nothing published on 7Net yet.' : 'Link this PC to get them.')
       : (c.on ? onCount + ' of ' + fams.length + ' on' : 'Off') + (fresh ? ' · ' + fresh + ' new' : '')
     $('coLine').style.color = fresh ? 'var(--gold)' : ''
+    setSwitch('coShip', c.on && c.whole_ship)
+    $('coShip').disabled = !c.on
+    const sh = c.ship || {}
+    $('coShipLine').textContent = !c.on ? 'Turn on Voice callouts first.' : !c.whole_ship ? '' : ({
+      own: 'Your own seat gives the ship: heard from your own game.',
+      rank: 'Not available for your rank.',
+      lead_off: 'Switched off by the lead of ' + (sh.group ? '"' + sh.group + '"' : 'your party or event') + '.',
+      no_group: 'Heard in a party, and automatically in an event you are in a squad of.',
+      no_ship: (sh.from === 'event' ? 'In event "' : 'In party "') + (sh.group || '') + '", not aboard a ship.',
+      waiting: 'Aboard ' + (sh.ship || 'a ship') + ' · waiting for a seat that shares.',
+      ok: 'Aboard ' + (sh.ship || 'a ship') + ' · ' + (sh.aboard || 0) + ' aboard' + (sh.seat_of ? ' · from ' + sh.seat_of + "'s seat" : '') + (sh.from === 'event' ? ' · event' : ''),
+    }[sh.state] || '')
+    $('coShipLine').style.color = sh.state === 'ok' || sh.state === 'own' ? 'var(--ok, #5fd39a)' : ''
     $('coInfo').textContent = none ? 'Nothing published on 7Net yet.' : c.count + ' callouts from 7Net' + (c.synced_ago !== null && c.synced_ago !== undefined ? ' · checked ' + (c.synced_ago < 90 ? 'just now' : Math.round(c.synced_ago / 60) + ' min ago') : '') + (c.error ? ' · 7Net: ' + c.error : '')
     if (document.activeElement !== $('coVol')) { $('coVol').value = Math.round((c.volume ?? 0.7) * 100); $('coPct').textContent = $('coVol').value + ' %' }
     $('coTest').disabled = none || !c.can_play
@@ -640,6 +667,7 @@
     paintBlueprints(s)
     paintDeck(s)
     paintCallouts(s)
+    paintAccess(s)
     const pr = s.prefs || {}
     setSwitch('prefStart', pr.start_with_windows); setSwitch('prefTray', pr.tray); setSwitch('prefMusic', pr.play_on_start); setSwitch('prefPos', pr.exact_position)
     $('prefStart').disabled = !s.can_autostart

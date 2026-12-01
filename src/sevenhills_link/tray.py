@@ -32,7 +32,8 @@ def icon_image(size: int = 64):
 
 class Tray:
     def __init__(self, on_open: Callable[[], None], on_dashboard: Callable[[], None], on_quit: Callable[[], None],
-                 on_mute: Callable[[], None] | None = None, is_muted: Callable[[], bool] | None = None) -> None:
+                 on_mute: Callable[[], None] | None = None, is_muted: Callable[[], bool] | None = None,
+                 extra: list[tuple[str, Callable[[], None], Callable[[], bool]]] | None = None) -> None:
         self.icon = None
         try:
             import pystray
@@ -43,6 +44,9 @@ class Tray:
             ]
             if on_mute and is_muted:
                 items.append(pystray.MenuItem("Mute music", lambda *_: on_mute(), checked=lambda _item: is_muted()))
+            # More ticked items: (label, toggle, is it ticked), e.g. the voice callouts.
+            for label, toggle, ticked in extra or []:
+                items.append(pystray.MenuItem(label, (lambda t: lambda *_: t())(toggle), checked=(lambda c: lambda _item: bool(c()))(ticked)))
             menu = pystray.Menu(
                 *items,
                 pystray.Menu.SEPARATOR,
