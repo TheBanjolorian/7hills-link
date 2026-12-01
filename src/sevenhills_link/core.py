@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, api, blueprints, deckfeed, detect, gamecfg, location, protoset, screen, situation, updater, voice
+from . import __version__, api, blueprints, deckfeed, detect, gamecfg, location, protoset, screen, shipview, situation, updater, voice
 from .paths import data_dir
 from .prefs import Prefs, can_autostart
 from .stream import GameStream
@@ -290,8 +290,11 @@ class Core:
         try:
             self._view = api.get_view(self.token)
             # Not in a party: ask again in a while, not every second.
-            in_group = self._view.get("party") or (self._view.get("hear") or {}).get("from")
-            self._view_wait = now + (0.0 if in_group else 10.0)
+            hear = self._view.get("hear") or {}
+            # In a party or an event, or aboard a ship as an engineer: every second. An engineer
+            # not aboard anything: every 5 s, so boarding is noticed soon. Otherwise now and then.
+            fast = self._view.get("party") or hear.get("from") == "event" or hear.get("ship")
+            self._view_wait = now + (0.0 if fast else 5.0 if self._view.get("engineer") else 10.0)
         except api.ApiError:
             self._view, self._view_wait = None, now + 15.0
         return self._view
@@ -547,6 +550,22 @@ class Core:
         a = self.access
         return True if not isinstance(a, dict) else a.get(feature) is not False
 
+    def engineer(self) -> bool:
+        """The member is an engineer: the role on 7Net, or named engineer of an event that is
+        live now (7Net says which in the settings and in the party view)."""
+        if isinstance(self.access, dict) and self.access.get("engineer") is True:
+            return True
+        for v in (self.deck.view, getattr(self, "_view", None)):
+            if isinstance(v, dict) and v.get("engineer") is True:
+                return True
+        return False
+
+    def ship_actions_ok(self) -> bool:
+        """May the Stream Deck's ship actions be used right now? From the pilot's seat (or on
+        foot): when the rank may. From any other seat it is someone else's ship to work, and
+        that takes an engineer. The seat is the one the game reports."""
+        return self.engineer() if shipview.seat_needs_engineer(self._peek_frame()) else self.may("ship_actions")
+
     def _apply_access(self, access) -> None:
         before = self.access
         self.access = access if isinstance(access, dict) else None
@@ -788,5 +807,7 @@ class Core:
                 "deck": self.deck.status(),
                 "callouts": self.callouts.status(),
                 "access": self.access,
+                "engineer": self.engineer(),
+                "ship_actions_ok": self.ship_actions_ok(),
                 "ship_actions_cfg": bool(inst) and gamecfg.actions_on(inst.user_cfg),
             }

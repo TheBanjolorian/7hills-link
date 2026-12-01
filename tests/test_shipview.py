@@ -115,3 +115,25 @@ def test_the_lead_or_the_rank_says_no(tmp_path, monkeypatch):
     assert c.status()["ship"]["state"] == "lead_off"
     assert c.feed_ship(view(now + 2, state="rank"), None, now + 2) == []
     assert c.status()["ship"]["state"] == "rank"
+
+
+def test_ship_actions_take_an_engineer_from_a_seat_that_is_not_the_pilots():
+    seat = lambda role, loco="SEATED": {"actor": {"state": {"locomotion": "ACTOR_LOCOMOTION_STATE_" + loco, "crew_role": "ACTOR_CREW_ROLE_" + role}}}
+    assert shipview.seat_needs_engineer(seat("PILOT")) is False
+    assert shipview.seat_needs_engineer(seat("GUNNER")) is True
+    assert shipview.seat_needs_engineer(seat("CREW")) is True
+    assert shipview.seat_needs_engineer(seat("UNSPECIFIED")) is False      # the game gives no role: not held against them
+    assert shipview.seat_needs_engineer(seat("CREW", "ON_FOOT")) is False
+    assert shipview.seat_needs_engineer(None) is False
+
+
+def test_an_engineers_ship_with_no_party_and_no_event(tmp_path, monkeypatch):
+    player, c = make(tmp_path, monkeypatch)
+    now = time.time()
+    v = view(now, source="engineer")
+    v["hear"]["from"], v["hear"]["group"] = "engineer", None
+    c.feed_ship(v, None, now)
+    v2 = view(now + 1, source="engineer", shields=0.0)
+    v2["hear"]["from"] = "engineer"
+    assert c.feed_ship(v2, None, now + 1) == ["shields_down"]
+    assert c.status()["ship"]["from"] == "engineer"

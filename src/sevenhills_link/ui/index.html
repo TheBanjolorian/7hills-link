@@ -373,7 +373,7 @@
       no_group: 'Heard in a party, and automatically in an event you are in a squad of.',
       no_ship: (sh.from === 'event' ? 'In event "' : 'In party "') + (sh.group || '') + '", not aboard a ship.',
       waiting: 'Aboard ' + (sh.ship || 'a ship') + ' · waiting for a seat that shares.',
-      ok: 'Aboard ' + (sh.ship || 'a ship') + ' · ' + (sh.aboard || 0) + ' aboard' + (sh.seat_of ? ' · from ' + sh.seat_of + "'s seat" : '') + (sh.from === 'event' ? ' · event' : ''),
+      ok: 'Aboard ' + (sh.ship || 'a ship') + ' · ' + (sh.aboard || 0) + ' aboard' + (sh.seat_of ? ' · from ' + sh.seat_of + "'s seat" : '') + (sh.from === 'event' ? ' · event' : sh.from === 'engineer' ? ' · as engineer' : ''),
     }[sh.state] || '')
     $('coShipLine').style.color = sh.state === 'ok' || sh.state === 'own' ? 'var(--ok, #5fd39a)' : ''
     $('coInfo').textContent = none ? 'Nothing published on 7Net yet.' : c.count + ' callouts from 7Net' + (c.synced_ago !== null && c.synced_ago !== undefined ? ' · checked ' + (c.synced_ago < 90 ? 'just now' : Math.round(c.synced_ago / 60) + ' min ago') : '') + (c.error ? ' · 7Net: ' + c.error : '')
@@ -507,7 +507,7 @@
     const act = !!s.ship_actions_cfg
     $('deckActBub').className = 'bub ' + (act ? 'g' : 'x')
     $('deckAct').textContent = act ? 'On (5.0)' : 'Off'
-    $('deckActSub').textContent = act ? 'Keys talk to the game' : 'Settings → Stream Deck'
+    $('deckActSub').textContent = !act ? 'Settings → Stream Deck' : s.ship_actions_ok === false ? 'Not from this seat: pilot or engineer only' : s.engineer ? 'Keys talk to the game · engineer' : 'Keys talk to the game'
     setSwitch('prefActions', act)
     $('deckWhere').textContent = d.port ? '127.0.0.1:' + d.port + ' · key in ' + d.file : 'Not running'
     $('deckKeyBtn').disabled = !d.on

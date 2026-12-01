@@ -118,3 +118,14 @@ def own_seat_has_ship(frame: dict | None) -> bool:
     st = (frame.get("actor") or {}).get("state") or {}
     vs = (frame.get("vehicle") or {}).get("state") or {}
     return "SEATED" in str(st.get("locomotion") or "").upper() and bool(vs.get("class_name"))
+
+
+def seat_needs_engineer(frame: dict | None) -> bool:
+    """True when the member sits in a seat the game calls gunner or crew: someone else's ship to
+    work, so the Stream Deck's ship actions take an engineer (7Net: docs/wiki/link-access.md).
+    The pilot's seat, on foot, and a seat the game gives no role for count as their own."""
+    st = ((frame or {}).get("actor") or {}).get("state") or {}
+    if "SEATED" not in str(st.get("locomotion") or "").upper():
+        return False
+    role = str(st.get("crew_role") or "").upper()
+    return "GUNNER" in role or role.endswith("CREW")

@@ -134,7 +134,9 @@ class DeckFeed:
             "telemetry": bool(stream and stream.connected),
             "linked": bool(getattr(c, "linked", False)),
             "sending": bool(getattr(c, "last_upload", 0)) and not getattr(c, "upload_error", None),
-            "ship_actions": (bool(c.prefs.get("ship_actions")) and (c.may("ship_actions") if hasattr(c, "may") else True)) if getattr(c, "prefs", None) else False,
+            # Off for the plugin when the seat is not the pilot's and the member is no engineer.
+            "ship_actions": (bool(c.prefs.get("ship_actions")) and (c.ship_actions_ok() if hasattr(c, "ship_actions_ok") else True)) if getattr(c, "prefs", None) else False,
+            "engineer": c.engineer() if hasattr(c, "engineer") else False,
             "member": (getattr(c, "member", None) or {}).get("handle"),
             "callouts": self._callouts(),
         }

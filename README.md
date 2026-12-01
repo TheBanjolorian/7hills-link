@@ -102,6 +102,10 @@ want (Settings, Voice callouts).
   its state, never anyone's vitals or place. Flying callouts ("Pull up", gear, modes) stay with
   the seat that flies.
 - "Mute callouts" in the tray menu silences everything at once.
+- **Engineers:** the Stream Deck's ship actions work from the pilot's seat. From any other seat it
+  is someone else's ship, and that takes an engineer: the Engineer role on 7Net, or being named
+  engineer of an event that is live. An engineer also always hears and sees the ship they are
+  aboard, with or without a party or event.
 - Your rank decides what you may use (the org's admins set it on 7Net); what it may not is
   greyed out in the window and refused by 7Net.
 
