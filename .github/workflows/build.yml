@@ -41,6 +41,7 @@ jobs:
           --paths src
           --add-data "src/sevenhills_link/ui;sevenhills_link/ui"
           --add-data "src/sevenhills_link/data;sevenhills_link/data"
+          --add-data "src/sevenhills_link/sounds;sevenhills_link/sounds"
           --collect-submodules sevenhills_link
           --hidden-import keyring.backends.Windows
           --hidden-import pystray._win32

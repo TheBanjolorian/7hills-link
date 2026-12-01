@@ -1,0 +1,227 @@
+# Every callout line, one table each. The table name is the file name: [missile] gives
+# src/sevenhills_link/sounds/missile.wav. Add, change or remove a line here and push: the
+# "Voice pack" workflow makes the files with Azure and commits them to the same branch.
+#
+#   text  = what is said (English, short: 1-3 words where it can)
+#   voice = "ship" (Flight help) or "suit" (FPS help), see voice/voice.toml
+#   ssml  = optional: SSML put inside <prosody> instead of text, for pauses or stress,
+#           e.g. 'Missile<break time="80ms"/> missile'
+#   tone  = instead of a voice: beeps made by ffmpeg, "frequency:on_ms:off_ms:count"
+#
+# Numbers are never put together from pieces: every line is a whole file.
+
+# --- Flight: missiles --------------------------------------------------------
+[missile]
+voice = "ship"
+text = "Missile, missile"
+ssml = 'Missile<break time="60ms"/> missile'
+
+[missile_clear]
+voice = "ship"
+text = "Missile clear"
+
+[tone_missile]
+tone = "1150:70:50:4"
+
+# --- Flight: altitude --------------------------------------------------------
+[pull_up]
+voice = "ship"
+text = "Pull up, pull up"
+ssml = 'Pull up<break time="60ms"/> pull up'
+
+[too_low_gear]
+voice = "ship"
+text = "Too low, gear"
+
+[alt_100]
+voice = "ship"
+text = "One hundred"
+
+[alt_50]
+voice = "ship"
+text = "Fifty"
+
+[alt_30]
+voice = "ship"
+text = "Thirty"
+
+[alt_10]
+voice = "ship"
+text = "Ten"
+
+[tone_pull_up]
+tone = "800:120:60:3"
+
+# --- Flight: shields (SCM only) ---------------------------------------------
+[shields_up]
+voice = "ship"
+text = "Shields up"
+
+[shields_half]
+voice = "ship"
+text = "Shields half"
+
+[shields_low]
+voice = "ship"
+text = "Shields low"
+
+[shields_down]
+voice = "ship"
+text = "Shields down"
+
+[shields_restored]
+voice = "ship"
+text = "Shields restored"
+
+[front_shield_down]
+voice = "ship"
+text = "Front shield down"
+
+[rear_shield_down]
+voice = "ship"
+text = "Rear shield down"
+
+[port_shield_down]
+voice = "ship"
+text = "Port shield down"
+
+[starboard_shield_down]
+voice = "ship"
+text = "Starboard shield down"
+
+# --- Flight: hits and hull ---------------------------------------------------
+[taking_hits]
+voice = "ship"
+text = "Taking hits"
+
+[under_fire_nav]
+voice = "ship"
+text = "Under fire, shields offline"
+
+[hull_hit]
+voice = "ship"
+text = "Hull hit"
+
+[hull_75]
+voice = "ship"
+text = "Hull seventy five percent"
+
+[hull_50]
+voice = "ship"
+text = "Hull fifty percent"
+
+[hull_25]
+voice = "ship"
+text = "Hull twenty five percent"
+
+[hull_critical]
+voice = "ship"
+text = "Hull critical"
+
+# --- Flight: countermeasures -------------------------------------------------
+[chaff_flares]
+voice = "ship"
+text = "Chaff, flares"
+
+[bingo_chaff]
+voice = "ship"
+text = "Bingo chaff"
+
+[bingo_flares]
+voice = "ship"
+text = "Bingo flares"
+
+[winchester]
+voice = "ship"
+text = "Countermeasures out"
+
+# --- Flight: modes and systems ----------------------------------------------
+[gear_down]
+voice = "ship"
+text = "Gear down"
+
+[gear_up]
+voice = "ship"
+text = "Gear up"
+
+[coupled]
+voice = "ship"
+text = "Coupled"
+
+[decoupled]
+voice = "ship"
+text = "Decoupled"
+
+[scm]
+voice = "ship"
+text = "S C M"
+
+[nav]
+voice = "ship"
+text = "Nav mode"
+
+[quantum_ready]
+voice = "ship"
+text = "Quantum ready"
+
+[proximity]
+voice = "ship"
+text = "Proximity"
+
+[boost_critical]
+voice = "ship"
+text = "Boost critical"
+
+[bingo_fuel]
+voice = "ship"
+text = "Bingo fuel"
+
+[quantum_fuel_low]
+voice = "ship"
+text = "Quantum fuel low"
+
+[over_g]
+voice = "ship"
+text = "Over G"
+
+# --- FPS ---------------------------------------------------------------------
+[health_50]
+voice = "suit"
+text = "Health fifty percent"
+
+[health_25]
+voice = "suit"
+text = "Health critical"
+
+[downed]
+voice = "suit"
+text = "You are down"
+
+[oxygen_low]
+voice = "suit"
+text = "Oxygen low"
+
+[unbreathable]
+voice = "suit"
+text = "Unbreathable atmosphere, helmet check"
+
+[hydration_low]
+voice = "suit"
+text = "Hydration low"
+
+[nutrition_low]
+voice = "suit"
+text = "Nutrition low"
+
+[heart_rate_high]
+voice = "suit"
+text = "Heart rate high"
+
+[radiation]
+voice = "suit"
+text = "Radiation"
+
+# --- Test button in the client -----------------------------------------------
+[test]
+voice = "ship"
+text = "7 Hills Link, callouts online"

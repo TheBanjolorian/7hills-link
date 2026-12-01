@@ -1,0 +1,25 @@
+# How the callout voices sound. tools/make_voice.py reads this file and voice/lines.toml and
+# writes one WAV a line into src/sevenhills_link/sounds/. Change a voice, a speed or the
+# radio sound here, push, and the "Voice pack" workflow makes the files again: no recording.
+#
+# Azure neural voices: https://learn.microsoft.com/azure/ai-services/speech-service/language-support?tabs=tts
+# Trying another voice: change `name`, push. Only the lines whose sound changed are made again.
+
+# The ship's computer: Flight help.
+[voices.ship]
+name = "en-GB-SoniaNeural"
+rate = "+8%"      # a little quicker than speech, as a cockpit voice is
+pitch = "-2%"
+
+# The suit's computer: FPS help. Another voice, so one hears where a warning comes from.
+[voices.suit]
+name = "en-US-AndrewNeural"
+rate = "+5%"
+pitch = "+0%"
+
+# The helmet-radio sound put on every spoken line, once, when the file is made (ffmpeg -af).
+# highpass/lowpass: radio band. acompressor: even and punchy. loudnorm: every line equally loud.
+[radio]
+filter = "highpass=f=280,lowpass=f=3600,acompressor=threshold=-20dB:ratio=4:attack=5:release=60,loudnorm=I=-14:TP=-1.5:LRA=7"
+click = true       # a short radio click before each spoken line
+sample_rate = 24000

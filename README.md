@@ -79,6 +79,15 @@ The client runs natively on Linux from source (see *Run from source*; use `expor
 
 See **[docs/TELEMETRY.md](docs/TELEMETRY.md)** for everything we have found: how to switch it on, every field you can read, the actions you can send to the game, and how the API definitions are read from the exe. Useful if you want to build your own tool (button boxes, Joystick Gremlin, dashboards).
 
+## Callout voices
+
+The spoken callouts (missile, pull up, shields, ...) are made with Azure neural voices, not recorded.
+The lines are in [`voice/lines.toml`](voice/lines.toml) and the voices and radio sound in
+[`voice/voice.toml`](voice/voice.toml). Change them on a branch and push: the "Voice pack" workflow
+makes the WAV files with [`tools/make_voice.py`](tools/make_voice.py) and commits them to
+`src/sevenhills_link/sounds/`. It needs the repository secrets `AZURE_SPEECH_KEY` and
+`AZURE_SPEECH_REGION`.
+
 ## Updates
 
 From v0.4.0 the client checks this repository's latest release at start and every 6 hours, downloads a newer `7HillsLink.exe` and checks its SHA-256 against the release. It installs by itself when the game is not running (you can switch that off under Settings and press *Restart now* instead). The client starts the downloaded exe as the installer and closes; the new exe copies itself over the old one (kept as `7HillsLink.old.exe`), starts, and puts the old one back if it does not start within 20 seconds. The steps are logged in `%LOCALAPPDATA%\7HillsLink\update\update.log`. v0.4.0 to v0.4.3 may not update themselves; install v0.4.4 or later by hand once. Keep the exe in a folder you can write to, such as Downloads or Desktop.

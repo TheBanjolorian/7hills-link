@@ -1,0 +1,70 @@
+name: Voice pack
+
+# Makes the callout sound files (src/sevenhills_link/sounds/*.wav) with Azure neural voices and
+# commits them to the branch that was pushed. Change voice/lines.toml or voice/voice.toml on a
+# branch, push, and the files follow; nobody records or runs anything. Only lines whose sound
+# changed are made again (sounds/manifest.json).
+#
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   AZURE_SPEECH_KEY     key of the Azure "Speech service" resource (7Hills AB)
+#   AZURE_SPEECH_REGION  its region, e.g. swedencentral
+#
+# Not on main: a commit made by this workflow does not start the build, so the files are made
+# on the branch and reach main (and the exe) through the pull request. Run it by hand on any
+# branch from the Actions tab ("Run workflow"; tick "force" to make every file again).
+
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - 'voice/**'
+      - 'tools/make_voice.py'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Make every file again'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: voice-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  voice:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: ffmpeg
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - name: Check the secrets
+        env:
+          KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          REGION: ${{ secrets.AZURE_SPEECH_REGION }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$REGION" ]; then
+            echo "::error::AZURE_SPEECH_KEY and AZURE_SPEECH_REGION are not set as repository secrets"
+            exit 1
+          fi
+      - name: Make the voice pack
+        env:
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
+        run: python tools/make_voice.py ${{ inputs.force && '--force' || '' }}
+      - name: Commit the files
+        run: |
+          git add src/sevenhills_link/sounds
+          if git diff --cached --quiet; then echo "no sound changed"; exit 0; fi
+          git -c user.name="7Hills voice pack" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Voice pack: make the callout sounds from voice/lines.toml"
+          git push
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-pack
+          path: src/sevenhills_link/sounds
