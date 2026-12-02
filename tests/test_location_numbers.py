@@ -300,3 +300,60 @@ def test_an_outpost_is_found_by_the_words_of_its_landing_name():
 
 def test_levski_is_known_by_its_number_from_the_start(tmp_path):
     assert LocationTable.load(tmp_path / "locations.json").get("3723364946")["place"] == "nyx/delamar/levski"
+
+
+# ------------------------------------------------------------------ shared with 7Net (0.15.0)
+
+def test_learnt_pairs_are_reported_once_and_again_after_a_reset(tmp_path: Path):
+    table = LocationTable(SEED, {}, tmp_path / "locations.json", None, tmp_path / "shared-locations.json")
+    table.keep_known(PLACES)
+    assert table.pending() == []
+    table.learn("4100000001", "stanton/crusader/daymar", name="Outpost X", by="landing")
+    table.learn("4100000002", "stanton", by="route")
+    sent = table.pending()
+    assert {"n": "4100000001", "place": "stanton/crusader/daymar", "by": "landing", "name": "Outpost X"} in sent
+    assert {"n": "4100000002", "place": "stanton", "by": "route"} in sent
+    table.mark_sent(sent)
+    assert table.pending() == []
+    assert table.apply_shared({"generation": 1, "revision": 4, "wipe_local": False, "ids": {}}) is True
+    assert table.sync_state() == {"generation": 1, "revision": 4}
+    # An admin reset the table on 7Net: everything is sent again.
+    table.apply_shared({"generation": 2, "revision": 1, "wipe_local": False, "ids": {}})
+    assert len(table.pending()) == 2
+
+
+def test_the_shared_table_fills_gaps_and_needs_two_members_to_beat_the_shipped_list(tmp_path: Path):
+    table = LocationTable(SEED, {}, tmp_path / "locations.json", None, tmp_path / "shared-locations.json")
+    table.keep_known(PLACES)
+    table.apply_shared({"generation": 1, "revision": 2, "ids": {
+        "4100000009": {"place": "pyro/terminus/ruin-station", "by": "landing", "members": 1},     # a number nobody here knew
+        DAYMAR: {"place": "stanton/crusader", "by": "landing", "members": 1},                      # one member against the shipped list
+        CRUSADER: {"place": "stanton/crusader/daymar", "by": "landing", "members": 3},             # three members against it
+        "4100000010": {"place": "not/a/place", "by": "landing", "members": 5},
+    }})
+    assert table.get("4100000009")["place"] == "pyro/terminus/ruin-station"
+    assert table.get(DAYMAR)["place"] == "stanton/crusader/daymar"
+    assert table.get(CRUSADER)["place"] == "stanton/crusader/daymar"
+    assert table.get("4100000010") is None
+    # What this PC saw itself at a landing area still wins.
+    table.learn(CRUSADER, "stanton/crusader", by="landing")
+    assert table.get(CRUSADER)["place"] == "stanton/crusader"
+    # Kept across a restart.
+    again = LocationTable.load(tmp_path / "locations.json")
+    again.keep_known(PLACES)
+    assert again.get("4100000009")["place"] == "pyro/terminus/ruin-station"
+    assert again.sync_state() == {"generation": 1, "revision": 2}
+    assert len(again.pending()) == 1        # after a start everything learnt is offered again
+
+
+def test_a_reset_with_wipe_forgets_what_this_pc_learnt(tmp_path: Path):
+    table = LocationTable(SEED, {}, tmp_path / "locations.json", None, tmp_path / "shared-locations.json")
+    table.keep_known(PLACES)
+    table.learn("4100000001", "stanton/crusader/daymar", by="landing")
+    table.apply_shared({"generation": 1, "revision": 1, "ids": {}})
+    assert table.apply_shared({"generation": 2, "revision": 1, "wipe_local": True, "ids": {}}) is True
+    assert table.learnt == {} and table.pending() == []
+    assert json.loads((tmp_path / "locations.json").read_text(encoding="utf-8"))["ids"] == {}
+    assert table.get(DAYMAR)["place"] == "stanton/crusader/daymar"      # the shipped list stays
+    # Rubbish from the network changes nothing.
+    assert table.apply_shared({"generation": "2"}) is False and table.apply_shared({}) is False
