@@ -15,6 +15,7 @@ import webbrowser
 from pathlib import Path
 
 from . import __version__, api, blueprints, deckfeed, detect, gamecfg, location, protoset, screen, shipview, situation, updater, voice
+from .log import log
 from .paths import data_dir
 from .prefs import Prefs, can_autostart
 from .stream import GameStream
@@ -23,6 +24,8 @@ MIN_GAP = 0.25          # at most 4 uploads a second; sent as soon as something 
 TICK = 0.05             # how often the loop looks for news
 HEARTBEAT = 15.0        # upload at least this often while connected, even if nothing new
 SETTINGS_EVERY = 30.0   # refresh sharing settings from 7Net
+LOCATIONS_EVERY = 30 * 60.0   # sync the shared table of location numbers with 7Net
+LOCATIONS_NEW = 60.0          # ... and this soon after this PC learnt a new number
 UPDATE_EVERY = 6 * 3600 # look for a new release
 LOC_REFRESH = 60.0      # resend the place now and then even when it did not change
 SHIP_VIEW_EVERY = 1.0   # "Hear the whole ship": how often the ship is read from the party view
@@ -234,6 +237,9 @@ class Core:
         # The game's location numbers: the shipped list plus what this PC's own log has shown.
         self.tracker = location.Tracker(location.Places.load(), location.LocationTable.load())
         self.gamelog: location.GameLogFollower | None = None
+        # The location numbers every member's client learnt, merged by 7Net (see _sync_locations).
+        self._locations_at = 0.0
+        self._locations_busy = False
         # The exact place from the r_displayinfo text on screen, while sharing Full (see screen.py).
         self.screen = screen.ScreenReader(self.tracker, self.tracker.places)
         # The exact position is sent only when the member turned it on (Settings → Game).
@@ -585,6 +591,41 @@ class Core:
         except Exception:
             pass
 
+    def _sync_locations(self, now: float) -> None:
+        """Reports the location numbers this PC learnt and fetches 7Net's merged table: when
+        the client starts, every half hour, and a minute after something new was learnt.
+        Runs on its own thread, so a slow answer never delays an upload."""
+        table = self.tracker.table
+        if not self.token or self._locations_busy:
+            return
+        wait = LOCATIONS_NEW if table.unsent and self._locations_at else LOCATIONS_EVERY
+        if self._locations_at and now - self._locations_at < wait:
+            return
+        self._locations_at = now
+        self._locations_busy = True
+        token, channel = self.token, self.channel
+
+        def work() -> None:
+            try:
+                # 500 pairs a call; a PC that has been around sends the rest in the next rounds.
+                for _ in range(5):
+                    pairs = table.pending()
+                    answer = api.sync_locations(token, table.sync_state(), pairs, channel)
+                    table.mark_sent(pairs)
+                    table.apply_shared(answer)
+                    if not table.unsent:
+                        break
+            except api.ApiError as e:
+                # An older 7Net without the route (404), or no connection: try again at the next round.
+                if refused_key(e):
+                    self._lost_key(e)
+            except Exception as e:      # never let a sync problem reach the upload loop
+                log(f"locations sync: {e!r}")
+            finally:
+                self._locations_busy = False
+
+        threading.Thread(target=work, name="locations", daemon=True).start()
+
     def _screen_by_share(self) -> None:
         # The screen is read only while the member shares Full with Org Command.
         st = self.settings or {}
@@ -631,6 +672,7 @@ class Core:
                 last_scan = time.time()
             self.refresh_settings()
             self.updates.tick()
+            self._sync_locations(now)
             if not self.token or now < backoff_until or now - last_try < MIN_GAP:
                 continue
             connected = bool(self.stream and self.stream.connected)
