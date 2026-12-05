@@ -33,13 +33,18 @@ class GameStream:
     (the game may not use the port in user.cfg; 4.x LIVE always serves on 2942).
     """
 
-    def __init__(self, fds, port: int | list[int], get_passphrase=None):
+    def __init__(self, fds, port: int | list[int], get_passphrase=None, on_accepted=None):
         pool = descriptor_pool.DescriptorPool()
         for f in fds.file:
             pool.Add(f)
         self._req = message_factory.GetMessageClass(pool.FindMessageTypeByName("sc.game.telemetry.v1.TelemetryStreamRequest"))
         self._resp = message_factory.GetMessageClass(pool.FindMessageTypeByName("sc.game.telemetry.v1.TelemetryStreamResponse"))
+        # get_passphrase() gives one passphrase or a list to try in order (passphrase.py): the one
+        # Link keeps and the one in this install's user.cfg, which the game used if it started
+        # after that line was written. on_accepted(p) hears which one the game took.
         self.get_passphrase = get_passphrase or (lambda: None)
+        self.on_accepted = on_accepted
+        self._try = 0
         # "needed": the game refused and no passphrase is set. "rejected": it refused the one set.
         self.auth: str | None = None
         self._wake = threading.Event()
@@ -66,7 +71,7 @@ class GameStream:
 
     def retry_now(self) -> None:
         """A new passphrase was set: connect again at once."""
-        self.auth = None
+        self.auth, self._try = None, 0
         self._wake.set()
 
     def pending(self, since: float) -> tuple[bool, bool]:
@@ -97,7 +102,11 @@ class GameStream:
             self._wake.clear()     # before reading the passphrase, so a new one set now is not missed
             got_frame = False
             refused = False
-            secret = self.get_passphrase()
+            got = self.get_passphrase()
+            tries = [p for p in (got if isinstance(got, (list, tuple)) else [got]) if p] or [None]
+            if self._try >= len(tries):
+                self._try = 0
+            secret = tries[self._try]
             channel = grpc.insecure_channel(f"127.0.0.1:{self.port}")
             try:
                 call = channel.unary_stream(METHOD, request_serializer=lambda m: m.SerializeToString(), response_deserializer=self._resp.FromString)
@@ -113,6 +122,11 @@ class GameStream:
                         del self._events[:-100]
                         self._heard.extend(events[:20])
                         del self._heard[:-100]
+                    if not got_frame and secret and self.on_accepted:
+                        try:
+                            self.on_accepted(secret)
+                        except Exception:
+                            pass
                     self.connected, self.error, self.auth = True, None, None
                     got_frame = True
                     self.frames += 1
@@ -123,6 +137,10 @@ class GameStream:
             except grpc.RpcError as e:
                 self.error = e.code().name if hasattr(e, "code") else str(e)
                 if self.error in AUTH_CODES:
+                    if self._try + 1 < len(tries):
+                        self._try += 1      # the next passphrase, right away (finally closes the channel)
+                        continue
+                    self._try = 0
                     refused = True
                     self.auth = "rejected" if secret else "needed"
             except Exception as e:  # keep the thread alive whatever happens

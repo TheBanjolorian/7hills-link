@@ -154,11 +154,96 @@ def test_core_never_shows_the_passphrase(tmp_path, monkeypatch):
     from sevenhills_link import core
     monkeypatch.setattr(pp, "save", lambda v: None)
     c = core.Core.__new__(core.Core)
-    c.passphrase, c.stream = None, None
+    c.passphrase, c.stream, c.installs, c.channel = None, None, [], None
     assert c.set_passphrase("  ") is not None
     assert c.set_passphrase("-amber-") is not None
     assert c.set_passphrase(f" {SECRET}\n") is None
     assert c.passphrase == SECRET
     st = c.passphrase_status()
-    assert st == {"set": True, "state": None}
+    assert st == {"set": True, "state": None, "in_cfg": False}
     assert SECRET not in repr(st)
+
+
+def test_user_cfg_line(tmp_path):
+    from sevenhills_link import gamecfg
+    cfg = tmp_path / "user.cfg"
+    cfg.write_text("r_displayinfo = 3\n", encoding="utf-8")
+    assert gamecfg.apply(cfg, passphrase=SECRET)
+    assert gamecfg.passphrase_in(cfg) == SECRET
+    assert gamecfg.missing(cfg) == {}
+    assert "r_displayinfo = 3" in cfg.read_text()
+    # apply never replaces a passphrase already there (the member's or the game's own)
+    assert not gamecfg.apply(cfg, passphrase="other-one")
+    assert gamecfg.passphrase_in(cfg) == SECRET
+    assert gamecfg.set_passphrase(cfg, "pasted1")
+    assert gamecfg.passphrase_in(cfg) == "pasted1"
+    # a file without the line is still "switched on"
+    plain = tmp_path / "b" / "user.cfg"
+    plain.parent.mkdir()
+    gamecfg.apply(plain)
+    assert gamecfg.missing(plain) == {} and gamecfg.passphrase_in(plain) is None
+
+
+def test_generated_passphrase_is_one_the_game_accepts():
+    for _ in range(50):
+        p = pp.generate()
+        assert pp.problem(p) is None and 4 <= len(p) <= pp.MAX_LEN
+
+
+def _core_with(tmp_path, monkeypatch, files):
+    from types import SimpleNamespace
+
+    from sevenhills_link import core
+    kept = {}
+    monkeypatch.setattr(pp, "save", lambda v: kept.__setitem__("v", v))
+    c = core.Core.__new__(core.Core)
+    c.passphrase, c.stream, c.channel = None, None, "PTU"
+    c.installs = []
+    for ch, text in files.items():
+        f = tmp_path / ch / "user.cfg"
+        f.parent.mkdir()
+        f.write_text(text, encoding="utf-8")
+        c.installs.append(SimpleNamespace(channel=ch, user_cfg=f))
+    return c, kept
+
+
+def test_sync_writes_one_passphrase_where_telemetry_is_on(tmp_path, monkeypatch):
+    from sevenhills_link import gamecfg
+    on = "server.game.telemetry.enabled = 1\n"
+    c, kept = _core_with(tmp_path, monkeypatch, {"LIVE": on, "PTU": on, "HOTFIX": "r_displayinfo = 3\n"})
+    c._sync_passphrase()
+    secret = c.passphrase
+    assert secret and kept["v"] == secret and pp.problem(secret) is None
+    assert gamecfg.passphrase_in(c.installs[0].user_cfg) == secret
+    assert gamecfg.passphrase_in(c.installs[1].user_cfg) == secret
+    assert gamecfg.passphrase_in(c.installs[2].user_cfg) is None     # telemetry not switched on there
+    c._sync_passphrase()
+    assert c.passphrase == secret                                    # stable across scans
+    assert c.passphrase_status()["in_cfg"]
+
+
+def test_sync_adopts_one_already_in_user_cfg(tmp_path, monkeypatch):
+    c, _ = _core_with(tmp_path, monkeypatch, {"PTU": "server.game.telemetry.enabled = 1\nserver.game.telemetry.passphrase = mine-123\n"})
+    c._sync_passphrase()
+    assert c.passphrase == "mine-123"
+
+
+def test_pasted_one_replaces_user_cfg(tmp_path, monkeypatch):
+    from sevenhills_link import gamecfg
+    c, _ = _core_with(tmp_path, monkeypatch, {"PTU": "server.game.telemetry.enabled = 1\nserver.game.telemetry.passphrase = old-1\n"})
+    assert c.set_passphrase(SECRET) is None
+    assert gamecfg.passphrase_in(c.installs[0].user_cfg) == SECRET
+
+
+def test_stream_tries_the_next_and_keeps_the_one_taken():
+    fds = _fds()
+    srv, port, _ = _game(fds, lambda req, md, s: md.get("authorization") == f"Bearer {s}")
+    taken = []
+    gs = GameStream(fds, port, get_passphrase=lambda: ["stale-1", SECRET], on_accepted=taken.append)
+    try:
+        gs.start()
+        assert _wait(lambda: gs.connected)
+        assert taken == [SECRET] and gs.auth is None
+    finally:
+        gs.stop()
+        srv.stop(0)

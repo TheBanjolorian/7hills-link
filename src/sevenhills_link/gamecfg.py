@@ -24,6 +24,11 @@ WANTED = {
     "grpc.client.server.port": str(DEFAULT_PORT),
     "server.game.telemetry.enabled": "1",
 }
+# The game's telemetry passphrase (5.0+). Help text in the exe: "Up to 128 characters. When empty
+# while Game Telemetry is on, the game generates one and saves it in the profile." 7Hills Link sets
+# its own here so the member never has to copy it (passphrase.py). Not part of WANTED: a user.cfg
+# without it is still "switched on", and older builds ignore the line.
+PASS_KEY = "server.game.telemetry.passphrase"
 ENV_NAME = "GRPC_CLIENT_SERVER_ENABLED"
 ENV_HOWTO = (
     f"Add {ENV_NAME}=true to the game's launch environment: "
@@ -107,9 +112,30 @@ def patched_text(text: str, changes: dict[str, str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def apply(path: Path) -> bool:
-    """Write the missing settings. True if the file changed. Raises NeedsAdmin when not allowed."""
+def passphrase_in(path: Path) -> str | None:
+    """The passphrase line in user.cfg, if there is one."""
+    v = read_cfg(path).get(PASS_KEY, "").strip().strip('"')
+    return v or None
+
+
+def set_passphrase(path: Path, value: str) -> bool:
+    """Write the passphrase line. True if the file changed. Raises NeedsAdmin when not allowed."""
+    if passphrase_in(path) == value:
+        return False
+    old = path.read_text(encoding="utf-8", errors="ignore") if path.exists() else ""
+    try:
+        path.write_text(patched_text(old, {PASS_KEY: value}), encoding="utf-8")
+    except PermissionError as e:
+        raise NeedsAdmin(str(path)) from e
+    return True
+
+
+def apply(path: Path, passphrase: str | None = None) -> bool:
+    """Write the missing settings, and the passphrase line if the file has none.
+    True if the file changed. Raises NeedsAdmin when not allowed."""
     changes = missing(path)
+    if passphrase and not passphrase_in(path):
+        changes[PASS_KEY] = passphrase
     if not changes:
         return False
     old = path.read_text(encoding="utf-8", errors="ignore") if path.exists() else ""

@@ -5,7 +5,9 @@ passphrase the player copies from the game's menu. "New Game Telemetry Passphras
 one and cuts off connected apps until they get it.
 
 Rules:
-- It is pasted by the member, once per PC. 7Hills Link never reads it out of the game's files.
+- 7Hills Link makes one per PC and writes it to each install's user.cfg (the cvar below; the
+  game reads it at start), so the member never has to copy it. Pasting stays for a passphrase
+  made in the game's menu. Link never reads the one the game saves in the profile.
 - It is kept like the device key: Windows Credential Manager through keyring, with a file
   readable only by the owner as a fallback.
 - It never goes to 7Net, into a log, or into the window's status: only whether one is set.
@@ -28,7 +30,7 @@ KEYRING_SERVICE = "7HillsLink"
 KEYRING_USER = "game-telemetry-passphrase"
 
 CVAR = "server.game.telemetry.passphrase"
-MAX_LEN = 256
+MAX_LEN = 128          # the game's limit
 
 
 def _file():
@@ -87,6 +89,12 @@ def clear() -> None:
             f.unlink()
     except OSError:
         pass
+
+
+def generate() -> str:
+    """A new passphrase: letters and digits only, so it is fine in user.cfg and never starts or ends with '-'."""
+    import secrets
+    return "7hl" + secrets.token_hex(16)
 
 
 def problem(value: str) -> str | None:
