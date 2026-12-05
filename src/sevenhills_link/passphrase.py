@@ -10,12 +10,11 @@ Rules:
   readable only by the owner as a fallback.
 - It never goes to 7Net, into a log, or into the window's status: only whether one is set.
 
-How it reaches the game is not settled until the game switches the check on. Until then this
-sends it every way it can, all harmless while the game ignores them:
-- in the request message, if the build's TelemetryStreamRequest has a field for it
-  (the definitions are read from the installed exe, so this follows the build by itself);
-- as gRPC metadata under each name in METADATA_KEYS.
-Once the real name is known, METADATA_KEYS shrinks to it.
+How it reaches the game (5.0 PTU build 13350365, StarCitizen.exe): the cvar's help text reads
+"Passphrase that telemetry clients send as 'authorization: Bearer <passphrase>'". So it goes as
+gRPC metadata on every call, nothing else. The game's own check (GameTelemetryPassphrase) refuses
+a passphrase that starts or ends with '-'. The game keeps it in the cvar
+server.game.telemetry.passphrase.
 """
 
 from __future__ import annotations
@@ -28,20 +27,7 @@ from .paths import data_dir
 KEYRING_SERVICE = "7HillsLink"
 KEYRING_USER = "game-telemetry-passphrase"
 
-# Placeholder names until the game build shows the real one. gRPC metadata keys are lower case.
-METADATA_KEYS: tuple[str, ...] = (
-    "passphrase",
-    "x-passphrase",
-    "telemetry-passphrase",
-    "x-telemetry-passphrase",
-    "game-telemetry-passphrase",
-)
-# Also sent as "authorization: Bearer <passphrase>", the usual gRPC way.
-SEND_AUTHORIZATION = True
-
-# A field in the request message whose name says it carries the passphrase.
-FIELD_HINT = re.compile(r"pass(phrase|word)?|secret|auth|token", re.I)
-
+CVAR = "server.game.telemetry.passphrase"
 MAX_LEN = 256
 
 
@@ -103,25 +89,20 @@ def clear() -> None:
         pass
 
 
+def problem(value: str) -> str | None:
+    """Why the game would refuse this passphrase, or None. Mirrors the game's own check."""
+    if value.startswith("-") or value.endswith("-"):
+        return "That does not look like the game's passphrase: it cannot start or end with '-'."
+    if any(ord(c) < 0x21 or ord(c) > 0x7E for c in value):
+        return "That does not look like the game's passphrase: it has spaces or other characters the game never uses."
+    return None
+
+
 def metadata(value: str | None) -> list[tuple[str, str]] | None:
     """The gRPC metadata to send with every call, or None without a passphrase."""
     if not value:
         return None
-    md = [(k, value) for k in METADATA_KEYS]
-    if SEND_AUTHORIZATION:
-        md.append(("authorization", f"Bearer {value}"))
-    return md
-
-
-def request_field(descriptor) -> str | None:
-    """The name of a string field in a request message meant for the passphrase, if the build has one."""
-    try:
-        for f in descriptor.fields:
-            if f.type == f.TYPE_STRING and FIELD_HINT.search(f.name):
-                return f.name
-    except Exception:
-        pass
-    return None
+    return [("authorization", f"Bearer {value}")]
 
 
 def read_clipboard() -> str | None:

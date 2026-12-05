@@ -39,8 +39,6 @@ class GameStream:
             pool.Add(f)
         self._req = message_factory.GetMessageClass(pool.FindMessageTypeByName("sc.game.telemetry.v1.TelemetryStreamRequest"))
         self._resp = message_factory.GetMessageClass(pool.FindMessageTypeByName("sc.game.telemetry.v1.TelemetryStreamResponse"))
-        # A field for the passphrase in this build's request, if there is one (passphrase.py).
-        self.passphrase_field = pp.request_field(self._req.DESCRIPTOR)
         self.get_passphrase = get_passphrase or (lambda: None)
         # "needed": the game refused and no passphrase is set. "rejected": it refused the one set.
         self.auth: str | None = None
@@ -70,12 +68,6 @@ class GameStream:
         """A new passphrase was set: connect again at once."""
         self.auth = None
         self._wake.set()
-
-    def _request(self, secret: str | None):
-        req = self._req()
-        if secret and self.passphrase_field:
-            setattr(req, self.passphrase_field, secret)
-        return req
 
     def pending(self, since: float) -> tuple[bool, bool]:
         """(a frame newer than `since` arrived, game events are waiting), without taking them."""
@@ -110,7 +102,7 @@ class GameStream:
             try:
                 call = channel.unary_stream(METHOD, request_serializer=lambda m: m.SerializeToString(), response_deserializer=self._resp.FromString)
                 window_start, window_n = time.time(), 0
-                for msg in call(self._request(secret), metadata=pp.metadata(secret)):
+                for msg in call(self._req(), metadata=pp.metadata(secret)):
                     if self._stop.is_set():
                         break
                     frame = to_dict(msg)

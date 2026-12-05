@@ -487,6 +487,8 @@ class Core:
             return "Paste the passphrase from the game first."
         if len(value) < 4:
             return "That is too short to be the game's passphrase."
+        if pp.problem(value):
+            return pp.problem(value)
         try:
             pp.save(value)
         except OSError as e:
@@ -510,7 +512,6 @@ class Core:
         return {
             "set": bool(self.passphrase),
             "state": st.auth if st else None,          # None, "needed" or "rejected"
-            "in_request": bool(st and st.passphrase_field),
         }
 
     # ---------------------------------------------------------------- linking

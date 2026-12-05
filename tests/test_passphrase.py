@@ -70,20 +70,15 @@ def test_clean_strips_what_a_clipboard_adds():
     assert len(pp.clean("x" * 1000)) == pp.MAX_LEN
 
 
-def test_metadata_only_with_a_passphrase():
+def test_metadata_is_the_games_authorization_header():
     assert pp.metadata(None) is None
-    md = dict(pp.metadata(SECRET))
-    assert all(md[k] == SECRET for k in pp.METADATA_KEYS)
-    assert md["authorization"] == f"Bearer {SECRET}"
-    assert all(k == k.lower() for k in md)   # gRPC refuses upper-case metadata keys
+    assert pp.metadata(SECRET) == [("authorization", f"Bearer {SECRET}")]
 
 
-def test_request_field_found_by_name():
-    for name, want in (("passphrase", "passphrase"), ("auth_token", "auth_token"), ("interval_ms", None)):
-        pool = descriptor_pool.DescriptorPool()
-        pool.Add(_fds(name).file[0])
-        d = pool.FindMessageTypeByName("sc.game.telemetry.v1.TelemetryStreamRequest")
-        assert pp.request_field(d) == want
+def test_problem_mirrors_the_games_check():
+    assert pp.problem(SECRET) is None
+    assert pp.problem("-amber-falcon") and pp.problem("amber-falcon-")
+    assert pp.problem("amber falcon")
 
 
 def test_kept_in_a_file_when_keyring_is_missing(tmp_path, monkeypatch):
@@ -122,7 +117,7 @@ def test_no_check_in_the_game_streams_with_or_without_one():
 
 def test_needed_then_pasted_connects_at_once():
     fds = _fds()
-    srv, port, state = _game(fds, lambda req, md, s: md.get("x-passphrase") == s)
+    srv, port, state = _game(fds, lambda req, md, s: md.get("authorization") == f"Bearer {s}")
     box = {"v": None}
     gs = GameStream(fds, [port, 1], get_passphrase=lambda: box["v"])
     try:
@@ -155,27 +150,15 @@ def test_new_passphrase_in_the_game_is_rejected():
         srv.stop(0)
 
 
-def test_sent_in_the_request_when_the_build_has_a_field():
-    fds = _fds("passphrase")
-    srv, port, _ = _game(fds, lambda req, md, s: req.passphrase == s)
-    gs = GameStream(fds, port, get_passphrase=lambda: SECRET)
-    try:
-        assert gs.passphrase_field == "passphrase"
-        gs.start()
-        assert _wait(lambda: gs.connected)
-    finally:
-        gs.stop()
-        srv.stop(0)
-
-
 def test_core_never_shows_the_passphrase(tmp_path, monkeypatch):
     from sevenhills_link import core
     monkeypatch.setattr(pp, "save", lambda v: None)
     c = core.Core.__new__(core.Core)
     c.passphrase, c.stream = None, None
     assert c.set_passphrase("  ") is not None
+    assert c.set_passphrase("-amber-") is not None
     assert c.set_passphrase(f" {SECRET}\n") is None
     assert c.passphrase == SECRET
     st = c.passphrase_status()
-    assert st == {"set": True, "state": None, "in_request": False}
+    assert st == {"set": True, "state": None}
     assert SECRET not in repr(st)
