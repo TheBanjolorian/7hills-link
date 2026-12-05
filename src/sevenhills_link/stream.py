@@ -8,9 +8,15 @@ import time
 import grpc
 from google.protobuf import descriptor_pool, json_format, message_factory
 
+from . import passphrase as pp
 from .protoset import SERVICE
 
 METHOD = f"/{SERVICE}/TelemetryStream"
+
+# The game says no to the passphrase (or to none). Wait for a new one instead of knocking every
+# 3 seconds; try again now and then in case the game was restarted with the check off.
+AUTH_CODES = ("UNAUTHENTICATED", "PERMISSION_DENIED")
+AUTH_RETRY = 60.0
 
 
 def to_dict(msg) -> dict:
@@ -27,12 +33,18 @@ class GameStream:
     (the game may not use the port in user.cfg; 4.x LIVE always serves on 2942).
     """
 
-    def __init__(self, fds, port: int | list[int]):
+    def __init__(self, fds, port: int | list[int], get_passphrase=None):
         pool = descriptor_pool.DescriptorPool()
         for f in fds.file:
             pool.Add(f)
         self._req = message_factory.GetMessageClass(pool.FindMessageTypeByName("sc.game.telemetry.v1.TelemetryStreamRequest"))
         self._resp = message_factory.GetMessageClass(pool.FindMessageTypeByName("sc.game.telemetry.v1.TelemetryStreamResponse"))
+        # A field for the passphrase in this build's request, if there is one (passphrase.py).
+        self.passphrase_field = pp.request_field(self._req.DESCRIPTOR)
+        self.get_passphrase = get_passphrase or (lambda: None)
+        # "needed": the game refused and no passphrase is set. "rejected": it refused the one set.
+        self.auth: str | None = None
+        self._wake = threading.Event()
         self.ports = [port] if isinstance(port, int) else list(port) or [0]
         self.port = self.ports[0]
         self._lock = threading.Lock()
@@ -52,6 +64,18 @@ class GameStream:
 
     def stop(self) -> None:
         self._stop.set()
+        self._wake.set()
+
+    def retry_now(self) -> None:
+        """A new passphrase was set: connect again at once."""
+        self.auth = None
+        self._wake.set()
+
+    def _request(self, secret: str | None):
+        req = self._req()
+        if secret and self.passphrase_field:
+            setattr(req, self.passphrase_field, secret)
+        return req
 
     def pending(self, since: float) -> tuple[bool, bool]:
         """(a frame newer than `since` arrived, game events are waiting), without taking them."""
@@ -78,12 +102,15 @@ class GameStream:
 
     def _run(self) -> None:
         while not self._stop.is_set():
+            self._wake.clear()     # before reading the passphrase, so a new one set now is not missed
             got_frame = False
+            refused = False
+            secret = self.get_passphrase()
             channel = grpc.insecure_channel(f"127.0.0.1:{self.port}")
             try:
                 call = channel.unary_stream(METHOD, request_serializer=lambda m: m.SerializeToString(), response_deserializer=self._resp.FromString)
                 window_start, window_n = time.time(), 0
-                for msg in call(self._req()):
+                for msg in call(self._request(secret), metadata=pp.metadata(secret)):
                     if self._stop.is_set():
                         break
                     frame = to_dict(msg)
@@ -94,7 +121,7 @@ class GameStream:
                         del self._events[:-100]
                         self._heard.extend(events[:20])
                         del self._heard[:-100]
-                    self.connected, self.error = True, None
+                    self.connected, self.error, self.auth = True, None, None
                     got_frame = True
                     self.frames += 1
                     window_n += 1
@@ -103,15 +130,22 @@ class GameStream:
                         window_start, window_n = time.time(), 0
             except grpc.RpcError as e:
                 self.error = e.code().name if hasattr(e, "code") else str(e)
+                if self.error in AUTH_CODES:
+                    refused = True
+                    self.auth = "rejected" if secret else "needed"
             except Exception as e:  # keep the thread alive whatever happens
                 self.error = str(e)[:200]
             finally:
                 self.connected, self.fps = False, 0.0
                 channel.close()
+            if refused:
+                # This is the port; it only wants the passphrase. Stay here and wait for one.
+                self._wake.wait(AUTH_RETRY)
+                continue
             if not got_frame and len(self.ports) > 1 and not self._stop.is_set():
                 # Nothing here: try the next port right away, wait only after a full round.
                 i = (self.ports.index(self.port) + 1) % len(self.ports)
                 self.port = self.ports[i]
                 if i != 0:
                     continue
-            self._stop.wait(3)
+            self._wake.wait(3)

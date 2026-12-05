@@ -18,6 +18,7 @@ from . import __version__, api, blueprints, deckfeed, detect, gamecfg, location,
 from .log import log
 from .paths import data_dir
 from .prefs import Prefs, can_autostart
+from . import passphrase as pp
 from .stream import GameStream
 
 MIN_GAP = 0.25          # at most 4 uploads a second; sent as soon as something changes
@@ -193,6 +194,8 @@ class Core:
         self.env_ok: bool | None = False
         self.needs_restart = False
         self.stream: GameStream | None = None
+        # The game's telemetry passphrase (passphrase.py): kept in memory for the stream, never sent to 7Net.
+        self.passphrase: str | None = pp.load()
         self.stream_exe: str | None = None
         self.proto_error: str | None = None
         self.token = api.load_token()
@@ -466,7 +469,7 @@ class Core:
         except Exception as e:
             self.proto_error = str(e)[:200]
             return
-        self.stream = GameStream(fds, gamecfg.ports_for(inst.user_cfg))
+        self.stream = GameStream(fds, gamecfg.ports_for(inst.user_cfg), get_passphrase=lambda: self.passphrase)
         self.stream.start()
         self.stream_exe = str(inst.exe)
 
@@ -474,6 +477,41 @@ class Core:
         inst = self.current()
         if inst and (self.stream is None or self.stream_exe != str(inst.exe)):
             self._restart_stream()
+
+    # ---------------------------------------------------------------- telemetry passphrase
+
+    def set_passphrase(self, text: str | None) -> str | None:
+        """Keep the passphrase the member pasted and connect again with it. An error text, or None."""
+        value = pp.clean(text)
+        if not value:
+            return "Paste the passphrase from the game first."
+        if len(value) < 4:
+            return "That is too short to be the game's passphrase."
+        try:
+            pp.save(value)
+        except OSError as e:
+            return f"Could not keep it on this PC: {e}"
+        self.passphrase = value
+        if self.stream:
+            self.stream.retry_now()
+        log.info("telemetry passphrase set")
+        return None
+
+    def clear_passphrase(self) -> None:
+        pp.clear()
+        self.passphrase = None
+        if self.stream:
+            self.stream.retry_now()
+        log.info("telemetry passphrase removed")
+
+    def passphrase_status(self) -> dict:
+        """For the window: whether one is set and what the game said. Never the passphrase itself."""
+        st = self.stream
+        return {
+            "set": bool(self.passphrase),
+            "state": st.auth if st else None,          # None, "needed" or "rejected"
+            "in_request": bool(st and st.passphrase_field),
+        }
 
     # ---------------------------------------------------------------- linking
 
@@ -832,6 +870,7 @@ class Core:
                 "fps": round(self.stream.fps, 1) if self.stream else 0,
                 "port": self.stream.port if self.stream else gamecfg.DEFAULT_PORT,
                 "stream_error": self.stream.error if self.stream else None,
+                "passphrase": self.passphrase_status(),
                 "linked": self.linked,
                 "link": {"code": self.link["code"], "url": self.link["url"]} if self.link else None,
                 "link_error": self.link_error,

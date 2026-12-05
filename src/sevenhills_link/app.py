@@ -7,7 +7,7 @@ import threading
 import webbrowser
 
 from . import install as installer
-from . import instance, updater
+from . import instance, passphrase, updater
 from .core import Core
 from .paths import resource
 from .prefs import DEFAULTS, apply_startup
@@ -54,6 +54,22 @@ class JsApi:
     def enable_telemetry(self):
         r = self._core.enable_telemetry()
         return {"result": r, "status": self.status()}
+
+    # The game's telemetry passphrase (passphrase.py). The value never comes back to the page.
+    def set_passphrase(self, text):
+        err = self._core.set_passphrase(text)
+        return {"error": err, "status": self.status()}
+
+    def paste_passphrase(self):
+        """Windows: take it straight from the clipboard, where the game puts it."""
+        text = passphrase.read_clipboard()
+        if text is None:
+            return {"error": "clipboard", "status": self.status()}
+        return self.set_passphrase(text)
+
+    def clear_passphrase(self):
+        self._core.clear_passphrase()
+        return self.status()
 
     def rescan(self):
         self._core.scan()

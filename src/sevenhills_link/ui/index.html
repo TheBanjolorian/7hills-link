@@ -60,6 +60,7 @@
   .notice.red { border-color: rgba(226,75,74,.45); background: rgba(226,75,74,.06); }
   .code { font: 600 30px "JetBrains Mono", monospace; letter-spacing: .18em; color: var(--gold); }
   input[type=range] { accent-color: var(--gold); }
+  #ppInput { background: #111; border: 1px solid var(--line); color: inherit; font: inherit; font-size: 13px; padding: 7px 10px; border-radius: 6px; width: 60%; }
   .links { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
   .links button { background: none; border: 0; padding: 0; color: #8A8A8A; font: inherit; font-size: 12px; cursor: pointer; }
   .links button:hover { color: var(--gold); }
@@ -144,6 +145,13 @@
         <p class="mute" style="margin:4px 0 12px;font-size:13px" id="cfgText">Adds three lines to the game's <span class="mono">user.cfg</span> for each install found and sets one Windows setting for your user. Nothing else is changed. Windows may ask for permission if the game is under Program Files.</p>
         <button class="btn" onclick="enableTelemetry()">Switch on</button>
         <p class="err" id="cfgErr"></p>
+      </div>
+      <div class="notice gold hidden" id="ppCard">
+        <div class="display" style="font-size:19px" id="ppTitle">Paste the game's telemetry passphrase</div>
+        <p class="mute" style="margin:4px 0 12px;font-size:13px" id="ppText">The game only lets apps in that send its passphrase. In Star Citizen, open the menu with <b>Game Telemetry Passphrase</b> and select the passphrase: that copies it. Then press Paste here. You do this once on this PC, and again only if you make a new passphrase in the game.</p>
+        <button class="btn" onclick="pastePassphrase()">Paste from clipboard</button> <button class="link" onclick="show('ppManual', true)">Type it instead</button>
+        <div class="hidden" id="ppManual" style="margin-top:10px;gap:8px;align-items:center"><input type="password" id="ppInput" autocomplete="off" spellcheck="false" placeholder="Passphrase" style="flex:1" onkeydown="if(event.key==='Enter') savePassphrase()"> <button class="btn outline small" onclick="savePassphrase()">Save</button></div>
+        <p class="err" id="ppErr"></p>
       </div>
       <div class="notice hidden" id="envCard">
         <div class="display" style="font-size:19px">One line for your launch config</div>
@@ -233,6 +241,7 @@
       <div class="srow" style="margin-top:10px"><div class="grow"><div>Place from the screen</div><div class="dim" style="font-size:12px">While you share Full and the game window is in front, the debug text in the top-right corner (<span class="mono">r_displayinfo 3</span> in the game console) is read on this PC. Only the place goes to 7Net.</div></div><button class="btn outline small" id="scrBtn" onclick="toggleScreenTest()">Test screen reading</button></div>
       <div class="mono hidden" id="scrReport" style="font-size:12px;line-height:1.6;margin-top:8px;padding:10px 12px;border:1px solid #2a2a2a;border-radius:6px;white-space:pre-wrap;word-break:break-word"></div>
       <div id="scrCopyRow" style="margin-top:8px;display:none;gap:10px;align-items:center"><button class="btn outline small" id="scrCopy" onclick="copyScreenTest()">Copy text</button><span class="dim" style="font-size:12px" id="scrCopied"></span></div>
+      <div class="srow" style="margin-top:10px"><div class="grow"><div>Game Telemetry Passphrase</div><div class="dim" style="font-size:12px">Copy it in the game (select it in the menu), then press Paste. Kept on this PC only, never sent to 7Net. Make a new one in the game and paste it again here.</div><div class="dim" style="font-size:12px;margin-top:4px" id="ppLine"></div><p class="err" id="ppErr2"></p></div><button class="btn outline small" onclick="pastePassphrase()">Paste</button><button class="btn outline small hidden" id="ppClear" style="color:var(--crit);border-color:rgba(226,75,74,.4)" onclick="if(confirm('Remove the passphrase from this PC?')) call('clear_passphrase')">Remove</button></div>
     </div>
 
     <div class="sec" id="secBlueprints">
@@ -531,6 +540,24 @@
     const r = await api('enable_telemetry')
     if (r) { render(r.status); if (r.result.errors.length) $('cfgErr').textContent = r.result.errors.join(' · ') }
   }
+  // The game's telemetry passphrase. Windows reads the clipboard in Python; elsewhere the page does.
+  function ppError(t) { $('ppErr').textContent = t || ''; $('ppErr2').textContent = t || '' }
+  async function pastePassphrase() {
+    ppError('')
+    let r = await api('paste_passphrase')
+    if (r && r.error === 'clipboard') {
+      let text = null
+      try { text = await navigator.clipboard.readText() } catch (e) { text = null }
+      if (!text) { render(r.status); show('ppManual', true); ppError('Could not read the clipboard. Type or paste it in the box.'); return }
+      r = await api('set_passphrase', text)
+    }
+    if (r) { render(r.status); ppError(r.error) }
+  }
+  async function savePassphrase() {
+    ppError('')
+    const r = await api('set_passphrase', $('ppInput').value)
+    if (r) { render(r.status); ppError(r.error); if (!r.error) { $('ppInput').value = ''; show('ppManual', false) } }
+  }
   function share(patch) { call('set_share', patch) }
   function modeOf(st) { return st ? (st.share_mode || (st.share_org ? 'full' : 'online')) : 'online' }
   function setMode(m) { if (modeOf(S && S.settings) !== m) share({ share_mode: m }) }
@@ -553,7 +580,9 @@
     const net = { name: '7Net', ok: s.linked && !s.upload_error && sent, bad: s.linked && s.upload_error ? 'r' : 'y' }
     // Red: the game runs and sends none, it is switched off, or it could not be read from the exe.
     // Grey: nothing to say yet, the game is not running.
-    const tele = { name: 'Telemetry', ok: s.game_connected, bad: s.place_only || s.proto_error || (s.game_found && !cfgOn) ? 'r' : 'x' }
+    // Yellow while the game waits for its passphrase: nothing is broken, the member has one step left.
+    const pa = (s.passphrase || {}).state
+    const tele = { name: 'Telemetry', ok: s.game_connected, bad: pa ? 'y' : s.place_only || s.proto_error || (s.game_found && !cfgOn) ? 'r' : 'x' }
     const steps = [{ name: 'Game', ok: s.game_found, bad: 'y' }, net, tele]
     // Fourth box (0.12.0): shown while the Stream Deck feed is on; green when a plugin is connected.
     if (s.deck && s.deck.on) steps.push({ name: 'Stream Deck', ok: (s.deck.clients || []).length > 0, bad: 'x' })
@@ -563,6 +592,7 @@
     else if (!s.linked) head = { text: 'Link this PC', color: 'y' }
     else if (s.upload_error) head = { text: '7Net: ' + s.upload_error, color: 'r' }
     else if (s.game_connected) head = sent ? { text: 'Live on 7Net', color: 'g' } : { text: 'Waiting for game data', color: 'y' }
+    else if (pa) head = { text: pa === 'rejected' ? 'Paste the new telemetry passphrase' : 'Paste the telemetry passphrase', color: 'y' }
     else if (s.place_only) head = sent ? { text: 'Live on 7Net \u00b7 place only', color: 'g' } : { text: 'Waiting for game data', color: 'y' }
     else if (!cfgOn) head = { text: 'Telemetry is off', color: 'r' }
     else if (s.needs_restart) head = { text: 'Restart Star Citizen', color: 'y' }
@@ -649,6 +679,14 @@
     $('linkErr').textContent = s.link_error || ''
     show('gameCard', !s.game_found)
     show('cfgCard', s.game_found && !(s.cfg_ok && s.env_ok !== false))
+    const pp = s.passphrase || {}
+    show('ppCard', !!pp.state && !s.game_connected)
+    $('ppTitle').textContent = pp.state === 'rejected' ? 'The game has a new passphrase' : "Paste the game's telemetry passphrase"
+    show('ppClear', !!pp.set)
+    $('ppLine').textContent = s.game_connected && pp.set ? 'Set \u00b7 the game accepts it'
+      : pp.state === 'rejected' ? 'Set, but the game does not accept it. Paste the new one.'
+      : pp.state === 'needed' ? 'The game asks for it. Not set yet.'
+      : pp.set ? 'Set \u00b7 sent when the game asks for it' : 'Not set \u00b7 only needed once the game asks for it'
     if (s.env_manual) $('cfgText').innerHTML = s.cfg_ok
       ? 'The game is running without <span class="mono">GRPC_CLIENT_SERVER_ENABLED=true</span> in its environment. Add it as shown below and restart the game.'
       : 'Adds three lines to the game\'s <span class="mono">user.cfg</span> for each install found. Nothing else is changed. On Linux you also add one line to your launch config, shown below.'

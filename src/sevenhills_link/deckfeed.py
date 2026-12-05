@@ -12,7 +12,8 @@ It is a small HTTP server on 127.0.0.1 only. At start it writes a fresh random k
 deck.json in the client's data folder; the plugin reads the file and sends the key with
 every request. Requests without the key, with a browser's Origin header or for another
 Host are refused, so a web page cannot read it. Nothing here sends anything to the game:
-ship actions are the plugin's own (see gamecfg.set_actions).
+ship actions are the plugin's own (see gamecfg.set_actions). While they are on, status also
+carries the game's telemetry passphrase so the plugin can send them (passphrase.py).
 """
 
 from __future__ import annotations
@@ -137,6 +138,10 @@ class DeckFeed:
             # Off for the plugin when the seat is not the pilot's and the member is no engineer.
             "ship_actions": (bool(c.prefs.get("ship_actions")) and (c.ship_actions_ok() if hasattr(c, "ship_actions_ok") else True)) if getattr(c, "prefs", None) else False,
             "engineer": c.engineer() if hasattr(c, "engineer") else False,
+            # The plugin sends ship actions to the game itself, so it needs the game's telemetry
+            # passphrase too (passphrase.py). Only while ship actions are on; this feed is local
+            # and keyed, the same as the frames. Pasted once in 7Hills Link, not in the plugin.
+            "game_passphrase": getattr(c, "passphrase", None) if (getattr(c, "prefs", None) and c.prefs.get("ship_actions")) else None,
             "member": (getattr(c, "member", None) or {}).get("handle"),
             "callouts": self._callouts(),
         }

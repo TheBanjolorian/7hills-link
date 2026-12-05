@@ -40,6 +40,8 @@ Then quit the RSI Launcher fully (tray icon → Quit) and start the game again. 
 - The stream starts sending once you are loaded into the game.
 - If the server does not answer, a setting is missing or the game was not restarted.
 
+**Passphrase (coming):** newer builds have two menu entries, *Game Telemetry Passphrase* (select it to copy it) and *New Game Telemetry Passphrase* (makes a new one; connected apps disconnect until they get it). While the check is off nothing changes. Once it is on, an app must send the passphrase or the game answers `UNAUTHENTICATED`. How it is sent (which gRPC metadata name, or a field in the request) is not confirmed yet; this page will say once the game build shows it. 7Hills Link from v0.16.0 lets you paste it once per PC (Settings → Game → *Game Telemetry Passphrase*), keeps it in Windows Credential Manager, sends it only to the game on `127.0.0.1`, never to 7Net, and passes it to the 7Hills Deck plugin while *Ship actions* is on.
+
 ## 2. The API
 
 Service: `sc.game.telemetry.v1.GameTelemetryService`. It has three methods:
