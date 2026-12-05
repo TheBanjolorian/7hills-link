@@ -168,6 +168,7 @@
     <div class="sec">
       <div class="display" style="font-size:19px">Blueprints</div>
       <div class="srow" style="margin-top:8px"><div class="grow"><div>Add my blueprints to 7Net</div><div class="dim" style="font-size:12px">Reads the blueprints you receive from the game's own log on this PC (LIVE only) and adds them on <button class="link" style="font-size:12px" onclick="api('open_link','blueprints')">7hills.space/blueprints</button>. Turning it on reads your current log and all your old ones once. You get a notice on 7Net, and a Discord DM for blueprints you receive while playing.</div><div class="dim" style="font-size:12px;margin-top:4px" id="bpLine"></div></div><button class="switch" id="prefBp" onclick="call('set_blueprints', !(S && S.prefs && S.prefs.blueprints))" aria-label="Add my blueprints to 7Net"><span></span></button></div>
+      <div class="srow" style="margin-top:8px"><div class="grow"><div>Black box</div><div class="dim" style="font-size:12px">Keeps the last 5 minutes of your ship and body in memory on this PC. When you die, go down or lose the ship you fly, the last 2 minutes go to 7Net, where you and your crew can replay them. Nothing is sent while you play.</div><div class="dim" style="font-size:12px;margin-top:4px" id="bbLine"></div><button class="btn outline small" id="bbSave" style="margin-top:6px" onclick="saveBlackBox()">Save black box</button></div><button class="switch" id="prefBb" onclick="call('set_pref', 'blackbox', !(S && S.prefs && S.prefs.blackbox))" aria-label="Black box"><span></span></button></div>
     </div>
 
     <div class="sec">
@@ -399,6 +400,28 @@
     $('bpOldBtn').textContent = busy ? 'Reading…' : 'Read all old logs'
     if (!on) $('bpOldHint').textContent = 'Turn on Blueprints on the main view first.'
     else $('bpOldHint').innerHTML = 'Reads every file in LIVE\'s <span class="mono">logbackups</span> folder again and adds the blueprints 7Net does not have. No Discord DM for these.'
+  }
+
+  // Main view → Black box (blackbox.py): the switch, the Save button and a status line.
+  let bbSaved = 0
+  async function saveBlackBox() { const r = await api('save_blackbox'); if (r && r.status) render(r.status); bbSaved = r && r.saved ? Date.now() : -Date.now() }
+  function paintBlackBox(s) {
+    const b = s.blackbox || {}, on = !!(s.prefs && s.prefs.blackbox)
+    setSwitch('prefBb', on)
+    const ago = v => v === null || v === undefined ? '' : v < 60 ? 'just now' : v < 3600 ? Math.round(v / 60) + ' min ago' : Math.round(v / 3600) + ' h ago'
+    const what = { dead: 'you died', downed: 'you went down', ship_lost: 'ship lost', manual: 'saved by you' }
+    let line = ''
+    if (on) {
+      line = b.seconds ? 'Recording · ' + Math.floor(b.seconds / 60) + ' min ' + (b.seconds % 60) + ' s in memory' : 'Waiting for telemetry from the game'
+      if (b.last) line += ' · last ' + (b.last.ok ? 'sent ' : 'not sent ') + ago(b.last.ago) + ' (' + (what[b.last.trigger] || b.last.trigger) + ')' + (b.last.ok ? '' : ': ' + (b.last.error || ''))
+      if (b.queued) line += ' · ' + b.queued + ' waiting to send'
+      if (bbSaved > 0 && Date.now() - bbSaved < 4000) line = 'Saved · sending the last 2 minutes'
+      else if (bbSaved < 0 && Date.now() + bbSaved < 4000) line = 'Nothing recorded yet'
+    }
+    $('bbLine').textContent = line
+    $('bbLine').style.color = on && b.last && !b.last.ok ? 'var(--warn)' : ''
+    $('bbSave').disabled = !on || !b.seconds
+    $('bbSave').style.opacity = on && b.seconds ? 1 : .4
   }
 
   // Settings → Game → Test screen reading: what the last look at the game's corner found.
@@ -638,6 +661,7 @@
     show('shareLinkHint', !s.linked)
 
     paintBlueprints(s)
+    paintBlackBox(s)
     paintDeck(s)
     paintCallouts(s)
     const pr = s.prefs || {}

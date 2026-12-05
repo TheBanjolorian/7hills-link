@@ -129,6 +129,9 @@ class JsApi:
     def set_pref(self, key, value):
         if str(key) == "blueprints":
             return self.set_blueprints(value)
+        if str(key) == "blackbox":
+            self._core.set_blackbox(bool(value))
+            return self.status()
         if str(key) == "deck_feed":
             return self.set_deck(value)
         if str(key) == "ship_actions":
@@ -164,6 +167,10 @@ class JsApi:
     def set_blueprints(self, on):
         self._core.set_blueprints(bool(on))
         return self.status()
+
+    def save_blackbox(self):
+        """The "Save black box" button: sends the last 2 minutes now."""
+        return {"saved": self._core.blackbox.save(), "status": self.status()}
 
     def read_old_blueprint_logs(self):
         self._core.blueprints.read_all()
