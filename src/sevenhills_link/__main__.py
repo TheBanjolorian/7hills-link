@@ -103,7 +103,8 @@ def main(argv: list[str] | None = None) -> int:
             j = argv.index("--actions")
             gamecfg.set_actions(path, j + 1 < len(argv) and argv[j + 1] == "1")
             return 0
-        gamecfg.apply(path)
+        from . import passphrase
+        gamecfg.apply(path, passphrase=passphrase.load())
         return 0
 
     if "--headless" in argv:

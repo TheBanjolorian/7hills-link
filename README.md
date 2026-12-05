@@ -10,6 +10,7 @@ Desktop client for [7Hills Industries](https://www.7hills.space). It reads Star 
 
 1. **Finds Star Citizen** (running game, RSI Launcher files, common install folders) — LIVE, PTU and the other channels. If it misses one, pick `StarCitizen.exe` for that channel under Settings → Game.
 2. **Switches on the game's telemetry** when you press *Switch on*: adds three lines to `StarCitizen\<channel>\user.cfg` and sets `GRPC_CLIENT_SERVER_ENABLED=true` for your Windows user. Nothing else in the file changes. Restart the game afterwards.
+   - **Telemetry passphrase (5.0+):** 7Hills Link makes one passphrase per PC and writes it to each install's `user.cfg` where telemetry is on (`server.game.telemetry.passphrase = …`; the game reads it at start), so there is nothing to copy. It is sent to the game as `authorization: Bearer …` and kept in Windows Credential Manager, never sent to 7Net. If you make a new one in the game's menu, the Telemetry box turns yellow: copy it there and press *Paste*; it is written to `user.cfg` too. A `user.cfg` under Program Files is not changed without asking; there the stream tries the file's own line.
    ```
    grpc.client.server.enabled = 1
    grpc.client.server.port = 50051

@@ -18,6 +18,7 @@ from . import __version__, api, blueprints, deckfeed, detect, gamecfg, location,
 from .log import log
 from .paths import data_dir
 from .prefs import Prefs, can_autostart
+from . import passphrase as pp
 from .stream import GameStream
 
 MIN_GAP = 0.25          # at most 4 uploads a second; sent as soon as something changes
@@ -193,6 +194,8 @@ class Core:
         self.env_ok: bool | None = False
         self.needs_restart = False
         self.stream: GameStream | None = None
+        # The game's telemetry passphrase (passphrase.py): kept in memory for the stream, never sent to 7Net.
+        self.passphrase: str | None = pp.load()
         self.stream_exe: str | None = None
         self.proto_error: str | None = None
         self.token = api.load_token()
@@ -319,6 +322,7 @@ class Core:
                 self.channel = "LIVE" if "LIVE" in names else (names[0] if names else None)
             self.cfg_state = {i.channel: {"missing": gamecfg.missing(i.user_cfg), "path": str(i.user_cfg)} for i in installs}
             self.env_ok = gamecfg.env_enabled()
+            self._sync_passphrase()
 
     def set_game_path(self, channel: str, exe: str | None) -> str | None:
         """Pick (or with None, forget) StarCitizen.exe for a channel. Returns an error text or None."""
@@ -355,9 +359,10 @@ class Core:
     def enable_telemetry(self) -> dict:
         """Write user.cfg for every install found, and the user environment variable."""
         result = {"changed": [], "needs_admin": [], "errors": [], "env_howto": None}
+        secret = self._own_passphrase()
         for inst in self.installs:
             try:
-                if gamecfg.apply(inst.user_cfg):
+                if gamecfg.apply(inst.user_cfg, passphrase=secret):
                     result["changed"].append(inst.channel)
             except gamecfg.NeedsAdmin:
                 if gamecfg.apply_elevated(inst.user_cfg):
@@ -466,7 +471,8 @@ class Core:
         except Exception as e:
             self.proto_error = str(e)[:200]
             return
-        self.stream = GameStream(fds, gamecfg.ports_for(inst.user_cfg))
+        self.stream = GameStream(fds, gamecfg.ports_for(inst.user_cfg), get_passphrase=self._passphrases,
+                                 on_accepted=self._passphrase_accepted)
         self.stream.start()
         self.stream_exe = str(inst.exe)
 
@@ -474,6 +480,103 @@ class Core:
         inst = self.current()
         if inst and (self.stream is None or self.stream_exe != str(inst.exe)):
             self._restart_stream()
+
+    # ---------------------------------------------------------------- telemetry passphrase
+
+    def _own_passphrase(self) -> str:
+        """The PC's passphrase: the one kept, else one already in a user.cfg, else a new one."""
+        if not self.passphrase:
+            found = next((p for p in (gamecfg.passphrase_in(i.user_cfg) for i in self.installs) if p and not pp.problem(p)), None)
+            value = found or pp.generate()
+            try:
+                pp.save(value)
+            except OSError as e:
+                log.warning("could not keep the telemetry passphrase: %s", e)
+            self.passphrase = value
+        return self.passphrase
+
+    def _write_passphrase(self, value: str, replace: bool) -> None:
+        """Put the passphrase in each install's user.cfg where telemetry is already switched on.
+        No Windows permission prompt for this: a user.cfg under Program Files is left as it is,
+        and the stream also tries that file's own line (_passphrases). `replace`: also where
+        the file has another one (the member pasted a new passphrase)."""
+        for inst in self.installs:
+            try:
+                if gamecfg.read_cfg(inst.user_cfg).get("server.game.telemetry.enabled") != "1":
+                    continue
+                cur = gamecfg.passphrase_in(inst.user_cfg)
+                if cur == value or (cur and not replace):
+                    continue
+                if gamecfg.set_passphrase(inst.user_cfg, value):
+                    log.info("telemetry passphrase written to %s user.cfg", inst.channel)
+            except gamecfg.NeedsAdmin:
+                pass
+            except Exception as e:
+                log.warning("passphrase in %s user.cfg: %s", inst.channel, e)
+
+    def _sync_passphrase(self) -> None:
+        """After a scan: make sure the PC has a passphrase and that it is in user.cfg."""
+        if not any(gamecfg.read_cfg(i.user_cfg).get("server.game.telemetry.enabled") == "1" for i in self.installs):
+            return
+        self._write_passphrase(self._own_passphrase(), replace=False)
+
+    def _passphrases(self) -> list[str]:
+        """What the stream tries, in order: the one kept, then the chosen install's user.cfg line."""
+        out = [self.passphrase] if self.passphrase else []
+        inst = self.current()
+        cfg = gamecfg.passphrase_in(inst.user_cfg) if inst else None
+        if cfg and cfg not in out:
+            out.append(cfg)
+        return out
+
+    def _passphrase_accepted(self, value: str) -> None:
+        """The game took a passphrase other than the one kept (user.cfg's): keep that one."""
+        if value != self.passphrase:
+            try:
+                pp.save(value)
+            except OSError:
+                pass
+            self.passphrase = value
+
+    def set_passphrase(self, text: str | None) -> str | None:
+        """Keep the passphrase the member pasted, put it in user.cfg, and connect again with it. An error text, or None."""
+        value = pp.clean(text)
+        if not value:
+            return "Paste the passphrase from the game first."
+        if len(value) < 4:
+            return "That is too short to be the game's passphrase."
+        if pp.problem(value):
+            return pp.problem(value)
+        try:
+            pp.save(value)
+        except OSError as e:
+            return f"Could not keep it on this PC: {e}"
+        self.passphrase = value
+        # So the game uses the same one after its next start: the menu's new passphrase lasts only
+        # until then, as the game reads user.cfg at start.
+        self._write_passphrase(value, replace=True)
+        if self.stream:
+            self.stream.retry_now()
+        log.info("telemetry passphrase set")
+        return None
+
+    def clear_passphrase(self) -> None:
+        pp.clear()
+        self.passphrase = None
+        if self.stream:
+            self.stream.retry_now()
+        log.info("telemetry passphrase removed")
+
+    def passphrase_status(self) -> dict:
+        """For the window: whether one is set and what the game said. Never the passphrase itself."""
+        st = self.stream
+        inst = self.current()
+        cfg = gamecfg.passphrase_in(inst.user_cfg) if inst else None
+        return {
+            "set": bool(self.passphrase),
+            "state": st.auth if st else None,          # None, "needed" or "rejected"
+            "in_cfg": bool(cfg) and cfg == self.passphrase,   # the chosen install's user.cfg has it
+        }
 
     # ---------------------------------------------------------------- linking
 
@@ -832,6 +935,7 @@ class Core:
                 "fps": round(self.stream.fps, 1) if self.stream else 0,
                 "port": self.stream.port if self.stream else gamecfg.DEFAULT_PORT,
                 "stream_error": self.stream.error if self.stream else None,
+                "passphrase": self.passphrase_status(),
                 "linked": self.linked,
                 "link": {"code": self.link["code"], "url": self.link["url"]} if self.link else None,
                 "link_error": self.link_error,
