@@ -24,6 +24,14 @@ DEFAULTS = {
     # Ship actions for the Stream Deck: the actions line in each install's user.cfg
     # (gamecfg.set_actions). Off until the member turns it on.
     "ship_actions": False,
+    # The black box (blackbox.py): keeps the last 5 minutes of telemetry in memory and sends
+    # 2 minutes to 7Net when the player dies, goes down or loses the ship. On by default
+    # (Costas, 2026-12-05).
+    "blackbox": True,
+    # Game log events (gamelog.py): deaths, destroyed vehicles, quantum jumps, contracts and
+    # crimes from LIVE's Game.log and the last 30 days of logbackups, for 7Net's evening and
+    # battle reports. On by default (Costas, 2026-12-06).
+    "gamelog": True,
 }
 
 

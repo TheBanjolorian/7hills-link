@@ -1011,9 +1011,11 @@ class Tracker:
 class GameLogFollower:
     """Reads Game.log from the start, then follows it; starts over when the game makes a new one."""
 
-    def __init__(self, path: Path, tracker: Tracker, poll: float = 1.0) -> None:
+    def __init__(self, path: Path, tracker: Tracker, poll: float = 1.0, listeners: list | None = None) -> None:
         self.path = Path(path)
         self.tracker = tracker
+        # Others that read the same lines (the black box, blackbox.py). Each gets every line.
+        self.listeners = list(listeners or [])
         self.poll = poll
         self.error: str | None = None
         self._stop = threading.Event()
@@ -1030,6 +1032,11 @@ class GameLogFollower:
     def _feed(self, line: str) -> None:
         """One line to the tracker. A line it cannot handle must never end this thread:
         the place would then freeze until the client is restarted."""
+        for listen in self.listeners:
+            try:
+                listen(line)
+            except Exception:  # noqa: BLE001
+                pass
         try:
             self.tracker.feed(line)
         except Exception as e:  # noqa: BLE001

@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, api, blueprints, deckfeed, detect, gamecfg, location, protoset, screen, situation, updater, voice
+from . import __version__, api, blackbox, blueprints, deckfeed, detect, gamecfg, gamelog, location, protoset, screen, situation, updater, voice
 from .paths import data_dir
 from .prefs import Prefs, can_autostart
 from .stream import GameStream
@@ -245,26 +245,50 @@ class Core:
             state_path=data_dir() / "blueprints.json", on_error=self._blueprints_error)
         self.blueprints.set_enabled(self.prefs.get("blueprints"))
         self.blueprints.start()
+        # Game log events for 7Net's evening and battle reports (see gamelog.py). Not the same as
+        # self.gamelog, which follows Game.log for the place.
+        self.logevents = gamelog.Watcher(
+            send=self._send_logevents, folder=self._live_folder, ready=lambda: bool(self.token),
+            state_path=data_dir() / "gamelog.json", on_error=self._blueprints_error)
+        self.logevents.set_enabled(self.prefs.get("gamelog"))
+        self.logevents.start()
         # The Stream Deck plugin's feed on 127.0.0.1 (deckfeed.py); started in run().
         self.deck = deckfeed.DeckFeed(self)
         # Voice callouts: what 7Net published, the member's choices, and the player (voice.py).
         # Off until the member turns them on.
         self.callouts = voice.Callouts(token=lambda: self.token)
+        # The black box (blackbox.py): the last minutes of telemetry, sent on death or a lost
+        # ship. Fed from the same loop as the callouts; its markers use the callouts' rules.
+        self.blackbox = blackbox.BlackBox(
+            send=self._send_blackbox, ready=lambda: bool(self.token), queue_dir=data_dir() / "blackbox",
+            published=lambda: self.callouts.published, handle=self._handle)
+        self.blackbox.set_enabled(self.prefs.get("blackbox"))
+        self.blackbox.start()
         self._callout_thread = threading.Thread(target=self._callouts_loop, name="callouts", daemon=True)
 
     def _callouts_loop(self) -> None:
-        """Feeds the voice callouts from the telemetry, apart from the upload loop so a slow
-        upload never delays a warning. Nothing is sent anywhere from here."""
+        """Feeds the voice callouts and the black box from the telemetry, apart from the upload
+        loop so a slow upload never delays a warning. The black box sends only from its own
+        thread, and only when a recording is cut."""
         while not self._stop.wait(CALLOUT_TICK):
             try:
                 self.callouts.sync()
                 stream = self.stream
-                if not self.callouts.on or not stream or not stream.connected:
+                if not stream or not stream.connected:
                     if stream:
                         stream.hear()          # do not save up old events for later
                     continue
+                if not self.callouts.on and not self.blackbox.enabled:
+                    stream.hear()
+                    continue
                 frame, events = stream.hear()
-                self.callouts.feed(frame, events)
+                if self.blackbox.enabled:
+                    try:
+                        self.blackbox.feed(frame, events)
+                    except Exception:
+                        pass                   # the black box must never take the callouts down
+                if self.callouts.on:
+                    self.callouts.feed(frame, events)
             except Exception:
                 pass                           # a callout must never take the client down
 
@@ -357,6 +381,38 @@ class Core:
             raise api.ApiError(0, "This PC is not linked.")
         return api.send_blueprints(token, live, sessions)
 
+    def _handle(self) -> str | None:
+        m = self.member
+        h = m.get("handle") if isinstance(m, dict) else None
+        return h if isinstance(h, str) and h != "Unknown" else None
+
+    def _send_blackbox(self, body: dict) -> dict:
+        token = self.token
+        if not token:
+            raise api.ApiError(0, "This PC is not linked.")
+        try:
+            return api.send_blackbox(token, body)
+        except api.ApiError as e:
+            if refused_key(e):
+                self._lost_key(e)
+            raise
+
+    def set_blackbox(self, on: bool) -> None:
+        """The Black box switch on the main view."""
+        self.prefs.set("blackbox", bool(on))
+        self.blackbox.set_enabled(bool(on))
+
+    def _send_logevents(self, live: bool, sessions: list[dict]) -> dict:
+        token = self.token
+        if not token:
+            raise api.ApiError(0, "This PC is not linked.")
+        return api.send_gamelog(token, live, sessions)
+
+    def set_logevents(self, on: bool) -> None:
+        """The "Share game log events" switch on the main view."""
+        self.prefs.set("gamelog", bool(on))
+        self.logevents.set_enabled(bool(on))
+
     def _blueprints_error(self, e: Exception) -> None:
         if isinstance(e, api.ApiError) and refused_key(e):
             self._lost_key(e)
@@ -408,7 +464,7 @@ class Core:
             self.gamelog = None
         self.tracker.reset()
         if path:
-            self.gamelog = location.GameLogFollower(path, self.tracker)
+            self.gamelog = location.GameLogFollower(path, self.tracker, listeners=[self.blackbox.feed_log_line])
             self.gamelog.start()
 
     def _restart_stream(self) -> None:
@@ -649,6 +705,8 @@ class Core:
             self.gamelog.stop()
         self.screen.stop()
         self.blueprints.stop()
+        self.logevents.stop()
+        self.blackbox.stop()
         self.deck.stop()
         self.callouts.stop()
 
@@ -729,5 +787,7 @@ class Core:
                 "blueprints": {**self.blueprints.status(), "live_found": self._live_folder() is not None},
                 "deck": self.deck.status(),
                 "callouts": self.callouts.status(),
+                "blackbox": self.blackbox.status(),
+                "logevents": {**self.logevents.status(), "live_found": self._live_folder() is not None},
                 "ship_actions_cfg": bool(inst) and gamecfg.actions_on(inst.user_cfg),
             }
