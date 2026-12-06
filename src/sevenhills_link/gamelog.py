@@ -1,7 +1,8 @@
 """Game log events to 7Net: who died, what was destroyed, where people jumped, contracts, crimes.
 
 7Net merges what every member's Link sends, by server (shard) and time, into evening and
-battle reports: the more members send, the fuller the report. 7Net keeps the lines 30 days.
+battle reports: the more members send, the fuller the report. 7Net keeps what it reads from the
+lines in the org's Intel, not the lines themselves.
 
 Only these kinds of line leave the PC, and only from the tag on (no file paths, no IP address):
 
@@ -42,7 +43,7 @@ from typing import Callable
 
 from .log import log
 
-BACKFILL_DAYS = 30       # 7Net keeps 30 days: older files are not read
+BACKFILL_DAYS = 30       # 7Net takes lines from the last 30 days: older files are not read
 LIVE_WAIT = 30.0         # s new lines wait for more before they are sent
 MAX_RAW = 600            # characters of a line that are sent (7Net refuses longer)
 CHUNK_ITEMS = 1000       # per request (7Net takes 3000)
