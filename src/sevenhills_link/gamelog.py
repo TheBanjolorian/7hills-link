@@ -9,7 +9,7 @@ Only these kinds of line leave the PC, and only from the tag on (no file paths, 
     <Vehicle Destroyed>           a vehicle destroyed: owner, driver, reason, credited killer
     OnOwnerRemoved … player       who was aboard a vehicle that was removed
     Port[Body_ItemPort]           the player's own body id (tells their own corpse from others)
-    CSCActorCorpseUtils           a corpse, once per body
+    CSCActorCorpseUtils           a corpse: the first line of each burst (one line per item it held)
     <[ActorState] Dead>           the player died, and in which zone
     <FatalCollision>              a fatal crash, its zone, and whether the player flew
     CSCItemNavigation             quantum target, arrival, route ("from OM-1 to Daymar")
@@ -36,6 +36,7 @@ import json
 import re
 import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
@@ -48,6 +49,7 @@ CHUNK_ITEMS = 1000       # per request (7Net takes 3000)
 REQUEST_GAP = 2.5        # s between requests
 RETRY_AFTER = 60.0       # s to wait after a failed request
 HEAD_BYTES = 256         # start of Game.log, compared to notice that the game made a new one
+CORPSE_GAP = 60.0        # s: a corpse is logged as a burst of lines; the same body later = a new death
 
 MARKS = (
     b"<Join PU>", b"<Vehicle Destroyed>", b"to unblock removal", b"Port[Body_ItemPort]",
@@ -73,16 +75,22 @@ def first_timestamp(line: str) -> str | None:
     return m.group(1) if m else None
 
 
+def _seconds(at: str) -> float:
+    return datetime.strptime(at[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
+
+
 def digest(line: str) -> str:
     return hashlib.sha1(line.rstrip("\r\n").encode("utf-8", errors="replace")).hexdigest()[:20]
 
 
 class Picker:
-    """Decides line by line what is sent. One per log file: it remembers the corpses seen and
-    a notification whose text runs on to the next line (a crime: "… against NAME:")."""
+    """Decides line by line what is sent. One per log file: it remembers when each body last
+    became a corpse, and a notification whose text runs on to the next line (a crime:
+    "… against NAME:"). A player keeps the same body id after a respawn, so the same body can
+    die again later; only the lines of one burst are left out."""
 
     def __init__(self) -> None:
-        self._corpses: set[str] = set()
+        self._corpses: dict[str, float] = {}
         self._open: dict | None = None      # a notification waiting for its next line
 
     def feed(self, line: str) -> list[dict]:
@@ -105,9 +113,13 @@ class Picker:
                 return out      # an item, not a person
         elif "CSCActorCorpseUtils" in line:
             m = _CORPSE.search(line)
-            if not m or m.group(1) in self._corpses:
+            if not m:
                 return out
-            self._corpses.add(m.group(1))
+            t = _seconds(at)
+            last = self._corpses.get(m.group(1))
+            self._corpses[m.group(1)] = t
+            if last is not None and t - last < CORPSE_GAP:
+                return out      # the same burst
         elif "CSCItemNavigation::" in line and not any(k in line for k in NAV_KEEP):
             return out
         body = _TAGS.sub("", _HEAD.sub("", line.rstrip("\r\n"), count=1))

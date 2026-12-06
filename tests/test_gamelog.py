@@ -49,6 +49,13 @@ def test_kept_lines_lose_timestamp_tags_and_address():
     assert all(len(i["k"]) == 20 for i in items)
 
 
+def test_same_body_dies_again_after_a_minute():
+    later = CORPSE.replace("2026-12-05T22:16:25.004Z", "2026-12-05T22:16:40.000Z")
+    much_later = CORPSE.replace("2026-12-05T22:16:25.004Z", "2026-12-05T22:43:51.000Z")
+    items = pick(CORPSE + later + much_later)
+    assert [i["at"] for i in items] == [T, "2026-12-05T22:43:51.000Z"]
+
+
 def test_aboard_only_people_and_corpse_once():
     items = pick(ABOARD + ELEVATOR + ITEM + CORPSE + CORPSE)
     assert len(items) == 2
