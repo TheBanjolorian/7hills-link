@@ -132,6 +132,9 @@ class JsApi:
         if str(key) == "blackbox":
             self._core.set_blackbox(bool(value))
             return self.status()
+        if str(key) == "gamelog":
+            self._core.set_logevents(bool(value))
+            return self.status()
         if str(key) == "deck_feed":
             return self.set_deck(value)
         if str(key) == "ship_actions":

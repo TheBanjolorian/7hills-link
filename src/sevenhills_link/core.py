@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, api, blackbox, blueprints, deckfeed, detect, gamecfg, location, protoset, screen, situation, updater, voice
+from . import __version__, api, blackbox, blueprints, deckfeed, detect, gamecfg, gamelog, location, protoset, screen, situation, updater, voice
 from .paths import data_dir
 from .prefs import Prefs, can_autostart
 from .stream import GameStream
@@ -245,6 +245,13 @@ class Core:
             state_path=data_dir() / "blueprints.json", on_error=self._blueprints_error)
         self.blueprints.set_enabled(self.prefs.get("blueprints"))
         self.blueprints.start()
+        # Game log events for 7Net's evening and battle reports (see gamelog.py). Not the same as
+        # self.gamelog, which follows Game.log for the place.
+        self.logevents = gamelog.Watcher(
+            send=self._send_logevents, folder=self._live_folder, ready=lambda: bool(self.token),
+            state_path=data_dir() / "gamelog.json", on_error=self._blueprints_error)
+        self.logevents.set_enabled(self.prefs.get("gamelog"))
+        self.logevents.start()
         # The Stream Deck plugin's feed on 127.0.0.1 (deckfeed.py); started in run().
         self.deck = deckfeed.DeckFeed(self)
         # Voice callouts: what 7Net published, the member's choices, and the player (voice.py).
@@ -394,6 +401,17 @@ class Core:
         """The Black box switch on the main view."""
         self.prefs.set("blackbox", bool(on))
         self.blackbox.set_enabled(bool(on))
+
+    def _send_logevents(self, live: bool, sessions: list[dict]) -> dict:
+        token = self.token
+        if not token:
+            raise api.ApiError(0, "This PC is not linked.")
+        return api.send_gamelog(token, live, sessions)
+
+    def set_logevents(self, on: bool) -> None:
+        """The "Share game log events" switch on the main view."""
+        self.prefs.set("gamelog", bool(on))
+        self.logevents.set_enabled(bool(on))
 
     def _blueprints_error(self, e: Exception) -> None:
         if isinstance(e, api.ApiError) and refused_key(e):
@@ -687,6 +705,7 @@ class Core:
             self.gamelog.stop()
         self.screen.stop()
         self.blueprints.stop()
+        self.logevents.stop()
         self.blackbox.stop()
         self.deck.stop()
         self.callouts.stop()
@@ -769,5 +788,6 @@ class Core:
                 "deck": self.deck.status(),
                 "callouts": self.callouts.status(),
                 "blackbox": self.blackbox.status(),
+                "logevents": {**self.logevents.status(), "live_found": self._live_folder() is not None},
                 "ship_actions_cfg": bool(inst) and gamecfg.actions_on(inst.user_cfg),
             }

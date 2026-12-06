@@ -122,6 +122,12 @@ def send_blueprints(token: str, live: bool, sessions: list[dict]) -> dict:
     return _call("POST", "/api/link/blueprints", body, token=token, timeout=30)
 
 
+def send_gamelog(token: str, live: bool, sessions: list[dict]) -> dict:
+    """Game log events (gamelog.py): sessions [{"started", "items": [{"at", "raw", "k"}]}]."""
+    body = {"client_version": __version__, "live": bool(live), "sessions": sessions}
+    return _call("POST", "/api/link/gamelog", body, token=token, timeout=45)
+
+
 def send_blackbox(token: str, body: dict) -> dict:
     """One black box recording: {"v": 1, "data": base64 of the gzipped JSON} (blackbox.py)."""
     return _call("POST", "/api/link/blackbox", body, token=token, timeout=30)
