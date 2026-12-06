@@ -14,7 +14,9 @@ VD = (f"<{T}> [Notice] <Vehicle Destroyed> Vehicle 'ANVL_Paladin_967804072736' [
       "(owner player [204100504470], driver [204100504470]) destroyed: reason [SelfDestruct] level [0] -> [2] flags [2022] "
       "killer 'PilotOne' [204000000001] authority [0] [Team_CGP4][Vehicle]\n")
 ABOARD = (f"<{T}> [Notice] <CEntity::OnOwnerRemoved - unblock removal> Moving zone hosted child id = 204821712062 "
-          "name = PilotTwo to unblock removal of parent id = 971097377283 name = RSI_Perseus_971097377283 [Team_EntitySystemTech]\n")
+          "name = PilotTwo to unblock removal of parent id = 971097377283 name = RSI_Perseus_971097377283 into zone host id = 1 name = OOC_Stanton_2b_Daymar [Team_EntitySystemTech]\n")
+ELEVATOR = (f"<{T}> [Notice] <CEntity::OnOwnerRemoved - unblock removal> Moving zone hosted child id = 204821712062 "
+            "name = PilotTwo to unblock removal of parent id = 971097377283 name = StreamingSOC_elev_util into zone host id = 2 name = rs_ext [Team_EntitySystemTech]\n")
 ITEM = (f"<{T}> [Notice] <CEntity::OnOwnerRemoved - Item> Force detaching ITEM id = 972730790619 name = "
         "AEGS_Sabre_SeatAccess_972730790619 to unblock removal of parent id = 972730796150 name = X_972730796150 [Team_EntitySystemTech]\n")
 CORPSE = (f"<{T}> [Notice] <Adding non kept item [CSCActorCorpseUtils::PopulateItemPortForItemRecoveryEntitlement]> "
@@ -48,7 +50,7 @@ def test_kept_lines_lose_timestamp_tags_and_address():
 
 
 def test_aboard_only_people_and_corpse_once():
-    items = pick(ABOARD + ITEM + CORPSE + CORPSE)
+    items = pick(ABOARD + ELEVATOR + ITEM + CORPSE + CORPSE)
     assert len(items) == 2
     assert "PilotTwo" in items[0]["raw"]
     assert "CSCActorCorpseUtils" in items[1]["raw"]

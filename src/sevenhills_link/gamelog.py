@@ -55,12 +55,15 @@ MARKS = (
     b"<RequestLocationInventory>", b"<EndMission>", b"Added notification",
 )
 # Navigation lines worth sending; the rest of CSCItemNavigation is fuel and routing noise.
-NAV_KEEP = ("OnPlayerSelectedQuantumTarget", "OnQuantumDriveArrived", "ProcessNextNodeForRouteRecursive", "CalculateRoute")
+NAV_KEEP = ("selected point", "Arrived at Final Destination", "routing from", "Projected Start Location")
 
 _TS = re.compile(r"^<(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)>")
 _HEAD = re.compile(r"^<[^>]+>\s*(?:\[[A-Za-z]+\]\s*)?")
 _TAGS = re.compile(r"(?:\s*\[Team_[^\]]*\](?:\[[^\]]*\])*)\s*$")
-_ABOARD = re.compile(r"name = ([A-Za-z0-9_\-]+) to unblock removal of parent")
+# A person moved out of a vehicle that is being removed (destroyed): "child … name = <handle> to
+# unblock removal of parent … name = <Ship_id> into zone host … name = <zone>". Elevators and the
+# player's own attachments use the same tag and are left out.
+_ABOARD = re.compile(r"Moving zone hosted child id = \d+ name = ([A-Za-z0-9_\-]+) to unblock removal of parent id = \d+ name = [A-Z]{3,5}_[A-Za-z0-9_]+_\d{9,}\b")
 _CORPSE = re.compile(r"Item 'body_[A-Za-z0-9_]*?_(\d+) - Class")
 _ITEM_NAME = re.compile(r"_\d{9,}$")
 
