@@ -110,6 +110,11 @@ want (Settings, Voice callouts).
 - Your rank decides what you may use (the org's admins set it on 7Net); what it may not is
   greyed out in the window and refused by 7Net.
 
+15. **The Edge window** (from v0.17.0): Settings → *Edge screen* → *Open* (or the tray menu) opens www.7hills.space/edge in a window of its own, full screen on a wide touch screen such as the Corsair Xeneon Edge (the widest screen of at least 3:1; without one it opens as a normal window). Six tabs: Flight, On foot, Crew, Nav, Map and Reach. *Open when 7Hills Link starts* opens it every time. Sign in to 7Net once in that window; the window keeps you signed in (cookies and site storage under `%LOCALAPPDATA%\7HillsLink\webview`). The page gets three calls from the app (see [`edgewin.py`](src/sevenhills_link/edgewin.py)):
+    - the game's newest frame, read about ten times a second straight from this PC (without the aUEC balance), so the page does not wait for 7Net's copy;
+    - whether the game is connected and the ship buttons may be pressed;
+    - one of nine ship buttons: gear, VTOL, lights, NAV/SCM, quantum, flight ready, power, ATC and emergency exit. 7Hills Link sends them to the game with `TriggerGameAction`, only these nine, only with *Ship actions* on (Settings → Stream Deck), only from a seat that may fly the ship (the same rule as the Stream Deck plugin) and only while the window shows a page on www.7hills.space. A tap repeated within a quarter second counts once.
+
 ## Updates
 
 From v0.4.0 the client checks this repository's latest release at start and every 6 hours, downloads a newer `7HillsLink.exe` and checks its SHA-256 against the release. It installs by itself when the game is not running (you can switch that off under Settings and press *Restart now* instead). The client starts the downloaded exe as the installer and closes; the new exe copies itself over the old one (kept as `7HillsLink.old.exe`), starts, and puts the old one back if it does not start within 20 seconds. The steps are logged in `%LOCALAPPDATA%\7HillsLink\update\update.log`. v0.4.0 to v0.4.3 may not update themselves; install v0.4.4 or later by hand once. Keep the exe in a folder you can write to, such as Downloads or Desktop.
@@ -117,7 +122,7 @@ From v0.4.0 the client checks this repository's latest release at start and ever
 ## What it does not do
 
 - It does not read game memory, inject anything, or touch Easy Anti-Cheat. It only uses the telemetry server the game itself provides.
-- It does not send commands to the game (yet).
+- It sends nothing to the game except the nine Edge window buttons (15), and those only when you press one.
 - Live data on 7Net is deleted after 24 hours. Org Command sees what you choose: *Off*, *Online only* (default: your name and "in game") or *Full* (ship, seat, status, health and vitals, and where you are). The aUEC balance is removed before anything is uploaded (from v0.6.1).
 
 ## Run from source

@@ -12,6 +12,23 @@ from . import passphrase as pp
 from .protoset import SERVICE
 
 METHOD = f"/{SERVICE}/TelemetryStream"
+ACTION_METHOD = f"/{SERVICE}/TriggerGameAction"
+
+
+# The answers seen so far (docs/TELEMETRY.md); the longest first, so MAP_INACTIVE is not read as INACTIVE.
+ACTION_STATUSES = ("MAP_INACTIVE", "FILTERED", "FAILED", "OK")
+
+
+def action_result(reply: dict) -> dict:
+    """The game's TriggerGameAction reply as {"ok", "status", "error"}. The status is an enum
+    (…_STATUS_OK, …_FILTERED, …); only OK means the game took it."""
+    raw = ""
+    for k, v in (reply or {}).items():
+        if "status" in k or "result" in k:
+            raw = str(v)
+            break
+    status = next((k for k in ACTION_STATUSES if raw == k or raw.endswith("_" + k)), raw) or "UNKNOWN"
+    return {"ok": status == "OK", "status": status, "error": None}
 
 # The game says no to the passphrase (or to none). Wait for a new one instead of knocking every
 # 3 seconds; try again now and then in case the game was restarted with the check off.
@@ -39,12 +56,23 @@ class GameStream:
             pool.Add(f)
         self._req = message_factory.GetMessageClass(pool.FindMessageTypeByName("sc.game.telemetry.v1.TelemetryStreamRequest"))
         self._resp = message_factory.GetMessageClass(pool.FindMessageTypeByName("sc.game.telemetry.v1.TelemetryStreamResponse"))
+        # TriggerGameAction (5.0 and later; absent from older builds): its message types come
+        # from the service as this exe describes it, so the field names are the build's own.
+        self._act_req = self._act_resp = None
+        try:
+            m = pool.FindServiceByName(SERVICE).FindMethodByName("TriggerGameAction")
+            if m is not None:
+                self._act_req = message_factory.GetMessageClass(m.input_type)
+                self._act_resp = message_factory.GetMessageClass(m.output_type)
+        except Exception:
+            pass
         # get_passphrase() gives one passphrase or a list to try in order (passphrase.py): the one
         # Link keeps and the one in this install's user.cfg, which the game used if it started
         # after that line was written. on_accepted(p) hears which one the game took.
         self.get_passphrase = get_passphrase or (lambda: None)
         self.on_accepted = on_accepted
         self._try = 0
+        self._secret: str | None = None     # the passphrase the game took for the stream
         # "needed": the game refused and no passphrase is set. "rejected": it refused the one set.
         self.auth: str | None = None
         self._wake = threading.Event()
@@ -84,6 +112,11 @@ class GameStream:
         with self._lock:
             return self._frame
 
+    def peek_with_time(self) -> tuple[dict | None, float, list[str]]:
+        """The latest frame and when it arrived, leaving the game events where they are."""
+        with self._lock:
+            return self._frame, self._frame_at, []
+
     def hear(self) -> tuple[dict | None, list[str]]:
         """The latest frame and the game events since the last hear(), for the voice callouts.
         Its own list: the uploader's events (take) are left alone."""
@@ -96,6 +129,38 @@ class GameStream:
         with self._lock:
             ev, self._events = self._events, []
             return self._frame, self._frame_at, ev
+
+    def can_trigger(self) -> bool:
+        return self._act_req is not None
+
+    def trigger(self, action: str, hold_ms: int = 0, timeout: float = 2.0) -> dict:
+        """Send one game action (TriggerGameAction) to this PC's game, on the port and with the
+        passphrase the stream uses. Returns {"ok", "status", "error"}; "status" is the game's
+        answer without its prefix (OK, FILTERED, MAP_INACTIVE, FAILED, ...)."""
+        if self._act_req is None:
+            return {"ok": False, "status": "UNSUPPORTED", "error": "This game build has no game actions"}
+        if not self.connected:
+            return {"ok": False, "status": "NOT_CONNECTED", "error": "The game is not sending telemetry"}
+        req = self._act_req()
+        fields = {f.name for f in req.DESCRIPTOR.fields}
+        if "action_name" not in fields:
+            return {"ok": False, "status": "UNSUPPORTED", "error": "Unknown action message"}
+        req.action_name = action
+        if hold_ms and "hold_ms" in fields:
+            req.hold_ms = int(hold_ms)
+        channel = grpc.insecure_channel(f"127.0.0.1:{self.port}")
+        try:
+            call = channel.unary_unary(ACTION_METHOD, request_serializer=lambda m: m.SerializeToString(),
+                                       response_deserializer=self._act_resp.FromString)
+            reply = to_dict(call(req, metadata=pp.metadata(self._secret), timeout=timeout))
+        except grpc.RpcError as e:
+            code = e.code().name if hasattr(e, "code") else "ERROR"
+            return {"ok": False, "status": code, "error": "The game refused the action" if code in AUTH_CODES else "The game did not answer"}
+        except Exception as e:  # never let a button press break anything
+            return {"ok": False, "status": "ERROR", "error": str(e)[:120]}
+        finally:
+            channel.close()
+        return action_result(reply)
 
     def _run(self) -> None:
         while not self._stop.is_set():
@@ -122,6 +187,8 @@ class GameStream:
                         del self._events[:-100]
                         self._heard.extend(events[:20])
                         del self._heard[:-100]
+                    if not got_frame:
+                        self._secret = secret
                     if not got_frame and secret and self.on_accepted:
                         try:
                             self.on_accepted(secret)

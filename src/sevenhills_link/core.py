@@ -420,7 +420,8 @@ class Core:
 
     def set_ship_actions(self, on: bool) -> dict:
         """Settings → Stream Deck → Ship actions: the actions line in every install's user.cfg.
-        7Hills Link never sends actions itself; this only lets the plugin do it (5.0 and later)."""
+        It lets the Stream Deck plugin send them, and 7Hills Link itself for the nine buttons on
+        the Edge window (edgewin.py) (5.0 and later)."""
         result = {"changed": [], "needs_admin": [], "errors": []}
         if on and not self.may("ship_actions"):
             result["errors"].append("Not available for your rank")

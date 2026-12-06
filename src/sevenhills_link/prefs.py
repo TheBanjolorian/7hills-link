@@ -24,6 +24,9 @@ DEFAULTS = {
     # Ship actions for the Stream Deck: the actions line in each install's user.cfg
     # (gamecfg.set_actions). Off until the member turns it on.
     "ship_actions": False,
+    # Open www.7hills.space/edge full-screen on the wide touch screen (Corsair Xeneon Edge) when
+    # 7Hills Link starts (edgewin.py). Off until the member turns it on.
+    "edge_window": False,
 }
 
 

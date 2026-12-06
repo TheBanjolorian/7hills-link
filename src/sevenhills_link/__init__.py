@@ -1,3 +1,3 @@
 """7Hills Link: sends Star Citizen's local game telemetry to 7Net (www.7hills.space)."""
 
-__version__ = "0.16.0"
+__version__ = "0.17.0"

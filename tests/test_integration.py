@@ -157,3 +157,57 @@ def test_stream_falls_back_to_the_port_that_answers():
     finally:
         s.stop()
         game.stop(0)
+
+
+def test_trigger_game_action_reaches_the_game():
+    """The Edge window's buttons (edgewin.py): TriggerGameAction on the stream's port, the game's answer read back."""
+    fds = _fds()
+    f = fds.file[0]
+    rq = f.message_type.add(name="TriggerGameActionRequest")
+    rq.field.add(name="action_name", number=1, type=9, label=1)
+    rq.field.add(name="hold_ms", number=2, type=13, label=1)
+    en = f.enum_type.add(name="TriggerGameActionStatus")
+    for i, n in enumerate(["TRIGGER_GAME_ACTION_STATUS_UNSPECIFIED", "TRIGGER_GAME_ACTION_STATUS_OK", "TRIGGER_GAME_ACTION_STATUS_FILTERED"]):
+        en.value.add(name=n, number=i)
+    rs = f.message_type.add(name="TriggerGameActionResponse")
+    rs.field.add(name="status", number=1, type=14, label=1, type_name=".sc.game.telemetry.v1.TriggerGameActionStatus")
+    f.service[0].method.add(name="TriggerGameAction", input_type=".sc.game.telemetry.v1.TriggerGameActionRequest", output_type=".sc.game.telemetry.v1.TriggerGameActionResponse")
+
+    pool = descriptor_pool.DescriptorPool()
+    pool.Add(f)
+    Req = message_factory.GetMessageClass(pool.FindMessageTypeByName("sc.game.telemetry.v1.TriggerGameActionRequest"))
+    Resp = message_factory.GetMessageClass(pool.FindMessageTypeByName("sc.game.telemetry.v1.TriggerGameActionResponse"))
+    StreamResp = message_factory.GetMessageClass(pool.FindMessageTypeByName("sc.game.telemetry.v1.TelemetryStreamResponse"))
+    got = []
+
+    def stream(req, ctx):
+        for i in range(10_000):
+            yield StreamResp(speed=float(i))
+            time.sleep(0.02)
+
+    def trigger(req, ctx):
+        got.append((req.action_name, req.hold_ms))
+        return Resp(status=2 if req.action_name == "v_vtol_toggle" else 1)
+
+    srv = grpc.server(futures.ThreadPoolExecutor(4))
+    srv.add_generic_rpc_handlers([grpc.method_handlers_generic_handler("sc.game.telemetry.v1.GameTelemetryService", {
+        "TelemetryStream": grpc.unary_stream_rpc_method_handler(stream, request_deserializer=lambda b: b, response_serializer=lambda m: m.SerializeToString()),
+        "TriggerGameAction": grpc.unary_unary_rpc_method_handler(trigger, request_deserializer=Req.FromString, response_serializer=lambda m: m.SerializeToString()),
+    })])
+    port = srv.add_insecure_port("127.0.0.1:0")
+    srv.start()
+    s = GameStream(fds, port)
+    s.start()
+    try:
+        for _ in range(100):
+            if s.connected:
+                break
+            time.sleep(0.1)
+        assert s.can_trigger()
+        assert s.trigger("v_toggle_landing_system") == {"ok": True, "status": "OK", "error": None}
+        r = s.trigger("v_vtol_toggle", 300)
+        assert r["ok"] is False and r["status"] == "FILTERED"
+        assert got == [("v_toggle_landing_system", 0), ("v_vtol_toggle", 300)]
+    finally:
+        s.stop()
+        srv.stop(0)

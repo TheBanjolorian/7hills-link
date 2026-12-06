@@ -266,6 +266,13 @@
       <div class="srow"><div class="grow"><div>Ship view</div><div class="dim" style="font-size:12px">While you are in a party, the ship you sit in (or walk around in) is fetched from 7Net once a second: the same crew and ship your party sees on 7hills.space. Not in a party: your own data only.</div></div></div>
     </div>
 
+    <div class="sec" id="secEdge">
+      <div class="label" style="margin-bottom:6px">Edge screen</div>
+      <div class="srow"><div class="grow"><div>Edge window</div><div class="dim" style="font-size:12px">Opens www.7hills.space/edge full screen on a wide touch screen beside the game, such as the Corsair Xeneon Edge: Flight, On foot, Crew, Nav, Map and Reach. Game data comes straight from this PC, ten times a second. Sign in once in the window; it stays signed in.</div><div class="dim mono" style="margin-top:6px" id="edgeWhere"></div></div><button class="btn small" id="edgeBtn" onclick="call(S && S.edge && S.edge.open ? 'close_edge' : 'open_edge')">Open</button></div>
+      <div class="srow"><div class="grow"><div>Open when 7Hills Link starts</div></div><button class="switch" id="prefEdge" onclick="togglePref('edge_window')" aria-label="Open the Edge window when 7Hills Link starts"><span></span></button></div>
+      <div class="srow"><div class="grow"><div>Ship buttons</div><div class="dim" style="font-size:12px">Gear, VTOL, lights, NAV/SCM, quantum, flight ready, power, ATC and emergency exit on the Flight tab. They need Ship actions on (Stream Deck, above) and a seat that flies the ship. Only these nine, and only for a page on www.7hills.space.</div></div></div>
+    </div>
+
     <div class="sec" id="secUpdates">
       <div class="label" style="margin-bottom:6px">Updates</div>
       <div class="srow"><div class="grow"><div>Install automatically</div><div class="dim" style="font-size:12px">Only when the game is not running</div></div><button class="switch" id="prefAuto" onclick="call('set_auto_update', !(S && S.update && S.update.auto))" aria-label="Install updates automatically"><span></span></button></div>
@@ -527,6 +534,13 @@
     const r = await api('set_ship_actions', !(S && S.ship_actions_cfg))
     if (r) { render(r.status); if (r.result.errors.length) $('actErr').textContent = r.result.errors.join(' · ') }
   }
+  // The Edge window (edgewin.py).
+  function paintEdge(s) {
+    const e = s.edge || {}, pr = s.prefs || {}
+    setSwitch('prefEdge', !!pr.edge_window)
+    $('edgeBtn').textContent = e.open ? 'Close' : 'Open'
+    $('edgeWhere').textContent = e.error ? 'Could not open: ' + e.error : e.open ? (e.screen_found ? 'Open, full screen on the wide screen' : 'Open as a normal window: no 32:9 screen found') : ''
+  }
   function togglePref(key) { call('set_pref', key, !(S && S.prefs && S.prefs[key])) }
   const setSwitch = (id, on) => $(id).classList.toggle('on', !!on)
   async function checkNow() { $('checkBtn').disabled = true; $('updInfo').textContent = 'Checking…'; try { await call('check_updates') } finally { $('checkBtn').disabled = false } }
@@ -709,6 +723,7 @@
 
     paintBlueprints(s)
     paintDeck(s)
+    paintEdge(s)
     paintCallouts(s)
     paintAccess(s)
     const pr = s.prefs || {}

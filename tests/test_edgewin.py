@@ -1,0 +1,100 @@
+"""The Edge window's bridge (edgewin.py): which page may call it, which actions it sends, and when."""
+
+import time
+from types import SimpleNamespace
+
+from sevenhills_link import edgewin
+from sevenhills_link.stream import action_result
+
+
+class FakeStream:
+    connected = True
+
+    def __init__(self):
+        self.sent = []
+        self.frame = {"actor": {"state": {"locomotion": "ACTOR_LOCOMOTION_STATE_SEATED", "uec_balance": 99}}}
+
+    def can_trigger(self):
+        return True
+
+    def peek_with_time(self):
+        return self.frame, time.time() - 0.05, []
+
+    def trigger(self, action, hold_ms=0):
+        self.sent.append((action, hold_ms))
+        return {"ok": True, "status": "OK", "error": None}
+
+
+class FakeCore:
+    def __init__(self, actions=True, rank=True, seat=True):
+        self.stream = FakeStream()
+        self.prefs = SimpleNamespace(get=lambda k: {"ship_actions": actions}.get(k, False))
+        self._rank, self._seat = rank, seat
+
+    def may(self, what):
+        return self._rank
+
+    def ship_actions_ok(self):
+        return self._seat
+
+
+def api(url="https://www.7hills.space/edge", **kw):
+    core = FakeCore(**kw)
+    return edgewin.EdgeApi(core, lambda: url), core
+
+
+def test_only_www_7hills_space():
+    assert edgewin.from_site("https://www.7hills.space/edge")
+    assert edgewin.from_site("https://www.7hills.space")
+    assert not edgewin.from_site("https://www.7hills.space.evil.example/edge")
+    assert not edgewin.from_site("http://www.7hills.space/edge")
+    assert not edgewin.from_site("https://discord.com/oauth2/authorize")
+    a, core = api("https://discord.com/login")
+    assert a.edge_frame() is None and a.edge_status() is None
+    assert a.edge_action("v_lights")["ok"] is False and core.stream.sent == []
+
+
+def test_frame_keeps_the_balance_on_the_pc():
+    a, _ = api()
+    r = a.edge_frame()
+    assert "uec_balance" not in r["frame"]["actor"]["state"]
+    assert 0 <= r["age"] < 1
+
+
+def test_only_the_nine_buttons():
+    a, core = api()
+    assert a.edge_action("v_self_destruct")["status"] == "REFUSED"
+    assert a.edge_action("v_eject")["status"] == "REFUSED"
+    assert a.edge_action("v_toggle_landing_system")["ok"] is True
+    assert core.stream.sent == [("v_toggle_landing_system", 0)]
+    assert len(edgewin.ALLOWED_ACTIONS) == 9
+
+
+def test_needs_ship_actions_rank_and_seat():
+    for kw, text in [({"actions": False}, "Ship actions"), ({"rank": False}, "rank"), ({"seat": False}, "seat")]:
+        a, core = api(**kw)
+        r = a.edge_action("v_lights")
+        assert r["ok"] is False and text in r["error"] and core.stream.sent == []
+        assert a.edge_status()["seat_ok"] is False
+
+
+def test_double_tap_is_one_press():
+    a, core = api()
+    a.edge_action("v_lights")
+    a.edge_action("v_lights")
+    assert len(core.stream.sent) == 1
+
+
+def test_pick_screen():
+    S = lambda w, h: SimpleNamespace(width=w, height=h, x=0, y=0)
+    main, edge = S(2560, 1440), S(2560, 720)
+    assert edgewin.pick_screen([main, edge]) is edge
+    assert edgewin.pick_screen([main, S(1920, 1080)]) is None
+    assert edgewin.pick_screen([main, S(3440, 1440)]) is None
+
+
+def test_game_answers():
+    assert action_result({"status": "TRIGGER_GAME_ACTION_STATUS_OK"})["ok"] is True
+    assert action_result({"status": "TRIGGER_GAME_ACTION_STATUS_MAP_INACTIVE"})["status"] == "MAP_INACTIVE"
+    assert action_result({"status": "FILTERED"})["ok"] is False
+    assert action_result({})["status"] == "UNKNOWN"
