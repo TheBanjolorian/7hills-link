@@ -181,6 +181,21 @@ def get_voice_token(token: str, net: str) -> dict:
     return _call("POST", "/api/voice/token", {"net": net}, token=token, timeout=8)
 
 
+def get_voice_people(token: str) -> dict:
+    """The People panel: members with Link, voice online, Do not disturb, blocks, own groups."""
+    return _call("GET", "/api/voice/people", token=token, timeout=8)
+
+
+def voice_groups(token: str, method: str, body: dict) -> dict:
+    """Own voice groups: POST make, PATCH change (owner), DELETE delete (owner) or leave."""
+    return _call(method, "/api/voice/groups", body, token=token, timeout=8)
+
+
+def voice_me(token: str, body: dict) -> dict:
+    """Do not disturb and blocks: {dnd} | {block: id} | {unblock: id}."""
+    return _call("POST", "/api/voice/me", body, token=token, timeout=8)
+
+
 # ------------------------------------------------------------------ device key
 
 def _key_file():

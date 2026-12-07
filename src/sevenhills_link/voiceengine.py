@@ -664,6 +664,7 @@ class Engine:
             "nets": {nid: {
                 "state": n.state, "error": n.error, "people": n.people, "me": n.talk_on, "can_talk": n.can_talk,
                 "talking": sorted(set(n.talking.values())), "version": n.version,
+                "talking_ids": {i: nm for i, nm in n.talking.items()},
             } for nid, n in self.nets.items()},
         }
 

@@ -112,6 +112,7 @@
   .tag2 { display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; font: 700 12px "Barlow Condensed", sans-serif; flex: none; }
   .vgrid { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
   .vnets { flex: 1 1 470px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  #vList { container: nets / inline-size; display: flex; flex-direction: column; gap: 6px; }
   .vgroup { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--mute); font-weight: 600; padding: 6px 2px 0; }
   .vrow { display: grid; grid-template-columns: 30px minmax(0, 1fr) 110px 112px 84px 76px 40px; gap: 10px; align-items: center; border: 1px solid #222; border-radius: 10px; background: #111; padding: 8px 12px; }
   .vrow.me { border-color: var(--gold); background: rgba(240,180,67,.07); }
@@ -137,6 +138,32 @@
   .ear button:disabled { opacity: .4; cursor: default; }
   .badge2 { font: 500 10px Barlow, sans-serif; background: rgba(240,180,67,.14); color: var(--gold); border-radius: 4px; padding: 1px 6px; }
   .badge2.new { background: rgba(93,202,165,.14); color: var(--ok); }
+  /* Beside the People and Audio column the list is narrow: what is happening goes under the name. */
+  @container nets (max-width: 620px) {
+    .vrow { grid-template-columns: 30px minmax(0, 1fr) auto 64px auto 40px; row-gap: 0; }
+    .vrow > :nth-child(1) { grid-row: 1 / 3; }
+    .vrow > :nth-child(2) { grid-column: 2; grid-row: 1; }
+    .vrow > :nth-child(3) { grid-column: 2; grid-row: 2; font-size: 11.5px; }
+    .vrow > :nth-child(n+4) { grid-row: 1 / 3; }
+    .vrow > :nth-child(4) { grid-column: 3; } .vrow > :nth-child(5) { grid-column: 4; }
+    .vrow > :nth-child(6) { grid-column: 5; } .vrow > :nth-child(7) { grid-column: 6; }
+    .vrow input[type=range] { width: 64px; }
+  }
+  .vside { flex: 0 1 300px; min-width: 260px; display: flex; flex-direction: column; gap: 16px; }
+  .vside .apanel { flex: none; min-width: 0; }
+  .ppanel { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .ppanel input { background: #141414; color: var(--text); border: 1px solid #2A2A2A; border-radius: 6px; padding: 7px 10px; font: 13px Barlow, sans-serif; }
+  .plist { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-y: auto; }
+  .prow { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+  .prow:hover { background: #161616; }
+  .prow.on { background: rgba(240,180,67,.1); }
+  .prow.off { opacity: .45; cursor: default; }
+  .prow .tickbox { width: 15px; height: 15px; border: 1px solid #444; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; color: var(--gold); font-size: 11px; flex: none; }
+  .prow .pdot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .prow .pname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prow .psub { font-size: 11px; color: var(--mute, #888); white-space: nowrap; }
+  .prow .link { font-size: 11px; }
+  .btn.grey { color: #aaa; border-color: #333; }
   .apanel { flex: 0 1 300px; min-width: 260px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
   .apanel select { width: 100%; background: #141414; color: var(--text); border: 1px solid #2A2A2A; border-radius: 6px; padding: 7px 10px; font: 13px Barlow, sans-serif; }
   .mixrow { display: grid; grid-template-columns: 68px minmax(0, 1fr) 34px; gap: 8px; align-items: center; font-size: 13px; }
@@ -336,6 +363,25 @@
           <div class="err" id="vErr"></div>
         </section>
 
+        <div class="vside">
+        <aside class="card ppanel" aria-labelledby="vPeopleH">
+          <div class="row" style="gap:8px">
+            <h2 class="display" id="vPeopleH" style="font-size:18px;flex:1">People</h2>
+            <span class="mute" style="font-size:12px">Do not disturb</span>
+            <button class="switch" id="vDnd" onclick="voiceDnd()" aria-label="Do not disturb"><span></span></button>
+          </div>
+          <input id="vSearch" type="search" placeholder="Search members" aria-label="Search members" oninput="paintPeople(true)">
+          <div id="vPeople" class="plist" role="list" aria-label="Members with 7Hills Link"></div>
+          <input id="vGroupName" placeholder="Name for a new group of the ticked people" aria-label="New group name" maxlength="40">
+          <div class="row" style="gap:6px">
+            <button type="button" class="btn outline small" style="flex:1" onclick="saveGroup()">Save as group</button>
+            <button type="button" class="btn outline small grey" onclick="call('voice_tick_only', [])">Clear</button>
+          </div>
+          <div class="err" id="vPeopleErr" style="margin:0"></div>
+          <div class="label" id="vGroupsH">Your groups</div>
+          <div id="vGroups" class="plist" style="max-height:none"></div>
+          <div class="mute" style="font-size:11.5px">Hold Direct to talk to the ones ticked. With none ticked it replies to whoever called you last. Right-click a name to block.</div>
+        </aside>
         <aside class="card apanel" aria-labelledby="vAudioH">
           <div class="row" style="gap:8px">
             <h2 class="display" id="vAudioH" style="font-size:18px;flex:1">Audio</h2>
@@ -366,6 +412,7 @@
             <div class="arow"><label class="grow" for="vRelease">Release delay</label><input type="range" id="vRelease" min="0" max="500" step="10" style="width:90px" oninput="$('vReleasePct').textContent = this.value + ' ms'" onchange="call('voice_option', 'release_ms', this.value)"><span class="mono" id="vReleasePct" style="min-width:46px;text-align:right"></span></div>
           </div>
         </aside>
+        </div>
       </div>
       <div class="mono" id="vFoot" style="display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding-top:10px"></div>
     </div>
@@ -798,6 +845,8 @@
     event_squad: '<path d="M12 3l8 4v6c0 4-3.5 7-8 8-4.5-1-8-4-8-8V7z"/>',
     command: '<path d="M4 21V4M4 4h12l-2 4 2 4H4"/>',
     squadron_leads: '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/>',
+    direct: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    group: '<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2 20a6 6 0 0 1 12 0M10 20a6 6 0 0 1 12 0"/>',
   }
   const BARS = '<svg class="bars" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>'
   const okColor = c => /^#[0-9a-fA-F]{6}$/.test(String(c || '')) ? c : null
@@ -824,7 +873,8 @@
     const badges = (roleWord ? ' <span class="badge2">' + esc(roleWord) + '</span>' : '') +
       (n.home ? ' <svg width="13" height="13" viewBox="0 0 24 24" fill="#F0B443" role="img" aria-label="Home squadron"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21.1l1.4-7L2 9.3l7-.8z"/></svg>' : '') +
       (n.muted ? ' <span class="badge2" style="background:rgba(226,75,74,.14);color:var(--crit)">muted</span>' : '')
-    const sub = [n.type === 'event_squad' ? 'Event squad · ' + n.sub : n.type === 'squadron_leads' && roleOf ? 'You lead ' + roleOf : n.sub, n.type === 'command' && roleOf ? roleOf : '', n.state === 'connected' ? n.people + ' in voice' + (n.members ? ' of ' + n.members : '') : (n.members ? n.members + ' members' : '')].filter(Boolean).join(' · ')
+    const sub = [n.type === 'event_squad' ? 'Event squad · ' + n.sub : n.type === 'squadron_leads' && roleOf ? 'You lead ' + roleOf : n.sub, n.type === 'command' && roleOf ? roleOf : '',
+      n.type === 'direct' ? '' : n.state === 'connected' ? n.people + ' in voice' + (n.members ? ' of ' + n.members : '') : (n.members ? n.members + ' members' : '')].filter(Boolean).join(' · ')
     const key = !n.can_talk ? '<span class="vstate" title="Your rank listens only here">Listen only</span>'
       : '<span class="keycell"><button type="button" class="key' + (learning ? ' learn' : n.binding ? '' : ' unset') + '" data-act="learn" data-key="' + esc(n.bind_key) + '" aria-label="' + esc(n.label) + ' talk button: ' + esc(n.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(n.binding || 'Set')) + '</button>' +
         (n.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(n.bind_key) + '" aria-label="Remove ' + esc(n.label) + ' talk button" title="Remove talk button">✕</button>' : '') + '</span>'
@@ -884,6 +934,7 @@
       : !(v.server || {}).enabled ? ((v.server || {}).reason === 'not_configured' ? 'Voice is not set up on 7Net yet.' : (v.server || {}).reason === 'off' ? 'Voice is switched off on 7Net.' : 'Waiting for 7Net…')
       : !nets.length ? 'No nets right now. Org, your party, your event and your squadrons show up here.' : ''
     $('vNote').textContent = big; show('vNote', !!big)
+    paintPeople(false)
     $('vErr').textContent = v.learn_error || v.error || ''
     $('vFoot').innerHTML = '<span class="bub ' + (v.running ? 'g' : 'x') + '"></span><span>' + esc((v.server || {}).url ? String(v.server.url).replace(/^wss?:\/\//, '') : 'voice') + '</span><span class="grow"></span><span>' +
       (v.learning ? 'Press a key, a combo (e.g. Ctrl+F9) or a joystick button, then let go · Esc cancels' : 'Hold a talk button to talk. Nothing is sent otherwise.') + '</span>'
@@ -892,8 +943,10 @@
     const dragging = document.activeElement && $('vList').contains(document.activeElement) && document.activeElement.type === 'range'
     if ((sig === vDrawn && !force) || dragging) return
     vDrawn = sig
-    const now = nets.filter(n => ['party', 'event_squad', 'command'].includes(n.type)), always = nets.filter(n => !['party', 'event_squad', 'command'].includes(n.type))
+    const NOW = ['party', 'event_squad', 'command', 'direct']
+    const now = nets.filter(n => NOW.includes(n.type)), groups = nets.filter(n => n.type === 'group'), always = nets.filter(n => !NOW.includes(n.type) && n.type !== 'group')
     $('vList').innerHTML = (now.length ? '<div class="vgroup">Now</div>' + now.map(n => netRow(n, v)).join('') : '') +
+      (groups.length ? '<div class="vgroup">Groups</div>' + groups.map(n => netRow(n, v)).join('') : '') +
       (always.length ? '<div class="vgroup">Always</div>' + always.map(n => netRow(n, v)).join('') : '')
   }
   // Remove a talk button; stops learning first if that net was waiting for one.
@@ -902,6 +955,77 @@
     api('voice_unbind', key).then(() => call('voice_learn', learning && learning !== key ? learning : null))
   }
   $('vHint').addEventListener('click', e => { const el = e.target.closest('[data-act="unbind"]'); if (el) unbind(el.dataset.key) })
+  // ---------------------------------------------------- People: direct sends and own groups
+  let pDrawn = '', menuFor = null
+  function personRow(p, v) {
+    const on = (v.ticked || []).includes(p.id), err = (v.send_errors || {})[p.id]
+    const why = p.blocked ? 'blocked' : !p.reachable ? (p.dnd ? 'do not disturb' : 'not taking sends') : err ? err : p.online ? 'online' : 'offline'
+    const dot = p.blocked || !p.reachable ? '#c9a227' : p.online ? 'var(--ok)' : '#555'
+    const canTick = p.reachable && v.direct && v.direct.can_send
+    return '<div class="prow' + (on ? ' on' : '') + (canTick ? '' : ' off') + '" role="listitem" data-id="' + esc(p.id) + '"' + (canTick ? ' tabindex="0" aria-pressed="' + on + '"' : '') + ' title="Right-click to ' + (p.blocked ? 'unblock' : 'block') + '">' +
+      '<span class="tickbox">' + (on ? '✓' : '') + '</span><span class="pdot" style="background:' + dot + '"></span>' +
+      '<span class="pname">' + esc(p.name) + '</span>' +
+      (menuFor === p.id ? '<button type="button" class="link" data-act="block" data-on="' + (!p.blocked) + '">' + (p.blocked ? 'Unblock' : 'Block') + '</button>' : '<span class="psub">' + esc(why) + '</span>') + '</div>'
+  }
+  function paintPeople(force) {
+    const v = (S && S.voice) || {}
+    const q = ($('vSearch').value || '').trim().toLowerCase()
+    const people = (v.people || []).filter(p => !q || p.name.toLowerCase().includes(q))
+    const ticked = (v.ticked || []).map(id => (v.people || []).find(p => p.id === id)).filter(Boolean)
+    // Ticked first, so they stay in view while searching.
+    const shown = ticked.filter(p => !people.includes(p)).concat(people)
+    const groups = v.groups || []
+    const sig = JSON.stringify([shown, v.ticked, v.send_errors, menuFor, groups, v.direct, v.dnd])
+    setSwitch('vDnd', !!v.dnd)
+    $('vPeopleErr').textContent = v.people_error || ''
+    if (!force && sig === pDrawn) return
+    pDrawn = sig
+    $('vPeople').innerHTML = shown.length ? shown.map(p => personRow(p, v)).join('')
+      : '<div class="mute" style="font-size:12px;padding:6px">' + (q ? 'Nobody by that name.' : 'Nobody else has 7Hills Link yet.') + '</div>'
+    show('vGroupsH', groups.length > 0)
+    $('vGroups').innerHTML = groups.map(g => '<div class="prow" data-group="' + esc(g.id) + '" style="cursor:default">' +
+      '<span class="pname">' + esc(g.name) + ' <span class="psub">' + g.members.length + (g.mine ? ' · yours' : '') + '</span></span>' +
+      '<button type="button" class="link" data-act="gpick">Pick</button>' +
+      (g.mine ? '<button type="button" class="link" data-act="gsave" title="Make the ticked people this group">Save ticked</button><button type="button" class="link" data-act="gdel" style="color:var(--crit)">Delete</button>'
+        : '<button type="button" class="link" data-act="gdel">Leave</button>') + '</div>').join('')
+  }
+  async function peopleCall(name, ...args) {
+    const r = await api(name, ...args)
+    if (r && r.status) render(r.status)
+    $('vPeopleErr').textContent = (r && r.error) || ''
+    return r
+  }
+  function voiceDnd() { peopleCall('voice_dnd', !(S && S.voice && S.voice.dnd)) }
+  async function saveGroup() {
+    const name = $('vGroupName').value.trim()
+    if (!name) { $('vPeopleErr').textContent = 'Give the group a name first.'; $('vGroupName').focus(); return }
+    if (!(S && S.voice && (S.voice.ticked || []).length)) { $('vPeopleErr').textContent = 'Tick the people to put in it first.'; return }
+    const r = await peopleCall('voice_save_group', name, null)
+    if (r && !r.error) $('vGroupName').value = ''
+  }
+  $('vGroupName').addEventListener('input', () => { $('vPeopleErr').textContent = '' })
+  $('vPeople').addEventListener('click', e => {
+    const row = e.target.closest('[data-id]'); if (!row) return
+    if (e.target.closest('[data-act="block"]')) { const on = e.target.closest('[data-act="block"]').dataset.on === 'true'; menuFor = null; peopleCall('voice_block', row.dataset.id, on); return }
+    if (menuFor) { menuFor = null; paintPeople(true); return }
+    if (row.classList.contains('off')) return
+    call('voice_tick', row.dataset.id, !row.classList.contains('on'))
+  })
+  $('vPeople').addEventListener('keydown', e => {
+    const row = e.target.closest('[data-id]')
+    if (row && (e.key === ' ' || e.key === 'Enter') && !row.classList.contains('off')) { e.preventDefault(); call('voice_tick', row.dataset.id, !row.classList.contains('on')) }
+  })
+  $('vPeople').addEventListener('contextmenu', e => {
+    const row = e.target.closest('[data-id]'); if (!row) return
+    e.preventDefault(); menuFor = menuFor === row.dataset.id ? null : row.dataset.id; paintPeople(true)
+  })
+  $('vGroups').addEventListener('click', e => {
+    const el = e.target.closest('[data-act]'), row = e.target.closest('[data-group]'); if (!el || !row) return
+    const g = ((S && S.voice && S.voice.groups) || []).find(x => x.id === row.dataset.group); if (!g) return
+    if (el.dataset.act === 'gpick') call('voice_tick_only', g.members.filter(id => (S.voice.people || []).some(p => p.id === id && p.reachable)))
+    else if (el.dataset.act === 'gsave') peopleCall('voice_save_group', '', g.id)
+    else if (el.dataset.act === 'gdel') peopleCall('voice_delete_group', g.id)
+  })
   $('vChips').addEventListener('click', e => {
     const el = e.target.closest('[data-act="learn"]'); if (!el) return
     call('voice_learn', S && S.voice && S.voice.learning === el.dataset.key ? null : el.dataset.key)

@@ -321,3 +321,97 @@ def test_callout_wav_becomes_48k_mono(tmp_path):
     pcm = voiceengine._read_wav(str(p))
     assert len(pcm) // 2 == 4800      # 0.1 s at 48 kHz
     assert np.frombuffer(pcm, dtype=np.int16).max() > 7000
+
+
+ME = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+VEXA = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+SMILEX = "cccccccc-cccc-cccc-cccc-cccccccccccc"
+DIRECT_NETS = {
+    **NETS,
+    "direct": {"can_send": True, "dnd": False},
+    "nets": NETS["nets"] + [{"id": "direct:" + ME, "type": "direct", "label": "Direct", "sub": "Sends to you",
+                             "optional": False, "can_talk": False, "version": "0.0.0"}],
+}
+PEOPLE = {"me": ME, "dnd": False, "groups": [], "people": [
+    {"id": VEXA, "name": "Vexa", "online": True, "dnd": False, "blocked": False, "reachable": True},
+    {"id": SMILEX, "name": "Smilex", "online": True, "dnd": True, "blocked": False, "reachable": False},
+]}
+
+
+def make_direct(tmp_path, monkeypatch, refuse=()):
+    v, sent, tokens = make(tmp_path, monkeypatch, DIRECT_NETS)
+    monkeypatch.setattr(api, "get_voice_people", lambda token: json.loads(json.dumps(PEOPLE)))
+
+    def token(tok, net):
+        tokens.append(net)
+        if net.startswith("direct:") and net != "direct:" + ME:
+            if net.split(":", 1)[1] in refuse:
+                raise api.ApiError(403, "They have Do not disturb on")
+            return {"url": "wss://voice.example", "token": "jwt", "key": "a2V5", "version": "0.0.0", "can_talk": True}
+        n = next(x for x in DIRECT_NETS["nets"] if x["id"] == net)
+        return {"url": "wss://voice.example", "token": "jwt", "key": "a2V5", "version": n["version"], "can_talk": n["can_talk"]}
+    monkeypatch.setattr(api, "get_voice_token", token)
+    return v, sent, tokens
+
+
+def test_direct_joins_a_send_room_for_each_ticked_person_and_binds_the_direct_button(tmp_path, monkeypatch):
+    v, sent, tokens = make_direct(tmp_path, monkeypatch)
+    v.p["bind"]["direct"] = {"kind": "key", "vk": 0x77, "label": "F8"}
+    v._tick()
+    assert "direct:" + ME in tokens                      # the inbox, listen only
+    assert not any(t == "direct:" + VEXA for t in tokens)
+    v.tick(VEXA, True)
+    sent.clear()
+    v._tick()
+    assert [m["net"] for m in sent.ops("join")] == ["direct:" + VEXA]
+    assert sent.ops("bindings")[-1]["map"]["direct:" + VEXA]["label"] == "F8"
+    assert "direct:" + ME not in sent.ops("bindings")[-1]["map"]   # nobody talks in their own inbox
+    inbox = next(n for n in v.status()["nets"] if n["type"] == "direct")
+    assert inbox["sub"] == "To Vexa" and inbox["can_talk"] is True and inbox["binding"] == "F8"
+    v.tick(VEXA, False)
+    sent.clear()
+    v._tick()
+    assert [m["net"] for m in sent.ops("leave")] == ["direct:" + VEXA]
+
+
+def test_a_reply_goes_to_the_last_caller(tmp_path, monkeypatch):
+    v, sent, tokens = make_direct(tmp_path, monkeypatch)
+    v._tick()
+    v._on_engine({"op": "state", "nets": {"direct:" + ME: {"state": "connected", "talking_ids": {VEXA: "Vexa"}}}})
+    assert v.last_caller["id"] == VEXA
+    sent.clear()
+    v._tick()
+    assert [m["net"] for m in sent.ops("join")] == ["direct:" + VEXA]
+    assert next(n for n in v.status()["nets"] if n["type"] == "direct")["sub"] == "Reply to Vexa"
+
+
+def test_a_refused_send_room_is_dropped_and_people_who_cannot_be_reached_are_untucked(tmp_path, monkeypatch):
+    v, sent, tokens = make_direct(tmp_path, monkeypatch, refuse=(VEXA,))
+    v._tick()
+    v.tick(VEXA, True)
+    v.tick(SMILEX, True)
+    v._tick()
+    assert v.status()["send_errors"] == {VEXA: "They have Do not disturb on"}
+    assert v._send_rooms() == ["direct:" + SMILEX]
+    v._people_at = 0
+    v._tick()                                             # the People list says Smilex is not reachable
+    assert v.ticked == [VEXA]
+
+
+def test_groups_and_choices_go_to_7net(tmp_path, monkeypatch):
+    v, sent, tokens = make_direct(tmp_path, monkeypatch)
+    calls = []
+    monkeypatch.setattr(api, "voice_groups", lambda t, m, b: calls.append((m, b)) or {"ok": True})
+    monkeypatch.setattr(api, "voice_me", lambda t, b: calls.append(("ME", b)) or {"ok": True})
+    v._tick()
+    v.tick(VEXA, True)
+    assert v.save_group("Mining crew") is None
+    assert calls[-1] == ("POST", {"name": "Mining crew", "members": [VEXA]})
+    assert v.save_group("", "g1") is None
+    assert calls[-1] == ("PATCH", {"id": "g1", "members": [VEXA]})
+    assert v.delete_group("g1") is None and calls[-1] == ("DELETE", {"id": "g1"})
+    assert v.set_dnd(True) is None and calls[-1] == ("ME", {"dnd": True})
+    assert v.block(VEXA, True) is None and calls[-1] == ("ME", {"block": VEXA})
+    assert VEXA not in v.ticked
+    monkeypatch.setattr(api, "voice_me", lambda t, b: (_ for _ in ()).throw(api.ApiError(503, "Could not save that")))
+    assert v.set_dnd(False) == "Could not save that"
