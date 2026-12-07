@@ -207,6 +207,9 @@ class VoiceNets:
             return self._send_rooms_of(net_id[len(SEND):])
         if any(n.get("id") == net_id and n.get("type") == "direct" for n in self.nets):
             return []
+        # The Ship stand-in (not aboard with others): nothing to talk in yet.
+        if net_id == "ship":
+            return []
         return [net_id]
 
     def ptt(self, net_id: str, down: bool) -> None:
@@ -707,7 +710,13 @@ class VoiceNets:
             states = eng.get("nets") or {}
             nets = []
             names = {p["id"]: p.get("name") for p in self.people.get("people") or []}
-            for n in self.nets:
+            # The Ship net is always listed, so its talk button can be set before boarding. Until
+            # 7Net puts you in a ship with others it is a stand-in that joins nothing.
+            listed = list(self.nets)
+            if self.server.get("enabled") and not any(n.get("type") == "ship" for n in listed):
+                listed.append({"id": "ship", "type": "ship", "label": "Ship", "sub": "When you are aboard with others",
+                               "optional": False, "can_talk": True, "placeholder": True})
+            for n in listed:
                 st = states.get(n["id"]) or {}
                 b = self.p["bind"].get(bind_key(n))
                 if n.get("type") == "direct":
@@ -722,7 +731,7 @@ class VoiceNets:
                     "binding": b.get("label") if isinstance(b, dict) else None,
                     "volume": self.p["volume"].get(bind_key(n), 1.0),
                     "pan": self.p["pan"].get(bind_key(n), "both"),
-                    "state": st.get("state") or ("off" if n.get("optional") and self.p["off"].get(n["id"]) else "waiting"),
+                    "state": "idle" if n.get("placeholder") else st.get("state") or ("off" if n.get("optional") and self.p["off"].get(n["id"]) else "waiting"),
                     "people": st.get("people") or 0,
                     "talking": st.get("talking") or [],
                     "me": bool(st.get("me")),
@@ -763,7 +772,7 @@ class VoiceNets:
             "deaf": s["deaf"],
             "nets": [{k: n.get(k) for k in ("id", "type", "label", "tag", "color", "home", "can_talk", "me", "talking", "on",
                                             "pan", "state", "people", "sub")}
-                     for n in s["nets"] if n.get("type") != "direct"]
+                     for n in s["nets"] if n.get("type") != "direct" and not n.get("placeholder")]
                     # Each send binding is a talk key of its own on the deck and the Edge page.
                     + [{"id": b["key"], "type": "send", "label": b["name"], "tag": None, "color": None, "home": False,
                         "can_talk": True, "me": bool(b.get("me")), "talking": [], "on": True, "pan": "both",

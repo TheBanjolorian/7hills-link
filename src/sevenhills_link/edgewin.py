@@ -41,6 +41,31 @@ def from_site(url: str | None) -> bool:
     return u == SITE or u.startswith(SITE + "/") or u.startswith(SITE + "?") or u.startswith(SITE + "#")
 
 
+# Pages the Edge window may show besides /edge: the sign-in and what it passes through.
+SIGN_IN_PATHS = ("/login", "/auth", "/api/auth", "/verify", "/no-access", "/blocked")
+# Where the sign-in lands afterwards: the window goes straight back to /edge.
+LANDING_PATHS = ("/", "/dashboard", "/start")
+
+
+def where_to(url: str | None) -> str | None:
+    """What the Edge window does with a page it has loaded (decided 2026-12-07: the window stays
+    on /edge, so a link can never leave it with no way back):
+    None      stay (an /edge page, the sign-in, or a page off the site such as Discord's sign-in)
+    "back"    go back to /edge (where the sign-in lands)
+    "browser" open it in the normal browser, then go back to /edge (any other page on the site)"""
+    u = str(url or "")
+    if not from_site(u):
+        return None
+    path = u[len(SITE):].split("#", 1)[0].split("?", 1)[0] or "/"
+    if path == PATH or path.startswith(PATH + "/"):
+        return None
+    if any(path == p or path.startswith(p + "/") for p in SIGN_IN_PATHS):
+        return None
+    if path in LANDING_PATHS:
+        return "back"
+    return "browser"
+
+
 def pick_screen(screens: list) -> object | None:
     """The Edge screen: the widest one for its height, if it is at least 3:1 (32:9 is 3.56).
     None when there is no such screen; the window then opens as a normal window."""
@@ -192,6 +217,25 @@ class EdgeWindow:
         def closed(*_):
             self._window = None
         w.events.closed += closed
+
+        # The window stays on /edge: any other page on the site opens in the normal browser.
+        def loaded(*_):
+            try:
+                url = w.get_current_url()
+                what = where_to(url)
+                if what is None:
+                    return
+                if what == "browser":
+                    import webbrowser
+                    log.info("edge window: opening %s in the browser", url)
+                    webbrowser.open(url)
+                w.load_url(SITE + PATH)
+            except Exception as e:
+                log.debug("edge window: page check failed: %s", e)
+        try:
+            w.events.loaded += loaded
+        except Exception:
+            pass
 
     def close(self) -> None:
         w, self._window = self._window, None

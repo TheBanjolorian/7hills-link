@@ -112,3 +112,18 @@ def test_voice_nets_and_touch_talk_buttons_only_for_the_site():
     core2.voice = voice
     assert evil.edge_voice() is None
     assert evil.edge_ptt("org", True)["ok"] is False and calls == [("org", True)]
+
+
+def test_window_stays_on_edge():
+    s = edgewin.SITE
+    assert edgewin.where_to(s + "/edge") is None
+    assert edgewin.where_to(s + "/edge?tab=map") is None
+    assert edgewin.where_to(s + "/login?next=/edge") is None
+    assert edgewin.where_to(s + "/auth/callback?code=x") is None
+    assert edgewin.where_to("https://discord.com/oauth2/authorize") is None
+    assert edgewin.where_to(s + "/dashboard") == "back"
+    assert edgewin.where_to(s + "/") == "back"
+    assert edgewin.where_to(s) == "back"
+    assert edgewin.where_to(s + "/live") == "browser"
+    assert edgewin.where_to(s + "/friends?with=x") == "browser"
+    assert edgewin.where_to(s + "/edgeways") == "browser"
