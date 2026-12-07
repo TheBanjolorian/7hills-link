@@ -475,12 +475,16 @@
   const music = $('music')
   let musicStarted = false
   const fmt = t => isFinite(t) ? Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') : '0:00'
+  // Swap a button's icon only when it changes. Rewriting it on every timeupdate (4 times a second
+  // while music plays) replaced the element under the mouse between press and release, so the
+  // click never fired: Pause and Mute did nothing while the music was playing.
+  function setIcon(el, name) { if (el.dataset.icon !== name) { el.innerHTML = ICON[name]; el.dataset.icon = name } }
   function paintMusic() {
     const snd = (S && S.sound) || {}
     const silent = snd.muted || !snd.volume
-    $('sndPlay').innerHTML = music.paused ? ICON.play : ICON.pause
+    setIcon($('sndPlay'), music.paused ? 'play' : 'pause')
     $('sndPlay').setAttribute('aria-label', music.paused ? 'Play' : 'Pause')
-    $('sndMute').innerHTML = silent ? ICON.mute : ICON.vol
+    setIcon($('sndMute'), silent ? 'mute' : 'vol')
     $('sndMute').classList.toggle('on', !!snd.muted)
     $('sndMute').setAttribute('aria-label', snd.muted ? 'Unmute' : 'Mute')
     $('sndVol').style.opacity = snd.muted ? .4 : 1
