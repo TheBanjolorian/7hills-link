@@ -77,6 +77,12 @@ def test_uploads_on_change_at_most_4_per_second(tmp_path, monkeypatch):
         def stop(self): pass
 
     sent = []
+    # Nothing in this test may reach 7Net: with the fake key a real answer would be 401, the
+    # client would drop the key and stop uploading (the ship view and the location sync both
+    # call 7Net from their own threads).
+    def offline(*a, **k):
+        raise core_mod.api.ApiError(0, "offline in tests")
+    monkeypatch.setattr(core_mod.api, "_call", offline)
     monkeypatch.setattr(core_mod.api, "ingest", lambda token, frame, events: sent.append((time.time(), frame, events)))
     c = core_mod.Core()
     monkeypatch.setattr(c, "scan", lambda: None)
