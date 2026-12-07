@@ -553,3 +553,19 @@ def test_ship_is_always_listed_so_its_button_can_be_set_before_boarding(tmp_path
     before = len(sent.ops("ptt"))
     v.ptt("ship", True)
     assert len(sent.ops("ptt")) == before
+
+
+def test_a_new_group_shows_at_once_even_when_the_people_list_fails(tmp_path, monkeypatch):
+    v, sent, tokens = make_direct(tmp_path, monkeypatch)
+    v._tick()
+    monkeypatch.setattr(api, "voice_groups", lambda t, m, b: {"ok": True, "id": "g7", "members": [ME, VEXA, SMILEX]})
+
+    def refused(token):
+        raise api.ApiError(429, "Too many requests")
+    monkeypatch.setattr(api, "get_voice_people", refused)
+    v.ticked = [VEXA, SMILEX]
+    assert v.add_binding("group", "Online lovers") is None
+    v.learn(None)
+    g = [b for b in v.status()["bindings"] if b["kind"] == "group" and b["id"] == "g7"]
+    assert len(g) == 1 and g[0]["name"] == "Online lovers" and g[0]["mine"] is True and g[0]["members"] == 3
+    assert v.people_error == "Too many requests"

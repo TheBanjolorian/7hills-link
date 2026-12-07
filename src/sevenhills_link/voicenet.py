@@ -356,8 +356,19 @@ class VoiceNets:
         try:
             got = api.voice_groups(token, "POST", {"name": title, "members": ids})
         except api.ApiError as e:
+            log.warning("voice: group not made: %s %s", e.status, e.message)
             return e.message if e.status else "7Net cannot be reached"
         self.tick_only([])
+        log.info("voice: group %s made with %d people", got.get("id"), len(got.get("members") or ids))
+        # Shown at once, from 7Net's answer: the People list after it may come a minute later
+        # (a refused or slow request), and the group must not look as if it was not saved.
+        if got.get("id"):
+            with self._lock:
+                gs = self.people.setdefault("groups", [])
+                if not any(g.get("id") == got["id"] for g in gs):
+                    me = self.people.get("me")
+                    gs.append({"id": str(got["id"]), "name": title, "mine": True, "owner_id": me,
+                               "members": list(got.get("members") or ([me] if me else []) + ids)})
         self._people_at = 0.0
         self._refresh_people(token)
         if got.get("id"):
@@ -462,6 +473,7 @@ class VoiceNets:
             got = api.get_voice_people(token)
         except api.ApiError as e:
             self.people_error = e.message if e.status else "7Net cannot be reached"
+            log.warning("voice: people list not loaded: %s %s", e.status, e.message)
             return
         with self._lock:
             self.people = {"me": got.get("me"), "dnd": bool(got.get("dnd")),
