@@ -50,6 +50,7 @@ def bind_key(net: dict) -> str:
     return net["type"] if net.get("type") in BY_KIND + ("direct",) else net["id"]
 
 
+PERSON = "person:"          # bind key prefix for one person's own talk button
 PEOPLE_S = 60               # the People list again after a minute
 CALLER_KEEP_S = 10 * 60     # a reply goes to the last caller for ten minutes
 MAX_TARGETS = 10            # direct sends at once
@@ -222,12 +223,20 @@ class VoiceNets:
 
     def _send_bindings(self) -> None:
         with self._lock:
-            mapping = {n["id"]: self.p["bind"].get(bind_key(n)) for n in self.nets
-                       if n.get("type") != "direct" and self.p["bind"].get(bind_key(n))}
-            # The Direct talk button sends in every send room at once.
-            if self.p["bind"].get("direct"):
-                for room in self._send_rooms():
-                    mapping[room] = self.p["bind"]["direct"]
+            mapping: dict = {n["id"]: self.p["bind"].get(bind_key(n)) for n in self.nets
+                             if n.get("type") != "direct" and self.p["bind"].get(bind_key(n))}
+            # Send rooms: the Direct button for the ticked people (or the last caller), and
+            # a person's own talk button for them. A room may have both.
+            targets = set(self.targets())
+            for room in self._send_rooms():
+                pid = room.split(":", 1)[1]
+                bl = []
+                if pid in targets and self.p["bind"].get("direct"):
+                    bl.append(self.p["bind"]["direct"])
+                if self.p["bind"].get(PERSON + pid):
+                    bl.append(self.p["bind"][PERSON + pid])
+                if bl:
+                    mapping[room] = bl
         self._send({"op": "bindings", "map": mapping})
 
     # ------------------------------------------------------------ direct and groups
@@ -242,10 +251,84 @@ class VoiceNets:
                 return [c["id"]]
             return []
 
+    def bound_people(self) -> list[str]:
+        """People with their own talk button (bind key 'person:<id>')."""
+        with self._lock:
+            return [k[len(PERSON):] for k in self.p["bind"] if k.startswith(PERSON)]
+
     def _send_rooms(self) -> list[str]:
         if not self.direct.get("can_send"):
             return []
-        return ["direct:" + t for t in self.targets() if t not in self.send_errors]
+        with self._lock:
+            reach = {p["id"]: p.get("reachable", True) for p in self.people.get("people") or []}
+            loaded = bool(self.people.get("me"))
+        out = []
+        for t in self.targets() + self.bound_people():
+            if t in self.send_errors or (loaded and not reach.get(t, False)):
+                continue
+            if t not in out:
+                out.append(t)
+        return ["direct:" + t for t in out]
+
+    def add_binding(self, name: str = "") -> str | None:
+        """'Add to bindings' in People: one ticked person gets a talk button of their own;
+        two or more become an own group (named, or after them) with a talk button. Starts
+        learning the button; an error text or None."""
+        with self._lock:
+            ids = list(self.ticked)
+            names = {p["id"]: p.get("name") or "?" for p in self.people.get("people") or []}
+        if not ids:
+            return "Tick one or more people first"
+        if len(ids) == 1:
+            self.tick_only([])
+            self.learn(PERSON + ids[0])
+            return None
+        token = self._token()
+        if not token:
+            return "Link this PC first"
+        title = (name or "").strip() or ", ".join(names.get(i, "?") for i in ids)
+        if len(title) > 40:
+            title = title[:39].rstrip(", ") + "…"
+        try:
+            got = api.voice_groups(token, "POST", {"name": title, "members": ids})
+        except api.ApiError as e:
+            return e.message if e.status else "7Net cannot be reached"
+        self.tick_only([])
+        self._people_at = 0.0
+        self._refresh_people(token)
+        if got.get("id"):
+            self.learn("group:" + str(got["id"]))
+        self._wake.set()
+        return None
+
+    def remove_binding(self, key: str) -> str | None:
+        """✕ on a binding: a person's button goes; an own group is deleted, someone else's left."""
+        if key.startswith(PERSON):
+            self.unbind(key)
+            self._wake.set()
+            return None
+        if key.startswith("group:"):
+            err = self.delete_group(key.split(":", 1)[1])
+            if err is None:
+                self.unbind(key)
+            return err
+        self.unbind(key)
+        return None
+
+    def bindings_list(self) -> list[dict]:
+        """For the People panel: each person with a button of their own, and each group."""
+        with self._lock:
+            names = {p["id"]: p.get("name") or "?" for p in self.people.get("people") or []}
+            out = []
+            for pid in self.bound_people():
+                b = self.p["bind"].get(PERSON + pid) or {}
+                out.append({"key": PERSON + pid, "kind": "person", "id": pid, "name": names.get(pid, "Someone"),
+                            "binding": b.get("label"), "error": self.send_errors.get(pid)})
+            for g in self.people.get("groups") or []:
+                b = self.p["bind"].get("group:" + g["id"]) or {}
+                out.append({"key": "group:" + g["id"], "kind": "group", "id": g["id"], "name": g.get("name"),
+                            "binding": b.get("label"), "mine": bool(g.get("mine")), "members": len(g.get("members") or [])})
+            return out
 
     def tick(self, profile_id: str, on: bool) -> None:
         with self._lock:
@@ -448,6 +531,11 @@ class VoiceNets:
             log.info("voice engine: %s", msg.get("text"))
 
     def _label_of(self, key: str) -> str:
+        if key.startswith(PERSON):
+            pid = key[len(PERSON):]
+            return next((p.get("name") for p in self.people.get("people") or [] if p["id"] == pid), "someone")
+        if key == "direct":
+            return "Direct"
         if key in BY_KIND:
             return {"party": "Party", "event_squad": "Event squad", "command": "Command"}[key]
         n = next((n for n in self.nets if n["id"] == key), None)
@@ -598,6 +686,7 @@ class VoiceNets:
                 "ticked": list(self.ticked),
                 "last_caller": dict(self.last_caller) if self.last_caller and time.time() - self.last_caller["at"] < CALLER_KEEP_S else None,
                 "send_errors": dict(self.send_errors),
+                "bindings": self.bindings_list(),
             }
 
     def deck_payload(self) -> dict:

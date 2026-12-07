@@ -372,15 +372,15 @@
           </div>
           <input id="vSearch" type="search" placeholder="Search members" aria-label="Search members" oninput="paintPeople(true)">
           <div id="vPeople" class="plist" role="list" aria-label="Members with 7Hills Link"></div>
-          <input id="vGroupName" placeholder="Name for a new group of the ticked people" aria-label="New group name" maxlength="40">
+          <input id="vGroupName" placeholder="Group name (two or more ticked)" aria-label="Group name" maxlength="40">
           <div class="row" style="gap:6px">
-            <button type="button" class="btn outline small" style="flex:1" onclick="saveGroup()">Save as group</button>
+            <button type="button" class="btn outline small" style="flex:1" onclick="addBinding()">Add to bindings</button>
             <button type="button" class="btn outline small grey" onclick="call('voice_tick_only', [])">Clear</button>
           </div>
           <div class="err" id="vPeopleErr" style="margin:0"></div>
-          <div class="label" id="vGroupsH">Your groups</div>
+          <div class="label" id="vGroupsH">Your bindings</div>
           <div id="vGroups" class="plist" style="max-height:none"></div>
-          <div class="mute" style="font-size:11.5px">Hold Direct to talk to the ones ticked. With none ticked it replies to whoever called you last. Right-click a name to block.</div>
+          <div class="mute" style="font-size:11.5px">Tick one person and Add to bindings to give them a talk button of their own; tick two or more to make a group with one. Hold Direct to talk to whoever is ticked, or to reply to the last caller. Right-click a name to block.</div>
         </aside>
         <aside class="card apanel" aria-labelledby="vAudioH">
           <div class="row" style="gap:8px">
@@ -974,20 +974,25 @@
     const ticked = (v.ticked || []).map(id => (v.people || []).find(p => p.id === id)).filter(Boolean)
     // Ticked first, so they stay in view while searching.
     const shown = ticked.filter(p => !people.includes(p)).concat(people)
-    const groups = v.groups || []
-    const sig = JSON.stringify([shown, v.ticked, v.send_errors, menuFor, groups, v.direct, v.dnd])
+    const binds = v.bindings || []
+    const sig = JSON.stringify([shown, v.ticked, v.send_errors, menuFor, binds, v.direct, v.dnd, v.learning])
     setSwitch('vDnd', !!v.dnd)
     $('vPeopleErr').textContent = v.people_error || ''
     if (!force && sig === pDrawn) return
     pDrawn = sig
     $('vPeople').innerHTML = shown.length ? shown.map(p => personRow(p, v)).join('')
       : '<div class="mute" style="font-size:12px;padding:6px">' + (q ? 'Nobody by that name.' : 'Nobody else has 7Hills Link yet.') + '</div>'
-    show('vGroupsH', groups.length > 0)
-    $('vGroups').innerHTML = groups.map(g => '<div class="prow" data-group="' + esc(g.id) + '" style="cursor:default">' +
-      '<span class="pname">' + esc(g.name) + ' <span class="psub">' + g.members.length + (g.mine ? ' · yours' : '') + '</span></span>' +
-      '<button type="button" class="link" data-act="gpick">Pick</button>' +
-      (g.mine ? '<button type="button" class="link" data-act="gsave" title="Make the ticked people this group">Save ticked</button><button type="button" class="link" data-act="gdel" style="color:var(--crit)">Delete</button>'
-        : '<button type="button" class="link" data-act="gdel">Leave</button>') + '</div>').join('')
+    show('vGroupsH', binds.length > 0)
+    $('vGroups').innerHTML = binds.map(b => {
+      const learning = v.learning === b.key
+      const icon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#C9C9C9" stroke-width="2" stroke-linecap="round" aria-hidden="true">' + (b.kind === 'group' ? NET_ICON.group : NET_ICON.direct) + '</svg>'
+      const sub = b.kind === 'group' ? b.members + (b.mine ? ' · yours' : ' · shared') : (b.error || '')
+      const del = b.kind === 'group' && !b.mine ? 'Leave' : 'Remove'
+      return '<div class="prow" data-bind="' + esc(b.key) + '" style="cursor:default">' + icon +
+        '<span class="pname">' + esc(b.name) + (sub ? ' <span class="psub">' + esc(sub) + '</span>' : '') + '</span>' +
+        '<button type="button" class="key mini' + (learning ? ' learn' : b.binding ? '' : ' unset') + '" data-act="blearn" aria-label="' + esc(b.name) + ' talk button: ' + esc(b.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(b.binding || 'Bind')) + '</button>' +
+        '<button type="button" class="unbind" data-act="bdel" aria-label="' + del + ' ' + esc(b.name) + '" title="' + (b.kind === 'group' ? (b.mine ? 'Delete the group' : 'Leave the group') : 'Remove their talk button') + '">✕</button></div>'
+    }).join('')
   }
   async function peopleCall(name, ...args) {
     const r = await api(name, ...args)
@@ -996,11 +1001,9 @@
     return r
   }
   function voiceDnd() { peopleCall('voice_dnd', !(S && S.voice && S.voice.dnd)) }
-  async function saveGroup() {
-    const name = $('vGroupName').value.trim()
-    if (!name) { $('vPeopleErr').textContent = 'Give the group a name first.'; $('vGroupName').focus(); return }
-    if (!(S && S.voice && (S.voice.ticked || []).length)) { $('vPeopleErr').textContent = 'Tick the people to put in it first.'; return }
-    const r = await peopleCall('voice_save_group', name, null)
+  async function addBinding() {
+    if (!(S && S.voice && (S.voice.ticked || []).length)) { $('vPeopleErr').textContent = 'Tick one or more people first.'; return }
+    const r = await peopleCall('voice_add_binding', $('vGroupName').value.trim())
     if (r && !r.error) $('vGroupName').value = ''
   }
   $('vGroupName').addEventListener('input', () => { $('vPeopleErr').textContent = '' })
@@ -1020,11 +1023,10 @@
     e.preventDefault(); menuFor = menuFor === row.dataset.id ? null : row.dataset.id; paintPeople(true)
   })
   $('vGroups').addEventListener('click', e => {
-    const el = e.target.closest('[data-act]'), row = e.target.closest('[data-group]'); if (!el || !row) return
-    const g = ((S && S.voice && S.voice.groups) || []).find(x => x.id === row.dataset.group); if (!g) return
-    if (el.dataset.act === 'gpick') call('voice_tick_only', g.members.filter(id => (S.voice.people || []).some(p => p.id === id && p.reachable)))
-    else if (el.dataset.act === 'gsave') peopleCall('voice_save_group', '', g.id)
-    else if (el.dataset.act === 'gdel') peopleCall('voice_delete_group', g.id)
+    const el = e.target.closest('[data-act]'), row = e.target.closest('[data-bind]'); if (!el || !row) return
+    const key = row.dataset.bind
+    if (el.dataset.act === 'blearn') call('voice_learn', S && S.voice && S.voice.learning === key ? null : key)
+    else if (el.dataset.act === 'bdel') peopleCall('voice_remove_binding', key)
   })
   $('vChips').addEventListener('click', e => {
     const el = e.target.closest('[data-act="learn"]'); if (!el) return

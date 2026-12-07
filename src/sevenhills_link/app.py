@@ -203,6 +203,12 @@ class JsApi:
         err = self._core.voice.save_group(str(name or "").strip(), str(group_id) if group_id else None)
         return {"error": err, "status": self.status()}
 
+    def voice_add_binding(self, name=""):
+        return {"error": self._core.voice.add_binding(str(name or "")), "status": self.status()}
+
+    def voice_remove_binding(self, key):
+        return {"error": self._core.voice.remove_binding(str(key)), "status": self.status()}
+
     def voice_delete_group(self, group_id):
         return {"error": self._core.voice.delete_group(str(group_id)), "status": self.status()}
 
