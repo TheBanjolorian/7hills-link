@@ -508,7 +508,7 @@ class Engine:
     # ------------------------------------------------------------ talk buttons
 
     async def _buttons(self) -> None:
-        from .pttinput import Inputs, Learner
+        from .pttinput import Inputs, Learner, suppressed
         inputs = Inputs()
         np = _np()
         while True:
@@ -520,8 +520,12 @@ class Engine:
                 if got is not None:
                     self.learning = None
                     self.send({"op": "learned", "binding": None if got.get("kind") == "cancel" else got})
+            # While a talk button is being learned, nothing talks from the keyboard or stick.
+            keys_held = set() if self.learning is not None else {
+                nid for nid in self.nets if inputs.held(self.bindings.get(nid))}
+            keys_held -= suppressed(self.bindings, keys_held)
             for nid, n in self.nets.items():
-                held = nid in self.deck_down or inputs.held(self.bindings.get(nid))
+                held = nid in self.deck_down or nid in keys_held
                 if held:
                     self._held_at[nid] = now
                 on = n.can_talk and n.track is not None and n.state == "connected" and not self.mixer.deaf and (

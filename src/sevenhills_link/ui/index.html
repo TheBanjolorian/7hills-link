@@ -123,6 +123,9 @@
   .key:hover { border-color: var(--gold); }
   .key.unset { color: var(--gold); border: 1px dashed rgba(240,180,67,.6); }
   .key.learn { color: var(--gold); border-color: var(--gold); background: rgba(240,180,67,.08); }
+  .key.mini { margin-left: 6px; padding: 1px 6px; font-size: 10.5px; max-width: 120px; }
+  .vrow .key { max-width: 130px; }
+  #vHint.err { color: var(--crit); margin: 0; }
   .vrow input[type=range] { width: 84px; }
   .badge2 { font: 500 10px Barlow, sans-serif; background: rgba(240,180,67,.14); color: var(--gold); border-radius: 4px; padding: 1px 6px; }
   .badge2.new { background: rgba(93,202,165,.14); color: var(--ok); }
@@ -220,6 +223,7 @@
       <span class="grow"></span>
       <button type="button" class="icon" id="vDeafen" onclick="voiceDeafen()" aria-label="Mute all voice" title="Mute all voice" style="width:36px;height:36px;border:1px solid var(--line2);border-radius:8px;justify-content:center;align-items:center"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg></button>
       <button type="button" class="btn outline small" onclick="showView('voice')">Open Voice</button>
+      <div id="vHint" class="hidden" role="status" style="flex-basis:100%;font-size:12px;color:var(--gold)"></div>
     </section>
 
     <section class="tiles" aria-label="What this PC shares">
@@ -825,14 +829,22 @@
     const v = s.voice || {}, nets = v.nets || []
     show('vTabDot', nets.some(n => (n.talking || []).length || n.me))
     // Home: the strip
+    // Each chip carries its talk button: click it, then press a key, a combo or a joystick button.
+    const keyCap = n => !n.can_talk ? '' : '<button type="button" class="key mini' + (v.learning === n.bind_key ? ' learn' : n.binding ? '' : ' unset') +
+      '" data-act="learn" data-key="' + esc(n.bind_key) + '" aria-label="' + esc(n.label) + ' talk button: ' + esc(n.binding || 'not set') + '. Change">' +
+      (v.learning === n.bind_key ? 'Press…' : esc(n.binding || 'Bind')) + '</button>'
     const chips = nets.filter(n => n.on).map(n => {
       const tag = n.type === 'squadron' ? '<span style="font:700 11px \'Barlow Condensed\';color:' + (okColor(n.color) || '#F0B443') + '">' + esc(n.tag) + '</span>' : ''
-      if (n.me) return '<span class="chip me"><span class="bub" style="background:var(--gold);width:7px;height:7px"></span>' + tag + esc(n.label) + ' · you</span>'
-      if ((n.talking || []).length) return '<span class="chip talk">' + BARS + tag + esc(n.label) + ' · ' + esc(n.talking[0]) + '</span>'
-      return '<span class="chip">' + tag + esc(n.label) + '</span>'
+      if (n.me) return '<span class="chip me"><span class="bub" style="background:var(--gold);width:7px;height:7px"></span>' + tag + esc(n.label) + ' · you' + keyCap(n) + '</span>'
+      if ((n.talking || []).length) return '<span class="chip talk">' + BARS + tag + esc(n.label) + ' · ' + esc(n.talking[0]) + keyCap(n) + '</span>'
+      return '<span class="chip">' + tag + esc(n.label) + keyCap(n) + '</span>'
     })
     const note = !v.available ? 'Not in this build' : !s.linked ? 'Link this PC first' : !v.on ? 'Off' : !(v.server || {}).enabled ? ((v.server || {}).reason === 'not_configured' ? 'Not set up on 7Net yet' : 'Off on 7Net') : !nets.length ? 'No nets right now' : ''
-    $('vChips').innerHTML = note ? '<span class="mute" style="font-size:12px">' + esc(note) + '</span>' : chips.slice(0, 5).join('') + (chips.length > 5 ? '<span class="mute" style="font-size:12px">+' + (chips.length - 5) + '</span>' : '')
+    const chipHtml = note ? '<span class="mute" style="font-size:12px">' + esc(note) + '</span>' : chips.slice(0, 5).join('') + (chips.length > 5 ? '<span class="mute" style="font-size:12px">+' + (chips.length - 5) + '</span>' : '')
+    // Only when it changed: a chip rewritten under the mouse swallows the click on its key.
+    if ($('vChips').dataset.sig !== chipHtml) { $('vChips').innerHTML = chipHtml; $('vChips').dataset.sig = chipHtml }
+    const hint = v.learning ? 'Press a key, a combo (e.g. Ctrl+F9) or a joystick button, then let go · Esc cancels' : (v.learn_error || '')
+    $('vHint').textContent = hint; show('vHint', !!hint); $('vHint').classList.toggle('err', !v.learning && !!v.learn_error)
     $('vDeafen').classList.toggle('on', !!v.deaf); $('vDeafen').setAttribute('aria-pressed', v.deaf ? 'true' : 'false')
     $('vDeafen2').textContent = v.deaf ? 'Unmute all' : 'Mute all'
     // Voice tab: Audio
@@ -856,7 +868,7 @@
     $('vNote').textContent = big; show('vNote', !!big)
     $('vErr').textContent = v.learn_error || v.error || ''
     $('vFoot').innerHTML = '<span class="bub ' + (v.running ? 'g' : 'x') + '"></span><span>' + esc((v.server || {}).url ? String(v.server.url).replace(/^wss?:\/\//, '') : 'voice') + '</span><span class="grow"></span><span>' +
-      (v.learning ? 'Press a key, mouse side button or joystick button · Esc cancels · <button type="button" class="link" style="font-size:11px" onclick="api(\'voice_unbind\', S.voice.learning).then(() => call(\'voice_learn\', null))">clear the button</button>' : 'Hold a talk button to talk. Nothing is sent otherwise.') + '</span>'
+      (v.learning ? 'Press a key, a combo (e.g. Ctrl+F9) or a joystick button, then let go · Esc cancels · <button type="button" class="link" style="font-size:11px" onclick="api(\'voice_unbind\', S.voice.learning).then(() => call(\'voice_learn\', null))">clear the button</button>' : 'Hold a talk button to talk. Nothing is sent otherwise.') + '</span>'
     // The rows: drawn again only when something in them changed, and never under a slider being dragged.
     const sig = JSON.stringify([nets.map(n => [n.id, n.label, n.sub, n.role, n.home, n.muted, n.on, n.binding, n.can_talk, n.state, n.people, n.talking, n.me, n.members, n.volume]), v.learning])
     const dragging = document.activeElement && $('vList').contains(document.activeElement) && document.activeElement.type === 'range'
@@ -866,6 +878,10 @@
     $('vList').innerHTML = (now.length ? '<div class="vgroup">Now</div>' + now.map(n => netRow(n, v)).join('') : '') +
       (always.length ? '<div class="vgroup">Always</div>' + always.map(n => netRow(n, v)).join('') : '')
   }
+  $('vChips').addEventListener('click', e => {
+    const el = e.target.closest('[data-act="learn"]'); if (!el) return
+    call('voice_learn', S && S.voice && S.voice.learning === el.dataset.key ? null : el.dataset.key)
+  })
   $('vList').addEventListener('click', e => {
     const el = e.target.closest('[data-act]'); if (!el) return
     const row = el.closest('[data-net]'); const id = row && row.dataset.net

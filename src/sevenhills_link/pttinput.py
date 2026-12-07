@@ -8,6 +8,7 @@ A binding is a small dict, kept in voice.json:
 
   {"kind": "key", "vk": 120, "label": "F9"}
   {"kind": "joy", "dev": 0, "button": 14, "label": "Joy1 B14", "name": "VPC Stick MT-50CM3"}
+  {"kind": "combo", "parts": [<key or joy>, ...], "label": "LCtrl+F9"}   (2-3 parts, 0.16.1)
 
 Keys and mouse buttons: GetAsyncKeyState. Joysticks: winmm joyGetPosEx, 16 devices and
 their first 32 buttons. Elsewhere than Windows nothing is held; the Stream Deck still works.
@@ -123,6 +124,9 @@ class Inputs:
                 return self.key_down(int(binding["vk"]))
             if binding.get("kind") == "joy":
                 return bool(self.joy_buttons(int(binding["dev"])) & (1 << (int(binding["button"]) - 1)))
+            if binding.get("kind") == "combo":
+                ps = parts(binding)
+                return bool(ps) and all(p.get("kind") != "combo" and self.held(p) for p in ps)
         except (KeyError, TypeError, ValueError):
             return False
         return False
@@ -144,36 +148,103 @@ class Inputs:
         return keys, joys
 
 
+# Modifiers come first in a combo's label: "LCtrl+F9", not "F9+LCtrl".
+_MODIFIER_VK = {0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C}
+MAX_PARTS = 3
+_SHORT = {"Left Ctrl": "LCtrl", "Right Ctrl": "RCtrl", "Left Shift": "LShift", "Right Shift": "RShift",
+          "Left Alt": "LAlt", "Right Alt": "RAlt", "Left Win": "LWin", "Right Win": "RWin"}
+
+
+def _part_id(b: dict) -> tuple:
+    if b.get("kind") == "key":
+        return ("key", int(b.get("vk", -1)))
+    if b.get("kind") == "joy":
+        return ("joy", int(b.get("dev", -1)), int(b.get("button", -1)))
+    return ("?",)
+
+
+def parts(binding: dict | None) -> list[dict]:
+    """The single buttons a binding needs held: one, or all of a combo's."""
+    if not binding:
+        return []
+    if binding.get("kind") == "combo":
+        return [p for p in binding.get("parts") or [] if isinstance(p, dict)]
+    return [binding]
+
+
+def part_ids(binding: dict | None) -> frozenset:
+    return frozenset(_part_id(p) for p in parts(binding))
+
+
+def make_binding(pressed: list[dict]) -> dict:
+    """One button stays a plain binding (as before 0.16.1); two or three become a combo."""
+    pressed = pressed[:MAX_PARTS]
+    if len(pressed) == 1:
+        return pressed[0]
+    ordered = sorted(pressed, key=lambda b: 0 if b.get("kind") == "key" and b.get("vk") in _MODIFIER_VK else 1)
+    return {"kind": "combo", "parts": ordered, "label": "+".join(_SHORT.get(b["label"], b["label"]) for b in ordered)}
+
+
 class Learner:
-    """Waits for a button that was not held when it started, and returns its binding."""
+    """Learns a talk button: one key, mouse side button or joystick button, or a combo of up
+    to three (keys and joystick buttons mixed, e.g. Left Ctrl+F9 or Joy1 B3+Joy1 B14).
+
+    Everything pressed after it started counts; the binding is saved when the first of them is
+    let go. Things already held when it started (the click on "Set") are ignored until let go.
+    Esc cancels.
+    """
 
     def __init__(self, inputs: Inputs) -> None:
         self.inputs = inputs
         self.keys, self.joys = inputs.snapshot()
+        self.pressed: list[dict] = []
+
+    def _joy(self, dev: int, button: int) -> dict:
+        return {"kind": "joy", "dev": dev, "button": button, "label": f"Joy{dev + 1} B{button}",
+                "name": self.inputs.joy_name(dev)}
 
     def poll(self) -> dict | None:
         keys, joys = self.inputs.snapshot()
+        if 0x1B in keys - self.keys:
+            return {"kind": "cancel"}
+        have = {_part_id(b) for b in self.pressed}
         for vk in sorted(keys - self.keys):
-            if vk == 0x1B:
-                return {"kind": "cancel"}
-            return {"kind": "key", "vk": vk, "label": key_label(vk)}
-        for dev, mask in joys.items():
-            new = mask & ~self.joys.get(dev, 0)
-            if new:
-                button = (new & -new).bit_length()
-                return {"kind": "joy", "dev": dev, "button": button, "label": f"Joy{dev + 1} B{button}",
-                        "name": self.inputs.joy_name(dev)}
-        # Let go of something: it may be pressed again as the binding.
+            if ("key", vk) not in have:
+                self.pressed.append({"kind": "key", "vk": vk, "label": key_label(vk)})
+        for dev in sorted(joys):
+            new = joys[dev] & ~self.joys.get(dev, 0)
+            while new:
+                bit = new & -new
+                new ^= bit
+                button = bit.bit_length()
+                if ("joy", dev, button) not in have:
+                    self.pressed.append(self._joy(dev, button))
+        # The first one let go ends it.
+        if self.pressed:
+            for b in self.pressed:
+                if b["kind"] == "key" and b["vk"] not in keys:
+                    return make_binding(self.pressed)
+                if b["kind"] == "joy" and not joys.get(b["dev"], 0) & (1 << (b["button"] - 1)):
+                    return make_binding(self.pressed)
+        # Let go of something held at the start: it may be pressed again as part of the binding.
         self.keys &= keys
         self.joys = {d: m & joys.get(d, 0) for d, m in self.joys.items()}
         return None
 
 
 def same(a: dict | None, b: dict | None) -> bool:
-    if not a or not b or a.get("kind") != b.get("kind"):
+    """The same buttons, in any order."""
+    if not a or not b:
         return False
-    if a.get("kind") == "key":
-        return a.get("vk") == b.get("vk")
-    if a.get("kind") == "joy":
-        return a.get("dev") == b.get("dev") and a.get("button") == b.get("button")
-    return False
+    ia, ib = part_ids(a), part_ids(b)
+    return bool(ia) and ia == ib and ("?",) not in ia
+
+
+def suppressed(bindings: dict, held: set) -> set:
+    """Nets whose binding is held only as part of a longer held combo.
+
+    F9 for Party and Left Ctrl+F9 for Org: holding Left Ctrl+F9 talks in Org only.
+    `held` holds the net ids whose bindings are fully held now.
+    """
+    ids = {k: part_ids(bindings.get(k)) for k in held}
+    return {k for k in held if any(o != k and ids[k] < ids[o] for o in held)}

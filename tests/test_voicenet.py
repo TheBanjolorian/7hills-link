@@ -144,16 +144,84 @@ def test_learner_takes_a_new_key_or_button():
     learner = pttinput.Learner(f)
     assert learner.poll() is None                  # A was already held
     f.joys = {1: 1 << 13}
+    assert learner.poll() is None                  # saved when it is let go
+    f.joys = {}
     got = learner.poll()
     assert got == {"kind": "joy", "dev": 1, "button": 14, "label": "Joy2 B14", "name": "Stick"}
     learner = pttinput.Learner(f)
     f.keys = {0x41, 0x78}
+    assert learner.poll() is None
+    f.keys = {0x41}
     assert learner.poll()["label"] == "F9"
     learner = pttinput.Learner(f)
     f.keys = {0x41, 0x78, 0x1B}
     assert learner.poll() == {"kind": "cancel"}
     assert pttinput.same({"kind": "key", "vk": 1}, {"kind": "key", "vk": 1, "label": "x"})
     assert not pttinput.same({"kind": "joy", "dev": 0, "button": 1}, {"kind": "joy", "dev": 1, "button": 1})
+
+
+def test_learner_takes_combos_of_keys_and_stick_buttons():
+    class Fake:
+        def __init__(self):
+            self.keys, self.joys = set(), {}
+
+        def snapshot(self):
+            return set(self.keys), dict(self.joys)
+
+        def joy_name(self, dev):
+            return "Stick"
+
+    f = Fake()
+    learner = pttinput.Learner(f)
+    f.keys = {0x78}                                # F9 first, then Left Ctrl: modifier still first
+    assert learner.poll() is None
+    f.keys = {0x78, 0xA2}
+    assert learner.poll() is None
+    f.keys = {0xA2}
+    got = learner.poll()
+    assert got["kind"] == "combo" and got["label"] == "LCtrl+F9"
+    assert [p["vk"] for p in got["parts"]] == [0xA2, 0x78]
+
+    learner = pttinput.Learner(f)                  # LCtrl still held from before: ignored until let go
+    f.keys, f.joys = set(), {0: (1 << 2) | (1 << 13)}
+    assert learner.poll() is None
+    f.joys = {0: 1 << 13}
+    got = learner.poll()
+    assert got["label"] == "Joy1 B3+Joy1 B14" and len(got["parts"]) == 2
+
+    learner = pttinput.Learner(f)                  # key + stick button mixed
+    f.keys, f.joys = set(), {}
+    learner.poll()
+    f.keys, f.joys = {0xA0}, {2: 1}
+    learner.poll()
+    f.keys = set()
+    assert learner.poll()["label"] == "LShift+Joy3 B1"
+
+    combo = {"kind": "combo", "label": "x", "parts": [{"kind": "key", "vk": 0xA2}, {"kind": "key", "vk": 0x78}]}
+    flip = {"kind": "combo", "label": "y", "parts": [{"kind": "key", "vk": 0x78}, {"kind": "key", "vk": 0xA2}]}
+    f9 = {"kind": "key", "vk": 0x78}
+    assert pttinput.same(combo, flip) and not pttinput.same(combo, f9)
+    # F9 for Party, LCtrl+F9 for Org: both "held" while LCtrl+F9 is down, only Org talks.
+    assert pttinput.suppressed({"party": f9, "org": combo}, {"party", "org"}) == {"party"}
+    assert pttinput.suppressed({"party": f9, "org": combo}, {"party"}) == set()
+
+
+def test_combo_is_held_only_when_every_part_is():
+    class In(pttinput.Inputs):
+        def __init__(self, keys, joys):
+            self._k, self._j = keys, joys
+
+        def key_down(self, vk):
+            return vk in self._k
+
+        def joy_buttons(self, dev):
+            return self._j.get(dev, 0)
+
+    combo = {"kind": "combo", "label": "x", "parts": [{"kind": "key", "vk": 0xA2}, {"kind": "joy", "dev": 0, "button": 3}]}
+    assert In({0xA2}, {0: 1 << 2}).held(combo)
+    assert not In({0xA2}, {}).held(combo)
+    assert not In(set(), {0: 1 << 2}).held(combo)
+    assert not In(set(), {}).held({"kind": "combo", "parts": []})
 
 
 def test_mixer_adds_up_sources_with_their_gains():
