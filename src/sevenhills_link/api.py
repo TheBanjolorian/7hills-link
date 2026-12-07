@@ -132,6 +132,14 @@ def send_blackbox(token: str, body: dict) -> dict:
     """One black box recording: {"v": 1, "data": base64 of the gzipped JSON} (blackbox.py)."""
     return _call("POST", "/api/link/blackbox", body, token=token, timeout=30)
 
+def sync_locations(token: str, state: dict, pairs: list[dict], channel: str | None = None) -> dict:
+    """The game's location numbers, learnt together: sends the pairs this PC's Game.log taught
+    it and gets back 7Net's merged table when it holds another one (location.LocationTable)."""
+    body = {"client_version": __version__, "generation": state.get("generation"), "revision": state.get("revision"), "pairs": pairs}
+    if channel:
+        body["channel"] = channel.lower()
+    return _call("POST", "/api/telemetry/locations", body, token=token, timeout=20)
+
 
 def get_settings(token: str) -> dict:
     return _call("GET", "/api/telemetry/device/settings", token=token)

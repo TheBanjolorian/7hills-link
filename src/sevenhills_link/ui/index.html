@@ -60,6 +60,7 @@
   .notice.red { border-color: rgba(226,75,74,.45); background: rgba(226,75,74,.06); }
   .code { font: 600 30px "JetBrains Mono", monospace; letter-spacing: .18em; color: var(--gold); }
   input[type=range] { accent-color: var(--gold); }
+  #ppInput { background: #111; border: 1px solid var(--line); color: inherit; font: inherit; font-size: 13px; padding: 7px 10px; border-radius: 6px; width: 60%; }
   .links { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
   .links button { background: none; border: 0; padding: 0; color: #8A8A8A; font: inherit; font-size: 12px; cursor: pointer; }
   .links button:hover { color: var(--gold); }
@@ -244,6 +245,13 @@
         <button class="btn" onclick="enableTelemetry()">Switch on</button>
         <p class="err" id="cfgErr"></p>
       </div>
+      <div class="notice gold hidden" id="ppCard">
+        <div class="display" style="font-size:19px" id="ppTitle">Paste the game's telemetry passphrase</div>
+        <p class="mute" style="margin:4px 0 12px;font-size:13px" id="ppText">The game only lets apps in that send its passphrase. In Star Citizen, open the menu with <b>Game Telemetry Passphrase</b> and select the passphrase: that copies it. Then press Paste here. You do this once on this PC, and again only if you make a new passphrase in the game.</p>
+        <button class="btn" onclick="pastePassphrase()">Paste from clipboard</button> <button class="link" onclick="show('ppManual', true)">Type it instead</button>
+        <div class="hidden" id="ppManual" style="margin-top:10px;gap:8px;align-items:center"><input type="password" id="ppInput" autocomplete="off" spellcheck="false" placeholder="Passphrase" style="flex:1" onkeydown="if(event.key==='Enter') savePassphrase()"> <button class="btn outline small" onclick="savePassphrase()">Save</button></div>
+        <p class="err" id="ppErr"></p>
+      </div>
       <div class="notice hidden" id="envCard">
         <div class="display" style="font-size:19px">One line for your launch config</div>
         <p class="mute" style="margin:4px 0 0;font-size:13px" id="envText"></p>
@@ -372,15 +380,16 @@
           </div>
           <input id="vSearch" type="search" placeholder="Search members" aria-label="Search members" oninput="paintPeople(true)">
           <div id="vPeople" class="plist" role="list" aria-label="Members with 7Hills Link"></div>
-          <input id="vGroupName" placeholder="Group name (two or more ticked)" aria-label="Group name" maxlength="40">
+          <input id="vGroupName" placeholder="Group name (for Make group)" aria-label="Group name" maxlength="40">
           <div class="row" style="gap:6px">
-            <button type="button" class="btn outline small" style="flex:1" onclick="addBinding()">Add to bindings</button>
+            <button type="button" class="btn outline small" style="flex:1" onclick="addBinding('send')" title="One talk button that sends to each ticked person">Send to them</button>
+            <button type="button" class="btn outline small" style="flex:1" onclick="addBinding('group')" title="A group of the ticked people: everyone in it talks">Make group</button>
             <button type="button" class="btn outline small grey" onclick="call('voice_tick_only', [])">Clear</button>
           </div>
           <div class="err" id="vPeopleErr" style="margin:0"></div>
           <div class="label" id="vGroupsH">Your bindings</div>
           <div id="vGroups" class="plist" style="max-height:none"></div>
-          <div class="mute" style="font-size:11.5px">Tick one person and Add to bindings to give them a talk button of their own; tick two or more to make a group with one. Hold Direct to talk to whoever is ticked, or to reply to the last caller. Right-click a name to block.</div>
+          <div class="mute" style="font-size:11.5px">Tick people, then <b>Send to them</b>: one talk button that sends to each of them, heard in their Direct. Or <b>Make group</b> (two or more): a net for everyone in it, where all can talk. Only the people in a group see it. Right-click a name to block.</div>
         </aside>
         <aside class="card apanel" aria-labelledby="vAudioH">
           <div class="row" style="gap:8px">
@@ -442,6 +451,7 @@
       <div class="srow" style="margin-top:10px"><div class="grow"><div>Place from the screen</div><div class="dim" style="font-size:12px">While you share Full and the game window is in front, the debug text in the top-right corner (<span class="mono">r_displayinfo 3</span> in the game console) is read on this PC. Only the place goes to 7Net.</div></div><button class="btn outline small" id="scrBtn" onclick="toggleScreenTest()">Test screen reading</button></div>
       <div class="mono hidden" id="scrReport" style="font-size:12px;line-height:1.6;margin-top:8px;padding:10px 12px;border:1px solid #2a2a2a;border-radius:6px;white-space:pre-wrap;word-break:break-word"></div>
       <div id="scrCopyRow" style="margin-top:8px;display:none;gap:10px;align-items:center"><button class="btn outline small" id="scrCopy" onclick="copyScreenTest()">Copy text</button><span class="dim" style="font-size:12px" id="scrCopied"></span></div>
+      <div class="srow" style="margin-top:10px"><div class="grow"><div>Game Telemetry Passphrase</div><div class="dim" style="font-size:12px">7Hills Link sets one for you in each install's <span class="mono">user.cfg</span> (<span class="mono">server.game.telemetry.passphrase</span>), so there is nothing to copy. Made a new one in the game's menu? Select it there to copy it, then press Paste. Kept on this PC only, never sent to 7Net.</div><div class="dim" style="font-size:12px;margin-top:4px" id="ppLine"></div><p class="err" id="ppErr2"></p></div><button class="btn outline small" onclick="pastePassphrase()">Paste</button></div>
     </div>
 
     <div class="sec" id="secBlueprints">
@@ -452,6 +462,7 @@
     <div class="sec" id="secCallouts">
       <div class="label" style="margin-bottom:6px">Voice callouts</div>
       <div class="srow"><div class="grow"><div>Callouts</div><div class="dim" style="font-size:12px" id="coInfo"></div></div><button class="btn outline small" onclick="call('callouts_sync')">Check 7Net now</button><button class="switch" id="coOn2" onclick="call('set_callouts', !(S && S.callouts && S.callouts.on))" aria-label="Voice callouts"><span></span></button></div>
+      <div class="srow"><div class="grow"><div>Ship warnings</div><div class="dim" style="font-size:12px">When you are aboard a ship with others, you hear its warnings too, not only your own seat's: shields, hull, hits, missiles, damage. They come from a seated crewmate's client by way of 7Net, a second or two later. Flying callouts such as "Pull up" stay with the pilot.</div><div class="dim" style="font-size:12px;margin-top:4px" id="coShipLine"></div></div><button class="switch" id="coShip" onclick="call('set_whole_ship', !(S && S.callouts && S.callouts.whole_ship))" aria-label="Ship warnings"><span></span></button></div>
       <div class="srow"><div class="grow"><div>Volume and sound device</div><div class="dim" style="font-size:12px">On the Voice tab, under Audio. While voice is on, callouts play on your voice headphones; otherwise on Windows' default sound device.</div></div><button class="btn outline small" onclick="showView('voice')">Open Voice</button></div>
       <p class="err" id="coErr"></p>
       <div id="coFamilies"></div>
@@ -464,6 +475,13 @@
       <div class="srow"><div class="grow"><div>Connection on this PC</div><div class="dim" style="font-size:12px">Only programs on this PC that hold the key can read it, never another computer or a web page. A new key cuts off the plugin until it reads the new one (a few seconds).</div><div class="mono" style="margin-top:6px" id="deckWhere"></div></div><button class="btn outline small" id="deckKeyBtn" onclick="call('deck_new_key')">New key</button></div>
       <div class="srow"><div class="grow"><div>Connected now</div><div class="dim" style="font-size:12px" id="deckClients">None</div></div></div>
       <div class="srow"><div class="grow"><div>Ship view</div><div class="dim" style="font-size:12px">While you are in a party, the ship you sit in (or walk around in) is fetched from 7Net once a second: the same crew and ship your party sees on 7hills.space. Not in a party: your own data only.</div></div></div>
+    </div>
+
+    <div class="sec" id="secEdge">
+      <div class="label" style="margin-bottom:6px">Edge screen</div>
+      <div class="srow"><div class="grow"><div>Edge window</div><div class="dim" style="font-size:12px">Opens www.7hills.space/edge full screen on a wide touch screen beside the game, such as the Corsair Xeneon Edge: Flight, On foot, Crew, Nav, Map and Reach. Game data comes straight from this PC, ten times a second. Sign in once in the window; it stays signed in.</div><div class="dim mono" style="margin-top:6px" id="edgeWhere"></div></div><button class="btn small" id="edgeBtn" onclick="call(S && S.edge && S.edge.open ? 'close_edge' : 'open_edge')">Open</button></div>
+      <div class="srow"><div class="grow"><div>Open when 7Hills Link starts</div></div><button class="switch" id="prefEdge" onclick="togglePref('edge_window')" aria-label="Open the Edge window when 7Hills Link starts"><span></span></button></div>
+      <div class="srow"><div class="grow"><div>Ship buttons</div><div class="dim" style="font-size:12px">Gear, VTOL, lights, NAV/SCM, quantum, flight ready, power, ATC and emergency exit on the Flight tab. They need Ship actions on (Stream Deck, above) and a seat that flies the ship. Only these nine, and only for a page on www.7hills.space.</div></div></div>
     </div>
 
     <div class="sec" id="secUpdates">
@@ -581,6 +599,19 @@
     $('gearBtn').blur(); $('settingsView').focus({ preventScroll: true })
     if (typeof section === 'string') $(section).scrollIntoView({ block: 'start' })
   }
+  // What the member's rank may use (7Net /admin/link): the rest is greyed out. 7Net refuses it
+  // too; this only says so before the member tries.
+  const RANK_LOCKS = { coOn: 'callouts_own', coOn2: 'callouts_own', prefPos: 'exact_position', prefBp: 'blueprints', prefDeck: 'deck_own', prefActions: 'ship_actions' }
+  function paintAccess(s) {
+    const a = s.access || {}
+    for (const [id, feature] of Object.entries(RANK_LOCKS)) {
+      const no = a[feature] === false, el = $(id)
+      if (!el) continue
+      if (no) { el.disabled = true; el.classList.remove('on'); el.title = 'Not available for your rank' }
+      else if (el.title === 'Not available for your rank') { el.disabled = false; el.title = '' }
+    }
+    if (a.callouts_own === false) $('coLine').textContent = 'Not available for your rank.'
+  }
   // Voice callouts: the main switch, the volume and one switch per family of callouts that
   // 7Net has published. A callout that is not published is not shown at all.
   function openCallouts() { toggleSettings('secCallouts'); api('callouts_seen') }
@@ -599,6 +630,19 @@
       : fresh ? fresh + ' new' : c.last ? 'Last said ' + (c.last.ago < 60 ? 'just now' : Math.round(c.last.ago / 60) + ' min ago') : ''
     $('coLine').style.color = fresh ? 'var(--gold)' : ''
     $('coVal').innerHTML = !c.on ? 'Off' : none ? 'On' : onCount + ' <small>of ' + fams.length + ' warnings</small>'
+    setSwitch('coShip', c.on && c.whole_ship)
+    $('coShip').disabled = !c.on
+    const sh = c.ship || {}
+    $('coShipLine').textContent = !c.on ? 'Turn on Voice callouts first.' : !c.whole_ship ? '' : ({
+      own: 'Your own seat gives the ship: heard from your own game.',
+      rank: 'Not available for your rank.',
+      lead_off: 'Switched off by the lead of ' + (sh.group ? '"' + sh.group + '"' : 'your party or event') + '.',
+      no_group: 'Heard in a party, and automatically in an event you are in a squad of.',
+      no_ship: (sh.from === 'event' ? 'In event "' : 'In party "') + (sh.group || '') + '", not aboard a ship.',
+      waiting: 'Aboard ' + (sh.ship || 'a ship') + ' · waiting for a seat that shares.',
+      ok: 'Aboard ' + (sh.ship || 'a ship') + ' · ' + (sh.aboard || 0) + ' aboard' + (sh.seat_of ? ' · from ' + sh.seat_of + "'s seat" : '') + (sh.from === 'event' ? ' · event' : sh.from === 'engineer' ? ' · as engineer' : ''),
+    }[sh.state] || '')
+    $('coShipLine').style.color = sh.state === 'ok' || sh.state === 'own' ? 'var(--ok, #5fd39a)' : ''
     $('coInfo').textContent = none ? 'Nothing published on 7Net yet.' : c.count + ' callouts from 7Net' + (c.synced_ago !== null && c.synced_ago !== undefined ? ' · checked ' + (c.synced_ago < 90 ? 'just now' : Math.round(c.synced_ago / 60) + ' min ago') : '') + (c.error ? ' · 7Net: ' + c.error : '')
     if (document.activeElement !== $('coVol')) { $('coVol').value = Math.round((c.volume ?? 0.7) * 100); $('coPct').textContent = $('coVol').value }
     $('coTest').disabled = none || !c.can_play
@@ -773,7 +817,7 @@
     const act = !!s.ship_actions_cfg
     $('deckActBub').className = 'bub ' + (act ? 'g' : 'x')
     $('deckAct').textContent = act ? 'On (5.0)' : 'Off'
-    $('deckActSub').textContent = act ? 'Keys talk to the game' : 'Settings → Stream Deck'
+    $('deckActSub').textContent = !act ? 'Settings → Stream Deck' : s.ship_actions_ok === false ? 'Not from this seat: pilot or engineer only' : s.engineer ? 'Keys talk to the game · engineer' : 'Keys talk to the game'
     setSwitch('prefActions', act)
     $('deckWhere').textContent = d.port ? '127.0.0.1:' + d.port + ' · key in ' + d.file : 'Not running'
     $('deckKeyBtn').disabled = !d.on
@@ -783,6 +827,13 @@
     $('actErr').textContent = ''
     const r = await api('set_ship_actions', !(S && S.ship_actions_cfg))
     if (r) { render(r.status); if (r.result.errors.length) $('actErr').textContent = r.result.errors.join(' · ') }
+  }
+  // The Edge window (edgewin.py).
+  function paintEdge(s) {
+    const e = s.edge || {}, pr = s.prefs || {}
+    setSwitch('prefEdge', !!pr.edge_window)
+    $('edgeBtn').textContent = e.open ? 'Close' : 'Open'
+    $('edgeWhere').textContent = e.error ? 'Could not open: ' + e.error : e.open ? (e.screen_found ? 'Open, full screen on the wide screen' : 'Open as a normal window: no 32:9 screen found') : ''
   }
   function togglePref(key) { call('set_pref', key, !(S && S.prefs && S.prefs[key])) }
   const setSwitch = (id, on) => $(id).classList.toggle('on', !!on)
@@ -796,6 +847,24 @@
     $('cfgErr').textContent = ''
     const r = await api('enable_telemetry')
     if (r) { render(r.status); if (r.result.errors.length) $('cfgErr').textContent = r.result.errors.join(' · ') }
+  }
+  // The game's telemetry passphrase. Windows reads the clipboard in Python; elsewhere the page does.
+  function ppError(t) { $('ppErr').textContent = t || ''; $('ppErr2').textContent = t || '' }
+  async function pastePassphrase() {
+    ppError('')
+    let r = await api('paste_passphrase')
+    if (r && r.error === 'clipboard') {
+      let text = null
+      try { text = await navigator.clipboard.readText() } catch (e) { text = null }
+      if (!text) { render(r.status); show('ppManual', true); ppError('Could not read the clipboard. Type or paste it in the box.'); return }
+      r = await api('set_passphrase', text)
+    }
+    if (r) { render(r.status); ppError(r.error) }
+  }
+  async function savePassphrase() {
+    ppError('')
+    const r = await api('set_passphrase', $('ppInput').value)
+    if (r) { render(r.status); ppError(r.error); if (!r.error) { $('ppInput').value = ''; show('ppManual', false) } }
   }
   function share(patch) { call('set_share', patch) }
   function modeOf(st) { return st ? (st.share_mode || (st.share_org ? 'full' : 'online')) : 'online' }
@@ -819,7 +888,9 @@
     const net = { name: '7Net', ok: s.linked && !s.upload_error && sent, bad: s.linked && s.upload_error ? 'r' : 'y' }
     // Red: the game runs and sends none, it is switched off, or it could not be read from the exe.
     // Grey: nothing to say yet, the game is not running.
-    const tele = { name: 'Telemetry', ok: s.game_connected, bad: s.place_only || s.proto_error || (s.game_found && !cfgOn) ? 'r' : 'x' }
+    // Yellow while the game waits for its passphrase: nothing is broken, the member has one step left.
+    const pa = (s.passphrase || {}).state
+    const tele = { name: 'Telemetry', ok: s.game_connected, bad: pa ? 'y' : s.place_only || s.proto_error || (s.game_found && !cfgOn) ? 'r' : 'x' }
     const steps = [{ name: 'Game', ok: s.game_found, bad: 'y' }, net, tele]
     // Fourth box (0.12.0): shown while the Stream Deck feed is on; green when a plugin is connected.
     if (s.deck && s.deck.on) steps.push({ name: 'Stream Deck', ok: (s.deck.clients || []).length > 0, bad: 'x' })
@@ -829,6 +900,7 @@
     else if (!s.linked) head = { text: 'Link this PC', color: 'y' }
     else if (s.upload_error) head = { text: '7Net: ' + s.upload_error, color: 'r' }
     else if (s.game_connected) head = sent ? { text: 'Live on 7Net', color: 'g' } : { text: 'Waiting for game data', color: 'y' }
+    else if (pa) head = { text: pa === 'rejected' ? 'Paste the new telemetry passphrase' : 'Paste the telemetry passphrase', color: 'y' }
     else if (s.place_only) head = sent ? { text: 'Live on 7Net \u00b7 place only', color: 'g' } : { text: 'Waiting for game data', color: 'y' }
     else if (!cfgOn) head = { text: 'Telemetry is off', color: 'r' }
     else if (s.needs_restart) head = { text: 'Restart Star Citizen', color: 'y' }
@@ -846,6 +918,7 @@
     command: '<path d="M4 21V4M4 4h12l-2 4 2 4H4"/>',
     squadron_leads: '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/>',
     direct: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    ship: '<path d="M12 2l3 7 6 3-6 3-3 7-3-7-6-3 6-3z"/>',
     group: '<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2 20a6 6 0 0 1 12 0M10 20a6 6 0 0 1 12 0"/>',
   }
   const BARS = '<svg class="bars" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>'
@@ -875,7 +948,8 @@
       (n.muted ? ' <span class="badge2" style="background:rgba(226,75,74,.14);color:var(--crit)">muted</span>' : '')
     const sub = [n.type === 'event_squad' ? 'Event squad · ' + n.sub : n.type === 'squadron_leads' && roleOf ? 'You lead ' + roleOf : n.sub, n.type === 'command' && roleOf ? roleOf : '',
       n.type === 'direct' ? '' : n.state === 'connected' ? n.people + ' in voice' + (n.members ? ' of ' + n.members : '') : (n.members ? n.members + ' members' : '')].filter(Boolean).join(' · ')
-    const key = !n.can_talk ? '<span class="vstate" title="Your rank listens only here">Listen only</span>'
+    const key = n.type === 'direct' ? '<span class="vstate" title="Sends to you. To send, use Send to them or a group in People">Incoming</span>'
+      : !n.can_talk ? '<span class="vstate" title="Your rank listens only here">Listen only</span>'
       : '<span class="keycell"><button type="button" class="key' + (learning ? ' learn' : n.binding ? '' : ' unset') + '" data-act="learn" data-key="' + esc(n.bind_key) + '" aria-label="' + esc(n.label) + ' talk button: ' + esc(n.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(n.binding || 'Set')) + '</button>' +
         (n.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(n.bind_key) + '" aria-label="Remove ' + esc(n.label) + ' talk button" title="Remove talk button">✕</button>' : '') + '</span>'
     return '<div class="vrow' + (n.me ? ' me' : '') + (n.on ? '' : ' off') + '" data-net="' + esc(n.id) + '">' + netIcon(n) +
@@ -943,7 +1017,7 @@
     const dragging = document.activeElement && $('vList').contains(document.activeElement) && document.activeElement.type === 'range'
     if ((sig === vDrawn && !force) || dragging) return
     vDrawn = sig
-    const NOW = ['party', 'event_squad', 'command', 'direct']
+    const NOW = ['ship', 'party', 'event_squad', 'command', 'direct']
     const now = nets.filter(n => NOW.includes(n.type)), groups = nets.filter(n => n.type === 'group'), always = nets.filter(n => !NOW.includes(n.type) && n.type !== 'group')
     $('vList').innerHTML = (now.length ? '<div class="vgroup">Now</div>' + now.map(n => netRow(n, v)).join('') : '') +
       (groups.length ? '<div class="vgroup">Groups</div>' + groups.map(n => netRow(n, v)).join('') : '') +
@@ -985,11 +1059,12 @@
     show('vGroupsH', binds.length > 0)
     $('vGroups').innerHTML = binds.map(b => {
       const learning = v.learning === b.key
-      const icon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#C9C9C9" stroke-width="2" stroke-linecap="round" aria-hidden="true">' + (b.kind === 'group' ? NET_ICON.group : NET_ICON.direct) + '</svg>'
-      const sub = b.kind === 'group' ? b.members + (b.mine ? ' · yours' : ' · shared') : (b.error || '')
+      const icon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="' + (b.me ? '#F0B443' : '#C9C9C9') + '" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex:none">' + (b.kind === 'group' ? NET_ICON.group : NET_ICON.direct) + '</svg>'
+      const title = b.kind === 'group' ? b.name : 'To ' + b.name
+      const who = b.kind === 'group' ? (b.people || []).join(', ') + (b.mine ? ' · your group' : ' · group') : (b.people || []).length > 1 ? 'Send · ' + b.people.length + ' people' : 'Send'
       const del = b.kind === 'group' && !b.mine ? 'Leave' : 'Remove'
-      return '<div class="prow" data-bind="' + esc(b.key) + '" style="cursor:default">' + icon +
-        '<span class="pname">' + esc(b.name) + (sub ? ' <span class="psub">' + esc(sub) + '</span>' : '') + '</span>' +
+      return '<div class="prow" data-bind="' + esc(b.key) + '" style="cursor:default;align-items:flex-start">' + icon +
+        '<span class="pname" style="white-space:normal"><span' + (b.me ? ' style="color:var(--gold)"' : '') + '>' + esc(title) + '</span><span class="psub" style="display:block;white-space:normal">' + esc(who) + (b.error ? ' · ' + esc(b.error) : '') + '</span></span>' +
         '<button type="button" class="key mini' + (learning ? ' learn' : b.binding ? '' : ' unset') + '" data-act="blearn" aria-label="' + esc(b.name) + ' talk button: ' + esc(b.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(b.binding || 'Bind')) + '</button>' +
         '<button type="button" class="unbind" data-act="bdel" aria-label="' + del + ' ' + esc(b.name) + '" title="' + (b.kind === 'group' ? (b.mine ? 'Delete the group' : 'Leave the group') : 'Remove their talk button') + '">✕</button></div>'
     }).join('')
@@ -1001,10 +1076,12 @@
     return r
   }
   function voiceDnd() { peopleCall('voice_dnd', !(S && S.voice && S.voice.dnd)) }
-  async function addBinding() {
-    if (!(S && S.voice && (S.voice.ticked || []).length)) { $('vPeopleErr').textContent = 'Tick one or more people first.'; return }
-    const r = await peopleCall('voice_add_binding', $('vGroupName').value.trim())
-    if (r && !r.error) $('vGroupName').value = ''
+  async function addBinding(mode) {
+    const n = (S && S.voice && (S.voice.ticked || []).length) || 0
+    if (!n) { $('vPeopleErr').textContent = 'Tick one or more people first.'; return }
+    if (mode === 'group' && n < 2) { $('vPeopleErr').textContent = 'A group needs two or more people. For one, use Send to them.'; return }
+    const r = await peopleCall('voice_add_binding', mode, $('vGroupName').value.trim())
+    if (r && !r.error && mode === 'group') $('vGroupName').value = ''
   }
   $('vGroupName').addEventListener('input', () => { $('vPeopleErr').textContent = '' })
   $('vPeople').addEventListener('click', e => {
@@ -1126,6 +1203,19 @@
     $('linkErr').textContent = s.link_error || ''
     show('gameCard', !s.game_found)
     show('cfgCard', s.game_found && !(s.cfg_ok && s.env_ok !== false))
+    const pp = s.passphrase || {}
+    show('ppCard', !!pp.state && !s.game_connected)
+    const restartFirst = pp.state === 'rejected' && pp.in_cfg
+    $('ppTitle').textContent = restartFirst ? 'Restart Star Citizen once' : pp.state === 'rejected' ? 'The game has a new passphrase' : "Paste the game's telemetry passphrase"
+    $('ppText').innerHTML = restartFirst
+      ? 'The game asks for its telemetry passphrase. 7Hills Link has set one in <span class="mono">user.cfg</span>; the game picks it up when it starts. Or, without restarting: in the game\'s menu select <b>Game Telemetry Passphrase</b> to copy it, then press Paste here.'
+      : 'The game only lets apps in that send its passphrase. In Star Citizen, open the menu with <b>Game Telemetry Passphrase</b> and select the passphrase: that copies it. Then press Paste here. It is also written to <span class="mono">user.cfg</span>, so the game keeps it after a restart.'
+    $('ppLine').textContent = s.game_connected && pp.set ? 'Set \u00b7 the game accepts it'
+      : restartFirst ? 'Set in user.cfg \u00b7 restart the game once, or paste the one from its menu'
+      : pp.state === 'rejected' ? 'The game has another one. Copy it in its menu and paste it here.'
+      : pp.state === 'needed' ? 'The game asks for it. Not set yet.'
+      : pp.in_cfg ? 'Set in user.cfg \u00b7 sent when the game asks for it'
+      : pp.set ? 'Set \u00b7 sent when the game asks for it' : 'Not set yet \u00b7 set when telemetry is switched on'
     if (s.env_manual) $('cfgText').innerHTML = s.cfg_ok
       ? 'The game is running without <span class="mono">GRPC_CLIENT_SERVER_ENABLED=true</span> in its environment. Add it as shown below and restart the game.'
       : 'Adds three lines to the game\'s <span class="mono">user.cfg</span> for each install found. Nothing else is changed. On Linux you also add one line to your launch config, shown below.'
@@ -1151,8 +1241,10 @@
     paintBlackBox(s)
     paintLogEvents(s)
     paintDeck(s)
+    paintEdge(s)
     paintCallouts(s)
     paintVoice(s)
+    paintAccess(s)
     const pr = s.prefs || {}
     setSwitch('prefStart', pr.start_with_windows); setSwitch('prefTray', pr.tray); setSwitch('prefMusic', pr.play_on_start); setSwitch('prefPos', pr.exact_position)
     $('prefStart').disabled = !s.can_autostart

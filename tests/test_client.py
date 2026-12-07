@@ -77,6 +77,12 @@ def test_uploads_on_change_at_most_4_per_second(tmp_path, monkeypatch):
         def stop(self): pass
 
     sent = []
+    # Nothing in this test may reach 7Net: with the fake key a real answer would be 401, the
+    # client would drop the key and stop uploading (the ship view and the location sync both
+    # call 7Net from their own threads).
+    def offline(*a, **k):
+        raise core_mod.api.ApiError(0, "offline in tests")
+    monkeypatch.setattr(core_mod.api, "_call", offline)
     monkeypatch.setattr(core_mod.api, "ingest", lambda token, frame, events: sent.append((time.time(), frame, events)))
     c = core_mod.Core()
     monkeypatch.setattr(c, "scan", lambda: None)
@@ -85,6 +91,12 @@ def test_uploads_on_change_at_most_4_per_second(tmp_path, monkeypatch):
     c.token = "7hl_test"
     s = FakeStream(); c.stream = s
     t = threading.Thread(target=c.run, daemon=True); t.start()
+    # The loop starts more than the uploads (voice, the deck feed): wait for its first upload,
+    # so a slow start on the build machine does not eat into the second that is counted.
+    ready = time.time() + 5
+    while not sent and time.time() < ready:
+        time.sleep(0.02)
+    start = time.time()
     # 2 s: the frame changes 20 times a second for 1 s, then stays the same.
     end = time.time() + 1.0
     while time.time() < end:
@@ -95,10 +107,10 @@ def test_uploads_on_change_at_most_4_per_second(tmp_path, monkeypatch):
     c.stop()
     t.join(2)       # the loop must be gone before the stand-ins above are: its last round would otherwise reach 7Net for real
     assert not t.is_alive()
-    changing = [x for x in sent if x[0] < end + 0.01]
+    changing = [x for x in sent if start < x[0] < end + 0.01]
     assert 3 <= len(changing) <= 5, len(changing)                 # ~4 a second, not 20
     assert any("GAME_EVENT_TYPE_ACTOR_ENTER_SEAT" in e for _, _, e in sent)
-    assert len(sent) <= len(changing) + 1                         # unchanged frame is not resent
+    assert len([x for x in sent if x[0] > start]) <= len(changing) + 1   # unchanged frame is not resent
     gaps = [b[0] - a[0] for a, b in zip(sent, sent[1:])]
     assert min(gaps) >= 0.24
 
@@ -113,14 +125,15 @@ def test_sound_and_prefs_survive_restart(tmp_path, monkeypatch):
     assert c.status()["prefs"] == {"start_with_windows": True, "tray": True, "play_on_start": True, "install_declined": False,
                                   "exact_position": True, "blueprints": False,      # the exact position is on until the member turns it off; blueprints are off until turned on
                                   "deck_feed": True, "ship_actions": False,         # the Stream Deck feed is on (this PC only); ship actions off until turned on
-                                  "blackbox": True, "gamelog": True}                 # the black box is on until the member turns it off
+                                  "blackbox": True, "gamelog": True, "edge_window": False}   # the black box is on; the Edge window only once asked
     c.prefs.set("play_on_start", False)
     c.prefs.set("start_with_windows", False)          # no registry outside the packaged exe
     c.set_sound(muted=True, volume=1.7)
     c2 = core_mod.Core()
     assert c2.sound_muted and c2.sound_volume == 1.0 and c2.sound_stopped
     assert c2.prefs.as_dict() == {"start_with_windows": False, "tray": True, "play_on_start": False, "install_declined": False,
-                                  "exact_position": True, "blueprints": False, "deck_feed": True, "ship_actions": False, "blackbox": True, "gamelog": True}
+                                  "exact_position": True, "blueprints": False, "deck_feed": True, "ship_actions": False, "blackbox": True, "gamelog": True,
+                                  "edge_window": False}
 
 
 def test_chosen_game_path_wins(tmp_path, monkeypatch):

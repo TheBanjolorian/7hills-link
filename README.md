@@ -10,6 +10,7 @@ Desktop client for [7Hills Industries](https://www.7hills.space). It reads Star 
 
 1. **Finds Star Citizen** (running game, RSI Launcher files, common install folders) — LIVE, PTU and the other channels. If it misses one, pick `StarCitizen.exe` for that channel under Settings → Game.
 2. **Switches on the game's telemetry** when you press *Switch on*: adds three lines to `StarCitizen\<channel>\user.cfg` and sets `GRPC_CLIENT_SERVER_ENABLED=true` for your Windows user. Nothing else in the file changes. Restart the game afterwards.
+   - **Telemetry passphrase (5.0+):** 7Hills Link makes one passphrase per PC and writes it to each install's `user.cfg` where telemetry is on (`server.game.telemetry.passphrase = …`; the game reads it at start), so there is nothing to copy. It is sent to the game as `authorization: Bearer …` and kept in Windows Credential Manager, never sent to 7Net. If you make a new one in the game's menu, the Telemetry box turns yellow: copy it there and press *Paste*; it is written to `user.cfg` too. A `user.cfg` under Program Files is not changed without asking; there the stream tries the file's own line.
    ```
    grpc.client.server.enabled = 1
    grpc.client.server.port = 50051
@@ -22,7 +23,7 @@ Desktop client for [7Hills Industries](https://www.7hills.space). It reads Star 
 6. **Runs in the tray**: minimizing or closing hides the window behind a gold 7 in the notification area; quit from its menu. It starts with Windows (hidden, no music) unless you switch that off under Settings.
 8. **Works out where you are** (from v0.5.0) by reading `Game.log` in the channel folder (`StarCitizen\<channel>\Game.log`), only reading, never writing. It picks one place from [`data/places.json`](src/sevenhills_link/data/places.json): the landing area you stand in (city, station, rest stop, gateway), else the planet, moon or belt you are at, else a planet company's jurisdiction, else the system. Only that place id, how sure it is, armistice yes/no, the shard and the game's own location number go to 7Net, never log lines. Your position goes with it only if you turn on **Share exact position** (point 11). From v0.6.0 the place is joined with the telemetry: one more word says what you are doing there (`landed`, `flying`, `space`, `on_foot` or `eva`, see [`situation.py`](src/sevenhills_link/situation.py)), so /live reads "Flying at Cellin, 940 m above the ground". The place list is built from the game files by 7Net's `scripts/live-map/build-places.py`.
 9. **What it reads in `Game.log`** (v0.7.2, see the top of [`location.py`](src/sevenhills_link/location.py)):
-   - **The game's own location number** (`<Update Inventory Location> … Location [a] -> [b]`), written at login and every time you cross into another place. A number is the same place on every shard, so [`data/location_ids.json`](src/sevenhills_link/data/location_ids.json) lists the ones seen so far, and every pair your own log gives is remembered in `%LOCALAPPDATA%\7HillsLink\locations.json`: a number with a landing area's name, or with a route's start location. That file stays on your PC.
+   - **The game's own location number** (`<Update Inventory Location> … Location [a] -> [b]`), written at login and every time you cross into another place. A number is the same place on every shard, so [`data/location_ids.json`](src/sevenhills_link/data/location_ids.json) lists the ones seen so far, and every pair your own log gives is remembered in `%LOCALAPPDATA%\7HillsLink\locations.json`: a number with a landing area's name, or with a route's start location. From v0.15.0 these pairs (the number, the place id, and whether it came from a landing area or a route; for a landing area that is not on the place list, its name) are also sent to 7Net, which merges every member's pairs into one table and sends it back (`shared-locations.json` in the same folder), so a place one member has been to is known to every member's client. A shared pair fills gaps; it replaces a number in the shipped list only when two or more members saw the same landing area. An admin can reset the shared table on 7Net, and with that ask every PC to forget its own pairs too.
    - **The landing area by its own name** (`RR_P6_LEO` is Ruin Station, `RR_JP_PyroStanton` the Stanton Gateway in Pyro). A landing area that is not on the place list still gives the moon, belt or system in its name (`Outpost_OLP_Stanton2b_Lamina` is on Daymar). From v0.7.3 the place list holds 212 outposts, shelters and security posts in Stanton, and from v0.8.1 another 325 (outposts in Pyro, Grim HEX, Jumptown, the hidden facilities; a name several places share, such as "Derelict Outpost", names none of them, and the list's unnamed caves and bunkers are for 7Net's map only and are never reported): one is named when the words of its landing name fit exactly one of them (`Stanton2b_ShubinMining_SCD1` is Shubin Mining Facility SCD-1), and the screen's location line names them as the game shows them.
    - **Where the ship you plot a route on is** (`Projected Start Location is Daymar`), the planet or moon whose ground is loaded (every ten minutes), and jurisdiction and armistice notices.
    - **The route you plotted**: the target you picked on the ship you fly, until that ship arrives. Sent as the route's two ends, as place ids. The log has no line for the jump itself, so the client never says "in quantum": 7Net takes that from the ship's telemetry. The "Quantum Travel Calibration …" notices are not used (they go to the whole party wherever each member is), and other ships arriving nearby are ignored.
@@ -98,6 +99,21 @@ want (Settings, Voice callouts).
 - Sound is played with Windows' own `winsound` on the default sound device, or, while voice is on,
   on your voice headphones under the voices.
 
+- **Ship warnings** (Settings, on unless you turn it off): aboard a ship in your party, or
+  in an event you are a squad member of, you also hear that ship's callouts from a seated
+  crewmate's client, by way of 7Net, a second or two later ([`shipview.py`](src/sevenhills_link/shipview.py)).
+  7Net decides whether you get the ship at all: your rank must be allowed and the lead of the
+  party or event must have left "Crew hear their ship" on. Only the ship you are aboard, only
+  its state, never anyone's vitals or place. Flying callouts ("Pull up", gear, modes) stay with
+  the seat that flies.
+- "Mute callouts" in the tray menu silences everything at once.
+- **Engineers:** the Stream Deck's ship actions work from the pilot's seat. From any other seat it
+  is someone else's ship, and that takes an engineer: the Engineer role on 7Net, or being named
+  engineer of an event that is live. An engineer also always hears and sees the ship they are
+  aboard, with or without a party or event.
+- Your rank decides what you may use (the org's admins set it on 7Net); what it may not is
+  greyed out in the window and refused by 7Net.
+
 ## Voice
 
 Radio-style voice from v0.16.0 (Voice tab): several nets at once, each with its own talk button on
@@ -114,9 +130,21 @@ talk button is held.
   [`voiceengine.py`](src/sevenhills_link/voiceengine.py)) for the rooms, the microphone and the
   headphones, so voice never waits for screen reading or uploads.
 - **Talk buttons** ([`pttinput.py`](src/sevenhills_link/pttinput.py)) are only read, never pressed:
-  the same button keeps working in the game. Joysticks: the first 32 buttons of each device.
+  the same button keeps working in the game. Joysticks through SDL2: every stick and all its buttons.
 - Audio (Voice tab): Voices, Callouts and Music levels, microphone with a level meter and *Hear
   yourself*, headphones, noise suppression, radio click and release delay. Kept in `voice.json`.
+- **Ship net** (from v0.18.0): everyone in the same ship has a Ship net, from 7Net; switch it off in the Voice tab.
+- **Stream Deck** (from v0.18.0): the deck feed sends the nets whenever something changes (a new
+  net or group, who talks, on/off, ear, *Mute all*), so the 7Hills Deck plugin's voice keys follow
+  by themselves. A held voice key posts `/v1/voice/ptt` and repeats it every second; a press not
+  repeated within 2.5 seconds is let go, as is every key when the plugin disconnects, so the
+  microphone never stays open. The *Direct* key sends to the ticked people, like the Direct talk
+  button. `/v1/voice/deafen` is *Mute all*.
+
+15. **The Edge window** (from v0.17.0): Settings → *Edge screen* → *Open* (or the tray menu) opens www.7hills.space/edge in a window of its own, full screen on a wide touch screen such as the Corsair Xeneon Edge (the widest screen of at least 3:1; without one it opens as a normal window). Six tabs: Flight, On foot, Crew, Nav, Map and Reach. *Open when 7Hills Link starts* opens it every time. Sign in to 7Net once in that window; the window keeps you signed in (cookies and site storage under `%LOCALAPPDATA%\7HillsLink\webview`). The page gets three calls from the app (see [`edgewin.py`](src/sevenhills_link/edgewin.py)):
+    - the game's newest frame, read about ten times a second straight from this PC (without the aUEC balance), so the page does not wait for 7Net's copy;
+    - whether the game is connected and the ship buttons may be pressed;
+    - one of nine ship buttons: gear, VTOL, lights, NAV/SCM, quantum, flight ready, power, ATC and emergency exit. 7Hills Link sends them to the game with `TriggerGameAction`, only these nine, only with *Ship actions* on (Settings → Stream Deck), only from a seat that may fly the ship (the same rule as the Stream Deck plugin) and only while the window shows a page on www.7hills.space. A tap repeated within a quarter second counts once.
 
 ## Updates
 
@@ -125,7 +153,7 @@ From v0.4.0 the client checks this repository's latest release at start and ever
 ## What it does not do
 
 - It does not read game memory, inject anything, or touch Easy Anti-Cheat. It only uses the telemetry server the game itself provides.
-- It does not send commands to the game (yet).
+- It sends nothing to the game except the nine Edge window buttons (15), and those only when you press one.
 - Live data on 7Net is deleted after 24 hours. Org Command sees what you choose: *Off*, *Online only* (default: your name and "in game") or *Full* (ship, seat, status, health and vitals, and where you are). The aUEC balance is removed before anything is uploaded (from v0.6.1).
 
 ## Run from source

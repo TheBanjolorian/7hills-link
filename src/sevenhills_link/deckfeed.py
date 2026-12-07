@@ -7,12 +7,18 @@ directly, so a crew sees the same ship on the Stream Deck as on 7hills.space:
   frame    the member's own telemetry frame, straight from the game (up to 10 a second)
   view     the member's running party from 7Net (GET /api/telemetry/device/view), the
            same view as the party page on the site, about once a second while in one
+  voice    the voice nets (voicenet.py deck_payload), whenever one changes: a new net or
+           group, who talks, on/off, ear, Mute all
+
+The plugin can also post: /v1/voice/ptt (a talk key held or let go; repeated every second
+while held) and /v1/voice/deafen (Mute all).
 
 It is a small HTTP server on 127.0.0.1 only. At start it writes a fresh random key to
 deck.json in the client's data folder; the plugin reads the file and sends the key with
 every request. Requests without the key, with a browser's Origin header or for another
 Host are refused, so a web page cannot read it. Nothing here sends anything to the game:
-ship actions are the plugin's own (see gamecfg.set_actions).
+ship actions are the plugin's own (see gamecfg.set_actions). While they are on, status also
+carries the game's telemetry passphrase so the plugin can send them (passphrase.py).
 """
 
 from __future__ import annotations
@@ -134,9 +140,26 @@ class DeckFeed:
             "telemetry": bool(stream and stream.connected),
             "linked": bool(getattr(c, "linked", False)),
             "sending": bool(getattr(c, "last_upload", 0)) and not getattr(c, "upload_error", None),
-            "ship_actions": bool(c.prefs.get("ship_actions")) if getattr(c, "prefs", None) else False,
+            # Off for the plugin when the seat is not the pilot's and the member is no engineer.
+            "ship_actions": (bool(c.prefs.get("ship_actions")) and (c.ship_actions_ok() if hasattr(c, "ship_actions_ok") else True)) if getattr(c, "prefs", None) else False,
+            "engineer": c.engineer() if hasattr(c, "engineer") else False,
+            # The plugin sends ship actions to the game itself, so it needs the game's telemetry
+            # passphrase too (passphrase.py). Only while ship actions are on; this feed is local
+            # and keyed, the same as the frames. Pasted once in 7Hills Link, not in the plugin.
+            "game_passphrase": getattr(c, "passphrase", None) if (getattr(c, "prefs", None) and c.prefs.get("ship_actions")) else None,
             "member": (getattr(c, "member", None) or {}).get("handle"),
+            "callouts": self._callouts(),
         }
+
+    def _callouts(self) -> dict | None:
+        """Voice callouts, for keys that show them: on or off, whole ship, and the last one said."""
+        co = getattr(self.core, "callouts", None)
+        if co is None:
+            return None
+        last = co.last_said
+        says = next((c.get("says") for c in co.published if last and c.get("key") == last[0]), None) if last else None
+        return {"on": co.on, "whole_ship": co.whole_ship,
+                "last": {"key": last[0], "says": says, "at": round(last[1], 1)} if last else None}
 
     def frame_payload(self) -> dict | None:
         from .core import without_uec
@@ -279,7 +302,20 @@ def _make_handler(feed: DeckFeed):
                     return self._refuse(400, "bad request")
                 voice = getattr(feed.core, "voice", None)
                 if voice is not None:
-                    voice.ptt(net, down)
+                    voice.deck_ptt(net, down)
+                self.send_response(204)
+                self.end_headers()
+                return
+            if self.path == "/v1/voice/deafen":
+                # Mute all on the Stream Deck: {"on": true|false}, the same as Mute all in the window.
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                    on = bool(json.loads(self.rfile.read(min(n, 4096)) or b"{}")["on"])
+                except (ValueError, KeyError, TypeError):
+                    return self._refuse(400, "bad request")
+                voice = getattr(feed.core, "voice", None)
+                if voice is not None:
+                    voice.set_option("deafen", on)
                 self.send_response(204)
                 self.end_headers()
                 return
@@ -336,6 +372,14 @@ def _make_handler(feed: DeckFeed):
             finally:
                 with feed._lock:
                     feed.clients.pop(cid, None)
+                    last = not feed.clients
+                # The plugin is gone: no Stream Deck talk key stays held.
+                voice = getattr(feed.core, "voice", None)
+                if last and voice is not None:
+                    try:
+                        voice.release_deck()
+                    except Exception:  # noqa: BLE001 - voice must never take the feed down
+                        pass
 
         def _event(self, kind: str, payload) -> None:
             self._raw(kind, json.dumps(payload, default=str))
