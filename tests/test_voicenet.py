@@ -1,0 +1,195 @@
+"""Voice nets (voicenet.py, voiceengine.py, pttinput.py) without 7Net, LiveKit or sound
+devices: the member's choices, joining and leaving nets, the mixer and learning a button."""
+
+import io
+import json
+import math
+import struct
+import wave
+
+import pytest
+
+from sevenhills_link import api, pttinput, voicenet
+
+NETS = {
+    "enabled": True, "reason": None, "url": "wss://voice.example",
+    "nets": [
+        {"id": "party:11111111-1111-1111-1111-111111111111", "type": "party", "label": "Party", "sub": "Run",
+         "optional": False, "can_talk": True, "version": "0.0.0"},
+        {"id": "org", "type": "org", "label": "Org", "sub": "Everyone", "optional": True, "can_talk": True, "version": "1.0.0"},
+        {"id": "squadron:22222222-2222-2222-2222-222222222222", "type": "squadron", "label": "Black Wolves",
+         "tag": "BW", "home": True, "optional": True, "can_talk": False, "version": "3.0.0"},
+    ],
+}
+
+
+class Sent(list):
+    def ops(self, op):
+        return [m for m in self if m.get("op") == op]
+
+
+def make(tmp_path, monkeypatch, nets=NETS):
+    v = voicenet.VoiceNets(token=lambda: "7hl_test", folder=tmp_path)
+    sent = Sent()
+    monkeypatch.setattr(v, "_send", lambda msg: sent.append(msg))
+    monkeypatch.setattr(v, "_start_engine", lambda: True)
+    monkeypatch.setattr(voicenet, "available", lambda: True)
+    monkeypatch.setattr(api, "get_voice_nets", lambda token: json.loads(json.dumps(nets)))
+    tokens = []
+
+    def token(tok, net):
+        tokens.append(net)
+        n = next(x for x in nets["nets"] if x["id"] == net)
+        return {"url": nets["url"], "token": "jwt-" + net, "key": "a2V5", "version": n["version"], "can_talk": n["can_talk"]}
+    monkeypatch.setattr(api, "get_voice_token", token)
+    return v, sent, tokens
+
+
+def test_bind_key_by_kind_for_nets_that_come_and_go():
+    assert voicenet.bind_key({"id": "party:x", "type": "party"}) == "party"
+    assert voicenet.bind_key({"id": "command:x", "type": "command"}) == "command"
+    assert voicenet.bind_key({"id": "squadron:x", "type": "squadron"}) == "squadron:x"
+    assert voicenet.bind_key({"id": "org", "type": "org"}) == "org"
+
+
+def test_joins_every_net_once_and_again_only_when_the_key_changes(tmp_path, monkeypatch):
+    v, sent, tokens = make(tmp_path, monkeypatch)
+    v._tick()
+    assert sorted(m["net"] for m in sent.ops("join")) == sorted(n["id"] for n in NETS["nets"])
+    assert len(tokens) == 3
+    sent.clear()
+    v._tick()
+    assert sent.ops("join") == []      # nothing changed
+    changed = json.loads(json.dumps(NETS))
+    changed["nets"][1]["version"] = "2.0.0"
+    monkeypatch.setattr(api, "get_voice_nets", lambda token: changed)
+    v._tick()
+    assert [m["net"] for m in sent.ops("join")] == ["org"]
+
+
+def test_switching_org_off_leaves_it_and_is_remembered(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    v._tick()
+    sent.clear()
+    v.set_net("org", on=False)
+    v._tick()
+    assert [m["net"] for m in sent.ops("leave")] == ["org"]
+    again = voicenet.VoiceNets(token=lambda: None, folder=tmp_path)
+    assert again.p["off"] == {"org": True}
+
+
+def test_a_party_cannot_be_switched_off(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    v._tick()
+    v.set_net("party:11111111-1111-1111-1111-111111111111", on=False)
+    assert v.p["off"] == {}
+
+
+def test_a_net_that_is_gone_is_left(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    v._tick()
+    fewer = {**NETS, "nets": NETS["nets"][1:]}
+    monkeypatch.setattr(api, "get_voice_nets", lambda token: fewer)
+    sent.clear()
+    v._tick()
+    assert [m["net"] for m in sent.ops("leave")] == ["party:11111111-1111-1111-1111-111111111111"]
+
+
+def test_voice_off_on_7net_joins_nothing(tmp_path, monkeypatch):
+    v, sent, tokens = make(tmp_path, monkeypatch, {"enabled": False, "reason": "off", "url": None, "nets": []})
+    stopped = []
+    monkeypatch.setattr(v, "_stop_engine", lambda: stopped.append(1))
+    v._tick()
+    assert tokens == [] and stopped
+
+
+def test_learned_button_is_kept_unless_another_net_has_it(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    v._tick()
+    v.learn("party")
+    v._on_engine({"op": "learned", "binding": {"kind": "key", "vk": 120, "label": "F9"}})
+    assert v.p["bind"]["party"]["label"] == "F9"
+    v.learn("org")
+    v._on_engine({"op": "learned", "binding": {"kind": "key", "vk": 120, "label": "F9"}})
+    assert "org" not in v.p["bind"]
+    assert "already the talk button for Party" in v.learn_error
+    maps = sent.ops("bindings")
+    assert maps[-1]["map"] == {"party:11111111-1111-1111-1111-111111111111": {"kind": "key", "vk": 120, "label": "F9"}}
+
+
+def test_status_merges_engine_state(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    v._tick()
+    v._on_engine({"op": "state", "level": 0.4, "nets": {"org": {"state": "connected", "people": 12, "talking": ["Vexa"], "me": False}}})
+    s = v.status()
+    org = next(n for n in s["nets"] if n["id"] == "org")
+    assert org["state"] == "connected" and org["talking"] == ["Vexa"] and org["people"] == 12
+    sq = next(n for n in s["nets"] if n["type"] == "squadron")
+    assert sq["home"] is True and sq["can_talk"] is False and sq["bind_key"] == sq["id"]
+    assert v.deck_payload()["nets"][1]["talking"] == ["Vexa"]
+
+
+def test_learner_takes_a_new_key_or_button():
+    class Fake:
+        def __init__(self):
+            self.keys, self.joys = {0x41}, {}
+
+        def snapshot(self):
+            return set(self.keys), dict(self.joys)
+
+        def joy_name(self, dev):
+            return "Stick"
+
+    f = Fake()
+    learner = pttinput.Learner(f)
+    assert learner.poll() is None                  # A was already held
+    f.joys = {1: 1 << 13}
+    got = learner.poll()
+    assert got == {"kind": "joy", "dev": 1, "button": 14, "label": "Joy2 B14", "name": "Stick"}
+    learner = pttinput.Learner(f)
+    f.keys = {0x41, 0x78}
+    assert learner.poll()["label"] == "F9"
+    learner = pttinput.Learner(f)
+    f.keys = {0x41, 0x78, 0x1B}
+    assert learner.poll() == {"kind": "cancel"}
+    assert pttinput.same({"kind": "key", "vk": 1}, {"kind": "key", "vk": 1, "label": "x"})
+    assert not pttinput.same({"kind": "joy", "dev": 0, "button": 1}, {"kind": "joy", "dev": 1, "button": 1})
+
+
+def test_mixer_adds_up_sources_with_their_gains():
+    np = pytest.importorskip("numpy")
+    from sevenhills_link import voiceengine
+    m = voiceengine.Mixer()
+    m.master = 0.5
+    m.gains["net:a"] = 1.0
+    m.push("a|x", "net:a", np.full(480, 1000, dtype=np.int16).tobytes())
+    m.push("callout", "callouts", np.full(240, 2000, dtype=np.int16).tobytes())
+    out = m.pull(480)
+    assert out[0] == 500 + 2000 and out[300] == 500
+    assert not m.busy("callout")
+    m.deaf = True
+    m.push("a|x", "net:a", np.full(480, 1000, dtype=np.int16).tobytes())
+    m.push("click", "fx", np.full(480, 100, dtype=np.int16).tobytes())
+    assert m.pull(480)[0] == 100        # deafened: only the radio click
+
+
+def test_mixer_drops_audio_that_waited_too_long():
+    np = pytest.importorskip("numpy")
+    from sevenhills_link import voiceengine
+    m = voiceengine.Mixer()
+    m.push("a|x", "net:a", np.zeros(voiceengine.MAX_BUF * 2, dtype=np.int16).tobytes())
+    assert len(m._bufs["a|x"]) == voiceengine.MAX_BUF * 2
+
+
+def test_callout_wav_becomes_48k_mono(tmp_path):
+    np = pytest.importorskip("numpy")
+    from sevenhills_link import voiceengine
+    p = tmp_path / "c.wav"
+    with wave.open(str(p), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(24000)
+        w.writeframes(b"".join(struct.pack("<hh", int(8000 * math.sin(i / 10)), int(8000 * math.sin(i / 10))) for i in range(2400)))
+    pcm = voiceengine._read_wav(str(p))
+    assert len(pcm) // 2 == 4800      # 0.1 s at 48 kHz
+    assert np.frombuffer(pcm, dtype=np.int16).max() > 7000

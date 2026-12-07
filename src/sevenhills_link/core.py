@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, api, blackbox, blueprints, deckfeed, detect, gamecfg, gamelog, location, protoset, screen, situation, updater, voice
+from . import __version__, api, blackbox, blueprints, deckfeed, detect, gamecfg, gamelog, location, protoset, screen, situation, updater, voice, voicenet
 from .paths import data_dir
 from .prefs import Prefs, can_autostart
 from .stream import GameStream
@@ -265,6 +265,10 @@ class Core:
         self.blackbox.set_enabled(self.prefs.get("blackbox"))
         self.blackbox.start()
         self._callout_thread = threading.Thread(target=self._callouts_loop, name="callouts", daemon=True)
+        # Voice nets (voicenet.py): radio-style voice with 7Net's nets, in a process of its own.
+        # While it runs, the voice callouts play through it on the chosen headphones.
+        self.voice = voicenet.VoiceNets(token=lambda: self.token, on_refused=self._lost_key)
+        self.callouts.player.route = self.voice
 
     def _callouts_loop(self) -> None:
         """Feeds the voice callouts and the black box from the telemetry, apart from the upload
@@ -514,6 +518,7 @@ class Core:
                     with self.lock:
                         self.token, self.linked, self.link = r["token"], True, None
                     self.refresh_settings(force=True)
+                    self.voice.wake()
                     return
             except api.ApiError as e:
                 if e.status in (404, 410):
@@ -541,6 +546,7 @@ class Core:
         api.clear_token()
         with self.lock:
             self.token, self.linked, self.member, self.settings = None, False, None, None
+        self.voice.wake()     # leaves every net at once
 
     def _lost_key(self, e: api.ApiError | None = None) -> None:
         """7Net refused the key: forget it and say why."""
@@ -593,6 +599,7 @@ class Core:
         self.refresh_settings(force=True)
         if self.prefs.get("deck_feed"):
             self.deck.start()
+        self.voice.start()
         last_sent_frame_at = 0.0
         last_sent_json = ""
         last_loc_json = ""
@@ -709,6 +716,7 @@ class Core:
         self.blackbox.stop()
         self.deck.stop()
         self.callouts.stop()
+        self.voice.stop()
 
     # ---------------------------------------------------------------- status for the window
 
@@ -787,6 +795,7 @@ class Core:
                 "blueprints": {**self.blueprints.status(), "live_found": self._live_folder() is not None},
                 "deck": self.deck.status(),
                 "callouts": self.callouts.status(),
+                "voice": self.voice.status(),
                 "blackbox": self.blackbox.status(),
                 "logevents": {**self.logevents.status(), "live_found": self._live_folder() is not None},
                 "ship_actions_cfg": bool(inst) and gamecfg.actions_on(inst.user_cfg),
