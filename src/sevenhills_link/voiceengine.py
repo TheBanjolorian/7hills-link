@@ -192,6 +192,7 @@ class Engine:
         self.mixer = Mixer()
         self.nets: dict[str, Net] = {}
         self.bindings: dict[str, dict] = {}
+        self.inputs = None
         self.deck_down: set[str] = set()
         self.release_s = 0.15
         self.click = True
@@ -554,10 +555,13 @@ class Engine:
 
     async def _buttons(self) -> None:
         from .pttinput import Inputs, Learner, suppressed
-        inputs = Inputs()
+        inputs = self.inputs = Inputs()
+        if inputs.sdl_error:
+            self.send({"op": "log", "text": "joysticks through winmm only (first 32 buttons): " + inputs.sdl_error})
         np = _np()
         while True:
             now = time.monotonic()
+            inputs.tick()
             if self.learning is not None:
                 if self.learning == "start":
                     self.learning = Learner(inputs)
@@ -655,6 +659,7 @@ class Engine:
             "mic_error": self.mic_error,
             "out_error": self.out_error,
             "devices": self._devices,
+            "joysticks": self.inputs.devices() if self.inputs else [],
             "callout_playing": self.mixer.busy("callout"),
             "nets": {nid: {
                 "state": n.state, "error": n.error, "people": n.people, "me": n.talk_on, "can_talk": n.can_talk,
@@ -713,6 +718,13 @@ def selftest(out_path) -> int:
         result["livekit"] = True
         result["click_bytes"] = len(_click(_np(), True))
         result["talk_sound_bytes"] = len(_talk_sound(_np(), True)) + len(_talk_sound(_np(), False))
+        if sys.platform == "win32":             # SDL2 for the sticks must load inside the exe
+            from .pttinput import Inputs
+            ins = Inputs()
+            if ins.sdl_error:
+                raise RuntimeError("SDL2: " + ins.sdl_error)
+            ins.tick()
+            result["joysticks"] = len(ins.devices())
         try:
             import sounddevice as sd
             result["portaudio"] = sd.get_portaudio_version()[1]

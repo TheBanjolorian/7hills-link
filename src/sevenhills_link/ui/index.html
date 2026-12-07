@@ -113,7 +113,7 @@
   .vgrid { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
   .vnets { flex: 1 1 470px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .vgroup { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--mute); font-weight: 600; padding: 6px 2px 0; }
-  .vrow { display: grid; grid-template-columns: 30px minmax(0, 1fr) 120px 92px 84px 76px 40px; gap: 10px; align-items: center; border: 1px solid #222; border-radius: 10px; background: #111; padding: 8px 12px; }
+  .vrow { display: grid; grid-template-columns: 30px minmax(0, 1fr) 110px 112px 84px 76px 40px; gap: 10px; align-items: center; border: 1px solid #222; border-radius: 10px; background: #111; padding: 8px 12px; }
   .vrow.me { border-color: var(--gold); background: rgba(240,180,67,.07); }
   .vrow.off { opacity: .55; }
   .vname { font: 600 15px "Barlow Condensed", sans-serif; display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; }
@@ -124,9 +124,12 @@
   .key.unset { color: var(--gold); border: 1px dashed rgba(240,180,67,.6); }
   .key.learn { color: var(--gold); border-color: var(--gold); background: rgba(240,180,67,.08); }
   .key.mini { margin-left: 6px; padding: 1px 6px; font-size: 10.5px; max-width: 120px; }
-  .vrow .key { max-width: 130px; }
+  .vrow .key { max-width: 92px; }
   #vHint.err { color: var(--crit); margin: 0; }
   .vrow input[type=range] { width: 84px; }
+  .keycell { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+  .unbind { background: none; border: 0; color: #777; font-size: 11px; padding: 2px 4px; cursor: pointer; border-radius: 4px; }
+  .unbind:hover { color: var(--crit); background: rgba(226,75,74,.1); }
   .ear { display: inline-flex; border: 1px solid #333; border-radius: 6px; overflow: hidden; }
   .ear button { background: none; border: 0; color: var(--mute, #888); font: 600 10.5px "JetBrains Mono", monospace; padding: 4px 0; width: 25px; cursor: pointer; }
   .ear button + button { border-left: 1px solid #333; }
@@ -359,6 +362,7 @@
           <div style="display:flex;flex-direction:column">
             <div class="arow"><span class="grow">Noise suppression</span><button class="switch" id="vNoise" onclick="call('voice_option', 'noise', !(S && S.voice && S.voice.noise))" aria-label="Noise suppression"><span></span></button></div>
             <div class="arow"><span class="grow">Radio sounds <span class="mute" style="font-size:11px">blips when you send and stop, click when others do</span></span><button class="switch" id="vClick" onclick="call('voice_option', 'click', !(S && S.voice && S.voice.click))" aria-label="Radio click"><span></span></button></div>
+            <div class="arow" style="align-items:flex-start"><span class="grow">Joysticks <span class="mute" style="font-size:11px;display:block" id="vJoys">—</span></span></div>
             <div class="arow"><label class="grow" for="vRelease">Release delay</label><input type="range" id="vRelease" min="0" max="500" step="10" style="width:90px" oninput="$('vReleasePct').textContent = this.value + ' ms'" onchange="call('voice_option', 'release_ms', this.value)"><span class="mono" id="vReleasePct" style="min-width:46px;text-align:right"></span></div>
           </div>
         </aside>
@@ -822,7 +826,8 @@
       (n.muted ? ' <span class="badge2" style="background:rgba(226,75,74,.14);color:var(--crit)">muted</span>' : '')
     const sub = [n.type === 'event_squad' ? 'Event squad · ' + n.sub : n.type === 'squadron_leads' && roleOf ? 'You lead ' + roleOf : n.sub, n.type === 'command' && roleOf ? roleOf : '', n.state === 'connected' ? n.people + ' in voice' + (n.members ? ' of ' + n.members : '') : (n.members ? n.members + ' members' : '')].filter(Boolean).join(' · ')
     const key = !n.can_talk ? '<span class="vstate" title="Your rank listens only here">Listen only</span>'
-      : '<button type="button" class="key' + (learning ? ' learn' : n.binding ? '' : ' unset') + '" data-act="learn" data-key="' + esc(n.bind_key) + '" aria-label="' + esc(n.label) + ' talk button: ' + esc(n.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(n.binding || 'Set')) + '</button>'
+      : '<span class="keycell"><button type="button" class="key' + (learning ? ' learn' : n.binding ? '' : ' unset') + '" data-act="learn" data-key="' + esc(n.bind_key) + '" aria-label="' + esc(n.label) + ' talk button: ' + esc(n.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(n.binding || 'Set')) + '</button>' +
+        (n.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(n.bind_key) + '" aria-label="Remove ' + esc(n.label) + ' talk button" title="Remove talk button">✕</button>' : '') + '</span>'
     return '<div class="vrow' + (n.me ? ' me' : '') + (n.on ? '' : ' off') + '" data-net="' + esc(n.id) + '">' + netIcon(n) +
       '<div style="min-width:0"><div class="vname"' + (n.me ? ' style="color:var(--gold)"' : '') + '>' + esc(n.label) + badges + '</div><div class="vsub">' + esc(sub) + '</div></div>' +
       '<div class="vstate">' + netState(n) + '</div>' + key +
@@ -851,8 +856,11 @@
     const chipHtml = note ? '<span class="mute" style="font-size:12px">' + esc(note) + '</span>' : chips.slice(0, 5).join('') + (chips.length > 5 ? '<span class="mute" style="font-size:12px">+' + (chips.length - 5) + '</span>' : '')
     // Only when it changed: a chip rewritten under the mouse swallows the click on its key.
     if ($('vChips').dataset.sig !== chipHtml) { $('vChips').innerHTML = chipHtml; $('vChips').dataset.sig = chipHtml }
+    const learnNet = v.learning ? nets.find(n => n.bind_key === v.learning) : null
     const hint = v.learning ? 'Press a key, a combo (e.g. Ctrl+F9) or a joystick button, then let go · Esc cancels' : (v.learn_error || '')
-    $('vHint').textContent = hint; show('vHint', !!hint); $('vHint').classList.toggle('err', !v.learning && !!v.learn_error)
+    const hintHtml = esc(hint) + (learnNet && learnNet.binding ? ' · <button type="button" class="link" style="font-size:12px" data-act="unbind" data-key="' + esc(learnNet.bind_key) + '">Remove ' + esc(learnNet.binding) + '</button>' : '')
+    if ($('vHint').dataset.sig !== hintHtml) { $('vHint').innerHTML = hintHtml; $('vHint').dataset.sig = hintHtml }
+    show('vHint', !!hint); $('vHint').classList.toggle('err', !v.learning && !!v.learn_error)
     $('vDeafen').classList.toggle('on', !!v.deaf); $('vDeafen').setAttribute('aria-pressed', v.deaf ? 'true' : 'false')
     $('vDeafen2').textContent = v.deaf ? 'Unmute all' : 'Mute all'
     // Voice tab: Audio
@@ -870,13 +878,15 @@
       $('vMic').innerHTML = opts(dev.inputs || [], v.input); $('vOut').innerHTML = opts(dev.outputs || [], v.output)
     }
     $('vMicErr').textContent = v.mic_error || ''; $('vOutErr').textContent = v.out_error || ''
+    const joys = v.joysticks || []
+    $('vJoys').textContent = !v.running ? 'Shown when voice is running' : joys.length ? joys.map(j => 'Joy' + j.n + ' ' + j.name + ' (' + j.buttons + ' buttons)').join(' · ') : 'None found. Plug it in, or check it shows in Windows "Set up USB game controllers".'
     const big = !v.available ? 'Voice is not in this build of 7Hills Link.' : !s.linked ? 'Link this PC to 7Net first.' : !v.on ? 'Voice is off. Switch it on under Audio.'
       : !(v.server || {}).enabled ? ((v.server || {}).reason === 'not_configured' ? 'Voice is not set up on 7Net yet.' : (v.server || {}).reason === 'off' ? 'Voice is switched off on 7Net.' : 'Waiting for 7Net…')
       : !nets.length ? 'No nets right now. Org, your party, your event and your squadrons show up here.' : ''
     $('vNote').textContent = big; show('vNote', !!big)
     $('vErr').textContent = v.learn_error || v.error || ''
     $('vFoot').innerHTML = '<span class="bub ' + (v.running ? 'g' : 'x') + '"></span><span>' + esc((v.server || {}).url ? String(v.server.url).replace(/^wss?:\/\//, '') : 'voice') + '</span><span class="grow"></span><span>' +
-      (v.learning ? 'Press a key, a combo (e.g. Ctrl+F9) or a joystick button, then let go · Esc cancels · <button type="button" class="link" style="font-size:11px" onclick="api(\'voice_unbind\', S.voice.learning).then(() => call(\'voice_learn\', null))">clear the button</button>' : 'Hold a talk button to talk. Nothing is sent otherwise.') + '</span>'
+      (v.learning ? 'Press a key, a combo (e.g. Ctrl+F9) or a joystick button, then let go · Esc cancels' : 'Hold a talk button to talk. Nothing is sent otherwise.') + '</span>'
     // The rows: drawn again only when something in them changed, and never under a slider being dragged.
     const sig = JSON.stringify([nets.map(n => [n.id, n.label, n.sub, n.role, n.home, n.muted, n.on, n.binding, n.can_talk, n.state, n.people, n.talking, n.me, n.members, n.volume, n.pan]), v.learning])
     const dragging = document.activeElement && $('vList').contains(document.activeElement) && document.activeElement.type === 'range'
@@ -886,6 +896,12 @@
     $('vList').innerHTML = (now.length ? '<div class="vgroup">Now</div>' + now.map(n => netRow(n, v)).join('') : '') +
       (always.length ? '<div class="vgroup">Always</div>' + always.map(n => netRow(n, v)).join('') : '')
   }
+  // Remove a talk button; stops learning first if that net was waiting for one.
+  function unbind(key) {
+    const learning = S && S.voice && S.voice.learning
+    api('voice_unbind', key).then(() => call('voice_learn', learning && learning !== key ? learning : null))
+  }
+  $('vHint').addEventListener('click', e => { const el = e.target.closest('[data-act="unbind"]'); if (el) unbind(el.dataset.key) })
   $('vChips').addEventListener('click', e => {
     const el = e.target.closest('[data-act="learn"]'); if (!el) return
     call('voice_learn', S && S.voice && S.voice.learning === el.dataset.key ? null : el.dataset.key)
@@ -894,6 +910,7 @@
     const el = e.target.closest('[data-act]'); if (!el) return
     const row = el.closest('[data-net]'); const id = row && row.dataset.net
     if (el.dataset.act === 'learn') call('voice_learn', S && S.voice && S.voice.learning === el.dataset.key ? null : el.dataset.key)
+    else if (el.dataset.act === 'unbind') unbind(el.dataset.key)
     else if (el.dataset.act === 'toggle' && id) call('voice_net', id, !el.classList.contains('on'), null)
     else if (el.dataset.act === 'pan' && id) call('voice_net', id, null, null, el.dataset.pan)
   })

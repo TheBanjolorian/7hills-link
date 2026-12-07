@@ -441,6 +441,7 @@ class VoiceNets:
                 "mic_error": eng.get("mic_error"),
                 "out_error": eng.get("out_error"),
                 "devices": eng.get("devices") or {"inputs": [], "outputs": []},
+                "joysticks": eng.get("joysticks") or [],
                 "input": self.p["input"], "output": self.p["output"], "noise": self.p["noise"], "click": self.p["click"],
                 "release_ms": self.p["release_ms"], "voices": self.p["voices"], "hear_self": self.hear_self,
                 "learning": self.learning, "learn_error": self.learn_error,
