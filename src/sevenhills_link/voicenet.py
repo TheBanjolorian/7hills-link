@@ -41,18 +41,20 @@ BY_KIND = ("party", "event_squad", "command", "ship")
 DEFAULTS = {
     "on": True, "input": None, "output": None, "noise": True, "click": True, "release_ms": 150,
     "voices": 0.85, "off": {}, "volume": {}, "bind": {}, "pan": {},
+    # Send bindings: id -> the profile ids one talk button sends to (bind key "send:<id>").
+    "sends": {},
 }
 
 
 def bind_key(net: dict) -> str:
     """Where a net's talk button and volume are kept: by kind for nets that come and go.
-    The inbox (type direct) holds the one Direct talk button, which sends to the ticked people."""
+    The inbox (type direct) is kept by kind too; nobody talks in it."""
     return net["type"] if net.get("type") in BY_KIND + ("direct",) else net["id"]
 
 
-PERSON = "person:"          # bind key prefix for one person's own talk button
+SEND = "send:"              # bind key prefix for a send binding: one button, one or more people
 PEOPLE_S = 60               # the People list again after a minute
-CALLER_KEEP_S = 10 * 60     # a reply goes to the last caller for ten minutes
+CALLER_KEEP_S = 10 * 60     # "Last from …" on the Direct row for ten minutes
 MAX_TARGETS = 10            # direct sends at once
 DECK_HOLD_S = 2.5           # a Stream Deck talk key is repeated every second; let go when it stops
 
@@ -75,9 +77,15 @@ class VoiceNets:
             stored = {}
         # A copy of the defaults: the dicts in DEFAULTS must never be filled by one member's choices.
         self.p = json.loads(json.dumps({k: stored.get(k, v) for k, v in DEFAULTS.items()}))
-        for k in ("off", "volume", "bind", "pan"):
+        for k in ("off", "volume", "bind", "pan", "sends"):
             if not isinstance(self.p[k], dict):
                 self.p[k] = {}
+        # 0.17.2 kept one person's button as "person:<id>": now a send binding of one.
+        for k in [k for k in self.p["bind"] if k.startswith("person:")]:
+            sid = secrets.token_hex(4)
+            self.p["sends"][sid] = [k.split(":", 1)[1]]
+            self.p["bind"][SEND + sid] = self.p["bind"].pop(k)
+        self.p["bind"].pop("direct", None)      # Direct is no talk button any more (0.18.0)
         self.nets: list[dict] = []
         self.server: dict = {"enabled": False, "reason": None, "url": None}
         self.error: str | None = None
@@ -92,7 +100,7 @@ class VoiceNets:
         self.people_error: str | None = None
         self._people_at = 0.0
         self.direct: dict = {"can_send": False, "dnd": False}
-        self.ticked: list[str] = []               # profile ids to send Direct to
+        self.ticked: list[str] = []               # profile ids picked in People, for Add to bindings
         self.last_caller: dict | None = None      # {id, name, at}
         self.send_errors: dict[str, str] = {}     # profile id -> why a send room was refused
         self._join_at: dict[str, float] = {}
@@ -193,12 +201,12 @@ class VoiceNets:
             self._send_bindings()
 
     def _ptt_rooms(self, net_id: str) -> list[str]:
-        """The engine rooms a talk key talks in: the net itself, or, for the inbox (Direct), which
-        has no microphone of its own, the send rooms of the targets."""
-        net = next((n for n in self.nets if n.get("id") == net_id), None)
-        if net and net.get("type") == "direct":
-            targets = set(self.targets())
-            return [room for room in self._send_rooms() if room.split(":", 1)[1] in targets]
+        """The engine rooms a talk key talks in: the net itself; a send binding ("send:<id>")
+        talks in the inbox of each of its people; nobody talks in their own inbox (Direct)."""
+        if net_id.startswith(SEND):
+            return self._send_rooms_of(net_id[len(SEND):])
+        if any(n.get("id") == net_id and n.get("type") == "direct" for n in self.nets):
+            return []
         return [net_id]
 
     def ptt(self, net_id: str, down: bool) -> None:
@@ -211,8 +219,8 @@ class VoiceNets:
 
         The plugin repeats the press every second while the key is held; a press that is not
         repeated for DECK_HOLD_S is let go here, so a closed plugin or a lost key-up never
-        leaves the microphone open. The rooms are kept for the whole press, so a Direct key
-        lets go of the same people it started sending to."""
+        leaves the microphone open. The rooms are kept for the whole press, so a send key lets
+        go of the same people it started sending to."""
         net_id = str(net_id)
         with self._lock:
             if down:
@@ -281,36 +289,27 @@ class VoiceNets:
         with self._lock:
             mapping: dict = {n["id"]: self.p["bind"].get(bind_key(n)) for n in self.nets
                              if n.get("type") != "direct" and self.p["bind"].get(bind_key(n))}
-            # Send rooms: the Direct button for the ticked people (or the last caller), and
-            # a person's own talk button for them. A room may have both.
-            targets = set(self.targets())
+            # Send rooms: a send binding talks in the inbox of each person it holds. A person
+            # in several send bindings answers to each of their buttons.
             for room in self._send_rooms():
                 pid = room.split(":", 1)[1]
-                bl = []
-                if pid in targets and self.p["bind"].get("direct"):
-                    bl.append(self.p["bind"]["direct"])
-                if self.p["bind"].get(PERSON + pid):
-                    bl.append(self.p["bind"][PERSON + pid])
+                bl = [self.p["bind"][SEND + sid] for sid, ids in self.p["sends"].items()
+                      if pid in ids and self.p["bind"].get(SEND + sid)]
                 if bl:
                     mapping[room] = bl
         self._send({"op": "bindings", "map": mapping})
 
     # ------------------------------------------------------------ direct and groups
 
-    def targets(self) -> list[str]:
-        """Who Direct sends to: the ticked people, or else the last caller (a reply)."""
-        with self._lock:
-            if self.ticked:
-                return list(self.ticked[:MAX_TARGETS])
-            c = self.last_caller
-            if c and time.time() - c["at"] < CALLER_KEEP_S:
-                return [c["id"]]
-            return []
-
     def bound_people(self) -> list[str]:
-        """People with their own talk button (bind key 'person:<id>')."""
+        """Everyone in a send binding, each once."""
         with self._lock:
-            return [k[len(PERSON):] for k in self.p["bind"] if k.startswith(PERSON)]
+            out: list[str] = []
+            for ids in self.p["sends"].values():
+                for pid in ids:
+                    if pid not in out:
+                        out.append(pid)
+            return out
 
     def _send_rooms(self) -> list[str]:
         if not self.direct.get("can_send"):
@@ -318,27 +317,33 @@ class VoiceNets:
         with self._lock:
             reach = {p["id"]: p.get("reachable", True) for p in self.people.get("people") or []}
             loaded = bool(self.people.get("me"))
-        out = []
-        for t in self.targets() + self.bound_people():
-            if t in self.send_errors or (loaded and not reach.get(t, False)):
-                continue
-            if t not in out:
-                out.append(t)
-        return ["direct:" + t for t in out]
+        return ["direct:" + t for t in self.bound_people()
+                if t not in self.send_errors and not (loaded and not reach.get(t, False))]
 
-    def add_binding(self, name: str = "") -> str | None:
-        """'Add to bindings' in People: one ticked person gets a talk button of their own;
-        two or more become an own group (named, or after them) with a talk button. Starts
-        learning the button; an error text or None."""
+    def _send_rooms_of(self, sid: str) -> list[str]:
+        ids = set(self.p["sends"].get(sid) or [])
+        return [r for r in self._send_rooms() if r.split(":", 1)[1] in ids]
+
+    def add_binding(self, mode: str = "send", name: str = "") -> str | None:
+        """'Add to bindings' in People, for the ticked people. mode 'send': one talk button that
+        sends to each of them (one or more people; they hear it in their inbox). mode 'group':
+        an own group of them (two or more), a net where everyone in it talks. Starts learning the
+        button; an error text or None."""
         with self._lock:
             ids = list(self.ticked)
             names = {p["id"]: p.get("name") or "?" for p in self.people.get("people") or []}
         if not ids:
             return "Tick one or more people first"
-        if len(ids) == 1:
+        if mode != "group":
+            sid = secrets.token_hex(4)
+            with self._lock:
+                self.p["sends"][sid] = ids[:MAX_TARGETS]
+                self._save()
             self.tick_only([])
-            self.learn(PERSON + ids[0])
+            self.learn(SEND + sid)
             return None
+        if len(ids) < 2:
+            return "A group needs two or more people; for one, use Send to them"
         token = self._token()
         if not token:
             return "Link this PC first"
@@ -358,8 +363,12 @@ class VoiceNets:
         return None
 
     def remove_binding(self, key: str) -> str | None:
-        """✕ on a binding: a person's button goes; an own group is deleted, someone else's left."""
-        if key.startswith(PERSON):
+        """✕ on a binding: a send binding goes; your own group is deleted, someone else's you
+        leave (the group stays for the others)."""
+        if key.startswith(SEND):
+            with self._lock:
+                self.p["sends"].pop(key[len(SEND):], None)
+                self._save()
             self.unbind(key)
             self._wake.set()
             return None
@@ -372,18 +381,28 @@ class VoiceNets:
         return None
 
     def bindings_list(self) -> list[dict]:
-        """For the People panel: each person with a button of their own, and each group."""
+        """For the People panel: each send binding with its people, and each group you are in
+        with who is in it."""
         with self._lock:
+            me = self.people.get("me")
             names = {p["id"]: p.get("name") or "?" for p in self.people.get("people") or []}
+            if me:
+                names[me] = "You"
             out = []
-            for pid in self.bound_people():
-                b = self.p["bind"].get(PERSON + pid) or {}
-                out.append({"key": PERSON + pid, "kind": "person", "id": pid, "name": names.get(pid, "Someone"),
-                            "binding": b.get("label"), "error": self.send_errors.get(pid)})
+            states = self.engine.get("nets") or {}
+            for sid, ids in self.p["sends"].items():
+                b = self.p["bind"].get(SEND + sid) or {}
+                talking = any((states.get("direct:" + i) or {}).get("me") for i in ids)
+                who = [names.get(i, "Someone") for i in ids]
+                errs = [f"{names.get(i, 'Someone')}: {self.send_errors[i]}" for i in ids if i in self.send_errors]
+                out.append({"key": SEND + sid, "kind": "send", "id": sid, "name": ", ".join(who), "people": who,
+                            "binding": b.get("label"), "error": "; ".join(errs) or None, "me": talking})
             for g in self.people.get("groups") or []:
                 b = self.p["bind"].get("group:" + g["id"]) or {}
+                members = g.get("members") or []
                 out.append({"key": "group:" + g["id"], "kind": "group", "id": g["id"], "name": g.get("name"),
-                            "binding": b.get("label"), "mine": bool(g.get("mine")), "members": len(g.get("members") or [])})
+                            "binding": b.get("label"), "mine": bool(g.get("mine")), "members": len(members),
+                            "people": [names.get(i, "Someone") for i in members]})
             return out
 
     def tick(self, profile_id: str, on: bool) -> None:
@@ -418,7 +437,7 @@ class VoiceNets:
 
     def save_group(self, name: str, group_id: str | None = None) -> str | None:
         """A group of the ticked people (new), or the ticked people as an own group's members."""
-        members = self.targets() if self.ticked else []
+        members = list(self.ticked)
         if group_id:
             return self._people_call(lambda t: api.voice_groups(t, "PATCH", {"id": group_id, "members": members, **({"name": name} if name else {})}))
         return self._people_call(lambda t: api.voice_groups(t, "POST", {"name": name, "members": members}))
@@ -452,7 +471,7 @@ class VoiceNets:
         self._people_at = time.time()
 
     def _note_callers(self, msg: dict) -> None:
-        """Whoever talks in your inbox is the one a reply goes to."""
+        """Who talked in your inbox last, for the Direct row ("From Crimson")."""
         me = self.people.get("me")
         for nid, st in (msg.get("nets") or {}).items():
             if not nid.startswith("direct:") or (me and nid != "direct:" + me):
@@ -462,10 +481,7 @@ class VoiceNets:
             ids = st.get("talking_ids") or {}
             if ids:
                 pid, name = next(iter(ids.items()))
-                fresh = not self.last_caller or self.last_caller["id"] != pid
                 self.last_caller = {"id": pid, "name": name, "at": time.time()}
-                if fresh and not self.ticked:
-                    self._wake.set()     # join their inbox now, so a reply goes out at once
 
     def _start_engine(self) -> bool:
         if self._sock is not None and self._proc is not None and self._proc.poll() is None:
@@ -587,11 +603,9 @@ class VoiceNets:
             log.info("voice engine: %s", msg.get("text"))
 
     def _label_of(self, key: str) -> str:
-        if key.startswith(PERSON):
-            pid = key[len(PERSON):]
-            return next((p.get("name") for p in self.people.get("people") or [] if p["id"] == pid), "someone")
-        if key == "direct":
-            return "Direct"
+        if key.startswith(SEND):
+            b = next((x for x in self.bindings_list() if x["key"] == key), None)
+            return b["name"] if b else "a send binding"
         if key in BY_KIND:
             return {"party": "Party", "event_squad": "Event squad", "command": "Command", "ship": "Ship"}[key]
         n = next((n for n in self.nets if n["id"] == key), None)
@@ -693,18 +707,14 @@ class VoiceNets:
             states = eng.get("nets") or {}
             nets = []
             names = {p["id"]: p.get("name") for p in self.people.get("people") or []}
-            sending = [states.get(r) or {} for r in self._send_rooms()]
             for n in self.nets:
                 st = states.get(n["id"]) or {}
                 b = self.p["bind"].get(bind_key(n))
                 if n.get("type") == "direct":
-                    # The inbox row carries the Direct talk button: it sends to the ticked people,
-                    # or replies to the last caller.
-                    tg = self.targets()
-                    to = ", ".join(names.get(t) or (self.last_caller or {}).get("name") or "?" for t in tg)
-                    n = {**n, "can_talk": bool(self.direct.get("can_send")),
-                         "sub": ("To " + to) if self.ticked else ("Reply to " + to) if tg else "Tick people to send"}
-                    st = {**st, "me": any(x.get("me") for x in sending)}
+                    # Your inbox: you only listen here. Sending goes through send bindings and groups.
+                    c = self.last_caller
+                    recent = c and time.time() - c["at"] < CALLER_KEEP_S
+                    n = {**n, "can_talk": False, "sub": ("Last from " + c["name"]) if recent else "Sends to you"}
                 nets.append({
                     **n,
                     "on": not (n.get("optional") and self.p["off"].get(n["id"])),
@@ -753,5 +763,10 @@ class VoiceNets:
             "deaf": s["deaf"],
             "nets": [{k: n.get(k) for k in ("id", "type", "label", "tag", "color", "home", "can_talk", "me", "talking", "on",
                                             "pan", "state", "people", "sub")}
-                     for n in s["nets"]],
+                     for n in s["nets"] if n.get("type") != "direct"]
+                    # Each send binding is a talk key of its own on the deck and the Edge page.
+                    + [{"id": b["key"], "type": "send", "label": b["name"], "tag": None, "color": None, "home": False,
+                        "can_talk": True, "me": bool(b.get("me")), "talking": [], "on": True, "pan": "both",
+                        "state": "connected", "people": len(b.get("people") or []), "sub": "Send"}
+                       for b in s["bindings"] if b["kind"] == "send"],
         }

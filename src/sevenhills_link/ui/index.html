@@ -380,15 +380,16 @@
           </div>
           <input id="vSearch" type="search" placeholder="Search members" aria-label="Search members" oninput="paintPeople(true)">
           <div id="vPeople" class="plist" role="list" aria-label="Members with 7Hills Link"></div>
-          <input id="vGroupName" placeholder="Group name (two or more ticked)" aria-label="Group name" maxlength="40">
+          <input id="vGroupName" placeholder="Group name (for Make group)" aria-label="Group name" maxlength="40">
           <div class="row" style="gap:6px">
-            <button type="button" class="btn outline small" style="flex:1" onclick="addBinding()">Add to bindings</button>
+            <button type="button" class="btn outline small" style="flex:1" onclick="addBinding('send')" title="One talk button that sends to each ticked person">Send to them</button>
+            <button type="button" class="btn outline small" style="flex:1" onclick="addBinding('group')" title="A group of the ticked people: everyone in it talks">Make group</button>
             <button type="button" class="btn outline small grey" onclick="call('voice_tick_only', [])">Clear</button>
           </div>
           <div class="err" id="vPeopleErr" style="margin:0"></div>
           <div class="label" id="vGroupsH">Your bindings</div>
           <div id="vGroups" class="plist" style="max-height:none"></div>
-          <div class="mute" style="font-size:11.5px">Tick one person and Add to bindings to give them a talk button of their own; tick two or more to make a group with one. Hold Direct to talk to whoever is ticked, or to reply to the last caller. Right-click a name to block.</div>
+          <div class="mute" style="font-size:11.5px">Tick people, then <b>Send to them</b>: one talk button that sends to each of them, heard in their Direct. Or <b>Make group</b> (two or more): a net for everyone in it, where all can talk. Only the people in a group see it. Right-click a name to block.</div>
         </aside>
         <aside class="card apanel" aria-labelledby="vAudioH">
           <div class="row" style="gap:8px">
@@ -947,7 +948,8 @@
       (n.muted ? ' <span class="badge2" style="background:rgba(226,75,74,.14);color:var(--crit)">muted</span>' : '')
     const sub = [n.type === 'event_squad' ? 'Event squad · ' + n.sub : n.type === 'squadron_leads' && roleOf ? 'You lead ' + roleOf : n.sub, n.type === 'command' && roleOf ? roleOf : '',
       n.type === 'direct' ? '' : n.state === 'connected' ? n.people + ' in voice' + (n.members ? ' of ' + n.members : '') : (n.members ? n.members + ' members' : '')].filter(Boolean).join(' · ')
-    const key = !n.can_talk ? '<span class="vstate" title="Your rank listens only here">Listen only</span>'
+    const key = n.type === 'direct' ? '<span class="vstate" title="Sends to you. To send, use Send to them or a group in People">Incoming</span>'
+      : !n.can_talk ? '<span class="vstate" title="Your rank listens only here">Listen only</span>'
       : '<span class="keycell"><button type="button" class="key' + (learning ? ' learn' : n.binding ? '' : ' unset') + '" data-act="learn" data-key="' + esc(n.bind_key) + '" aria-label="' + esc(n.label) + ' talk button: ' + esc(n.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(n.binding || 'Set')) + '</button>' +
         (n.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(n.bind_key) + '" aria-label="Remove ' + esc(n.label) + ' talk button" title="Remove talk button">✕</button>' : '') + '</span>'
     return '<div class="vrow' + (n.me ? ' me' : '') + (n.on ? '' : ' off') + '" data-net="' + esc(n.id) + '">' + netIcon(n) +
@@ -1057,11 +1059,12 @@
     show('vGroupsH', binds.length > 0)
     $('vGroups').innerHTML = binds.map(b => {
       const learning = v.learning === b.key
-      const icon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#C9C9C9" stroke-width="2" stroke-linecap="round" aria-hidden="true">' + (b.kind === 'group' ? NET_ICON.group : NET_ICON.direct) + '</svg>'
-      const sub = b.kind === 'group' ? b.members + (b.mine ? ' · yours' : ' · shared') : (b.error || '')
+      const icon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="' + (b.me ? '#F0B443' : '#C9C9C9') + '" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex:none">' + (b.kind === 'group' ? NET_ICON.group : NET_ICON.direct) + '</svg>'
+      const title = b.kind === 'group' ? b.name : 'To ' + b.name
+      const who = b.kind === 'group' ? (b.people || []).join(', ') + (b.mine ? ' · your group' : ' · group') : (b.people || []).length > 1 ? 'Send · ' + b.people.length + ' people' : 'Send'
       const del = b.kind === 'group' && !b.mine ? 'Leave' : 'Remove'
-      return '<div class="prow" data-bind="' + esc(b.key) + '" style="cursor:default">' + icon +
-        '<span class="pname">' + esc(b.name) + (sub ? ' <span class="psub">' + esc(sub) + '</span>' : '') + '</span>' +
+      return '<div class="prow" data-bind="' + esc(b.key) + '" style="cursor:default;align-items:flex-start">' + icon +
+        '<span class="pname" style="white-space:normal"><span' + (b.me ? ' style="color:var(--gold)"' : '') + '>' + esc(title) + '</span><span class="psub" style="display:block;white-space:normal">' + esc(who) + (b.error ? ' · ' + esc(b.error) : '') + '</span></span>' +
         '<button type="button" class="key mini' + (learning ? ' learn' : b.binding ? '' : ' unset') + '" data-act="blearn" aria-label="' + esc(b.name) + ' talk button: ' + esc(b.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(b.binding || 'Bind')) + '</button>' +
         '<button type="button" class="unbind" data-act="bdel" aria-label="' + del + ' ' + esc(b.name) + '" title="' + (b.kind === 'group' ? (b.mine ? 'Delete the group' : 'Leave the group') : 'Remove their talk button') + '">✕</button></div>'
     }).join('')
@@ -1073,10 +1076,12 @@
     return r
   }
   function voiceDnd() { peopleCall('voice_dnd', !(S && S.voice && S.voice.dnd)) }
-  async function addBinding() {
-    if (!(S && S.voice && (S.voice.ticked || []).length)) { $('vPeopleErr').textContent = 'Tick one or more people first.'; return }
-    const r = await peopleCall('voice_add_binding', $('vGroupName').value.trim())
-    if (r && !r.error) $('vGroupName').value = ''
+  async function addBinding(mode) {
+    const n = (S && S.voice && (S.voice.ticked || []).length) || 0
+    if (!n) { $('vPeopleErr').textContent = 'Tick one or more people first.'; return }
+    if (mode === 'group' && n < 2) { $('vPeopleErr').textContent = 'A group needs two or more people. For one, use Send to them.'; return }
+    const r = await peopleCall('voice_add_binding', mode, $('vGroupName').value.trim())
+    if (r && !r.error && mode === 'group') $('vGroupName').value = ''
   }
   $('vGroupName').addEventListener('input', () => { $('vPeopleErr').textContent = '' })
   $('vPeople').addEventListener('click', e => {
