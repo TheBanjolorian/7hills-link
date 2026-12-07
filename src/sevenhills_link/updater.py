@@ -7,8 +7,8 @@
 3. install(): only in the packaged exe. Starts the downloaded exe with
    --install-to and exits; that process (install_to) waits for this one to
    close, copies itself over the old exe (kept as 7HillsLink.old.exe), starts it
-   with --updated and waits for its "ready" marker; if none appears within 20 s
-   it puts the old exe back. Steps go to update\\update.log.
+   with --updated and waits for its "ready" marker; if the new process exits
+   without one, or none appears within 2 minutes, it puts the old exe back. Steps go to update\\update.log.
 4. cleanup(): the new process removes 7HillsLink.old.exe at startup.
 
 Downloads come only from github.com / objects.githubusercontent.com over HTTPS.
@@ -182,12 +182,18 @@ def _start(exe: Path, *args: str):
     return subprocess.Popen([str(exe), *args], close_fds=True, creationflags=flags, cwd=str(exe.parent))
 
 
+READY_WAIT_TICKS = 240     # x 0.5 s = 2 minutes
+
+
 def install_to(target: Path, wait_pids: list[int], from_version: str) -> int:
     """Run by the NEW exe (from the update folder): put itself in place of the old one.
 
     Waits for the old 7Hills Link to exit, keeps it as 7HillsLink.old.exe, copies
     this exe over it, starts it with --updated and waits for its "ready" marker.
-    If none comes within 20 s, the old exe is put back and started.
+    If the new process exits without one, or none comes within 2 minutes, the old exe
+    is put back and started. (Up to 0.16.2 the wait was 20 s, too short since voice made
+    the exe 60+ MB: unpacking it, and Defender scanning a new unsigned exe, can take
+    longer, so updates from 0.13 rolled back.)
     """
     me = Path(sys.executable).resolve()
     target = Path(target)
@@ -211,15 +217,25 @@ def install_to(target: Path, wait_pids: list[int], from_version: str) -> int:
     except OSError:
         pass
     proc = _start(target, "--updated", from_version)
-    for _ in range(40):
+    started = time.monotonic()
+    exited_at = None
+    for _ in range(READY_WAIT_TICKS):
         if _ready_marker().exists():
-            _log("updated")
+            _log(f"updated ({time.monotonic() - started:.0f} s to start)")
             return 0
+        poll = getattr(proc, "poll", None)
+        if poll is not None and poll() is not None:
+            # Gone without a marker; give the file a moment in case it is being written.
+            exited_at = exited_at or time.monotonic()
+            if time.monotonic() - exited_at > 2:
+                _log(f"new version exited with code {poll()} before it was ready; restoring the old one")
+                break
         time.sleep(0.5)
-    _log("new version did not start; restoring the old one")
+    else:
+        _log("new version did not start within 2 minutes; restoring the old one")
     try:
         proc.kill()
-    except OSError:
+    except (OSError, AttributeError):
         pass
     time.sleep(0.8)
     _copy_retry(backup, target)
