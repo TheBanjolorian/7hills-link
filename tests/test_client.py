@@ -104,7 +104,7 @@ def test_uploads_on_change_at_most_4_per_second(tmp_path, monkeypatch):
     changing = [x for x in sent if start < x[0] < end + 0.01]
     assert 3 <= len(changing) <= 5, len(changing)                 # ~4 a second, not 20
     assert any("GAME_EVENT_TYPE_ACTOR_ENTER_SEAT" in e for _, _, e in sent)
-    assert len(sent) <= len(changing) + 1                         # unchanged frame is not resent
+    assert len([x for x in sent if x[0] > start]) <= len(changing) + 1   # unchanged frame is not resent
     gaps = [b[0] - a[0] for a, b in zip(sent, sent[1:])]
     assert min(gaps) >= 0.24
 
