@@ -364,7 +364,7 @@ def test_direct_joins_a_send_room_for_each_ticked_person_and_binds_the_direct_bu
     sent.clear()
     v._tick()
     assert [m["net"] for m in sent.ops("join")] == ["direct:" + VEXA]
-    assert sent.ops("bindings")[-1]["map"]["direct:" + VEXA]["label"] == "F8"
+    assert [b["label"] for b in sent.ops("bindings")[-1]["map"]["direct:" + VEXA]] == ["F8"]
     assert "direct:" + ME not in sent.ops("bindings")[-1]["map"]   # nobody talks in their own inbox
     inbox = next(n for n in v.status()["nets"] if n["type"] == "direct")
     assert inbox["sub"] == "To Vexa" and inbox["can_talk"] is True and inbox["binding"] == "F8"
@@ -392,7 +392,7 @@ def test_a_refused_send_room_is_dropped_and_people_who_cannot_be_reached_are_unt
     v.tick(SMILEX, True)
     v._tick()
     assert v.status()["send_errors"] == {VEXA: "They have Do not disturb on"}
-    assert v._send_rooms() == ["direct:" + SMILEX]
+    assert v._send_rooms() == []                           # Smilex has Do not disturb: no room either
     v._people_at = 0
     v._tick()                                             # the People list says Smilex is not reachable
     assert v.ticked == [VEXA]
@@ -415,3 +415,51 @@ def test_groups_and_choices_go_to_7net(tmp_path, monkeypatch):
     assert VEXA not in v.ticked
     monkeypatch.setattr(api, "voice_me", lambda t, b: (_ for _ in ()).throw(api.ApiError(503, "Could not save that")))
     assert v.set_dnd(False) == "Could not save that"
+
+
+def test_a_person_gets_a_talk_button_of_their_own(tmp_path, monkeypatch):
+    v, sent, tokens = make_direct(tmp_path, monkeypatch)
+    v._tick()
+    v.tick(VEXA, True)
+    assert v.add_binding() is None
+    assert v.learning == "person:" + VEXA and v.ticked == []
+    v._on_engine({"op": "learned", "binding": {"kind": "key", "vk": 0x76, "label": "F7"}})
+    sent.clear()
+    v._tick()
+    assert [m["net"] for m in sent.ops("join")] == ["direct:" + VEXA]     # joined although nobody is ticked
+    assert sent.ops("bindings")[-1]["map"]["direct:" + VEXA] == [{"kind": "key", "vk": 0x76, "label": "F7"}]
+    b = v.status()["bindings"]
+    assert b == [{"key": "person:" + VEXA, "kind": "person", "id": VEXA, "name": "Vexa", "binding": "F7", "error": None}]
+    # Ticked as well: the Direct button and their own button both send to them.
+    v.p["bind"]["direct"] = {"kind": "key", "vk": 0x77, "label": "F8"}
+    v.tick(VEXA, True)
+    v._tick()
+    assert [x["label"] for x in sent.ops("bindings")[-1]["map"]["direct:" + VEXA]] == ["F8", "F7"]
+    v.tick(VEXA, False)
+    assert v.remove_binding("person:" + VEXA) is None
+    sent.clear()
+    v._tick()
+    assert [m["net"] for m in sent.ops("leave")] == ["direct:" + VEXA]
+
+
+def test_two_or_more_ticked_become_a_group_with_a_talk_button(tmp_path, monkeypatch):
+    v, sent, tokens = make_direct(tmp_path, monkeypatch)
+    calls = []
+    monkeypatch.setattr(api, "voice_groups", lambda t, m, b: calls.append((m, b)) or {"ok": True, "id": "g9"})
+    v._tick()
+    v.ticked = [VEXA, SMILEX]
+    assert v.add_binding("") is None
+    assert calls[0] == ("POST", {"name": "Vexa, Smilex", "members": [VEXA, SMILEX]})
+    assert v.learning == "group:g9"
+    v.learn(None)
+    assert v.remove_binding("group:g9") is None and calls[-1] == ("DELETE", {"id": "g9"})
+    assert v.add_binding() == "Tick one or more people first"
+
+
+def test_engine_takes_several_buttons_for_one_net():
+    np = pytest.importorskip("numpy")  # noqa: F841 - the engine module needs it
+    from sevenhills_link import voiceengine
+    e = voiceengine.Engine.__new__(voiceengine.Engine)
+    e.bindings = {}
+    voiceengine.Engine.handle(e, {"op": "bindings", "map": {"direct:x": [{"kind": "key", "vk": 1}, {"kind": "key", "vk": 2}], "org": {"kind": "key", "vk": 3}, "bad": [1]}})
+    assert set(e.bindings) == {"direct:x", "org"}

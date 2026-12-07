@@ -554,7 +554,7 @@ class Engine:
     # ------------------------------------------------------------ talk buttons
 
     async def _buttons(self) -> None:
-        from .pttinput import Inputs, Learner, suppressed
+        from .pttinput import Inputs, Learner, part_ids, suppressed
         inputs = self.inputs = Inputs()
         if inputs.sdl_error:
             self.send({"op": "log", "text": "joysticks through winmm only (first 32 buttons): " + inputs.sdl_error})
@@ -570,9 +570,17 @@ class Engine:
                     self.learning = None
                     self.send({"op": "learned", "binding": None if got.get("kind") == "cancel" else got})
             # While a talk button is being learned, nothing talks from the keyboard or stick.
-            keys_held = set() if self.learning is not None else {
-                nid for nid in self.nets if inputs.held(self.bindings.get(nid))}
-            keys_held -= suppressed(self.bindings, keys_held)
+            # A net can have several talk buttons (a direct send: the Direct button and the
+            # person's own binding). Per net, the held one with most parts counts.
+            held_b: dict = {}
+            if self.learning is None:
+                for nid in self.nets:
+                    bl = self.bindings.get(nid)
+                    bl = bl if isinstance(bl, list) else [bl] if bl else []
+                    hb = [b for b in bl if inputs.held(b)]
+                    if hb:
+                        held_b[nid] = max(hb, key=lambda b: len(part_ids(b)))
+            keys_held = set(held_b) - suppressed(held_b, set(held_b))
             for nid, n in self.nets.items():
                 held = nid in self.deck_down or nid in keys_held
                 if held:
@@ -625,7 +633,8 @@ class Engine:
                     self.mixer.gains["net:" + nid] = self.nets[nid].volume
                     self._set_pan(nid, msg.get("pan"))
             elif op == "bindings":
-                self.bindings = {str(k): v for k, v in (msg.get("map") or {}).items() if isinstance(v, dict)}
+                self.bindings = {str(k): v for k, v in (msg.get("map") or {}).items()
+                                 if isinstance(v, dict) or (isinstance(v, list) and all(isinstance(x, dict) for x in v))}
             elif op == "learn":
                 self.learning = "start" if msg.get("on") else None
             elif op == "ptt":
