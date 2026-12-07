@@ -935,7 +935,7 @@
   function netState(n) {
     if (n.me) return '<span style="color:var(--gold);font-weight:600">● You</span>'
     if ((n.talking || []).length) return '<span style="color:var(--ok);display:inline-flex;align-items:center;gap:5px">' + BARS + esc(n.talking.join(', ')) + '</span>'
-    const st = { off: 'Off', idle: 'Not aboard', waiting: '—', connecting: 'Connecting…', reconnecting: 'Reconnecting…', disconnected: 'Reconnecting…', failed: 'Could not connect', leaving: '—' }[n.state]
+    const st = { off: 'Off', idle: 'Only when aboard with others', waiting: '—', connecting: 'Connecting…', reconnecting: 'Reconnecting…', disconnected: 'Reconnecting…', failed: 'Could not connect', leaving: '—' }[n.state]
     if (st) return '<span' + (n.state === 'failed' ? ' style="color:var(--warn)" title="' + esc(n.error || '') + '"' : '') + '>' + st + '</span>'
     return n.can_talk ? 'Quiet' : 'Listening'
   }

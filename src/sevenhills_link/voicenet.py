@@ -735,7 +735,7 @@ class VoiceNets:
             # 7Net puts you in a ship with others it is a stand-in that joins nothing.
             listed = list(self.nets)
             if self.server.get("enabled") and not any(n.get("type") == "ship" for n in listed):
-                listed.append({"id": "ship", "type": "ship", "label": "Ship", "sub": "When you are aboard with others",
+                listed.append({"id": "ship", "type": "ship", "label": "Ship", "sub": "Everyone aboard the same ship, two or more with 7Hills Link",
                                "optional": False, "can_talk": True, "placeholder": True})
             for n in listed:
                 st = states.get(n["id"]) or {}
