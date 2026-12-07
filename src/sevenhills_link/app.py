@@ -172,8 +172,9 @@ class JsApi:
         self._core.voice.set_on(bool(on))
         return self.status()
 
-    def voice_net(self, net_id, on=None, volume=None):
-        self._core.voice.set_net(str(net_id), None if on is None else bool(on), None if volume is None else float(volume))
+    def voice_net(self, net_id, on=None, volume=None, pan=None):
+        self._core.voice.set_net(str(net_id), None if on is None else bool(on), None if volume is None else float(volume),
+                                 None if pan is None else str(pan))
         return self.status()
 
     def voice_option(self, key, value):

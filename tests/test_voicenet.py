@@ -78,6 +78,22 @@ def test_switching_org_off_leaves_it_and_is_remembered(tmp_path, monkeypatch):
     assert again.p["off"] == {"org": True}
 
 
+def test_the_ear_is_kept_per_kind_and_sent_to_the_engine(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    v._tick()
+    sent.clear()
+    party = "party:11111111-1111-1111-1111-111111111111"
+    v.set_net(party, pan="right")
+    assert sent.ops("volume")[-1] == {"op": "volume", "net": party, "volume": 1.0, "pan": "right"}
+    assert v.p["pan"] == {"party": "right"}                     # the next party is in the right ear too
+    assert next(n for n in v.status()["nets"] if n["id"] == party)["pan"] == "right"
+    v.set_net(party, pan="both")
+    assert v.p["pan"] == {}
+    v.set_net("org", pan="left")
+    again = voicenet.VoiceNets(token=lambda: None, folder=tmp_path)
+    assert again.p["pan"] == {"org": "left"}
+
+
 def test_a_party_cannot_be_switched_off(tmp_path, monkeypatch):
     v, sent, _ = make(tmp_path, monkeypatch)
     v._tick()
@@ -237,8 +253,27 @@ def test_mixer_adds_up_sources_with_their_gains():
     assert not m.busy("callout")
     m.deaf = True
     m.push("a|x", "net:a", np.full(480, 1000, dtype=np.int16).tobytes())
-    m.push("click", "fx", np.full(480, 100, dtype=np.int16).tobytes())
+    m.push("click", "fx:a", np.full(480, 100, dtype=np.int16).tobytes())
     assert m.pull(480)[0] == 100        # deafened: only the radio click
+
+
+def test_mixer_puts_each_net_in_its_ear():
+    np = pytest.importorskip("numpy")
+    from sevenhills_link import voiceengine
+    m = voiceengine.Mixer()
+    m.master = 1.0
+    m.pans["a"] = "left"
+    m.pans["b"] = "right"
+    m.push("a|x", "net:a", np.full(480, 1000, dtype=np.int16).tobytes())
+    m.push("b|y", "net:b", np.full(480, 300, dtype=np.int16).tobytes())
+    m.push("c|z", "net:c", np.full(480, 10, dtype=np.int16).tobytes())
+    m.push("click", "fx:b", np.full(480, 5, dtype=np.int16).tobytes())
+    m.push("callout", "callouts", np.full(480, 2, dtype=np.int16).tobytes())
+    out = m.pull_stereo(480)
+    assert out.shape == (480, 2)
+    assert list(out[0]) == [1000 + 10 + 2, 300 + 10 + 5 + 2]   # b and its talk blip right, c and callouts both
+    m.push("a|x", "net:a", np.full(480, 1000, dtype=np.int16).tobytes())
+    assert m.pull(480)[0] == 1000                               # one-channel headphones: ears do not apply
 
 
 def test_mixer_drops_audio_that_waited_too_long():
