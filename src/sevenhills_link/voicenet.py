@@ -482,6 +482,9 @@ class VoiceNets:
             # Someone who blocked you or turned on Do not disturb is untucked.
             reach = {p["id"]: p.get("reachable", True) for p in self.people["people"]}
             self.ticked = [t for t in self.ticked if reach.get(t, False)]
+        if [g["id"] for g in self.people.get("groups") or []] != getattr(self, "_logged_groups", None):
+            self._logged_groups = [g["id"] for g in self.people.get("groups") or []]
+            log.info("voice: groups from 7Net: %s", ", ".join(f"{g['id']} {g.get('name')!r}" for g in self.people.get("groups") or []) or "none")
         self.people_error = None
         self._people_at = time.time()
 
@@ -649,13 +652,19 @@ class VoiceNets:
         try:
             got = api.get_voice_nets(token)
         except api.ApiError as e:
+            log.warning("voice: nets not loaded: %s %s", e.status, e.message)
             self.error = "7Net: " + e.message if e.status else "7Net cannot be reached"
             if self._on_refused and e.code in ("unlinked", "expired", "unauthorized"):
                 self._on_refused(e)
             return RETRY_S * 2
         with self._lock:
             self.server = {"enabled": bool(got.get("enabled")), "reason": got.get("reason"), "url": got.get("url")}
-            self.nets = [n for n in (got.get("nets") or []) if isinstance(n, dict) and n.get("id")]
+            fresh = [n for n in (got.get("nets") or []) if isinstance(n, dict) and n.get("id")]
+            # Which nets 7Net gave, when they change: what this PC was told, for finding faults.
+            if [n["id"] for n in fresh] != [n.get("id") for n in self.nets]:
+                log.info("voice: nets from 7Net (enabled=%s): %s", bool(got.get("enabled")),
+                         ", ".join(f"{n['id']} {n.get('label')!r}" for n in fresh) or "none")
+            self.nets = fresh
             d = got.get("direct") or {}
             self.direct = {"can_send": bool(d.get("can_send")), "dnd": bool(d.get("dnd"))}
         if self.server["enabled"] and time.time() - self._people_at > PEOPLE_S:
