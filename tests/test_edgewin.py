@@ -98,3 +98,17 @@ def test_game_answers():
     assert action_result({"status": "TRIGGER_GAME_ACTION_STATUS_MAP_INACTIVE"})["status"] == "MAP_INACTIVE"
     assert action_result({"status": "FILTERED"})["ok"] is False
     assert action_result({})["status"] == "UNKNOWN"
+
+
+def test_voice_nets_and_touch_talk_buttons_only_for_the_site():
+    calls = []
+    voice = SimpleNamespace(deck_payload=lambda: {"on": True, "deaf": False, "nets": [{"id": "org"}]},
+                            ptt=lambda net, down: calls.append((net, down)))
+    a, core = api()
+    core.voice = voice
+    assert a.edge_voice()["nets"] == [{"id": "org"}]
+    assert a.edge_ptt("org", True) == {"ok": True} and calls == [("org", True)]
+    evil, core2 = api("https://evil.example/edge")
+    core2.voice = voice
+    assert evil.edge_voice() is None
+    assert evil.edge_ptt("org", True)["ok"] is False and calls == [("org", True)]

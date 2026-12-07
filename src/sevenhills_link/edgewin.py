@@ -104,6 +104,23 @@ class EdgeApi:
         frame, at, _ = stream.peek_with_time()
         return {"frame": without_uec(frame), "age": round(time.time() - at, 2) if at else None}
 
+    def edge_voice(self):
+        """The voice nets for the Edge page: one touch talk button per net, as the Stream Deck gets."""
+        if not self._ok_page():
+            return None
+        voice = getattr(self._core, "voice", None)
+        return voice.deck_payload() if voice else {"on": False, "deaf": False, "nets": []}
+
+    def edge_ptt(self, net_id, down):
+        """A touch talk button held (down) or let go on the Edge page."""
+        if not self._ok_page():
+            return {"ok": False, "error": "Only www.7hills.space may talk"}
+        voice = getattr(self._core, "voice", None)
+        if not voice:
+            return {"ok": False, "error": "Voice is not running"}
+        voice.ptt(str(net_id or ""), bool(down))
+        return {"ok": True}
+
     def edge_action(self, name, hold_ms=0):
         if not self._ok_page():
             return {"ok": False, "status": "REFUSED", "error": "Only www.7hills.space may send ship actions"}

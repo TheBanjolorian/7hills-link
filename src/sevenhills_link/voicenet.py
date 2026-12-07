@@ -36,7 +36,7 @@ from .paths import data_dir
 POLL_S = 20.0
 RETRY_S = 6.0
 TOKEN_REFRESH_S = 8 * 60    # a fresh token before the 10-minute one runs out, for a reconnect
-BY_KIND = ("party", "event_squad", "command")
+BY_KIND = ("party", "event_squad", "command", "ship")
 
 DEFAULTS = {
     "on": True, "input": None, "output": None, "noise": True, "click": True, "release_ms": 150,
@@ -189,7 +189,15 @@ class VoiceNets:
             self._send_bindings()
 
     def ptt(self, net_id: str, down: bool) -> None:
-        """A talk key on the Stream Deck (deckfeed.py)."""
+        """A talk key on the Stream Deck (deckfeed.py) or the Edge page (edgewin.py). The inbox
+        (Direct) has no microphone of its own: its key talks in the send rooms of the targets."""
+        net = next((n for n in self.nets if n.get("id") == net_id), None)
+        if net and net.get("type") == "direct":
+            targets = set(self.targets())
+            for room in self._send_rooms():
+                if room.split(":", 1)[1] in targets:
+                    self._send({"op": "ptt", "net": room, "down": bool(down)})
+            return
         self._send({"op": "ptt", "net": net_id, "down": bool(down)})
 
     # ------------------------------------------------------------ callouts (voice.Player.route)
@@ -537,7 +545,7 @@ class VoiceNets:
         if key == "direct":
             return "Direct"
         if key in BY_KIND:
-            return {"party": "Party", "event_squad": "Event squad", "command": "Command"}[key]
+            return {"party": "Party", "event_squad": "Event squad", "command": "Command", "ship": "Ship"}[key]
         n = next((n for n in self.nets if n["id"] == key), None)
         return n["label"] if n else "another net"
 

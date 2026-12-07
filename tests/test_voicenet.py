@@ -463,3 +463,17 @@ def test_engine_takes_several_buttons_for_one_net():
     e.bindings = {}
     voiceengine.Engine.handle(e, {"op": "bindings", "map": {"direct:x": [{"kind": "key", "vk": 1}, {"kind": "key", "vk": 2}], "org": {"kind": "key", "vk": 3}, "bad": [1]}})
     assert set(e.bindings) == {"direct:x", "org"}
+
+
+def test_the_ship_net_keeps_its_button_from_ship_to_ship_and_direct_ptt_goes_to_the_send_rooms(tmp_path, monkeypatch):
+    assert voicenet.bind_key({"id": "ship:abc", "type": "ship"}) == "ship"
+    v, sent, tokens = make_direct(tmp_path, monkeypatch)
+    v._tick()
+    v.tick(VEXA, True)
+    v._tick()
+    sent.clear()
+    v.ptt("direct:" + ME, True)
+    assert sent.ops("ptt") == [{"op": "ptt", "net": "direct:" + VEXA, "down": True}]
+    sent.clear()
+    v.ptt("org", False)
+    assert sent.ops("ptt") == [{"op": "ptt", "net": "org", "down": False}]
