@@ -189,6 +189,29 @@ class JsApi:
         self._core.voice.unbind(str(key))
         return self.status()
 
+    # Direct sends, own groups, Do not disturb and blocks (People panel in the Voice tab).
+    # Each answers {"error": text or None, "status": ...}.
+    def voice_tick(self, profile_id, on):
+        self._core.voice.tick(str(profile_id), bool(on))
+        return self.status()
+
+    def voice_tick_only(self, ids):
+        self._core.voice.tick_only(list(ids or []))
+        return self.status()
+
+    def voice_save_group(self, name, group_id=None):
+        err = self._core.voice.save_group(str(name or "").strip(), str(group_id) if group_id else None)
+        return {"error": err, "status": self.status()}
+
+    def voice_delete_group(self, group_id):
+        return {"error": self._core.voice.delete_group(str(group_id)), "status": self.status()}
+
+    def voice_dnd(self, on):
+        return {"error": self._core.voice.set_dnd(bool(on)), "status": self.status()}
+
+    def voice_block(self, profile_id, on):
+        return {"error": self._core.voice.block(str(profile_id), bool(on)), "status": self.status()}
+
     def set_blueprints(self, on):
         self._core.set_blueprints(bool(on))
         return self.status()

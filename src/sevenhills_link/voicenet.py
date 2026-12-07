@@ -45,8 +45,14 @@ DEFAULTS = {
 
 
 def bind_key(net: dict) -> str:
-    """Where a net's talk button and volume are kept: by kind for nets that come and go."""
-    return net["type"] if net.get("type") in BY_KIND else net["id"]
+    """Where a net's talk button and volume are kept: by kind for nets that come and go.
+    The inbox (type direct) holds the one Direct talk button, which sends to the ticked people."""
+    return net["type"] if net.get("type") in BY_KIND + ("direct",) else net["id"]
+
+
+PEOPLE_S = 60               # the People list again after a minute
+CALLER_KEEP_S = 10 * 60     # a reply goes to the last caller for ten minutes
+MAX_TARGETS = 10            # direct sends at once
 
 
 def available() -> bool:
@@ -79,6 +85,14 @@ class VoiceNets:
         self.hear_self = False
         self.deaf = False
         self._joined: dict[str, tuple] = {}      # net id -> (version, can_talk, token time)
+        # Direct sends and own groups (7Net migration 193)
+        self.people: dict = {"me": None, "dnd": False, "people": [], "groups": []}
+        self.people_error: str | None = None
+        self._people_at = 0.0
+        self.direct: dict = {"can_send": False, "dnd": False}
+        self.ticked: list[str] = []               # profile ids to send Direct to
+        self.last_caller: dict | None = None      # {id, name, at}
+        self.send_errors: dict[str, str] = {}     # profile id -> why a send room was refused
         self._join_at: dict[str, float] = {}
         self._lock = threading.RLock()
         self._wake = threading.Event()
@@ -208,8 +222,111 @@ class VoiceNets:
 
     def _send_bindings(self) -> None:
         with self._lock:
-            mapping = {n["id"]: self.p["bind"].get(bind_key(n)) for n in self.nets if self.p["bind"].get(bind_key(n))}
+            mapping = {n["id"]: self.p["bind"].get(bind_key(n)) for n in self.nets
+                       if n.get("type") != "direct" and self.p["bind"].get(bind_key(n))}
+            # The Direct talk button sends in every send room at once.
+            if self.p["bind"].get("direct"):
+                for room in self._send_rooms():
+                    mapping[room] = self.p["bind"]["direct"]
         self._send({"op": "bindings", "map": mapping})
+
+    # ------------------------------------------------------------ direct and groups
+
+    def targets(self) -> list[str]:
+        """Who Direct sends to: the ticked people, or else the last caller (a reply)."""
+        with self._lock:
+            if self.ticked:
+                return list(self.ticked[:MAX_TARGETS])
+            c = self.last_caller
+            if c and time.time() - c["at"] < CALLER_KEEP_S:
+                return [c["id"]]
+            return []
+
+    def _send_rooms(self) -> list[str]:
+        if not self.direct.get("can_send"):
+            return []
+        return ["direct:" + t for t in self.targets() if t not in self.send_errors]
+
+    def tick(self, profile_id: str, on: bool) -> None:
+        with self._lock:
+            pid = str(profile_id)
+            if on and pid not in self.ticked and len(self.ticked) < MAX_TARGETS:
+                self.ticked.append(pid)
+            elif not on and pid in self.ticked:
+                self.ticked.remove(pid)
+            self.send_errors.pop(pid, None)
+        self._wake.set()
+
+    def tick_only(self, ids: list) -> None:
+        with self._lock:
+            self.ticked = [str(i) for i in ids][:MAX_TARGETS]
+            self.send_errors.clear()
+        self._wake.set()
+
+    def _people_call(self, fn) -> str | None:
+        """Runs a call to 7Net about people or groups; refreshes the list; an error text or None."""
+        token = self._token()
+        if not token:
+            return "Link this PC first"
+        try:
+            fn(token)
+        except api.ApiError as e:
+            return e.message if e.status else "7Net cannot be reached"
+        self._people_at = 0.0
+        self._refresh_people(token)
+        self._wake.set()
+        return None
+
+    def save_group(self, name: str, group_id: str | None = None) -> str | None:
+        """A group of the ticked people (new), or the ticked people as an own group's members."""
+        members = self.targets() if self.ticked else []
+        if group_id:
+            return self._people_call(lambda t: api.voice_groups(t, "PATCH", {"id": group_id, "members": members, **({"name": name} if name else {})}))
+        return self._people_call(lambda t: api.voice_groups(t, "POST", {"name": name, "members": members}))
+
+    def delete_group(self, group_id: str) -> str | None:
+        """Deletes an own group, or leaves someone else's."""
+        return self._people_call(lambda t: api.voice_groups(t, "DELETE", {"id": group_id}))
+
+    def set_dnd(self, on: bool) -> str | None:
+        return self._people_call(lambda t: api.voice_me(t, {"dnd": bool(on)}))
+
+    def block(self, profile_id: str, on: bool) -> str | None:
+        if on:
+            self.tick(profile_id, False)
+        return self._people_call(lambda t: api.voice_me(t, {"block" if on else "unblock": str(profile_id)}))
+
+    def _refresh_people(self, token: str) -> None:
+        try:
+            got = api.get_voice_people(token)
+        except api.ApiError as e:
+            self.people_error = e.message if e.status else "7Net cannot be reached"
+            return
+        with self._lock:
+            self.people = {"me": got.get("me"), "dnd": bool(got.get("dnd")),
+                           "people": [p for p in (got.get("people") or []) if isinstance(p, dict) and p.get("id")],
+                           "groups": [g for g in (got.get("groups") or []) if isinstance(g, dict) and g.get("id")]}
+            # Someone who blocked you or turned on Do not disturb is untucked.
+            reach = {p["id"]: p.get("reachable", True) for p in self.people["people"]}
+            self.ticked = [t for t in self.ticked if reach.get(t, False)]
+        self.people_error = None
+        self._people_at = time.time()
+
+    def _note_callers(self, msg: dict) -> None:
+        """Whoever talks in your inbox is the one a reply goes to."""
+        me = self.people.get("me")
+        for nid, st in (msg.get("nets") or {}).items():
+            if not nid.startswith("direct:") or (me and nid != "direct:" + me):
+                continue
+            if not any(n.get("id") == nid and n.get("type") == "direct" for n in self.nets):
+                continue
+            ids = st.get("talking_ids") or {}
+            if ids:
+                pid, name = next(iter(ids.items()))
+                fresh = not self.last_caller or self.last_caller["id"] != pid
+                self.last_caller = {"id": pid, "name": name, "at": time.time()}
+                if fresh and not self.ticked:
+                    self._wake.set()     # join their inbox now, so a reply goes out at once
 
     def _start_engine(self) -> bool:
         if self._sock is not None and self._proc is not None and self._proc.poll() is None:
@@ -310,6 +427,7 @@ class VoiceNets:
                 else:
                     was = self.engine.get("nets") or {}
                     self.engine = msg
+                    self._note_callers(msg)
                     for nid, st in (msg.get("nets") or {}).items():
                         if st.get("state") in ("failed", "disconnected") and (was.get(nid) or {}).get("state") != st.get("state"):
                             self._wake.set()
@@ -365,6 +483,10 @@ class VoiceNets:
         with self._lock:
             self.server = {"enabled": bool(got.get("enabled")), "reason": got.get("reason"), "url": got.get("url")}
             self.nets = [n for n in (got.get("nets") or []) if isinstance(n, dict) and n.get("id")]
+            d = got.get("direct") or {}
+            self.direct = {"can_send": bool(d.get("can_send")), "dnd": bool(d.get("dnd"))}
+        if self.server["enabled"] and time.time() - self._people_at > PEOPLE_S:
+            self._refresh_people(token)
         if not self.server["enabled"]:
             self._stop_engine()
             self.error = None
@@ -376,6 +498,12 @@ class VoiceNets:
         soonest = POLL_S
         with self._lock:
             wanted = [n for n in self.nets if not (n.get("optional") and self.p["off"].get(n["id"]))]
+            # Direct: a send-only room in each target's inbox, joined before the button is pressed.
+            names = {p["id"]: p.get("name") for p in self.people.get("people") or []}
+            for room in self._send_rooms():
+                pid = room.split(":", 1)[1]
+                wanted.append({"id": room, "type": "direct_send", "label": names.get(pid) or "Direct",
+                               "version": (self._joined.get(room) or (None,))[0], "can_talk": True, "send": True})
             states = (self.engine.get("nets") or {})
         for n in wanted:
             nid = n["id"]
@@ -391,6 +519,12 @@ class VoiceNets:
             try:
                 t = api.get_voice_token(token, nid)
             except api.ApiError as e:
+                if n.get("send"):
+                    # A send room refused (Do not disturb, blocked, no Link): drop it until ticked again.
+                    with self._lock:
+                        self.send_errors[nid.split(":", 1)[1]] = e.message or "Cannot send"
+                    self._send_bindings()
+                    continue
                 self.error = f"{n.get('label')}: {e.message}"
                 soonest = min(soonest, RETRY_S * 2)
                 continue
@@ -414,9 +548,19 @@ class VoiceNets:
             eng = self.engine
             states = eng.get("nets") or {}
             nets = []
+            names = {p["id"]: p.get("name") for p in self.people.get("people") or []}
+            sending = [states.get(r) or {} for r in self._send_rooms()]
             for n in self.nets:
                 st = states.get(n["id"]) or {}
                 b = self.p["bind"].get(bind_key(n))
+                if n.get("type") == "direct":
+                    # The inbox row carries the Direct talk button: it sends to the ticked people,
+                    # or replies to the last caller.
+                    tg = self.targets()
+                    to = ", ".join(names.get(t) or (self.last_caller or {}).get("name") or "?" for t in tg)
+                    n = {**n, "can_talk": bool(self.direct.get("can_send")),
+                         "sub": ("To " + to) if self.ticked else ("Reply to " + to) if tg else "Tick people to send"}
+                    st = {**st, "me": any(x.get("me") for x in sending)}
                 nets.append({
                     **n,
                     "on": not (n.get("optional") and self.p["off"].get(n["id"])),
@@ -446,6 +590,14 @@ class VoiceNets:
                 "release_ms": self.p["release_ms"], "voices": self.p["voices"], "hear_self": self.hear_self,
                 "learning": self.learning, "learn_error": self.learn_error,
                 "nets": nets,
+                "direct": dict(self.direct),
+                "people": self.people.get("people") or [],
+                "groups": self.people.get("groups") or [],
+                "dnd": bool(self.people.get("dnd") or self.direct.get("dnd")),
+                "people_error": self.people_error,
+                "ticked": list(self.ticked),
+                "last_caller": dict(self.last_caller) if self.last_caller and time.time() - self.last_caller["at"] < CALLER_KEEP_S else None,
+                "send_errors": dict(self.send_errors),
             }
 
     def deck_payload(self) -> dict:
