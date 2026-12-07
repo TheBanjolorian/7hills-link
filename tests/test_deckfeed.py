@@ -181,3 +181,56 @@ def test_state_carries_where_for_waypoints_only_place_and_position(tmp_path):
         assert where == {"place_id": "nyx1", "pos": {"body": "nyx1", "lat": 12.5, "lon": -40.25, "alt": 1.2, "hdg": 73, "r": 1100}}
     finally:
         f.stop()
+
+
+class FakeVoice:
+    def __init__(self):
+        self.calls = []
+
+    def deck_ptt(self, net, down):
+        self.calls.append(("ptt", net, down))
+
+    def set_option(self, key, value):
+        self.calls.append((key, value))
+
+    def release_deck(self):
+        self.calls.append(("release",))
+
+    def deck_payload(self):
+        return {"on": True, "deaf": False, "nets": [{"id": "org", "type": "org", "label": "Org"}]}
+
+
+def _post(feed, path, body, key):
+    c = http.client.HTTPConnection("127.0.0.1", feed.port, timeout=5)
+    data = json.dumps(body).encode()
+    c.request("POST", path, body=data, headers={"Host": f"127.0.0.1:{feed.port}", "Authorization": "Bearer " + key,
+                                                "Content-Type": "application/json", "Content-Length": str(len(data))})
+    r = c.getresponse()
+    r.read()
+    c.close()
+    return r.status
+
+
+def test_voice_keys_talk_mute_all_and_let_go_when_the_plugin_leaves(tmp_path, monkeypatch):
+    monkeypatch.setattr(deckfeed, "KEEPALIVE", 0.2)       # a closed plugin is noticed at the next write
+    f = _feed(tmp_path)
+    voice = FakeVoice()
+    f.core.voice = voice
+    try:
+        assert _post(f, "/v1/voice/ptt", {"net": "org", "down": True}, f.key) == 204
+        assert _post(f, "/v1/voice/deafen", {"on": True}, f.key) == 204
+        assert _post(f, "/v1/voice/deafen", {}, f.key) == 400
+        assert _post(f, "/v1/voice/deafen", {"on": True}, "wrong") == 401
+        assert voice.calls == [("ptt", "org", True), ("deafen", True)]
+        assert f.snapshot()["voice"]["nets"][0]["id"] == "org"
+        r, c = _req(f, "/v1/stream", key=f.key)
+        assert r.status == 200
+        r.fp.read1(65536) if hasattr(r.fp, "read1") else r.read(1)
+        r.close()
+        c.close()
+        end = time.time() + 5
+        while time.time() < end and ("release",) not in voice.calls:
+            time.sleep(0.05)
+        assert ("release",) in voice.calls
+    finally:
+        f.stop()

@@ -54,6 +54,7 @@ PERSON = "person:"          # bind key prefix for one person's own talk button
 PEOPLE_S = 60               # the People list again after a minute
 CALLER_KEEP_S = 10 * 60     # a reply goes to the last caller for ten minutes
 MAX_TARGETS = 10            # direct sends at once
+DECK_HOLD_S = 2.5           # a Stream Deck talk key is repeated every second; let go when it stops
 
 
 def available() -> bool:
@@ -95,6 +96,9 @@ class VoiceNets:
         self.last_caller: dict | None = None      # {id, name, at}
         self.send_errors: dict[str, str] = {}     # profile id -> why a send room was refused
         self._join_at: dict[str, float] = {}
+        # Stream Deck talk keys held now: net id -> (engine rooms pressed, last repeat).
+        self._deck: dict[str, tuple[list[str], float]] = {}
+        self._deck_watch: threading.Thread | None = None
         self._lock = threading.RLock()
         self._wake = threading.Event()
         self._stop = threading.Event()
@@ -188,17 +192,61 @@ class VoiceNets:
             self._save()
             self._send_bindings()
 
-    def ptt(self, net_id: str, down: bool) -> None:
-        """A talk key on the Stream Deck (deckfeed.py) or the Edge page (edgewin.py). The inbox
-        (Direct) has no microphone of its own: its key talks in the send rooms of the targets."""
+    def _ptt_rooms(self, net_id: str) -> list[str]:
+        """The engine rooms a talk key talks in: the net itself, or, for the inbox (Direct), which
+        has no microphone of its own, the send rooms of the targets."""
         net = next((n for n in self.nets if n.get("id") == net_id), None)
         if net and net.get("type") == "direct":
             targets = set(self.targets())
-            for room in self._send_rooms():
-                if room.split(":", 1)[1] in targets:
-                    self._send({"op": "ptt", "net": room, "down": bool(down)})
-            return
-        self._send({"op": "ptt", "net": net_id, "down": bool(down)})
+            return [room for room in self._send_rooms() if room.split(":", 1)[1] in targets]
+        return [net_id]
+
+    def ptt(self, net_id: str, down: bool) -> None:
+        """A touch talk button on the Edge page (edgewin.py): held as long as the finger is on it."""
+        for room in self._ptt_rooms(str(net_id)):
+            self._send({"op": "ptt", "net": room, "down": bool(down)})
+
+    def deck_ptt(self, net_id: str, down: bool) -> None:
+        """A talk key on the Stream Deck (deckfeed.py).
+
+        The plugin repeats the press every second while the key is held; a press that is not
+        repeated for DECK_HOLD_S is let go here, so a closed plugin or a lost key-up never
+        leaves the microphone open. The rooms are kept for the whole press, so a Direct key
+        lets go of the same people it started sending to."""
+        net_id = str(net_id)
+        with self._lock:
+            if down:
+                have = self._deck.get(net_id)
+                rooms = have[0] if have else self._ptt_rooms(net_id)
+                self._deck[net_id] = (rooms, time.time())
+            else:
+                have = self._deck.pop(net_id, None)
+                rooms = have[0] if have else self._ptt_rooms(net_id)
+            if down and self._deck_watch is None:
+                self._deck_watch = threading.Thread(target=self._watch_deck, name="voice-deck", daemon=True)
+                self._deck_watch.start()
+        for room in rooms:
+            self._send({"op": "ptt", "net": room, "down": bool(down)})
+
+    def release_deck(self) -> None:
+        """Let go of every Stream Deck talk key (the plugin went away)."""
+        with self._lock:
+            held, self._deck = self._deck, {}
+        for rooms, _ in held.values():
+            for room in rooms:
+                self._send({"op": "ptt", "net": room, "down": False})
+
+    def _expire_deck(self, now: float) -> None:
+        with self._lock:
+            stale = [k for k, (_, at) in self._deck.items() if now - at > DECK_HOLD_S]
+            gone = [self._deck.pop(k)[0] for k in stale]
+        for rooms in gone:
+            for room in rooms:
+                self._send({"op": "ptt", "net": room, "down": False})
+
+    def _watch_deck(self) -> None:
+        while not self._stop.wait(0.5):
+            self._expire_deck(time.time())
 
     # ------------------------------------------------------------ callouts (voice.Player.route)
 
@@ -703,6 +751,7 @@ class VoiceNets:
         return {
             "on": s["on"] and s["running"],
             "deaf": s["deaf"],
-            "nets": [{k: n.get(k) for k in ("id", "type", "label", "tag", "color", "home", "can_talk", "me", "talking", "on")}
+            "nets": [{k: n.get(k) for k in ("id", "type", "label", "tag", "color", "home", "can_talk", "me", "talking", "on",
+                                            "pan", "state", "people", "sub")}
                      for n in s["nets"]],
         }

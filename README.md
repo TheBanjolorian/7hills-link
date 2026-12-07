@@ -134,6 +134,12 @@ talk button is held.
 - Audio (Voice tab): Voices, Callouts and Music levels, microphone with a level meter and *Hear
   yourself*, headphones, noise suppression, radio click and release delay. Kept in `voice.json`.
 - **Ship net** (from v0.18.0): everyone in the same ship has a Ship net, from 7Net; switch it off in the Voice tab.
+- **Stream Deck** (from v0.18.0): the deck feed sends the nets whenever something changes (a new
+  net or group, who talks, on/off, ear, *Mute all*), so the 7Hills Deck plugin's voice keys follow
+  by themselves. A held voice key posts `/v1/voice/ptt` and repeats it every second; a press not
+  repeated within 2.5 seconds is let go, as is every key when the plugin disconnects, so the
+  microphone never stays open. The *Direct* key sends to the ticked people, like the Direct talk
+  button. `/v1/voice/deafen` is *Mute all*.
 
 15. **The Edge window** (from v0.17.0): Settings → *Edge screen* → *Open* (or the tray menu) opens www.7hills.space/edge in a window of its own, full screen on a wide touch screen such as the Corsair Xeneon Edge (the widest screen of at least 3:1; without one it opens as a normal window). Six tabs: Flight, On foot, Crew, Nav, Map and Reach. *Open when 7Hills Link starts* opens it every time. Sign in to 7Net once in that window; the window keeps you signed in (cookies and site storage under `%LOCALAPPDATA%\7HillsLink\webview`). The page gets three calls from the app (see [`edgewin.py`](src/sevenhills_link/edgewin.py)):
     - the game's newest frame, read about ten times a second straight from this PC (without the aUEC balance), so the page does not wait for 7Net's copy;

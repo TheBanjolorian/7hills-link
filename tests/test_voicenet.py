@@ -2,6 +2,7 @@
 devices: the member's choices, joining and leaving nets, the mixer and learning a button."""
 
 import io
+import time
 import json
 import math
 import struct
@@ -477,3 +478,53 @@ def test_the_ship_net_keeps_its_button_from_ship_to_ship_and_direct_ptt_goes_to_
     sent.clear()
     v.ptt("org", False)
     assert sent.ops("ptt") == [{"op": "ptt", "net": "org", "down": False}]
+
+
+def test_deck_talk_key_presses_and_lets_go_and_expires_without_repeats(tmp_path, monkeypatch):
+    v, sent, tokens = make(tmp_path, monkeypatch)
+    v._tick()
+    sent.clear()
+    v.deck_ptt("org", True)
+    assert sent.ops("ptt") == [{"op": "ptt", "net": "org", "down": True}]
+    v.deck_ptt("org", True)                               # the plugin's repeat while held
+    v.deck_ptt("org", False)
+    assert sent.ops("ptt")[-1] == {"op": "ptt", "net": "org", "down": False}
+    sent.clear()
+    v.deck_ptt("org", True)
+    v._expire_deck(time.time() + 1.0)                     # still repeated in time: held
+    assert not [m for m in sent.ops("ptt") if not m["down"]]
+    v._expire_deck(time.time() + voicenet.DECK_HOLD_S + 0.1)  # no repeat (plugin closed): let go
+    assert sent.ops("ptt")[-1] == {"op": "ptt", "net": "org", "down": False}
+    sent.clear()
+    v.ptt("org", True)                                    # the Edge page's touch button is not timed out
+    v._expire_deck(time.time() + 60)
+    assert sent.ops("ptt") == [{"op": "ptt", "net": "org", "down": True}]
+    v.stop()
+
+
+def test_deck_direct_key_keeps_its_rooms_for_the_press_and_release_all(tmp_path, monkeypatch):
+    v, sent, tokens = make_direct(tmp_path, monkeypatch)
+    v._tick()
+    v.tick(VEXA, True)
+    v._tick()
+    sent.clear()
+    v.deck_ptt("direct:" + ME, True)
+    assert sent.ops("ptt") == [{"op": "ptt", "net": "direct:" + VEXA, "down": True}]
+    v.tick(VEXA, False)                                   # unticked while held: the same room is let go
+    v.deck_ptt("direct:" + ME, False)
+    assert sent.ops("ptt")[-1] == {"op": "ptt", "net": "direct:" + VEXA, "down": False}
+    v.deck_ptt("org", True)
+    sent.clear()
+    v.release_deck()
+    assert sent.ops("ptt") == [{"op": "ptt", "net": "org", "down": False}]
+    v.stop()
+
+
+def test_deck_payload_carries_ear_state_and_line(tmp_path, monkeypatch):
+    v, sent, tokens = make(tmp_path, monkeypatch)
+    v._tick()
+    v.set_net(NETS["nets"][0]["id"], pan="left")
+    v._on_engine({"op": "state", "nets": {"org": {"state": "connected", "people": 4, "talking": []}}})
+    nets = {n["id"]: n for n in v.deck_payload()["nets"]}
+    assert nets[NETS["nets"][0]["id"]]["pan"] == "left"
+    assert nets["org"]["state"] == "connected" and nets["org"]["people"] == 4 and nets["org"]["sub"] == "Everyone"
