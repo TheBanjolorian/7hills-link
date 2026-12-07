@@ -171,6 +171,16 @@ def patch_settings(token: str, patch: dict) -> dict:
     return _call("PATCH", "/api/telemetry/device/settings", patch, token=token)
 
 
+def get_voice_nets(token: str) -> dict:
+    """The voice nets the member is in now (voicenet.py): {enabled, reason, url, nets: [...]}."""
+    return _call("GET", "/api/voice/nets", token=token, timeout=8)
+
+
+def get_voice_token(token: str, net: str) -> dict:
+    """A LiveKit token and the end-to-end key for one net: {url, room, token, key, version, can_talk}."""
+    return _call("POST", "/api/voice/token", {"net": net}, token=token, timeout=8)
+
+
 # ------------------------------------------------------------------ device key
 
 def _key_file():

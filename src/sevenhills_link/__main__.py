@@ -78,6 +78,21 @@ def main(argv: list[str] | None = None) -> int:
         print(__version__)
         return 0
 
+    if "--voice-selftest" in argv:
+        # For the build: LiveKit and the sound library load inside the exe (voice-test.json).
+        from .paths import data_dir
+        from .voiceengine import selftest
+        return selftest(data_dir() / "voice-test.json")
+
+    if "--voice-engine" in argv:
+        # The voice engine (voiceengine.py), started by the running client (voicenet.py)
+        # with a local port and a secret. No window, no single-instance check.
+        i = argv.index("--voice-engine")
+        if i + 2 >= len(argv) or not argv[i + 1].isdigit():
+            return 2
+        from .voiceengine import main as voice_main
+        return voice_main(int(argv[i + 1]), argv[i + 2])
+
     if "--screen-test" in argv:
         from . import screen
         i = argv.index("--screen-test")

@@ -73,13 +73,17 @@ class Player:
         self._cut = threading.Event()
         self._playing_priority = -1
         self._stop = threading.Event()
+        # While voice runs (voicenet.py), callouts play through it on the chosen headphones,
+        # under the voices. None: winsound on Windows' default device, as before.
+        self.route = None
         self.played: list[str] = []       # last few files started, newest last (for the tests)
         self._thread = threading.Thread(target=self._run, name="callout-player", daemon=True)
         self._thread.start()
 
     @property
     def available(self) -> bool:
-        return self._ws is not None
+        route = self.route
+        return self._ws is not None or bool(route and route.can_play())
 
     def say(self, file: Path, seconds: float, priority: int, now: float | None = None) -> None:
         now = time.time() if now is None else now
@@ -119,6 +123,12 @@ class Player:
             self._playing_priority = priority
             self.played = (self.played + [file])[-10:]
             try:
+                route = self.route
+                if route and route.can_play():
+                    route.play_sound(file)
+                    if self._cut.wait(seconds + 0.05):
+                        route.stop_sound()
+                    continue
                 if self._ws:
                     self._ws.PlaySound(file, self._ws.SND_FILENAME | self._ws.SND_ASYNC | self._ws.SND_NODEFAULT)
                 # Wait for it to end, unless something more urgent comes in.

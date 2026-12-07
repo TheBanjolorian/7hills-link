@@ -165,9 +165,19 @@ class DeckFeed:
             return None
         return {**self.view, "fetched_at": self.view_at}
 
+    def voice_payload(self) -> dict | None:
+        """The voice nets for the plugin's Voice page: one talk key per net (voicenet.py)."""
+        voice = getattr(self.core, "voice", None)
+        if voice is None:
+            return None
+        try:
+            return voice.deck_payload()
+        except Exception:  # noqa: BLE001 - voice must never end the stream
+            return None
+
     def snapshot(self) -> dict:
         return {"api": API, "status": self.status_payload(), "frame": self.frame_payload(), "view": self.view_payload(),
-                "where": self.where_payload()}
+                "where": self.where_payload(), "voice": self.voice_payload()}
 
     def status(self) -> dict:
         """For the window."""
@@ -259,6 +269,20 @@ def _make_handler(feed: DeckFeed):
         def do_POST(self):  # noqa: N802
             if not self._allowed():
                 return
+            if self.path == "/v1/voice/ptt":
+                # A talk key on the Stream Deck: {"net": "<net id>", "down": true|false}.
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                    body = json.loads(self.rfile.read(min(n, 4096)) or b"{}")
+                    net, down = str(body["net"]), bool(body.get("down"))
+                except (ValueError, KeyError, TypeError):
+                    return self._refuse(400, "bad request")
+                voice = getattr(feed.core, "voice", None)
+                if voice is not None:
+                    voice.ptt(net, down)
+                self.send_response(204)
+                self.end_headers()
+                return
             self._refuse(404, "not found")
 
         def _stream(self) -> None:
@@ -274,14 +298,15 @@ def _make_handler(feed: DeckFeed):
                 self.send_header("Connection", "close")
                 self.end_headers()
                 self.close_connection = True
-                last = {"status": "", "frame": "", "view": "", "where": ""}
+                last = {"status": "", "frame": "", "view": "", "where": "", "voice": ""}
                 last_frame_sent = 0.0
                 last_where = 0.0
                 last_write = time.time()
                 self._event("hello", {"api": API, "version": __version__})
                 while not feed._stop.is_set() and feed.generation == gen:
                     now = time.time()
-                    for kind, payload in (("status", feed.status_payload()), ("view", feed.view_payload())):
+                    for kind, payload in (("status", feed.status_payload()), ("view", feed.view_payload()),
+                                          ("voice", feed.voice_payload())):
                         js = json.dumps(payload, sort_keys=True, default=str)
                         if js != last[kind]:
                             last[kind] = js

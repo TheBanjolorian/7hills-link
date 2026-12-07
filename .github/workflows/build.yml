@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install grpcio protobuf pytest pillow
+      - run: pip install grpcio protobuf pytest pillow numpy
       - run: python -m pytest -q tests
         env:
           PYTHONPATH: src
@@ -47,12 +47,30 @@ jobs:
           --hidden-import win32com.client
           --collect-submodules winrt
           --hidden-import mss.windows
+          --collect-all livekit
+          --collect-all sounddevice
+          --collect-data _sounddevice_data
           run_client.py
       - name: Smoke test
         shell: pwsh
         run: |
           $v = & .\dist\7HillsLink.exe --version | Out-String
           Write-Host "version: $v"
+      # Voice (voiceengine.py): LiveKit's native library, its end-to-end encryption, the audio
+      # processing and PortAudio must load inside the exe. The runner has no sound card; that is fine.
+      - name: Voice test
+        shell: pwsh
+        run: |
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'voicetest'
+          New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+          $p = Start-Process dist/7HillsLink.exe -ArgumentList '--voice-selftest' -PassThru
+          $null = $p.Handle
+          $p | Wait-Process -Timeout 120 -ErrorAction SilentlyContinue
+          if (-not $p.HasExited) { $p | Stop-Process -Force; throw 'the voice test did not finish in two minutes' }
+          $text = Get-Content "$env:LOCALAPPDATA\7HillsLink\voice-test.json" -Raw -ErrorAction SilentlyContinue
+          Write-Host "exit code $($p.ExitCode): $text"
+          if (-not $text) { throw 'the exe wrote no voice-test.json' }
+          if ($p.ExitCode -ne 0) { throw 'voice does not work in the exe' }
       # The screen reading (screen.py) can only be tried on Windows, so the build does it: the exe
       # just made reads a drawn stand-in for a game screenshot with Windows' own text
       # recognition, in the client's own way and in every other way the corner could be
