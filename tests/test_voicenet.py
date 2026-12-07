@@ -222,6 +222,31 @@ def test_learner_takes_combos_of_keys_and_stick_buttons():
     assert pttinput.suppressed({"party": f9, "org": combo}, {"party"}) == set()
 
 
+def test_learner_keeps_an_sdl_stick_by_its_id_with_buttons_past_32():
+    class Fake:
+        def __init__(self):
+            self.keys, self.joys = set(), {}
+
+        def snapshot(self):
+            return set(self.keys), dict(self.joys)
+
+        def joy_name(self, dev):
+            return "VPC Throttle"
+
+        def joy_label(self, dev):
+            return "Joy2"
+
+    f = Fake()
+    learner = pttinput.Learner(f)
+    f.joys = {"0300abcd/SN1": 1 << 46}
+    assert learner.poll() is None
+    f.joys = {}
+    got = learner.poll()
+    assert got == {"kind": "joy", "id": "0300abcd/SN1", "button": 47, "label": "Joy2 B47", "name": "VPC Throttle"}
+    old = {"kind": "joy", "dev": 1, "button": 47}
+    assert pttinput.same(got, dict(got)) and not pttinput.same(got, old)
+
+
 def test_combo_is_held_only_when_every_part_is():
     class In(pttinput.Inputs):
         def __init__(self, keys, joys):

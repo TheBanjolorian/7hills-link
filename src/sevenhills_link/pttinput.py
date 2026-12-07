@@ -10,14 +10,21 @@ A binding is a small dict, kept in voice.json:
   {"kind": "joy", "dev": 0, "button": 14, "label": "Joy1 B14", "name": "VPC Stick MT-50CM3"}
   {"kind": "combo", "parts": [<key or joy>, ...], "label": "LCtrl+F9"}   (2-3 parts, 0.16.1)
 
-Keys and mouse buttons: GetAsyncKeyState. Joysticks: winmm joyGetPosEx, 16 devices and
-their first 32 buttons. Elsewhere than Windows nothing is held; the Stream Deck still works.
+Keys and mouse buttons: GetAsyncKeyState. Joysticks: SDL2 (0.16.2), every device Windows
+sees (DirectInput, RawInput, XInput) with all its buttons, read in the background while the
+game has focus. A joystick binding is kept by the device's GUID and serial, not its order:
+
+  {"kind": "joy", "id": "<guid>/<serial>", "button": 47, "label": "Joy2 B47", "name": "VPC Throttle"}
+
+Bindings from 0.16.0/0.16.1 ("dev": winmm number, first 32 buttons) still work through winmm.
+Elsewhere than Windows nothing is held; the Stream Deck still works.
 """
 
 from __future__ import annotations
 
 import ctypes
 import sys
+import time
 
 IS_WINDOWS = sys.platform == "win32"
 
@@ -75,19 +82,128 @@ JOY_RETURNBUTTONS = 0x80
 MAX_JOY = 16
 
 
+class _Sdl:
+    """Joysticks through SDL2. All calls from one thread (the engine's button loop)."""
+
+    RESCAN_S = 2.0
+
+    def __init__(self) -> None:
+        import sdl2dll  # noqa: F401  - sets the path to the bundled SDL2.dll
+        import sdl2
+        self.s = sdl2
+        # Read the sticks while another window (the game) has focus.
+        sdl2.SDL_SetHint(b"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", b"1")
+        if sdl2.SDL_Init(sdl2.SDL_INIT_JOYSTICK) != 0:
+            raise RuntimeError((sdl2.SDL_GetError() or b"").decode(errors="replace"))
+        self.open: dict[int, tuple] = {}     # instance id -> (joystick, key, name, buttons)
+        self.by_key: dict[str, tuple] = {}
+        self._scan_at = 0.0
+        self.scan()
+
+    def scan(self) -> None:
+        s = self.s
+        s.SDL_PumpEvents()
+        for iid, (j, *_rest) in list(self.open.items()):
+            if not s.SDL_JoystickGetAttached(j):
+                s.SDL_JoystickClose(j)
+                del self.open[iid]
+        used = {v[1] for v in self.open.values()}
+        for i in range(s.SDL_NumJoysticks()):
+            iid = s.SDL_JoystickGetDeviceInstanceID(i)
+            if iid in self.open:
+                continue
+            j = s.SDL_JoystickOpen(i)
+            if not j:
+                continue
+            name = (s.SDL_JoystickName(j) or b"").decode(errors="replace") or "Joystick"
+            buf = ctypes.create_string_buffer(33)
+            s.SDL_JoystickGetGUIDString(s.SDL_JoystickGetGUID(j), buf, 33)
+            serial = b""
+            try:
+                serial = s.SDL_JoystickGetSerial(j) or b""
+            except Exception:  # noqa: BLE001 - older SDL
+                pass
+            base = buf.value.decode() + ("/" + serial.decode(errors="replace") if serial else "")
+            key, k = base, 2
+            while key in used:                  # two of the same stick without a serial
+                key, k = f"{base}#{k}", k + 1
+            used.add(key)
+            self.open[iid] = (j, key, name, max(0, s.SDL_JoystickNumButtons(j)))
+        self.by_key = {v[1]: v for v in self.open.values()}
+        self._scan_at = time.monotonic()
+
+    def tick(self) -> None:
+        if time.monotonic() - self._scan_at > self.RESCAN_S:
+            self.scan()
+        self.s.SDL_JoystickUpdate()
+
+    def order(self, key: str) -> int:
+        keys = [v[1] for _, v in sorted(self.open.items())]
+        return keys.index(key) + 1 if key in keys else 0
+
+    def button(self, key: str, button: int) -> bool:
+        v = self.by_key.get(key)
+        return bool(v and 1 <= button <= v[3] and self.s.SDL_JoystickGetButton(v[0], button - 1))
+
+    def masks(self) -> dict[str, int]:
+        out = {}
+        for j, key, _name, n in self.open.values():
+            m = 0
+            for b in range(n):
+                if self.s.SDL_JoystickGetButton(j, b):
+                    m |= 1 << b
+            if m:
+                out[key] = m
+        return out
+
+
 class Inputs:
     """Reads the buttons. Cheap enough to call 100 times a second for the bound ones."""
 
     def __init__(self) -> None:
         self._user32 = ctypes.windll.user32 if IS_WINDOWS else None
         self._winmm = None
+        self.sdl: _Sdl | None = None
+        self.sdl_error: str | None = None
         if IS_WINDOWS:
             try:
                 self._winmm = ctypes.windll.winmm
             except OSError:
                 self._winmm = None
+            try:
+                self.sdl = _Sdl()
+            except Exception as e:  # noqa: BLE001 - winmm is still there for the first 32 buttons
+                self.sdl, self.sdl_error = None, f"{type(e).__name__}: {e}"
         self._dead_joys: set[int] = set()
         self._names: dict[int, str] = {}
+
+    def tick(self) -> None:
+        """Once per loop, before held() and snapshot()."""
+        if self.sdl:
+            try:
+                self.sdl.tick()
+            except Exception as e:  # noqa: BLE001
+                self.sdl, self.sdl_error = None, f"{type(e).__name__}: {e}"
+
+    def devices(self) -> list[dict]:
+        """For the Voice tab: which sticks are seen, so a member can tell why one does not bind."""
+        if self.sdl:
+            return [{"n": i + 1, "name": v[2], "buttons": v[3]} for i, (_, v) in enumerate(sorted(self.sdl.open.items()))]
+        out = []
+        for dev in range(MAX_JOY):
+            if self._winmm and self._winmm_present(dev):
+                out.append({"n": dev + 1, "name": self.joy_name(dev) or "Joystick", "buttons": 32})
+        return out
+
+    def _winmm_present(self, dev: int) -> bool:
+        info = _JOYINFOEX()
+        info.dwSize = ctypes.sizeof(_JOYINFOEX)
+        info.dwFlags = JOY_RETURNBUTTONS
+        return self._winmm.joyGetPosEx(int(dev), ctypes.byref(info)) == 0
+
+    def joy_label(self, dev) -> str:
+        n = self.sdl.order(dev) if isinstance(dev, str) and self.sdl else (int(dev) + 1 if not isinstance(dev, str) else 0)
+        return f"Joy{n or '?'}"
 
     def key_down(self, vk: int) -> bool:
         if not self._user32:
@@ -105,7 +221,10 @@ class Inputs:
             return 0
         return int(info.dwButtons)
 
-    def joy_name(self, dev: int) -> str:
+    def joy_name(self, dev) -> str:
+        if isinstance(dev, str):
+            v = self.sdl.by_key.get(dev) if self.sdl else None
+            return v[2] if v else ""
         if dev in self._names:
             return self._names[dev]
         name = ""
@@ -123,6 +242,8 @@ class Inputs:
             if binding.get("kind") == "key":
                 return self.key_down(int(binding["vk"]))
             if binding.get("kind") == "joy":
+                if "id" in binding:
+                    return bool(self.sdl and self.sdl.button(str(binding["id"]), int(binding["button"])))
                 return bool(self.joy_buttons(int(binding["dev"])) & (1 << (int(binding["button"]) - 1)))
             if binding.get("kind") == "combo":
                 ps = parts(binding)
@@ -140,7 +261,9 @@ class Inputs:
                     continue
                 if self.key_down(vk):
                     keys.add(vk)
-        joys: dict[int, int] = {}
+        if self.sdl:
+            return keys, self.sdl.masks()
+        joys: dict = {}
         for dev in range(MAX_JOY):
             b = self.joy_buttons(dev)
             if b:
@@ -159,7 +282,8 @@ def _part_id(b: dict) -> tuple:
     if b.get("kind") == "key":
         return ("key", int(b.get("vk", -1)))
     if b.get("kind") == "joy":
-        return ("joy", int(b.get("dev", -1)), int(b.get("button", -1)))
+        dev = ("sdl", str(b["id"])) if "id" in b else ("mm", int(b.get("dev", -1)))
+        return ("joy",) + dev + (int(b.get("button", -1)),)
     return ("?",)
 
 
@@ -199,9 +323,17 @@ class Learner:
         self.keys, self.joys = inputs.snapshot()
         self.pressed: list[dict] = []
 
-    def _joy(self, dev: int, button: int) -> dict:
+    def _joy(self, dev, button: int) -> dict:
+        if isinstance(dev, str):            # SDL: kept by the device, not its order
+            label = getattr(self.inputs, "joy_label", lambda d: "Joy?")(dev)
+            return {"kind": "joy", "id": dev, "button": button, "label": f"{label} B{button}",
+                    "name": self.inputs.joy_name(dev)}
         return {"kind": "joy", "dev": dev, "button": button, "label": f"Joy{dev + 1} B{button}",
                 "name": self.inputs.joy_name(dev)}
+
+    @staticmethod
+    def _joy_id(dev, button: int) -> dict:
+        return {"kind": "joy", "id": dev, "button": button} if isinstance(dev, str) else {"kind": "joy", "dev": dev, "button": button}
 
     def poll(self) -> dict | None:
         keys, joys = self.inputs.snapshot()
@@ -211,20 +343,20 @@ class Learner:
         for vk in sorted(keys - self.keys):
             if ("key", vk) not in have:
                 self.pressed.append({"kind": "key", "vk": vk, "label": key_label(vk)})
-        for dev in sorted(joys):
+        for dev in sorted(joys, key=str):
             new = joys[dev] & ~self.joys.get(dev, 0)
             while new:
                 bit = new & -new
                 new ^= bit
                 button = bit.bit_length()
-                if ("joy", dev, button) not in have:
+                if _part_id(self._joy_id(dev, button)) not in have:
                     self.pressed.append(self._joy(dev, button))
         # The first one let go ends it.
         if self.pressed:
             for b in self.pressed:
                 if b["kind"] == "key" and b["vk"] not in keys:
                     return make_binding(self.pressed)
-                if b["kind"] == "joy" and not joys.get(b["dev"], 0) & (1 << (b["button"] - 1)):
+                if b["kind"] == "joy" and not joys.get(b.get("id", b.get("dev")), 0) & (1 << (b["button"] - 1)):
                     return make_binding(self.pressed)
         # Let go of something held at the start: it may be pressed again as part of the binding.
         self.keys &= keys

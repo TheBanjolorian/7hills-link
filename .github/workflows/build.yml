@@ -49,6 +49,8 @@ jobs:
           --hidden-import mss.windows
           --collect-all livekit
           --collect-all sounddevice
+          --collect-all sdl2dll
+          --hidden-import sdl2
           --collect-data _sounddevice_data
           run_client.py
       - name: Smoke test
