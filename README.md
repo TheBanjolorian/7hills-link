@@ -95,7 +95,28 @@ want (Settings, Voice callouts).
   this PC, so a warning plays without delay. A withdrawn callout disappears from the list.
 - Shield, hull and master-mode callouts need the 5.0 telemetry; on 4.x they stay silent. Shield
   warnings are given in SCM only.
-- Sound is played with Windows' own `winsound` on the default sound device.
+- Sound is played with Windows' own `winsound` on the default sound device, or, while voice is on,
+  on your voice headphones under the voices.
+
+## Voice
+
+Radio-style voice from v0.16.0 (Voice tab): several nets at once, each with its own talk button on
+the keyboard, a mouse side button, a joystick button or a Stream Deck key. Nothing is sent unless a
+talk button is held.
+
+- **Which nets** comes from 7Net: Org (everyone with 7Hills Link; you can switch it off), your party,
+  your event squad and the event's Command net while an event runs, each of your squadrons, and
+  Squadron Leads. 7Net also decides, by rank, who may talk in each. The client asks every 20 seconds
+  ([`voicenet.py`](src/sevenhills_link/voicenet.py)) and joins or leaves to match.
+- **Encrypted end to end**: 7Net hands out a short token and the net's key; the voice server
+  (LiveKit on voice.7hills.space) only forwards audio it cannot read.
+- **Its own process**: the client starts a second copy of itself (`--voice-engine`,
+  [`voiceengine.py`](src/sevenhills_link/voiceengine.py)) for the rooms, the microphone and the
+  headphones, so voice never waits for screen reading or uploads.
+- **Talk buttons** ([`pttinput.py`](src/sevenhills_link/pttinput.py)) are only read, never pressed:
+  the same button keeps working in the game. Joysticks: the first 32 buttons of each device.
+- Audio (Voice tab): Voices, Callouts and Music levels, microphone with a level meter and *Hear
+  yourself*, headphones, noise suppression, radio click and release delay. Kept in `voice.json`.
 
 ## Updates
 
