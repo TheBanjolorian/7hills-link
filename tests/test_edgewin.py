@@ -127,3 +127,9 @@ def test_window_stays_on_edge():
     assert edgewin.where_to(s + "/live") == "browser"
     assert edgewin.where_to(s + "/friends?with=x") == "browser"
     assert edgewin.where_to(s + "/edgeways") == "browser"
+
+
+def test_edge_window_does_not_take_focus_from_the_game():
+    assert edgewin.no_activate_style(0x00000100) == 0x08000100
+    assert edgewin.no_activate_style(0x08000000) == 0x08000000
+    assert edgewin.keep_game_in_front() is False   # not Windows here
