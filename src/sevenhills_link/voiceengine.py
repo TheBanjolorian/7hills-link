@@ -51,6 +51,7 @@ class Mixer:
         self._bufs: dict[str, bytearray] = {}
         self._group: dict[str, str] = {}
         self.gains: dict[str, float] = {}   # group -> gain
+        self.pans: dict[str, str] = {}      # net id -> "left" | "right" (both ears when missing)
         self.master = 0.85                  # the Voices slider applies to the nets only
         self.deaf = False
 
@@ -80,9 +81,22 @@ class Mixer:
         with self._lock:
             return bool(self._bufs.get(sid))
 
+    def _pan(self, group: str) -> str:
+        # "net:<id>" is the net's voices, "fx:<id>" your own talk sound on that net.
+        _, _, nid = group.partition(":")
+        return self.pans.get(nid, "both") if group.startswith(("net:", "fx:")) else "both"
+
     def pull(self, n: int):
+        """Mono, for one-channel headphones: which ear a net is in does not apply."""
+        return self._mix(n, False)
+
+    def pull_stereo(self, n: int):
+        """(n, 2): a net set to the left ear plays only in the left earcup, and so on."""
+        return self._mix(n, True)
+
+    def _mix(self, n: int, stereo: bool):
         np = _np()
-        out = np.zeros(n, dtype=np.float32)
+        out = np.zeros((n, 2) if stereo else n, dtype=np.float32)
         with self._lock:
             for sid, buf in list(self._bufs.items()):
                 if not buf:
@@ -95,9 +109,16 @@ class Mixer:
                 gain = self.gains.get(group, 1.0)
                 if group.startswith("net:"):
                     gain *= self.master
-                if self.deaf and group != "fx":
+                if self.deaf and not group.startswith("fx"):
                     gain = 0.0
-                out[: len(chunk)] += chunk * gain
+                if not stereo:
+                    out[: len(chunk)] += chunk * gain
+                    continue
+                pan = self._pan(group)
+                if pan != "right":
+                    out[: len(chunk), 0] += chunk * gain
+                if pan != "left":
+                    out[: len(chunk), 1] += chunk * gain
         np.clip(out, -32768, 32767, out=out)
         return out.astype(np.int16)
 
@@ -109,6 +130,23 @@ def _click(np, rising: bool) -> bytes:
     f = 1500.0 if rising else 1150.0
     wave_ = np.sin(2 * math.pi * f * t) * np.exp(-t * 70.0) * 32767 * CLICK_GAIN
     return wave_.astype(np.int16).tobytes()
+
+
+def _blip(np, f: float, sec: float, decay: float):
+    t = np.arange(int(RATE * sec), dtype=np.float32) / RATE
+    env = np.minimum(1.0, t / 0.003) * np.exp(-t * decay) * np.minimum(1.0, (sec - t) / 0.006)
+    return np.sin(2 * math.pi * f * t) * env
+
+
+def _talk_sound(np, on: bool) -> bytes:
+    """Your own talk button ("Fighter comm", chosen 2026-12-07): a double 1.6 kHz blip when you
+    start sending, one low 900 Hz blip when you stop. Others starting and stopping keep _click."""
+    if on:
+        wave_ = np.concatenate([_blip(np, 1600.0, 0.035, 40.0), np.zeros(int(RATE * 0.03), dtype=np.float32),
+                                _blip(np, 1600.0, 0.035, 40.0)])
+    else:
+        wave_ = _blip(np, 900.0, 0.09, 25.0)
+    return (wave_ / max(1e-9, float(np.abs(wave_).max())) * 32767 * CLICK_GAIN).astype(np.int16).tobytes()
 
 
 def _read_wav(path: str) -> bytes:
@@ -259,11 +297,10 @@ class Engine:
             channels = 2 if d.get("max_output_channels", 1) >= 2 else 1
 
             def cb(outdata, frames, time_info, status):  # noqa: ARG001
-                mono = self.mixer.pull(frames)
-                if len(mono) < frames:
-                    mono = np.concatenate([mono, np.zeros(frames - len(mono), dtype=np.int16)])
-                for c in range(channels):
-                    outdata[:, c] = mono
+                if channels >= 2:
+                    outdata[:, :2] = self.mixer.pull_stereo(frames)
+                    return
+                outdata[:, 0] = self.mixer.pull(frames)
 
             self._out_stream = sd.OutputStream(samplerate=RATE, channels=channels, dtype="int16", device=idx,
                                                blocksize=FRAME * 2, latency="low", callback=cb)
@@ -424,7 +461,7 @@ class Engine:
             else:
                 n.talking.pop(participant.identity, None)
             if was != on and self.click:
-                self.mixer.push("click", "fx", _click(np, on), replace=True)
+                self.mixer.push("click", "fx:" + n.id, _click(np, on), replace=True)
             self._dirty = True
 
         @room.on("track_muted")
@@ -479,6 +516,12 @@ class Engine:
                 pass
         n.source = n.track = None
 
+    def _set_pan(self, nid: str, pan) -> None:
+        if pan in ("left", "right"):
+            self.mixer.pans[nid] = pan
+        else:
+            self.mixer.pans.pop(nid, None)
+
     async def join(self, msg: dict) -> None:
         nid = str(msg["net"])
         old = self.nets.get(nid)
@@ -486,6 +529,7 @@ class Engine:
                 and old.state in ("connecting", "connected", "reconnecting") and not msg.get("force"):
             old.volume = float(msg.get("volume", old.volume))
             self.mixer.gains["net:" + nid] = old.volume
+            self._set_pan(nid, msg.get("pan"))
             return
         if old:
             self.nets.pop(nid, None)
@@ -495,6 +539,7 @@ class Engine:
         n.can_talk = bool(msg.get("can_talk"))
         n.volume = float(msg.get("volume", 1.0))
         self.mixer.gains["net:" + nid] = n.volume
+        self._set_pan(nid, msg.get("pan"))
         self.nets[nid] = n
         self._dirty = True
         n.task = asyncio.ensure_future(self._connect(n, str(msg["url"]), str(msg["token"]), str(msg["key"]), n.can_talk))
@@ -508,7 +553,7 @@ class Engine:
     # ------------------------------------------------------------ talk buttons
 
     async def _buttons(self) -> None:
-        from .pttinput import Inputs, Learner
+        from .pttinput import Inputs, Learner, suppressed
         inputs = Inputs()
         np = _np()
         while True:
@@ -520,8 +565,12 @@ class Engine:
                 if got is not None:
                     self.learning = None
                     self.send({"op": "learned", "binding": None if got.get("kind") == "cancel" else got})
+            # While a talk button is being learned, nothing talks from the keyboard or stick.
+            keys_held = set() if self.learning is not None else {
+                nid for nid in self.nets if inputs.held(self.bindings.get(nid))}
+            keys_held -= suppressed(self.bindings, keys_held)
             for nid, n in self.nets.items():
-                held = nid in self.deck_down or inputs.held(self.bindings.get(nid))
+                held = nid in self.deck_down or nid in keys_held
                 if held:
                     self._held_at[nid] = now
                 on = n.can_talk and n.track is not None and n.state == "connected" and not self.mixer.deaf and (
@@ -536,7 +585,7 @@ class Engine:
                     except Exception:  # noqa: BLE001
                         pass
                     if self.click:
-                        self.mixer.push("click", "fx", _click(np, on), replace=True)
+                        self.mixer.push("click", "fx:" + nid, _talk_sound(np, on), replace=True)
                     self._dirty = True
             await asyncio.sleep(0.01)
 
@@ -570,6 +619,7 @@ class Engine:
                 if nid in self.nets:
                     self.nets[nid].volume = float(msg.get("volume", 1.0))
                     self.mixer.gains["net:" + nid] = self.nets[nid].volume
+                    self._set_pan(nid, msg.get("pan"))
             elif op == "bindings":
                 self.bindings = {str(k): v for k, v in (msg.get("map") or {}).items() if isinstance(v, dict)}
             elif op == "learn":
@@ -662,6 +712,7 @@ def selftest(out_path) -> int:
         asyncio.run(go())
         result["livekit"] = True
         result["click_bytes"] = len(_click(_np(), True))
+        result["talk_sound_bytes"] = len(_talk_sound(_np(), True)) + len(_talk_sound(_np(), False))
         try:
             import sounddevice as sd
             result["portaudio"] = sd.get_portaudio_version()[1]

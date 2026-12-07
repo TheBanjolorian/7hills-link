@@ -40,7 +40,7 @@ BY_KIND = ("party", "event_squad", "command")
 
 DEFAULTS = {
     "on": True, "input": None, "output": None, "noise": True, "click": True, "release_ms": 150,
-    "voices": 0.85, "off": {}, "volume": {}, "bind": {},
+    "voices": 0.85, "off": {}, "volume": {}, "bind": {}, "pan": {},
 }
 
 
@@ -67,7 +67,7 @@ class VoiceNets:
             stored = {}
         # A copy of the defaults: the dicts in DEFAULTS must never be filled by one member's choices.
         self.p = json.loads(json.dumps({k: stored.get(k, v) for k, v in DEFAULTS.items()}))
-        for k in ("off", "volume", "bind"):
+        for k in ("off", "volume", "bind", "pan"):
             if not isinstance(self.p[k], dict):
                 self.p[k] = {}
         self.nets: list[dict] = []
@@ -114,7 +114,9 @@ class VoiceNets:
             self._save()
         self._wake.set()
 
-    def set_net(self, net_id: str, on: bool | None = None, volume: float | None = None) -> None:
+    def set_net(self, net_id: str, on: bool | None = None, volume: float | None = None,
+                pan: str | None = None) -> None:
+        """pan: which earcup the net plays in, "left", "right" or "both" (kept per bind_key like volume)."""
         with self._lock:
             net = next((n for n in self.nets if n["id"] == net_id), None)
             if on is not None and net and net.get("optional"):
@@ -122,11 +124,17 @@ class VoiceNets:
                     self.p["off"].pop(net_id, None)
                 else:
                     self.p["off"][net_id] = True
+            key = bind_key(net) if net else net_id
             if volume is not None:
-                key = bind_key(net) if net else net_id
-                v = max(0.0, min(1.5, float(volume)))
-                self.p["volume"][key] = v
-                self._send({"op": "volume", "net": net_id, "volume": v})
+                self.p["volume"][key] = max(0.0, min(1.5, float(volume)))
+            if pan is not None:
+                if pan in ("left", "right"):
+                    self.p["pan"][key] = pan
+                else:
+                    self.p["pan"].pop(key, None)
+            if volume is not None or pan is not None:
+                self._send({"op": "volume", "net": net_id, "volume": self.p["volume"].get(key, 1.0),
+                            "pan": self.p["pan"].get(key, "both")})
             self._save()
         self._wake.set()
 
@@ -390,7 +398,7 @@ class VoiceNets:
             self._joined[nid] = (t.get("version"), bool(t.get("can_talk")), now)
             self._send({"op": "join", "net": nid, "url": t.get("url"), "token": t.get("token"), "key": t.get("key"),
                         "version": t.get("version"), "can_talk": bool(t.get("can_talk")), "force": broken,
-                        "volume": self.p["volume"].get(bind_key(n), 1.0)})
+                        "volume": self.p["volume"].get(bind_key(n), 1.0), "pan": self.p["pan"].get(bind_key(n), "both")})
         keep = {n["id"] for n in wanted}
         for nid in list(self._joined):
             if nid not in keep:
@@ -415,6 +423,7 @@ class VoiceNets:
                     "bind_key": bind_key(n),
                     "binding": b.get("label") if isinstance(b, dict) else None,
                     "volume": self.p["volume"].get(bind_key(n), 1.0),
+                    "pan": self.p["pan"].get(bind_key(n), "both"),
                     "state": st.get("state") or ("off" if n.get("optional") and self.p["off"].get(n["id"]) else "waiting"),
                     "people": st.get("people") or 0,
                     "talking": st.get("talking") or [],

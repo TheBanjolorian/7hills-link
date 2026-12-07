@@ -113,7 +113,7 @@
   .vgrid { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
   .vnets { flex: 1 1 470px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .vgroup { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--mute); font-weight: 600; padding: 6px 2px 0; }
-  .vrow { display: grid; grid-template-columns: 30px minmax(0, 1fr) 120px 92px 84px 40px; gap: 10px; align-items: center; border: 1px solid #222; border-radius: 10px; background: #111; padding: 8px 12px; }
+  .vrow { display: grid; grid-template-columns: 30px minmax(0, 1fr) 120px 92px 84px 76px 40px; gap: 10px; align-items: center; border: 1px solid #222; border-radius: 10px; background: #111; padding: 8px 12px; }
   .vrow.me { border-color: var(--gold); background: rgba(240,180,67,.07); }
   .vrow.off { opacity: .55; }
   .vname { font: 600 15px "Barlow Condensed", sans-serif; display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; }
@@ -123,7 +123,15 @@
   .key:hover { border-color: var(--gold); }
   .key.unset { color: var(--gold); border: 1px dashed rgba(240,180,67,.6); }
   .key.learn { color: var(--gold); border-color: var(--gold); background: rgba(240,180,67,.08); }
+  .key.mini { margin-left: 6px; padding: 1px 6px; font-size: 10.5px; max-width: 120px; }
+  .vrow .key { max-width: 130px; }
+  #vHint.err { color: var(--crit); margin: 0; }
   .vrow input[type=range] { width: 84px; }
+  .ear { display: inline-flex; border: 1px solid #333; border-radius: 6px; overflow: hidden; }
+  .ear button { background: none; border: 0; color: var(--mute, #888); font: 600 10.5px "JetBrains Mono", monospace; padding: 4px 0; width: 25px; cursor: pointer; }
+  .ear button + button { border-left: 1px solid #333; }
+  .ear button.on { color: var(--gold); background: rgba(240,180,67,.1); }
+  .ear button:disabled { opacity: .4; cursor: default; }
   .badge2 { font: 500 10px Barlow, sans-serif; background: rgba(240,180,67,.14); color: var(--gold); border-radius: 4px; padding: 1px 6px; }
   .badge2.new { background: rgba(93,202,165,.14); color: var(--ok); }
   .apanel { flex: 0 1 300px; min-width: 260px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
@@ -220,6 +228,7 @@
       <span class="grow"></span>
       <button type="button" class="icon" id="vDeafen" onclick="voiceDeafen()" aria-label="Mute all voice" title="Mute all voice" style="width:36px;height:36px;border:1px solid var(--line2);border-radius:8px;justify-content:center;align-items:center"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg></button>
       <button type="button" class="btn outline small" onclick="showView('voice')">Open Voice</button>
+      <div id="vHint" class="hidden" role="status" style="flex-basis:100%;font-size:12px;color:var(--gold)"></div>
     </section>
 
     <section class="tiles" aria-label="What this PC shares">
@@ -349,7 +358,7 @@
           </div>
           <div style="display:flex;flex-direction:column">
             <div class="arow"><span class="grow">Noise suppression</span><button class="switch" id="vNoise" onclick="call('voice_option', 'noise', !(S && S.voice && S.voice.noise))" aria-label="Noise suppression"><span></span></button></div>
-            <div class="arow"><span class="grow">Radio click</span><button class="switch" id="vClick" onclick="call('voice_option', 'click', !(S && S.voice && S.voice.click))" aria-label="Radio click"><span></span></button></div>
+            <div class="arow"><span class="grow">Radio sounds <span class="mute" style="font-size:11px">blips when you send and stop, click when others do</span></span><button class="switch" id="vClick" onclick="call('voice_option', 'click', !(S && S.voice && S.voice.click))" aria-label="Radio click"><span></span></button></div>
             <div class="arow"><label class="grow" for="vRelease">Release delay</label><input type="range" id="vRelease" min="0" max="500" step="10" style="width:90px" oninput="$('vReleasePct').textContent = this.value + ' ms'" onchange="call('voice_option', 'release_ms', this.value)"><span class="mono" id="vReleasePct" style="min-width:46px;text-align:right"></span></div>
           </div>
         </aside>
@@ -475,12 +484,16 @@
   const music = $('music')
   let musicStarted = false
   const fmt = t => isFinite(t) ? Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') : '0:00'
+  // Swap a button's icon only when it changes. Rewriting it on every timeupdate (4 times a second
+  // while music plays) replaced the element under the mouse between press and release, so the
+  // click never fired: Pause and Mute did nothing while the music was playing.
+  function setIcon(el, name) { if (el.dataset.icon !== name) { el.innerHTML = ICON[name]; el.dataset.icon = name } }
   function paintMusic() {
     const snd = (S && S.sound) || {}
     const silent = snd.muted || !snd.volume
-    $('sndPlay').innerHTML = music.paused ? ICON.play : ICON.pause
+    setIcon($('sndPlay'), music.paused ? 'play' : 'pause')
     $('sndPlay').setAttribute('aria-label', music.paused ? 'Play' : 'Pause')
-    $('sndMute').innerHTML = silent ? ICON.mute : ICON.vol
+    setIcon($('sndMute'), silent ? 'mute' : 'vol')
     $('sndMute').classList.toggle('on', !!snd.muted)
     $('sndMute').setAttribute('aria-label', snd.muted ? 'Unmute' : 'Mute')
     $('sndVol').style.opacity = snd.muted ? .4 : 1
@@ -814,6 +827,9 @@
       '<div style="min-width:0"><div class="vname"' + (n.me ? ' style="color:var(--gold)"' : '') + '>' + esc(n.label) + badges + '</div><div class="vsub">' + esc(sub) + '</div></div>' +
       '<div class="vstate">' + netState(n) + '</div>' + key +
       '<input type="range" min="0" max="150" step="1" value="' + Math.round((n.volume ?? 1) * 100) + '" data-act="vol" aria-label="' + esc(n.label) + ' volume"' + (n.on ? '' : ' disabled') + '>' +
+      // Which earcup: left, both or right. Your own talk blips on this net follow it too.
+      '<span class="ear" role="radiogroup" aria-label="' + esc(n.label) + ' in which ear">' + [['left', 'L', 'Left ear'], ['both', 'LR', 'Both ears'], ['right', 'R', 'Right ear']].map(([k, t, l]) =>
+        '<button type="button" role="radio" data-act="pan" data-pan="' + k + '" class="' + ((n.pan || 'both') === k ? 'on' : '') + '" aria-checked="' + ((n.pan || 'both') === k) + '" title="' + l + '"' + (n.on ? '' : ' disabled') + '>' + t + '</button>').join('') + '</span>' +
       (n.optional ? '<button class="switch' + (n.on ? ' on' : '') + '" data-act="toggle" aria-label="' + esc(n.label) + ' net ' + (n.on ? 'on' : 'off') + '"><span></span></button>' : '<span></span>') + '</div>'
   }
   let vDrawn = '', vDevDrawn = ''
@@ -821,14 +837,22 @@
     const v = s.voice || {}, nets = v.nets || []
     show('vTabDot', nets.some(n => (n.talking || []).length || n.me))
     // Home: the strip
+    // Each chip carries its talk button: click it, then press a key, a combo or a joystick button.
+    const keyCap = n => !n.can_talk ? '' : '<button type="button" class="key mini' + (v.learning === n.bind_key ? ' learn' : n.binding ? '' : ' unset') +
+      '" data-act="learn" data-key="' + esc(n.bind_key) + '" aria-label="' + esc(n.label) + ' talk button: ' + esc(n.binding || 'not set') + '. Change">' +
+      (v.learning === n.bind_key ? 'Press…' : esc(n.binding || 'Bind')) + '</button>'
     const chips = nets.filter(n => n.on).map(n => {
       const tag = n.type === 'squadron' ? '<span style="font:700 11px \'Barlow Condensed\';color:' + (okColor(n.color) || '#F0B443') + '">' + esc(n.tag) + '</span>' : ''
-      if (n.me) return '<span class="chip me"><span class="bub" style="background:var(--gold);width:7px;height:7px"></span>' + tag + esc(n.label) + ' · you</span>'
-      if ((n.talking || []).length) return '<span class="chip talk">' + BARS + tag + esc(n.label) + ' · ' + esc(n.talking[0]) + '</span>'
-      return '<span class="chip">' + tag + esc(n.label) + '</span>'
+      if (n.me) return '<span class="chip me"><span class="bub" style="background:var(--gold);width:7px;height:7px"></span>' + tag + esc(n.label) + ' · you' + keyCap(n) + '</span>'
+      if ((n.talking || []).length) return '<span class="chip talk">' + BARS + tag + esc(n.label) + ' · ' + esc(n.talking[0]) + keyCap(n) + '</span>'
+      return '<span class="chip">' + tag + esc(n.label) + keyCap(n) + '</span>'
     })
     const note = !v.available ? 'Not in this build' : !s.linked ? 'Link this PC first' : !v.on ? 'Off' : !(v.server || {}).enabled ? ((v.server || {}).reason === 'not_configured' ? 'Not set up on 7Net yet' : 'Off on 7Net') : !nets.length ? 'No nets right now' : ''
-    $('vChips').innerHTML = note ? '<span class="mute" style="font-size:12px">' + esc(note) + '</span>' : chips.slice(0, 5).join('') + (chips.length > 5 ? '<span class="mute" style="font-size:12px">+' + (chips.length - 5) + '</span>' : '')
+    const chipHtml = note ? '<span class="mute" style="font-size:12px">' + esc(note) + '</span>' : chips.slice(0, 5).join('') + (chips.length > 5 ? '<span class="mute" style="font-size:12px">+' + (chips.length - 5) + '</span>' : '')
+    // Only when it changed: a chip rewritten under the mouse swallows the click on its key.
+    if ($('vChips').dataset.sig !== chipHtml) { $('vChips').innerHTML = chipHtml; $('vChips').dataset.sig = chipHtml }
+    const hint = v.learning ? 'Press a key, a combo (e.g. Ctrl+F9) or a joystick button, then let go · Esc cancels' : (v.learn_error || '')
+    $('vHint').textContent = hint; show('vHint', !!hint); $('vHint').classList.toggle('err', !v.learning && !!v.learn_error)
     $('vDeafen').classList.toggle('on', !!v.deaf); $('vDeafen').setAttribute('aria-pressed', v.deaf ? 'true' : 'false')
     $('vDeafen2').textContent = v.deaf ? 'Unmute all' : 'Mute all'
     // Voice tab: Audio
@@ -852,9 +876,9 @@
     $('vNote').textContent = big; show('vNote', !!big)
     $('vErr').textContent = v.learn_error || v.error || ''
     $('vFoot').innerHTML = '<span class="bub ' + (v.running ? 'g' : 'x') + '"></span><span>' + esc((v.server || {}).url ? String(v.server.url).replace(/^wss?:\/\//, '') : 'voice') + '</span><span class="grow"></span><span>' +
-      (v.learning ? 'Press a key, mouse side button or joystick button · Esc cancels · <button type="button" class="link" style="font-size:11px" onclick="api(\'voice_unbind\', S.voice.learning).then(() => call(\'voice_learn\', null))">clear the button</button>' : 'Hold a talk button to talk. Nothing is sent otherwise.') + '</span>'
+      (v.learning ? 'Press a key, a combo (e.g. Ctrl+F9) or a joystick button, then let go · Esc cancels · <button type="button" class="link" style="font-size:11px" onclick="api(\'voice_unbind\', S.voice.learning).then(() => call(\'voice_learn\', null))">clear the button</button>' : 'Hold a talk button to talk. Nothing is sent otherwise.') + '</span>'
     // The rows: drawn again only when something in them changed, and never under a slider being dragged.
-    const sig = JSON.stringify([nets.map(n => [n.id, n.label, n.sub, n.role, n.home, n.muted, n.on, n.binding, n.can_talk, n.state, n.people, n.talking, n.me, n.members, n.volume]), v.learning])
+    const sig = JSON.stringify([nets.map(n => [n.id, n.label, n.sub, n.role, n.home, n.muted, n.on, n.binding, n.can_talk, n.state, n.people, n.talking, n.me, n.members, n.volume, n.pan]), v.learning])
     const dragging = document.activeElement && $('vList').contains(document.activeElement) && document.activeElement.type === 'range'
     if ((sig === vDrawn && !force) || dragging) return
     vDrawn = sig
@@ -862,11 +886,16 @@
     $('vList').innerHTML = (now.length ? '<div class="vgroup">Now</div>' + now.map(n => netRow(n, v)).join('') : '') +
       (always.length ? '<div class="vgroup">Always</div>' + always.map(n => netRow(n, v)).join('') : '')
   }
+  $('vChips').addEventListener('click', e => {
+    const el = e.target.closest('[data-act="learn"]'); if (!el) return
+    call('voice_learn', S && S.voice && S.voice.learning === el.dataset.key ? null : el.dataset.key)
+  })
   $('vList').addEventListener('click', e => {
     const el = e.target.closest('[data-act]'); if (!el) return
     const row = el.closest('[data-net]'); const id = row && row.dataset.net
     if (el.dataset.act === 'learn') call('voice_learn', S && S.voice && S.voice.learning === el.dataset.key ? null : el.dataset.key)
     else if (el.dataset.act === 'toggle' && id) call('voice_net', id, !el.classList.contains('on'), null)
+    else if (el.dataset.act === 'pan' && id) call('voice_net', id, null, null, el.dataset.pan)
   })
   $('vList').addEventListener('change', e => {
     const el = e.target; if (el.dataset.act !== 'vol') return

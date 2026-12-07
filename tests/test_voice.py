@@ -8,6 +8,8 @@ import struct
 import time
 import wave
 
+import pytest
+
 from sevenhills_link import api, voice
 
 
@@ -181,3 +183,15 @@ def test_waiting_callouts_are_ordered_by_urgency(tmp_path):
     for name, prio in (("a", 20), ("b", 100), ("c", 50), ("d", 80), ("e", 20), ("f", 20)):
         p.say(tmp_path / (name + ".wav"), 0.01, prio, now)
     assert [w[0] for w in p._waiting] == [100, 80, 50, 20]      # at most four wait, the most urgent first
+
+
+def test_own_talk_sound_is_double_blip_in_single_blip_out():
+    np = pytest.importorskip("numpy")
+    from sevenhills_link import voiceengine as ve
+    on = np.frombuffer(ve._talk_sound(np, True), dtype=np.int16)
+    off = np.frombuffer(ve._talk_sound(np, False), dtype=np.int16)
+    assert len(on) == int(ve.RATE * 0.035) * 2 + int(ve.RATE * 0.03)   # two blips and the gap between
+    assert len(off) == int(ve.RATE * 0.09)
+    assert abs(int(np.abs(on).max()) - int(32767 * ve.CLICK_GAIN)) <= 1
+    gap = on[int(ve.RATE * 0.035):int(ve.RATE * 0.065)]
+    assert not gap.any()

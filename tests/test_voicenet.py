@@ -78,6 +78,22 @@ def test_switching_org_off_leaves_it_and_is_remembered(tmp_path, monkeypatch):
     assert again.p["off"] == {"org": True}
 
 
+def test_the_ear_is_kept_per_kind_and_sent_to_the_engine(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    v._tick()
+    sent.clear()
+    party = "party:11111111-1111-1111-1111-111111111111"
+    v.set_net(party, pan="right")
+    assert sent.ops("volume")[-1] == {"op": "volume", "net": party, "volume": 1.0, "pan": "right"}
+    assert v.p["pan"] == {"party": "right"}                     # the next party is in the right ear too
+    assert next(n for n in v.status()["nets"] if n["id"] == party)["pan"] == "right"
+    v.set_net(party, pan="both")
+    assert v.p["pan"] == {}
+    v.set_net("org", pan="left")
+    again = voicenet.VoiceNets(token=lambda: None, folder=tmp_path)
+    assert again.p["pan"] == {"org": "left"}
+
+
 def test_a_party_cannot_be_switched_off(tmp_path, monkeypatch):
     v, sent, _ = make(tmp_path, monkeypatch)
     v._tick()
@@ -144,16 +160,84 @@ def test_learner_takes_a_new_key_or_button():
     learner = pttinput.Learner(f)
     assert learner.poll() is None                  # A was already held
     f.joys = {1: 1 << 13}
+    assert learner.poll() is None                  # saved when it is let go
+    f.joys = {}
     got = learner.poll()
     assert got == {"kind": "joy", "dev": 1, "button": 14, "label": "Joy2 B14", "name": "Stick"}
     learner = pttinput.Learner(f)
     f.keys = {0x41, 0x78}
+    assert learner.poll() is None
+    f.keys = {0x41}
     assert learner.poll()["label"] == "F9"
     learner = pttinput.Learner(f)
     f.keys = {0x41, 0x78, 0x1B}
     assert learner.poll() == {"kind": "cancel"}
     assert pttinput.same({"kind": "key", "vk": 1}, {"kind": "key", "vk": 1, "label": "x"})
     assert not pttinput.same({"kind": "joy", "dev": 0, "button": 1}, {"kind": "joy", "dev": 1, "button": 1})
+
+
+def test_learner_takes_combos_of_keys_and_stick_buttons():
+    class Fake:
+        def __init__(self):
+            self.keys, self.joys = set(), {}
+
+        def snapshot(self):
+            return set(self.keys), dict(self.joys)
+
+        def joy_name(self, dev):
+            return "Stick"
+
+    f = Fake()
+    learner = pttinput.Learner(f)
+    f.keys = {0x78}                                # F9 first, then Left Ctrl: modifier still first
+    assert learner.poll() is None
+    f.keys = {0x78, 0xA2}
+    assert learner.poll() is None
+    f.keys = {0xA2}
+    got = learner.poll()
+    assert got["kind"] == "combo" and got["label"] == "LCtrl+F9"
+    assert [p["vk"] for p in got["parts"]] == [0xA2, 0x78]
+
+    learner = pttinput.Learner(f)                  # LCtrl still held from before: ignored until let go
+    f.keys, f.joys = set(), {0: (1 << 2) | (1 << 13)}
+    assert learner.poll() is None
+    f.joys = {0: 1 << 13}
+    got = learner.poll()
+    assert got["label"] == "Joy1 B3+Joy1 B14" and len(got["parts"]) == 2
+
+    learner = pttinput.Learner(f)                  # key + stick button mixed
+    f.keys, f.joys = set(), {}
+    learner.poll()
+    f.keys, f.joys = {0xA0}, {2: 1}
+    learner.poll()
+    f.keys = set()
+    assert learner.poll()["label"] == "LShift+Joy3 B1"
+
+    combo = {"kind": "combo", "label": "x", "parts": [{"kind": "key", "vk": 0xA2}, {"kind": "key", "vk": 0x78}]}
+    flip = {"kind": "combo", "label": "y", "parts": [{"kind": "key", "vk": 0x78}, {"kind": "key", "vk": 0xA2}]}
+    f9 = {"kind": "key", "vk": 0x78}
+    assert pttinput.same(combo, flip) and not pttinput.same(combo, f9)
+    # F9 for Party, LCtrl+F9 for Org: both "held" while LCtrl+F9 is down, only Org talks.
+    assert pttinput.suppressed({"party": f9, "org": combo}, {"party", "org"}) == {"party"}
+    assert pttinput.suppressed({"party": f9, "org": combo}, {"party"}) == set()
+
+
+def test_combo_is_held_only_when_every_part_is():
+    class In(pttinput.Inputs):
+        def __init__(self, keys, joys):
+            self._k, self._j = keys, joys
+
+        def key_down(self, vk):
+            return vk in self._k
+
+        def joy_buttons(self, dev):
+            return self._j.get(dev, 0)
+
+    combo = {"kind": "combo", "label": "x", "parts": [{"kind": "key", "vk": 0xA2}, {"kind": "joy", "dev": 0, "button": 3}]}
+    assert In({0xA2}, {0: 1 << 2}).held(combo)
+    assert not In({0xA2}, {}).held(combo)
+    assert not In(set(), {0: 1 << 2}).held(combo)
+    assert not In(set(), {}).held({"kind": "combo", "parts": []})
 
 
 def test_mixer_adds_up_sources_with_their_gains():
@@ -169,8 +253,27 @@ def test_mixer_adds_up_sources_with_their_gains():
     assert not m.busy("callout")
     m.deaf = True
     m.push("a|x", "net:a", np.full(480, 1000, dtype=np.int16).tobytes())
-    m.push("click", "fx", np.full(480, 100, dtype=np.int16).tobytes())
+    m.push("click", "fx:a", np.full(480, 100, dtype=np.int16).tobytes())
     assert m.pull(480)[0] == 100        # deafened: only the radio click
+
+
+def test_mixer_puts_each_net_in_its_ear():
+    np = pytest.importorskip("numpy")
+    from sevenhills_link import voiceengine
+    m = voiceengine.Mixer()
+    m.master = 1.0
+    m.pans["a"] = "left"
+    m.pans["b"] = "right"
+    m.push("a|x", "net:a", np.full(480, 1000, dtype=np.int16).tobytes())
+    m.push("b|y", "net:b", np.full(480, 300, dtype=np.int16).tobytes())
+    m.push("c|z", "net:c", np.full(480, 10, dtype=np.int16).tobytes())
+    m.push("click", "fx:b", np.full(480, 5, dtype=np.int16).tobytes())
+    m.push("callout", "callouts", np.full(480, 2, dtype=np.int16).tobytes())
+    out = m.pull_stereo(480)
+    assert out.shape == (480, 2)
+    assert list(out[0]) == [1000 + 10 + 2, 300 + 10 + 5 + 2]   # b and its talk blip right, c and callouts both
+    m.push("a|x", "net:a", np.full(480, 1000, dtype=np.int16).tobytes())
+    assert m.pull(480)[0] == 1000                               # one-channel headphones: ears do not apply
 
 
 def test_mixer_drops_audio_that_waited_too_long():
