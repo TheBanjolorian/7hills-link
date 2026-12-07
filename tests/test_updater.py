@@ -103,7 +103,7 @@ def test_install_to_swaps_and_starts_new(tmp_path, monkeypatch):
     assert rc == 0 and target.read_bytes() == b"new"
     assert target.with_name("7HillsLink.old.exe").read_bytes() == b"old"
     assert started == [(b"new", ("--updated", "0.4.3"))]
-    assert "kept the old version as 7HillsLink.old.exe" in log and log.strip().endswith("updated")
+    assert "kept the old version as 7HillsLink.old.exe" in log and "new version ready after" in log and log.strip().endswith("updated")
 
 
 def test_install_to_rolls_back(tmp_path, monkeypatch):
@@ -111,6 +111,61 @@ def test_install_to_rolls_back(tmp_path, monkeypatch):
     assert rc == 2 and target.read_bytes() == b"old"
     assert started[-1] == (b"old", ())
     assert "restoring the old one" in log
+
+
+def test_install_to_waits_for_a_slow_start(tmp_path, monkeypatch):
+    """A big exe can take far more than 20 s to unpack and start (updates from 0.13 rolled back)."""
+    from sevenhills_link import updater
+    ticks = {"n": 0}
+
+    def slow_sleep(s):
+        ticks["n"] += 1
+        if ticks["n"] == 100:            # 50 s in
+            updater.mark_ready()
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "lad"))
+    target = tmp_path / "app" / "7HillsLink.exe"
+    target.parent.mkdir()
+    target.write_bytes(b"old")
+    new = tmp_path / "7HillsLink-9.9.9.exe"
+    new.write_bytes(b"new")
+
+    class P:
+        def poll(self):
+            return None                  # still starting
+    monkeypatch.setattr(updater.sys, "executable", str(new))
+    monkeypatch.setattr(updater, "_start", lambda exe, *a: P())
+    monkeypatch.setattr(updater, "_pid_alive", lambda pid: False)
+    monkeypatch.setattr(updater.time, "sleep", slow_sleep)
+    assert updater.install_to(target, [1], "0.13.0") == 0
+    assert target.read_bytes() == b"new"
+
+
+def test_install_to_rolls_back_when_the_new_version_exits(tmp_path, monkeypatch):
+    from sevenhills_link import updater
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "lad"))
+    target = tmp_path / "app" / "7HillsLink.exe"
+    target.parent.mkdir()
+    target.write_bytes(b"old")
+    new = tmp_path / "7HillsLink-9.9.9.exe"
+    new.write_bytes(b"new")
+    clock = {"t": 0.0}
+
+    class P:
+        def poll(self):
+            return 1
+
+        def kill(self):
+            pass
+    monkeypatch.setattr(updater.sys, "executable", str(new))
+    monkeypatch.setattr(updater, "_start", lambda exe, *a: P())
+    monkeypatch.setattr(updater, "_pid_alive", lambda pid: False)
+    monkeypatch.setattr(updater.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
+    monkeypatch.setattr(updater.time, "monotonic", lambda: clock["t"])
+    assert updater.install_to(target, [1], "0.13.0") == 2
+    assert target.read_bytes() == b"old"
+    log = (updater.update_dir() / "update.log").read_text()
+    assert "exited with code 1 before it was ready" in log
+    assert clock["t"] < 10
 
 
 def test_rate_limited_api_falls_back_to_the_release_page(monkeypatch):
