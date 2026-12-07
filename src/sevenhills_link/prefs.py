@@ -32,6 +32,9 @@ DEFAULTS = {
     # crimes from LIVE's Game.log and the last 30 days of logbackups, for 7Net's evening and
     # battle reports. On by default (Costas, 2026-12-06).
     "gamelog": True,
+    # Open www.7hills.space/edge full-screen on the wide touch screen (Corsair Xeneon Edge) when
+    # 7Hills Link starts (edgewin.py). Off until the member turns it on.
+    "edge_window": False,
 }
 
 

@@ -14,17 +14,22 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, api, blackbox, blueprints, deckfeed, detect, gamecfg, gamelog, location, protoset, screen, situation, updater, voice, voicenet
+from . import __version__, api, blackbox, blueprints, deckfeed, detect, gamecfg, gamelog, location, protoset, screen, shipview, situation, updater, voice, voicenet
+from .log import log
 from .paths import data_dir
 from .prefs import Prefs, can_autostart
+from . import passphrase as pp
 from .stream import GameStream
 
 MIN_GAP = 0.25          # at most 4 uploads a second; sent as soon as something changes
 TICK = 0.05             # how often the loop looks for news
 HEARTBEAT = 15.0        # upload at least this often while connected, even if nothing new
 SETTINGS_EVERY = 30.0   # refresh sharing settings from 7Net
+LOCATIONS_EVERY = 30 * 60.0   # sync the shared table of location numbers with 7Net
+LOCATIONS_NEW = 60.0          # ... and this soon after this PC learnt a new number
 UPDATE_EVERY = 6 * 3600 # look for a new release
 LOC_REFRESH = 60.0      # resend the place now and then even when it did not change
+SHIP_VIEW_EVERY = 1.0   # "Hear the whole ship": how often the ship is read from the party view
 CALLOUT_TICK = 0.2      # how often the voice callouts look at the telemetry (callouts.py)
 RUNNING_EVERY = 5.0      # how often the list of processes is read to see whether the game runs
 
@@ -189,6 +194,8 @@ class Core:
         self.env_ok: bool | None = False
         self.needs_restart = False
         self.stream: GameStream | None = None
+        # The game's telemetry passphrase (passphrase.py): kept in memory for the stream, never sent to 7Net.
+        self.passphrase: str | None = pp.load()
         self.stream_exe: str | None = None
         self.proto_error: str | None = None
         self.token = api.load_token()
@@ -216,6 +223,7 @@ class Core:
         self.sound_stopped = bool(snd.get("stopped", False))   # Stop pressed: no music on start until Play
         self.link_error: str | None = None
         self.member: dict | None = None
+        self.access: dict | None = None     # {feature: bool} from 7Net; None = not told (everything allowed)
         self.settings: dict | None = None
         self.last_upload: float = 0
         self.upload_error: str | None = None
@@ -232,6 +240,9 @@ class Core:
         # The game's location numbers: the shipped list plus what this PC's own log has shown.
         self.tracker = location.Tracker(location.Places.load(), location.LocationTable.load())
         self.gamelog: location.GameLogFollower | None = None
+        # The location numbers every member's client learnt, merged by 7Net (see _sync_locations).
+        self._locations_at = 0.0
+        self._locations_busy = False
         # The exact place from the r_displayinfo text on screen, while sharing Full (see screen.py).
         self.screen = screen.ScreenReader(self.tracker, self.tracker.places)
         # The exact position is sent only when the member turned it on (Settings → Game).
@@ -273,28 +284,57 @@ class Core:
     def _callouts_loop(self) -> None:
         """Feeds the voice callouts and the black box from the telemetry, apart from the upload
         loop so a slow upload never delays a warning. The black box sends only from its own
-        thread, and only when a recording is cut."""
+        thread, and only when a recording is cut. Every few seconds the ship the member sits in
+        is fed to the callouts too (hearing the whole ship)."""
+        last_ship = 0.0
         while not self._stop.wait(CALLOUT_TICK):
             try:
                 self.callouts.sync()
                 stream = self.stream
+                frame = None
                 if not stream or not stream.connected:
                     if stream:
                         stream.hear()          # do not save up old events for later
-                    continue
-                if not self.callouts.on and not self.blackbox.enabled:
+                elif not self.callouts.on and not self.blackbox.enabled:
                     stream.hear()
-                    continue
-                frame, events = stream.hear()
-                if self.blackbox.enabled:
-                    try:
-                        self.blackbox.feed(frame, events)
-                    except Exception:
-                        pass                   # the black box must never take the callouts down
-                if self.callouts.on:
-                    self.callouts.feed(frame, events)
+                else:
+                    frame, events = stream.hear()
+                    if self.blackbox.enabled:
+                        try:
+                            self.blackbox.feed(frame, events)
+                        except Exception:
+                            pass               # the black box must never take the callouts down
+                    if self.callouts.on:
+                        self.callouts.feed(frame, events)
+                now = time.time()
+                if now - last_ship >= SHIP_VIEW_EVERY:
+                    last_ship = now
+                    self.callouts.feed_ship(self._party_view(), frame)
             except Exception:
                 pass                           # a callout must never take the client down
+
+    def _party_view(self) -> dict | None:
+        """The member's party as 7Net shows it, for "Hear the whole ship". The Stream Deck feed's
+        copy when it has a fresh one (so 7Net is not asked twice), else fetched here. Only asked
+        for while the member has both callouts and the whole ship switched on."""
+        if not (self.callouts.on and self.callouts.whole_ship and self.token):
+            return None
+        if self.deck.view is not None and time.time() - self.deck.view_at < 3:
+            return self.deck.view
+        now = time.time()
+        if now < getattr(self, "_view_wait", 0.0):
+            return getattr(self, "_view", None)
+        try:
+            self._view = api.get_view(self.token)
+            # Not in a party: ask again in a while, not every second.
+            hear = self._view.get("hear") or {}
+            # In a party or an event, or aboard a ship as an engineer: every second. An engineer
+            # not aboard anything: every 5 s, so boarding is noticed soon. Otherwise now and then.
+            fast = self._view.get("party") or hear.get("from") == "event" or hear.get("ship")
+            self._view_wait = now + (0.0 if fast else 5.0 if self._view.get("engineer") else 10.0)
+        except api.ApiError:
+            self._view, self._view_wait = None, now + 15.0
+        return self._view
 
     # ---------------------------------------------------------------- setup
 
@@ -310,6 +350,7 @@ class Core:
                 self.channel = "LIVE" if "LIVE" in names else (names[0] if names else None)
             self.cfg_state = {i.channel: {"missing": gamecfg.missing(i.user_cfg), "path": str(i.user_cfg)} for i in installs}
             self.env_ok = gamecfg.env_enabled()
+            self._sync_passphrase()
 
     def set_game_path(self, channel: str, exe: str | None) -> str | None:
         """Pick (or with None, forget) StarCitizen.exe for a channel. Returns an error text or None."""
@@ -346,9 +387,10 @@ class Core:
     def enable_telemetry(self) -> dict:
         """Write user.cfg for every install found, and the user environment variable."""
         result = {"changed": [], "needs_admin": [], "errors": [], "env_howto": None}
+        secret = self._own_passphrase()
         for inst in self.installs:
             try:
-                if gamecfg.apply(inst.user_cfg):
+                if gamecfg.apply(inst.user_cfg, passphrase=secret):
                     result["changed"].append(inst.channel)
             except gamecfg.NeedsAdmin:
                 if gamecfg.apply_elevated(inst.user_cfg):
@@ -424,22 +466,26 @@ class Core:
     def set_blueprints(self, on: bool) -> None:
         """The Blueprints switch on the main view. Turning it on reads every log once."""
         self.prefs.set("blueprints", bool(on))
-        self.blueprints.set_enabled(bool(on), fresh=True)
+        self.blueprints.set_enabled(bool(on) and self.may("blueprints"), fresh=True)
 
     # ---------------------------------------------------------------- Stream Deck
 
     def set_deck(self, on: bool) -> None:
         """The "Feed my Stream Deck" switch on the main view."""
         self.prefs.set("deck_feed", bool(on))
-        if on:
+        if on and self.may("deck_own"):
             self.deck.start()
         else:
             self.deck.stop()
 
     def set_ship_actions(self, on: bool) -> dict:
         """Settings → Stream Deck → Ship actions: the actions line in every install's user.cfg.
-        7Hills Link never sends actions itself; this only lets the plugin do it (5.0 and later)."""
+        It lets the Stream Deck plugin send them, and 7Hills Link itself for the nine buttons on
+        the Edge window (edgewin.py) (5.0 and later)."""
         result = {"changed": [], "needs_admin": [], "errors": []}
+        if on and not self.may("ship_actions"):
+            result["errors"].append("Not available for your rank")
+            return result
         for inst in self.installs:
             try:
                 if gamecfg.set_actions(inst.user_cfg, on):
@@ -486,7 +532,8 @@ class Core:
         except Exception as e:
             self.proto_error = str(e)[:200]
             return
-        self.stream = GameStream(fds, gamecfg.ports_for(inst.user_cfg))
+        self.stream = GameStream(fds, gamecfg.ports_for(inst.user_cfg), get_passphrase=self._passphrases,
+                                 on_accepted=self._passphrase_accepted)
         self.stream.start()
         self.stream_exe = str(inst.exe)
 
@@ -494,6 +541,103 @@ class Core:
         inst = self.current()
         if inst and (self.stream is None or self.stream_exe != str(inst.exe)):
             self._restart_stream()
+
+    # ---------------------------------------------------------------- telemetry passphrase
+
+    def _own_passphrase(self) -> str:
+        """The PC's passphrase: the one kept, else one already in a user.cfg, else a new one."""
+        if not self.passphrase:
+            found = next((p for p in (gamecfg.passphrase_in(i.user_cfg) for i in self.installs) if p and not pp.problem(p)), None)
+            value = found or pp.generate()
+            try:
+                pp.save(value)
+            except OSError as e:
+                log.warning("could not keep the telemetry passphrase: %s", e)
+            self.passphrase = value
+        return self.passphrase
+
+    def _write_passphrase(self, value: str, replace: bool) -> None:
+        """Put the passphrase in each install's user.cfg where telemetry is already switched on.
+        No Windows permission prompt for this: a user.cfg under Program Files is left as it is,
+        and the stream also tries that file's own line (_passphrases). `replace`: also where
+        the file has another one (the member pasted a new passphrase)."""
+        for inst in self.installs:
+            try:
+                if gamecfg.read_cfg(inst.user_cfg).get("server.game.telemetry.enabled") != "1":
+                    continue
+                cur = gamecfg.passphrase_in(inst.user_cfg)
+                if cur == value or (cur and not replace):
+                    continue
+                if gamecfg.set_passphrase(inst.user_cfg, value):
+                    log.info("telemetry passphrase written to %s user.cfg", inst.channel)
+            except gamecfg.NeedsAdmin:
+                pass
+            except Exception as e:
+                log.warning("passphrase in %s user.cfg: %s", inst.channel, e)
+
+    def _sync_passphrase(self) -> None:
+        """After a scan: make sure the PC has a passphrase and that it is in user.cfg."""
+        if not any(gamecfg.read_cfg(i.user_cfg).get("server.game.telemetry.enabled") == "1" for i in self.installs):
+            return
+        self._write_passphrase(self._own_passphrase(), replace=False)
+
+    def _passphrases(self) -> list[str]:
+        """What the stream tries, in order: the one kept, then the chosen install's user.cfg line."""
+        out = [self.passphrase] if self.passphrase else []
+        inst = self.current()
+        cfg = gamecfg.passphrase_in(inst.user_cfg) if inst else None
+        if cfg and cfg not in out:
+            out.append(cfg)
+        return out
+
+    def _passphrase_accepted(self, value: str) -> None:
+        """The game took a passphrase other than the one kept (user.cfg's): keep that one."""
+        if value != self.passphrase:
+            try:
+                pp.save(value)
+            except OSError:
+                pass
+            self.passphrase = value
+
+    def set_passphrase(self, text: str | None) -> str | None:
+        """Keep the passphrase the member pasted, put it in user.cfg, and connect again with it. An error text, or None."""
+        value = pp.clean(text)
+        if not value:
+            return "Paste the passphrase from the game first."
+        if len(value) < 4:
+            return "That is too short to be the game's passphrase."
+        if pp.problem(value):
+            return pp.problem(value)
+        try:
+            pp.save(value)
+        except OSError as e:
+            return f"Could not keep it on this PC: {e}"
+        self.passphrase = value
+        # So the game uses the same one after its next start: the menu's new passphrase lasts only
+        # until then, as the game reads user.cfg at start.
+        self._write_passphrase(value, replace=True)
+        if self.stream:
+            self.stream.retry_now()
+        log.info("telemetry passphrase set")
+        return None
+
+    def clear_passphrase(self) -> None:
+        pp.clear()
+        self.passphrase = None
+        if self.stream:
+            self.stream.retry_now()
+        log.info("telemetry passphrase removed")
+
+    def passphrase_status(self) -> dict:
+        """For the window: whether one is set and what the game said. Never the passphrase itself."""
+        st = self.stream
+        inst = self.current()
+        cfg = gamecfg.passphrase_in(inst.user_cfg) if inst else None
+        return {
+            "set": bool(self.passphrase),
+            "state": st.auth if st else None,          # None, "needed" or "rejected"
+            "in_cfg": bool(cfg) and cfg == self.passphrase,   # the chosen install's user.cfg has it
+        }
 
     # ---------------------------------------------------------------- linking
 
@@ -565,10 +709,88 @@ class Core:
         try:
             r = api.get_settings(self.token)
             self.member, self.settings = r.get("member"), r.get("settings")
+            self._apply_access(r.get("access"))
         except api.ApiError as e:
             if refused_key(e):
                 self._lost_key(e)
         self._screen_by_share()
+
+    # What the member's rank may use (7Net /admin/link), from the settings answer. 7Net refuses
+    # the rest itself; here the window greys it out, and the two things that live only on this
+    # PC (the Stream Deck feed, ship actions) are switched off.
+    def may(self, feature: str) -> bool:
+        a = self.access
+        return True if not isinstance(a, dict) else a.get(feature) is not False
+
+    def engineer(self) -> bool:
+        """The member is an engineer: the role on 7Net, or named engineer of an event that is
+        live now (7Net says which in the settings and in the party view)."""
+        if isinstance(self.access, dict) and self.access.get("engineer") is True:
+            return True
+        for v in (self.deck.view, getattr(self, "_view", None)):
+            if isinstance(v, dict) and v.get("engineer") is True:
+                return True
+        return False
+
+    def ship_actions_ok(self) -> bool:
+        """May the Stream Deck's ship actions be used right now? From the pilot's seat (or on
+        foot): when the rank may. From any other seat it is someone else's ship to work, and
+        that takes an engineer. The seat is the one the game reports."""
+        return self.engineer() if shipview.seat_needs_engineer(self._peek_frame()) else self.may("ship_actions")
+
+    def _apply_access(self, access) -> None:
+        before = self.access
+        self.access = access if isinstance(access, dict) else None
+        if self.access == before:
+            return
+        self.tracker.share_position = self.prefs.get("exact_position") and self.may("exact_position")
+        if not self.may("blueprints"):
+            self.blueprints.set_enabled(False)
+        elif isinstance(before, dict) and before.get("blueprints") is False:
+            self.blueprints.set_enabled(self.prefs.get("blueprints"))
+        if not self.may("deck_own"):
+            self.deck.stop()
+        elif self.prefs.get("deck_feed") and not self.deck.running:
+            self.deck.start()
+        try:
+            self.callouts.sync(force=True)  # the list is empty for a rank without voice callouts
+        except Exception:
+            pass
+
+    def _sync_locations(self, now: float) -> None:
+        """Reports the location numbers this PC learnt and fetches 7Net's merged table: when
+        the client starts, every half hour, and a minute after something new was learnt.
+        Runs on its own thread, so a slow answer never delays an upload."""
+        table = self.tracker.table
+        if not self.token or self._locations_busy:
+            return
+        wait = LOCATIONS_NEW if table.unsent and self._locations_at else LOCATIONS_EVERY
+        if self._locations_at and now - self._locations_at < wait:
+            return
+        self._locations_at = now
+        self._locations_busy = True
+        token, channel = self.token, self.channel
+
+        def work() -> None:
+            try:
+                # 500 pairs a call; a PC that has been around sends the rest in the next rounds.
+                for _ in range(5):
+                    pairs = table.pending()
+                    answer = api.sync_locations(token, table.sync_state(), pairs, channel)
+                    table.mark_sent(pairs)
+                    table.apply_shared(answer)
+                    if not table.unsent:
+                        break
+            except api.ApiError as e:
+                # An older 7Net without the route (404), or no connection: try again at the next round.
+                if refused_key(e):
+                    self._lost_key(e)
+            except Exception as e:      # never let a sync problem reach the upload loop
+                log(f"locations sync: {e!r}")
+            finally:
+                self._locations_busy = False
+
+        threading.Thread(target=work, name="locations", daemon=True).start()
 
     def _screen_by_share(self) -> None:
         # The screen is read only while the member shares Full with Org Command.
@@ -597,7 +819,7 @@ class Core:
         self.scan()
         self.ensure_stream()
         self.refresh_settings(force=True)
-        if self.prefs.get("deck_feed"):
+        if self.prefs.get("deck_feed") and self.may("deck_own"):
             self.deck.start()
         self.voice.start()
         last_sent_frame_at = 0.0
@@ -617,6 +839,7 @@ class Core:
                 last_scan = time.time()
             self.refresh_settings()
             self.updates.tick()
+            self._sync_locations(now)
             if not self.token or now < backoff_until or now - last_try < MIN_GAP:
                 continue
             connected = bool(self.stream and self.stream.connected)
@@ -779,6 +1002,7 @@ class Core:
                 "fps": round(self.stream.fps, 1) if self.stream else 0,
                 "port": self.stream.port if self.stream else gamecfg.DEFAULT_PORT,
                 "stream_error": self.stream.error if self.stream else None,
+                "passphrase": self.passphrase_status(),
                 "linked": self.linked,
                 "link": {"code": self.link["code"], "url": self.link["url"]} if self.link else None,
                 "link_error": self.link_error,
@@ -798,5 +1022,8 @@ class Core:
                 "voice": self.voice.status(),
                 "blackbox": self.blackbox.status(),
                 "logevents": {**self.logevents.status(), "live_found": self._live_folder() is not None},
+                "access": self.access,
+                "engineer": self.engineer(),
+                "ship_actions_ok": self.ship_actions_ok(),
                 "ship_actions_cfg": bool(inst) and gamecfg.actions_on(inst.user_cfg),
             }

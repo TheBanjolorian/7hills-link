@@ -7,9 +7,10 @@ import threading
 import webbrowser
 
 from . import install as installer
-from . import instance, updater
+from . import instance, passphrase, updater
 from .core import Core
-from .paths import resource
+from .edgewin import EdgeWindow
+from .paths import data_dir, resource
 from .prefs import DEFAULTS, apply_startup
 
 SITE = "https://www.7hills.space"
@@ -37,10 +38,12 @@ class JsApi:
         self._path_error: str | None = None
         self._install_error: str | None = None
         self._quit = None      # set by run_window
+        self._edge: EdgeWindow | None = None   # set by run_window
 
     def status(self):
         s = self._core.status()
         s["autostarted"] = self._autostart
+        s["edge"] = self._edge.status() if self._edge else None
         s["path_error"] = self._path_error
         s["install"] = {
             "offer": installer.needs_install(self._core.prefs.get("install_declined")),
@@ -54,6 +57,22 @@ class JsApi:
     def enable_telemetry(self):
         r = self._core.enable_telemetry()
         return {"result": r, "status": self.status()}
+
+    # The game's telemetry passphrase (passphrase.py). The value never comes back to the page.
+    def set_passphrase(self, text):
+        err = self._core.set_passphrase(text)
+        return {"error": err, "status": self.status()}
+
+    def paste_passphrase(self):
+        """Windows: take it straight from the clipboard, where the game puts it."""
+        text = passphrase.read_clipboard()
+        if text is None:
+            return {"error": "clipboard", "status": self.status()}
+        return self.set_passphrase(text)
+
+    def clear_passphrase(self):
+        self._core.clear_passphrase()
+        return self.status()
 
     def rescan(self):
         self._core.scan()
@@ -142,7 +161,7 @@ class JsApi:
         if str(key) in DEFAULTS:
             self._core.prefs.set(str(key), bool(value))
             if str(key) == "exact_position":
-                self._core.tracker.share_position = bool(value)
+                self._core.tracker.share_position = bool(value) and self._core.may("exact_position")
         return self.status()
 
     # Voice callouts (voice.py)
@@ -150,6 +169,10 @@ class JsApi:
         self._core.callouts.set(on=None if on is None else bool(on), volume=None if volume is None else float(volume))
         if on:
             self._core.callouts.sync(force=True)
+        return self.status()
+
+    def set_whole_ship(self, on):
+        self._core.callouts.set(whole_ship=bool(on))
         return self.status()
 
     def set_callout_family(self, family, on):
@@ -255,6 +278,17 @@ class JsApi:
         self._core.prefs.set("start_with_windows", False)
         self.quit()
 
+    # The Edge window (edgewin.py): www.7hills.space/edge full-screen on the wide touch screen.
+    def open_edge(self):
+        if self._edge:
+            self._edge.open()
+        return self.status()
+
+    def close_edge(self):
+        if self._edge:
+            self._edge.close()
+        return self.status()
+
     def open_dashboard(self):
         webbrowser.open(SITE + "/live")
 
@@ -275,6 +309,8 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
                                    min_size=(760, 560), background_color="#0D0D0D", hidden=autostart)
 
     js_api._window = window
+    edge = EdgeWindow(core)
+    js_api._edge = edge
 
     from .tray import Tray
 
@@ -289,6 +325,7 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
 
     def quit_app():
         quitting.set()
+        edge.close()
         tray.stop()
         core.stop()
         try:
@@ -299,7 +336,14 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
     def toggle_mute():
         core.set_sound(muted=not core.sound_muted)
 
-    tray = Tray(show_window, lambda: webbrowser.open(SITE + "/live"), quit_app, toggle_mute, lambda: core.sound_muted)
+    def mute_callouts():
+        core.callouts.set(on=not core.callouts.on)
+
+    tray = Tray(show_window, lambda: webbrowser.open(SITE + "/live"), quit_app, toggle_mute, lambda: core.sound_muted,
+                extra=[("Mute callouts", mute_callouts, lambda: not core.callouts.on),
+                       ("Hear the whole ship", lambda: core.callouts.set(whole_ship=not core.callouts.whole_ship),
+                        lambda: core.callouts.whole_ship),
+                       ("Edge window", lambda: edge.close() if edge.is_open else edge.open(), lambda: edge.is_open)])
     js_api._quit = quit_app
     instance.listen(show_window)   # a second start shows this window instead of running twice
 
@@ -350,8 +394,12 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
         threading.Thread(target=tray_title_loop, name="tray-title", daemon=True).start()
         if updated_from:
             threading.Thread(target=updater.cleanup, name="update-cleanup", daemon=True).start()
+        if core.prefs.get("edge_window"):
+            edge.open()
 
-    webview.start(started, http_server=True)
+    # Not private: the Edge window keeps the member signed in to www.7hills.space between starts.
+    # Cookies and site storage stay in this folder on the PC, as in a browser profile.
+    webview.start(started, http_server=True, private_mode=False, storage_path=str(data_dir() / "webview"))
     tray.stop()
     core.stop()
     return 0

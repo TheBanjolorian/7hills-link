@@ -26,7 +26,7 @@ import time
 import wave
 from pathlib import Path
 
-from . import api
+from . import api, shipview
 from .callouts import Engine
 from .paths import data_dir
 
@@ -150,6 +150,9 @@ class Callouts:
         (self.dir / "play").mkdir(exist_ok=True)
         self._lock = threading.RLock()
         self.engine = Engine()
+        # "Hear the whole ship": a second engine, fed from 7Net's party view (shipview.py).
+        self.ship_engine = Engine()
+        self.ship_state: dict = {"state": "off"}
         self.player = player or Player()
         self.error: str | None = None
         self.synced_at = 0.0
@@ -160,6 +163,7 @@ class Callouts:
         self.on = bool(s.get("on", False))
         v = s.get("volume", 0.7)
         self.volume = min(1.0, max(0.0, float(v))) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0.7
+        self.whole_ship = bool(s.get("whole_ship", True))   # on unless the member turns it off
         fam = s.get("families")
         self.choices: dict[str, bool] = {str(k): bool(x) for k, x in fam.items()} if isinstance(fam, dict) else {}
         known = s.get("known")
@@ -184,7 +188,7 @@ class Callouts:
     def _save(self) -> None:
         try:
             (self.dir / "callouts.json").write_text(json.dumps({
-                "on": self.on, "volume": round(self.volume, 2), "families": self.choices, "known": sorted(self.known)}), encoding="utf-8")
+                "on": self.on, "volume": round(self.volume, 2), "whole_ship": self.whole_ship, "families": self.choices, "known": sorted(self.known)}), encoding="utf-8")
         except OSError:
             pass
 
@@ -220,9 +224,14 @@ class Callouts:
                 if key in self._seconds and self.family_on(str(c.get("family"))):
                     cfg[key] = c.get("params") if isinstance(c.get("params"), dict) else {}
         self.engine.configure(cfg)
+        # Crew who hear the whole ship get its state, not the pilot's flying (shipview.PILOT_ONLY).
+        self.ship_engine.configure({k: v for k, v in cfg.items() if k not in shipview.PILOT_ONLY} if self.whole_ship else {})
 
-    def set(self, on: bool | None = None, volume: float | None = None, family: str | None = None, family_on: bool | None = None) -> None:
+    def set(self, on: bool | None = None, volume: float | None = None, family: str | None = None, family_on: bool | None = None,
+            whole_ship: bool | None = None) -> None:
         with self._lock:
+            if whole_ship is not None:
+                self.whole_ship = bool(whole_ship)
             if on is not None:
                 self.on = bool(on)
                 if not self.on:
@@ -296,6 +305,26 @@ class Callouts:
                     self.last_said = (key, now)
             return [k for k, _ in said]
 
+    def feed_ship(self, view: dict | None, own_frame: dict | None, now: float | None = None) -> list[str]:
+        """The party view in (about once a second); the ship's callouts are queued. Nothing when
+        the member's own seat already gives the ship's data: then feed() says it, once."""
+        now = time.time() if now is None else now
+        with self._lock:
+            if not (self.on and self.whole_ship):
+                self.ship_state = {"state": "off"}
+                return []
+            if shipview.own_seat_has_ship(own_frame):
+                self.ship_engine.feed(None, [], now)
+                self.ship_state = {"state": "own"}
+                return []
+            self.ship_state = shipview.describe(view, now)
+            said = self.ship_engine.feed(shipview.ship_frame(view, now), [], now)
+            for key, priority in said:
+                if key in self._seconds:
+                    self.player.say(self._play_file(key), self._seconds[key], priority, now)
+                    self.last_said = (key, now)
+            return [k for k, _ in said]
+
     def test(self) -> bool:
         """Say something now, at the member's volume: any published callout, a voice if there is one."""
         with self._lock:
@@ -317,6 +346,8 @@ class Callouts:
                     says.setdefault(str(c.get("family")), []).append(str(c["says"]))
             return {
                 "on": self.on,
+                "whole_ship": self.whole_ship,
+                "ship": self.ship_state,
                 "volume": self.volume,
                 "can_play": self.player.available,
                 "error": self.error,

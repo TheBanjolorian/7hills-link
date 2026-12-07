@@ -355,11 +355,23 @@ class LocationTable:
     """
 
     MAX_LEARNT = 3000
+    MAX_SHARED = 20000
+    SHARED_MIN_MEMBERS = 2
 
-    def __init__(self, seed: dict | None = None, learnt: dict | None = None, path: Path | None = None) -> None:
+    def __init__(self, seed: dict | None = None, learnt: dict | None = None, path: Path | None = None,
+                 shared: dict | None = None, shared_path: Path | None = None) -> None:
         self.seed: dict[str, dict] = dict(seed or {})
         self.learnt: dict[str, dict] = dict(learnt or {})
         self.path = path
+        # What every member's client learnt, merged by 7Net (0.15.0): {"generation", "revision", "ids"}.
+        sh = shared or {}
+        self.shared: dict[str, dict] = {str(k): v for k, v in (sh.get("ids") or {}).items() if isinstance(v, dict) and isinstance(v.get("place"), str)}
+        self.shared_gen: int | None = sh.get("generation") if isinstance(sh.get("generation"), int) else None
+        self.shared_rev: int | None = sh.get("revision") if isinstance(sh.get("revision"), int) else None
+        self.shared_path = shared_path
+        # Learnt numbers not yet reported to 7Net (all of them after a start or a reset).
+        self.unsent: set[str] = set(self.learnt)
+        self._lock = threading.RLock()
 
     @classmethod
     def load(cls, path: Path | None = None) -> "LocationTable":
@@ -374,12 +386,20 @@ class LocationTable:
         except (OSError, ValueError, AttributeError):
             learnt = {}
         ok = {str(k): v for k, v in learnt.items() if isinstance(v, dict) and isinstance(v.get("place"), str)}
-        return cls({str(k): v for k, v in seed.items() if isinstance(v, dict)}, ok, Path(path))
+        shared_path = Path(path).with_name("shared-locations.json")
+        try:
+            shared = json.loads(shared_path.read_text(encoding="utf-8"))
+            shared = shared if isinstance(shared, dict) else {}
+        except (OSError, ValueError):
+            shared = {}
+        return cls({str(k): v for k, v in seed.items() if isinstance(v, dict)}, ok, Path(path), shared, shared_path)
 
     def keep_known(self, places: Places) -> None:
         """Drop entries whose place is not on the place list (an older or newer list)."""
         self.seed = {k: v for k, v in self.seed.items() if v.get("place") in places.by_id}
         self.learnt = {k: v for k, v in self.learnt.items() if v.get("place") in places.by_id}
+        self.shared = {k: v for k, v in self.shared.items() if v.get("place") in places.by_id}
+        self._places = places
 
     def get(self, number: str | None) -> dict | None:
         if not number:
@@ -387,7 +407,14 @@ class LocationTable:
         mine = self.learnt.get(number)
         if mine and (mine.get("by") == "landing" or mine.get("over")):
             return mine
-        return self.seed.get(number) or mine
+        # A landing area two or more members' clients saw beats the shipped list, which is
+        # older. One member alone does not: a single odd client must not change the place
+        # for everyone. Anything else shared comes after the shipped list, this PC's own
+        # guess from a route last.
+        theirs = self.shared.get(number)
+        if theirs and theirs.get("by") == "landing" and theirs.get("members", 0) >= self.SHARED_MIN_MEMBERS:
+            return theirs
+        return self.seed.get(number) or theirs or mine
 
     def learn(self, number: str | None, place: str, *, name: str | None = None, by: str = "landing", force: bool = False) -> bool:
         """Remember number → place. Returns True when it was new.
@@ -408,12 +435,100 @@ class LocationTable:
             entry["over"] = True
         if old == entry:
             return False
-        self.learnt.pop(number, None)
-        self.learnt[number] = entry
-        while len(self.learnt) > self.MAX_LEARNT:
-            self.learnt.pop(next(iter(self.learnt)))
+        with self._lock:
+            self.learnt.pop(number, None)
+            self.learnt[number] = entry
+            self.unsent.add(number)
+            while len(self.learnt) > self.MAX_LEARNT:
+                gone = next(iter(self.learnt))
+                self.learnt.pop(gone)
+                self.unsent.discard(gone)
         self._save()
         return True
+
+    # ------------------------------------------------------------ shared with 7Net (0.15.0)
+
+    def pending(self, limit: int = 500) -> list[dict]:
+        """Learnt pairs 7Net has not had yet, as the sync sends them."""
+        with self._lock:
+            out = []
+            for n in list(self.unsent)[:limit]:
+                e = self.learnt.get(n)
+                if not e:
+                    self.unsent.discard(n)
+                    continue
+                pair = {"n": n, "place": e["place"], "by": "landing" if e.get("by") == "landing" else "route"}
+                if e.get("name"):
+                    pair["name"] = e["name"]
+                out.append(pair)
+            return out
+
+    def mark_sent(self, pairs: list[dict]) -> None:
+        with self._lock:
+            for p in pairs:
+                self.unsent.discard(p.get("n"))
+
+    def sync_state(self) -> dict:
+        """What the sync tells 7Net it holds."""
+        return {"generation": self.shared_gen, "revision": self.shared_rev}
+
+    def apply_shared(self, answer: dict) -> bool:
+        """7Net's answer to a sync. Returns True when anything changed.
+
+        Another generation than the one held means an admin reset the shared table: the copy
+        held here goes, and every learnt pair is sent again. wipe_local: the admin also asked
+        every PC to forget what its own Game.log taught it; 7Net says so once.
+        """
+        gen, rev = answer.get("generation"), answer.get("revision")
+        if not isinstance(gen, int) or isinstance(gen, bool):
+            return False
+        changed = False
+        with self._lock:
+            if answer.get("wipe_local") is True and self.learnt:
+                self.learnt = {}
+                self.unsent = set()
+                self._save()
+                changed = True
+            if gen != self.shared_gen:
+                if self.shared_gen is not None:
+                    self.unsent = set(self.learnt)          # the reset emptied 7Net's side too
+                self.shared, self.shared_gen, self.shared_rev = {}, gen, None
+                changed = True
+            ids = answer.get("ids")
+            if isinstance(ids, dict):
+                places = getattr(self, "_places", None)
+                fresh = {}
+                for k, v in list(ids.items())[: self.MAX_SHARED]:
+                    if not isinstance(v, dict) or not isinstance(v.get("place"), str):
+                        continue
+                    if places is not None and v["place"] not in places.by_id:
+                        continue
+                    m = v.get("members")
+                    e = {"place": v["place"], "by": "landing" if v.get("by") == "landing" else "route",
+                         "members": m if isinstance(m, int) and not isinstance(m, bool) and m > 0 else 1}
+                    if isinstance(v.get("name"), str):
+                        e["name"] = v["name"][:60]
+                    fresh[str(k)] = e
+                if fresh != self.shared:
+                    self.shared = fresh
+                    changed = True
+                # The revision is kept only with the table it belongs to.
+                if isinstance(rev, int) and not isinstance(rev, bool) and rev != self.shared_rev:
+                    self.shared_rev = rev
+                    changed = True
+        if changed:
+            self._save_shared()
+        return changed
+
+    def _save_shared(self) -> None:
+        if not self.shared_path:
+            return
+        try:
+            tmp = self.shared_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"version": 1, "generation": self.shared_gen, "revision": self.shared_rev, "ids": self.shared}), encoding="utf-8")
+            tmp.replace(self.shared_path)
+        except OSError:
+            pass
 
     def _save(self) -> None:
         if not self.path:
