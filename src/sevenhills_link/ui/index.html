@@ -1053,7 +1053,10 @@
     const binds = v.bindings || []
     const sig = JSON.stringify([shown, v.ticked, v.send_errors, menuFor, binds, v.direct, v.dnd, v.learning])
     setSwitch('vDnd', !!v.dnd)
-    $('vPeopleErr').textContent = v.people_error || ''
+    // Why nobody can be ticked: voice is off here, or 7Net does not let this member send to people.
+    $('vPeopleErr').textContent = v.people_error
+      || (!v.on ? 'Voice is off: turn it on at the top of this tab to send to people and make groups. This list is not kept up to date while voice is off.'
+        : !(v.direct && v.direct.can_send) ? 'Sending to people is not open to you right now (7Net voice settings).' : '')
     if (!force && sig === pDrawn) return
     pDrawn = sig
     $('vPeople').innerHTML = shown.length ? shown.map(p => personRow(p, v)).join('')
