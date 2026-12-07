@@ -221,7 +221,8 @@ def install_to(target: Path, wait_pids: list[int], from_version: str) -> int:
     exited_at = None
     for _ in range(READY_WAIT_TICKS):
         if _ready_marker().exists():
-            _log(f"updated ({time.monotonic() - started:.0f} s to start)")
+            _log(f"new version ready after {time.monotonic() - started:.0f} s")
+            _log("updated")
             return 0
         poll = getattr(proc, "poll", None)
         if poll is not None and poll() is not None:
