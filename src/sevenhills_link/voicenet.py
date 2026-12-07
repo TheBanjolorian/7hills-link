@@ -51,6 +51,7 @@ def bind_key(net: dict) -> str:
 
 
 PEOPLE_S = 60               # the People list again after a minute
+DECK_HOLD_S = 2.5           # a Stream Deck talk key is repeated every second; let go when it stops
 CALLER_KEEP_S = 10 * 60     # a reply goes to the last caller for ten minutes
 MAX_TARGETS = 10            # direct sends at once
 
@@ -94,6 +95,9 @@ class VoiceNets:
         self.last_caller: dict | None = None      # {id, name, at}
         self.send_errors: dict[str, str] = {}     # profile id -> why a send room was refused
         self._join_at: dict[str, float] = {}
+        # Stream Deck talk keys held now: net id -> (engine rooms pressed, last repeat).
+        self._deck: dict[str, tuple[list[str], float]] = {}
+        self._deck_watch: threading.Thread | None = None
         self._lock = threading.RLock()
         self._wake = threading.Event()
         self._stop = threading.Event()
@@ -188,8 +192,51 @@ class VoiceNets:
             self._send_bindings()
 
     def ptt(self, net_id: str, down: bool) -> None:
-        """A talk key on the Stream Deck (deckfeed.py)."""
-        self._send({"op": "ptt", "net": net_id, "down": bool(down)})
+        """A talk key on the Stream Deck (deckfeed.py).
+
+        The plugin repeats the press every second while the key is held; a press that is not
+        repeated for DECK_HOLD_S is let go here, so a closed plugin or a lost key-up never
+        leaves the microphone open. The Direct key sends in every send room, as the Direct
+        talk button does (the ticked people, or a reply to the last caller)."""
+        net_id = str(net_id)
+        with self._lock:
+            if down:
+                have = self._deck.get(net_id)
+                rooms = have[0] if have else self._deck_rooms(net_id)
+                self._deck[net_id] = (rooms, time.time())
+            else:
+                have = self._deck.pop(net_id, None)
+                rooms = have[0] if have else self._deck_rooms(net_id)
+            if down and self._deck_watch is None:
+                self._deck_watch = threading.Thread(target=self._watch_deck, name="voice-deck", daemon=True)
+                self._deck_watch.start()
+        for room in rooms:
+            self._send({"op": "ptt", "net": room, "down": bool(down)})
+
+    def _deck_rooms(self, net_id: str) -> list[str]:
+        if any(n.get("id") == net_id and n.get("type") == "direct" for n in self.nets):
+            return self._send_rooms()
+        return [net_id]
+
+    def release_deck(self) -> None:
+        """Let go of every Stream Deck talk key (the plugin went away)."""
+        with self._lock:
+            held, self._deck = self._deck, {}
+        for rooms, _ in held.values():
+            for room in rooms:
+                self._send({"op": "ptt", "net": room, "down": False})
+
+    def _expire_deck(self, now: float) -> None:
+        with self._lock:
+            stale = [k for k, (_, at) in self._deck.items() if now - at > DECK_HOLD_S]
+            gone = [self._deck.pop(k)[0] for k in stale]
+        for rooms in gone:
+            for room in rooms:
+                self._send({"op": "ptt", "net": room, "down": False})
+
+    def _watch_deck(self) -> None:
+        while not self._stop.wait(0.5):
+            self._expire_deck(time.time())
 
     # ------------------------------------------------------------ callouts (voice.Player.route)
 
@@ -606,6 +653,7 @@ class VoiceNets:
         return {
             "on": s["on"] and s["running"],
             "deaf": s["deaf"],
-            "nets": [{k: n.get(k) for k in ("id", "type", "label", "tag", "color", "home", "can_talk", "me", "talking", "on")}
+            "nets": [{k: n.get(k) for k in ("id", "type", "label", "tag", "color", "home", "can_talk", "me", "talking", "on",
+                                            "pan", "state", "people", "sub")}
                      for n in s["nets"]],
         }

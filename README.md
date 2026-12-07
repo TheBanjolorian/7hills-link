@@ -117,6 +117,12 @@ talk button is held.
   the same button keeps working in the game. Joysticks: the first 32 buttons of each device.
 - Audio (Voice tab): Voices, Callouts and Music levels, microphone with a level meter and *Hear
   yourself*, headphones, noise suppression, radio click and release delay. Kept in `voice.json`.
+- **Stream Deck** (from v0.17.2): the deck feed sends the nets whenever something changes (a new
+  net or group, who talks, on/off, ear, *Mute all*), so the 7Hills Deck plugin's voice keys follow
+  by themselves. A held voice key posts `/v1/voice/ptt` and repeats it every second; a press not
+  repeated within 2.5 seconds is let go, as is every key when the plugin disconnects, so the
+  microphone never stays open. The *Direct* key sends to the ticked people, like the Direct talk
+  button. `/v1/voice/deafen` is *Mute all*.
 
 ## Updates
 
