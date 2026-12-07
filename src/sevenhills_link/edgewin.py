@@ -66,6 +66,38 @@ def where_to(url: str | None) -> str | None:
     return "browser"
 
 
+TITLE = "7Hills Link Edge"
+GWL_EXSTYLE = -20
+WS_EX_NOACTIVATE = 0x08000000
+
+
+def no_activate_style(style: int) -> int:
+    """The window's extended style with WS_EX_NOACTIVATE: a click or a touch does not make it the
+    active window, so the game keeps keyboard, mouse and focus (decided 2026-12-08)."""
+    return (int(style) | WS_EX_NOACTIVATE) & 0xFFFFFFFF
+
+
+def keep_game_in_front(title: str = TITLE, tries: int = 20) -> bool:
+    """Windows only: mark the Edge window not to activate on click. Waits up to ~2 s for it to
+    exist. Typing into the page then needs the on-screen keyboard; touch and mouse work."""
+    import sys
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    u = ctypes.windll.user32
+    get = getattr(u, "GetWindowLongPtrW", u.GetWindowLongW)
+    put = getattr(u, "SetWindowLongPtrW", u.SetWindowLongW)
+    for _ in range(tries):
+        hwnd = u.FindWindowW(None, title)
+        if hwnd:
+            put(hwnd, GWL_EXSTYLE, no_activate_style(get(hwnd, GWL_EXSTYLE)))
+            log.info("edge window: clicks leave the game in front")
+            return True
+        time.sleep(0.1)
+    log.warning("edge window: could not find the window to keep the game in front")
+    return False
+
+
 def pick_screen(screens: list) -> object | None:
     """The Edge screen: the widest one for its height, if it is at least 3:1 (32:9 is 3.56).
     None when there is no such screen; the window then opens as a normal window."""
@@ -205,7 +237,7 @@ class EdgeWindow:
         else:
             kw.update(width=1280, height=400, min_size=(800, 300))
         try:
-            w = webview.create_window("7Hills Link Edge", **kw)
+            w = webview.create_window(TITLE, **kw)
         except Exception as e:
             self.error = str(e)[:200]
             log.warning("could not open the Edge window: %s", e)
@@ -234,6 +266,15 @@ class EdgeWindow:
                 log.debug("edge window: page check failed: %s", e)
         try:
             w.events.loaded += loaded
+        except Exception:
+            pass
+
+        # Clicking the Edge screen must not take the game out of focus.
+        def shown(*_):
+            import threading
+            threading.Thread(target=keep_game_in_front, name="edge-noactivate", daemon=True).start()
+        try:
+            w.events.shown += shown
         except Exception:
             pass
 
