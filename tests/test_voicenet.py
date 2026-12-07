@@ -539,3 +539,17 @@ def test_old_person_buttons_become_send_bindings_and_direct_is_no_button(tmp_pat
 def test_the_ship_net_keeps_its_button_from_ship_to_ship():
     assert voicenet.bind_key({"id": "ship:abc", "type": "ship"}) == "ship"
 
+
+
+def test_ship_is_always_listed_so_its_button_can_be_set_before_boarding(tmp_path, monkeypatch):
+    v, sent, tokens = make(tmp_path, monkeypatch)
+    v._tick()
+    s = v.status()
+    ship = [n for n in s["nets"] if n["type"] == "ship"]
+    assert len(ship) == 1 and ship[0]["id"] == "ship" and ship[0]["state"] == "idle" and ship[0]["bind_key"] == "ship"
+    # Not joined, no talk key on the deck, and talking in it sends nothing.
+    assert "ship" not in tokens
+    assert all(n["type"] != "ship" for n in v.deck_payload()["nets"])
+    before = len(sent.ops("ptt"))
+    v.ptt("ship", True)
+    assert len(sent.ops("ptt")) == before

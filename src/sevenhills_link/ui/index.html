@@ -935,7 +935,7 @@
   function netState(n) {
     if (n.me) return '<span style="color:var(--gold);font-weight:600">● You</span>'
     if ((n.talking || []).length) return '<span style="color:var(--ok);display:inline-flex;align-items:center;gap:5px">' + BARS + esc(n.talking.join(', ')) + '</span>'
-    const st = { off: 'Off', waiting: '—', connecting: 'Connecting…', reconnecting: 'Reconnecting…', disconnected: 'Reconnecting…', failed: 'Could not connect', leaving: '—' }[n.state]
+    const st = { off: 'Off', idle: 'Not aboard', waiting: '—', connecting: 'Connecting…', reconnecting: 'Reconnecting…', disconnected: 'Reconnecting…', failed: 'Could not connect', leaving: '—' }[n.state]
     if (st) return '<span' + (n.state === 'failed' ? ' style="color:var(--warn)" title="' + esc(n.error || '') + '"' : '') + '>' + st + '</span>'
     return n.can_talk ? 'Quiet' : 'Listening'
   }
@@ -1017,7 +1017,7 @@
     const dragging = document.activeElement && $('vList').contains(document.activeElement) && document.activeElement.type === 'range'
     if ((sig === vDrawn && !force) || dragging) return
     vDrawn = sig
-    const NOW = ['ship', 'party', 'event_squad', 'command', 'direct']
+    const NOW = ['party', 'event_squad', 'command', 'direct']
     const now = nets.filter(n => NOW.includes(n.type)), groups = nets.filter(n => n.type === 'group'), always = nets.filter(n => !NOW.includes(n.type) && n.type !== 'group')
     $('vList').innerHTML = (now.length ? '<div class="vgroup">Now</div>' + now.map(n => netRow(n, v)).join('') : '') +
       (groups.length ? '<div class="vgroup">Groups</div>' + groups.map(n => netRow(n, v)).join('') : '') +
@@ -1038,13 +1038,15 @@
     const canTick = p.reachable && v.direct && v.direct.can_send
     return '<div class="prow' + (on ? ' on' : '') + (canTick ? '' : ' off') + '" role="listitem" data-id="' + esc(p.id) + '"' + (canTick ? ' tabindex="0" aria-pressed="' + on + '"' : '') + ' title="Right-click to ' + (p.blocked ? 'unblock' : 'block') + '">' +
       '<span class="tickbox">' + (on ? '✓' : '') + '</span><span class="pdot" style="background:' + dot + '"></span>' +
-      '<span class="pname">' + esc(p.name) + '</span>' +
+      '<span class="pname">' + esc(p.name) + (p.friend ? ' <span title="Your friend on 7Net" style="color:#4ADE80">★</span>' : '') + '</span>' +
       (menuFor === p.id ? '<button type="button" class="link" data-act="block" data-on="' + (!p.blocked) + '">' + (p.blocked ? 'Unblock' : 'Block') + '</button>' : '<span class="psub">' + esc(why) + '</span>') + '</div>'
   }
   function paintPeople(force) {
     const v = (S && S.voice) || {}
     const q = ($('vSearch').value || '').trim().toLowerCase()
+    // Friends on 7Net first (7Net sorts them so; kept here for an older 7Net).
     const people = (v.people || []).filter(p => !q || p.name.toLowerCase().includes(q))
+      .map((p, i) => [p, i]).sort((a, b) => Number(!!b[0].friend) - Number(!!a[0].friend) || a[1] - b[1]).map(x => x[0])
     const ticked = (v.ticked || []).map(id => (v.people || []).find(p => p.id === id)).filter(Boolean)
     // Ticked first, so they stay in view while searching.
     const shown = ticked.filter(p => !people.includes(p)).concat(people)
