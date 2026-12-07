@@ -85,6 +85,12 @@ def test_uploads_on_change_at_most_4_per_second(tmp_path, monkeypatch):
     c.token = "7hl_test"
     s = FakeStream(); c.stream = s
     t = threading.Thread(target=c.run, daemon=True); t.start()
+    # The loop starts more than the uploads (voice, the deck feed): wait for its first upload,
+    # so a slow start on the build machine does not eat into the second that is counted.
+    ready = time.time() + 5
+    while not sent and time.time() < ready:
+        time.sleep(0.02)
+    start = time.time()
     # 2 s: the frame changes 20 times a second for 1 s, then stays the same.
     end = time.time() + 1.0
     while time.time() < end:
@@ -95,7 +101,7 @@ def test_uploads_on_change_at_most_4_per_second(tmp_path, monkeypatch):
     c.stop()
     t.join(2)       # the loop must be gone before the stand-ins above are: its last round would otherwise reach 7Net for real
     assert not t.is_alive()
-    changing = [x for x in sent if x[0] < end + 0.01]
+    changing = [x for x in sent if start < x[0] < end + 0.01]
     assert 3 <= len(changing) <= 5, len(changing)                 # ~4 a second, not 20
     assert any("GAME_EVENT_TYPE_ACTOR_ENTER_SEAT" in e for _, _, e in sent)
     assert len(sent) <= len(changing) + 1                         # unchanged frame is not resent
