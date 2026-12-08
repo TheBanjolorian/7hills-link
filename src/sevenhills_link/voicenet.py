@@ -57,6 +57,8 @@ PEOPLE_S = 60               # the People list again after a minute
 CALLER_KEEP_S = 10 * 60     # "Last from …" on the Direct row for ten minutes
 MAX_TARGETS = 10            # direct sends at once
 DECK_HOLD_S = 2.5           # a Stream Deck talk key is repeated every second; let go when it stops
+TO = "to:"                   # a Stream Deck talk to one person, without a send binding: "to:<profile id>"
+ADHOC_S = 120.0             # a person picked on the Stream Deck stays joined this long after the last use
 
 
 def available() -> bool:
@@ -107,6 +109,9 @@ class VoiceNets:
         # Stream Deck talk keys held now: net id -> (engine rooms pressed, last repeat).
         self._deck: dict[str, tuple[list[str], float]] = {}
         self._deck_watch: threading.Thread | None = None
+        # People picked on the Stream Deck's Talk to… (no send binding): profile id -> until when
+        # their inbox stays joined, so a press talks at once.
+        self.adhoc: dict[str, float] = {}
         self._lock = threading.RLock()
         self._wake = threading.Event()
         self._stop = threading.Event()
@@ -205,6 +210,11 @@ class VoiceNets:
         talks in the inbox of each of its people; nobody talks in their own inbox (Direct)."""
         if net_id.startswith(SEND):
             return self._send_rooms_of(net_id[len(SEND):])
+        if net_id.startswith(TO):
+            pid = net_id[len(TO):]
+            if not pid or pid == self.people.get("me") or not self.direct.get("can_send") or pid in self.send_errors:
+                return []
+            return ["direct:" + pid]
         if any(n.get("id") == net_id and n.get("type") == "direct" for n in self.nets):
             return []
         # The Ship stand-in (not aboard with others): nothing to talk in yet.
@@ -225,6 +235,8 @@ class VoiceNets:
         leaves the microphone open. The rooms are kept for the whole press, so a send key lets
         go of the same people it started sending to."""
         net_id = str(net_id)
+        if down and net_id.startswith(TO):
+            self.deck_prepare([net_id[len(TO):]])
         with self._lock:
             if down:
                 have = self._deck.get(net_id)
@@ -305,14 +317,35 @@ class VoiceNets:
     # ------------------------------------------------------------ direct and groups
 
     def bound_people(self) -> list[str]:
-        """Everyone in a send binding, each once."""
+        """Everyone in a send binding, and everyone picked on the Stream Deck lately, each once."""
         with self._lock:
             out: list[str] = []
             for ids in self.p["sends"].values():
                 for pid in ids:
                     if pid not in out:
                         out.append(pid)
+            now = time.time()
+            for pid, until in list(self.adhoc.items()):
+                if until < now:
+                    self.adhoc.pop(pid, None)
+                elif pid not in out:
+                    out.append(pid)
             return out
+
+    def deck_prepare(self, ids: list) -> None:
+        """The Stream Deck's Talk to… shows or picked these people: join their inboxes now, so a
+        press talks at once. At most MAX_TARGETS, the newest kept; each stays ADHOC_S after use."""
+        with self._lock:
+            known = {p["id"] for p in self.people.get("people") or []}
+            me = self.people.get("me")
+            until = time.time() + ADHOC_S
+            for pid in [str(i) for i in ids or []][:MAX_TARGETS]:
+                if pid in known and pid != me:
+                    self.adhoc.pop(pid, None)
+                    self.adhoc[pid] = until
+            while len(self.adhoc) > MAX_TARGETS:
+                self.adhoc.pop(next(iter(self.adhoc)))
+        self._wake.set()
 
     def _send_rooms(self) -> list[str]:
         if not self.direct.get("can_send"):
@@ -785,18 +818,50 @@ class VoiceNets:
                 "bindings": self.bindings_list(),
             }
 
+    def _talking_to_me(self) -> dict[str, str]:
+        """Who talks in your inbox now (Direct): profile id -> name."""
+        me = self.people.get("me")
+        st = ((self.engine.get("nets") or {}).get("direct:" + me) or {}) if me else {}
+        return dict(st.get("talking_ids") or {})
+
     def deck_payload(self) -> dict:
-        """The nets for the 7Hills Deck plugin's Voice page: one talk key per net."""
+        """The nets for the 7Hills Deck plugin's Voice page: one talk key per net. Also, for the
+        Talk to… and Who's talking keys (0.19.0): your friends and who talks where now."""
         s = self.status()
+        to_me = self._talking_to_me()
+        with self._lock:
+            people = list(self.people.get("people") or [])
+            sends = {sid: list(ids) for sid, ids in self.p["sends"].items()}
+        names = {p["id"]: p.get("name") for p in people}
+        nets = [{k: n.get(k) for k in ("id", "type", "label", "tag", "color", "home", "can_talk", "me", "talking", "on",
+                                       "pan", "state", "people", "sub")}
+                for n in s["nets"] if n.get("type") != "direct" and not n.get("placeholder")]
+        # Each send binding is a talk key of its own on the deck and the Edge page; it lights up
+        # when one of its people talks to you.
+        for b in s["bindings"]:
+            if b["kind"] != "send":
+                continue
+            ids = sends.get(b["id"]) or []
+            nets.append({"id": b["key"], "type": "send", "label": b["name"], "tag": None, "color": None, "home": False,
+                         "can_talk": True, "me": bool(b.get("me")), "talking": [to_me[i] for i in ids if i in to_me],
+                         "on": True, "pan": "both", "state": "connected", "people": len(b.get("people") or []), "sub": "Send"})
+        # Friends for Talk to…: who can be sent to, and who talks to you now.
+        contacts = [{"id": p["id"], "name": p.get("name") or "?", "online": bool(p.get("online")),
+                     "reachable": bool(p.get("reachable", True)) and not p.get("blocked"), "dnd": bool(p.get("dnd")),
+                     "talking": p["id"] in to_me}
+                    for p in people if p.get("friend")]
+        # Who talks, newest net order: every net, then your inbox (from someone to you).
+        talkers = [{"name": t, "net": n["id"], "label": n.get("label"), "type": n.get("type"), "color": n.get("color")}
+                   for n in nets if n["type"] != "send" for t in (n.get("talking") or [])]
+        talkers += [{"name": nm, "net": "direct", "label": "Direct", "type": "direct", "color": None, "from": pid}
+                    for pid, nm in to_me.items()]
         return {
             "on": s["on"] and s["running"],
             "deaf": s["deaf"],
-            "nets": [{k: n.get(k) for k in ("id", "type", "label", "tag", "color", "home", "can_talk", "me", "talking", "on",
-                                            "pan", "state", "people", "sub")}
-                     for n in s["nets"] if n.get("type") != "direct" and not n.get("placeholder")]
-                    # Each send binding is a talk key of its own on the deck and the Edge page.
-                    + [{"id": b["key"], "type": "send", "label": b["name"], "tag": None, "color": None, "home": False,
-                        "can_talk": True, "me": bool(b.get("me")), "talking": [], "on": True, "pan": "both",
-                        "state": "connected", "people": len(b.get("people") or []), "sub": "Send"}
-                       for b in s["bindings"] if b["kind"] == "send"],
+            "me": any(n.get("me") for n in nets) or bool(self._deck),
+            "can_send": bool(self.direct.get("can_send")),
+            "nets": nets,
+            "contacts": contacts,
+            "talkers": talkers,
+            "names": {k: v for k, v in names.items() if v},
         }

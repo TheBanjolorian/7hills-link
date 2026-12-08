@@ -134,6 +134,7 @@ talk button is held.
 - Audio (Voice tab): Voices, Callouts and Music levels, microphone with a level meter and *Hear
   yourself*, headphones, noise suppression, radio click and release delay. Kept in `voice.json`.
 - **Ship net** (from v0.18.0): everyone in the same ship has a Ship net, from 7Net; switch it off in the Voice tab.
+- **Talk to… on the Stream Deck** (from v0.19.0): the deck feed lists your friends (`contacts`) and who talks where now (`talkers`, your Direct included). `/v1/voice/ptt` with `to:<profile id>` talks to one friend without a send binding; `/v1/voice/prepare` joins the inboxes of the people the picker shows ahead, for two minutes after last use. A send key lights up when one of its people talks to you.
 - **Ship always listed** (from v0.18.1): Ship sits under *Always* in the Voice tab even when you are not aboard with anyone ("Not aboard"), so its talk button can be set beforehand; it joins nothing until 7Net puts you in a ship with others.
 - **Friends first** (from v0.18.1): your friends on 7Net (www.7hills.space/friends) come first under People, marked ★.
 - **Stream Deck** (from v0.18.0): the deck feed sends the nets whenever something changes (a new
