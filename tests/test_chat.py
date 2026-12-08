@@ -12,6 +12,8 @@ class FakeApi:
         self.asks = []
         self.answered = []
         self.friends_error = None
+        self.patched = []
+        self.patch_error = None
 
     def get_chats(self, token):
         return {"chats": self.chats}
@@ -23,6 +25,12 @@ class FakeApi:
 
     def chat_messages(self, token, kind, chat_id):
         return {"messages": self.msgs}
+
+    def friend_patch(self, token, friend_id, body):
+        if self.patch_error:
+            raise self.patch_error
+        self.patched.append((friend_id, body))
+        return {"ok": True}
 
     def chat_send(self, token, kind, chat_id, body):
         self.sent.append((kind, chat_id, body))
@@ -144,3 +152,42 @@ def test_a_shared_waypoint_comes_through_as_a_share():
     msgs = c.status()["messages"]
     assert msgs[0]["share"] == sid and msgs[1]["share"] is None
 
+
+def test_friends_carry_online_muted_and_hidden_and_blocked_members_are_listed():
+    c, fake, rings = make()
+    fake.friends = {"friends": [{"id": "f1", "name": "Juno", "unread": 0, "online": True, "muted": True, "show_me": False},
+                                {"id": "f2", "name": "Vega", "unread": 1}],
+                    "groups": [], "blocked": [{"id": "b1", "name": "Rook", "friend": True}]}
+    c.tick(now=100.0)
+    s = c.status()
+    juno, vega = [x for x in s["channels"] if x["kind"] == "friend"]
+    assert (juno["online"], juno["muted"], juno["hidden"]) == (True, True, True)
+    assert (vega["online"], vega["muted"], vega["hidden"]) == (False, False, False)     # an older 7Net sends none of them
+    assert s["blocked"] == [{"id": "b1", "name": "Rook", "friend": True}]
+
+
+def test_the_friend_menu_sends_the_choice_and_reads_the_list_again():
+    c, fake, rings = make()
+    c.tick(now=100.0)
+    assert c.friend_set("f1", "mute") == {"ok": True}
+    assert c.friend_set("f1", "hide") == {"ok": True}
+    assert c.friend_set("f1", "unblock") == {"ok": True}
+    assert fake.patched == [("f1", {"muted": True}), ("f1", {"show_me": False}), ("f1", {"block": False})]
+    assert c.friend_set("f1", "dance") == {"error": "Unknown choice."} and len(fake.patched) == 3
+
+
+def test_blocking_the_friend_whose_chat_is_open_closes_it():
+    c, fake, rings = make()
+    c.tick(now=100.0)
+    c.open_chat("friend:f1")
+    fake.friends = {"friends": [], "groups": fake.friends["groups"], "blocked": [{"id": "f1", "name": "Juno", "friend": True}]}
+    assert c.friend_set("f1", "block") == {"ok": True}
+    s = c.status()
+    assert s["open"] is None and [b["id"] for b in s["blocked"]] == ["f1"]
+
+
+def test_an_older_7net_refuses_the_friend_menu_with_a_plain_sentence():
+    c, fake, rings = make()
+    c.tick(now=100.0)
+    fake.patch_error = api.ApiError(401, "Sign in")
+    assert c.friend_set("f1", "mute") == {"error": "7Net cannot do that from here yet."}

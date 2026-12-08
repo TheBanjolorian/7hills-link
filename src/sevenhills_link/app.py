@@ -257,6 +257,11 @@ class JsApi:
         r = self._core.chats.send(str(text or ""))
         return {**self.status(), "chat_result": r}
 
+    def chat_friend(self, friend_id, action):
+        """The menu on a friend in the Chat tab: mute, unmute, hide, show, block, unblock."""
+        r = self._core.chats.friend_set(str(friend_id or ""), str(action or ""))
+        return {**self.status(), "chat_result": r}
+
     def open_share(self, share_id):
         """A shared spot or waypoint from a chat: opens 7Net's map with it in the browser."""
         sid = str(share_id or "")
