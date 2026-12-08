@@ -117,6 +117,8 @@ def sample(frame: dict | None) -> dict | None:
         "role": _tail(st.get("crew_role")) or None,
         "hp": _ratio(vit.get("health")),
         "o2": _ratio(vit.get("oxygen")),
+        # Pressure where the member is, in atm: aboard that is the cabin, so a breach shows as a drop.
+        "pr": _r(_num(vit.get("pressure")), 2),
         "rad": _r(_num(env.get("ambient_radiation_rate")), 3),
         "veh": None, "cls": None,
     }
