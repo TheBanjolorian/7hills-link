@@ -160,7 +160,11 @@
   .crow:hover, .crow:focus-visible { background: #1A1A1A; }
   .crow .csub { font-size: 11px; color: #888; white-space: nowrap; }
   .cbadge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--gold); color: #0D0D0D; font: 700 11px Barlow, sans-serif; display: inline-flex; align-items: center; justify-content: center; }
-  .cmsgs { display: flex; flex-direction: column; gap: 8px; height: 300px; overflow-y: auto; padding: 4px 2px; }
+  .cgrid { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  .crow.on { background: rgba(240,180,67,.12); }
+  .cshare { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid rgba(240,180,67,.5); border-radius: 10px; background: rgba(240,180,67,.1); color: var(--text); font: 13.5px Barlow, sans-serif; text-align: left; cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cshare b { color: var(--gold); font-weight: 600; white-space: nowrap; }
+  .cmsgs { display: flex; flex-direction: column; gap: 8px; height: min(52vh, 460px); min-height: 220px; overflow-y: auto; padding: 4px 2px; }
   .cmsg { max-width: 84%; display: flex; flex-direction: column; gap: 1px; align-self: flex-start; }
   .cmsg.mine { align-self: flex-end; align-items: flex-end; }
   .cmsg .cwho { font-size: 11px; color: #8C8C8C; }
@@ -195,7 +199,8 @@
     <span class="name">7Hills Link</span><span class="dim" style="font-size:12px" id="ver"></span>
     <nav class="tabs" aria-label="Views" id="tabs">
       <button type="button" id="tabHome" class="on" aria-current="page" onclick="showView('home')">Home</button>
-      <button type="button" id="tabVoice" onclick="showView('voice')">Voice<span class="tdot hidden" id="vTabDot"></span><span class="cbadge hidden" id="cTabBadge" style="margin-left:6px"></span></button>
+      <button type="button" id="tabVoice" onclick="showView('voice')">Voice<span class="tdot hidden" id="vTabDot"></span></button>
+      <button type="button" id="tabChat" onclick="showView('chat')">Chat<span class="cbadge hidden" id="cTabBadge" style="margin-left:6px"></span></button>
     </nav>
     <span class="grow"></span>
     <button class="ghost" onclick="api('open_dashboard')">Dashboard ↗</button>
@@ -369,6 +374,34 @@
     </div>
   </div>
 
+  <div class="view hidden" id="chatView">
+    <div class="page">
+      <div class="cgrid">
+        <aside class="card ppanel" aria-labelledby="cListH" style="flex:0 1 260px;min-width:220px">
+          <div class="row" style="gap:8px">
+            <h1 class="display" id="cListH" style="font-size:20px;flex:1">Chats</h1>
+            <span class="mute" style="font-size:12px">Tone</span>
+            <button class="switch" id="cTone" onclick="call('set_pref', 'chat_tone', !(S.chats && S.chats.notify))" aria-label="A tone on a new message"><span></span></button>
+          </div>
+          <div id="cList" class="plist" style="max-height:none"></div>
+          <div class="err" id="cListErr" style="margin:0"></div>
+        </aside>
+        <section class="card ppanel" aria-labelledby="cH" style="flex:1 1 420px;min-width:0">
+          <h2 class="display" id="cH" style="font-size:18px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Pick a chat</h2>
+          <div class="mute" id="cHint" style="font-size:12.5px">Your party, your ship, your event squad, your groups and your friends on 7Net. The same chats as Comms on the phone and the Crew tab on Edge.</div>
+          <div id="cChat" class="hidden">
+            <div class="cmsgs" id="cMsgs" role="log" aria-label="Messages"></div>
+            <form class="row" style="gap:6px;margin-top:8px" onsubmit="chatSend(event)">
+              <input id="cText" maxlength="2000" autocomplete="off" aria-label="Message" placeholder="Message" style="flex:1;min-width:0">
+              <button type="submit" class="btn small" id="cSendBtn">Send</button>
+            </form>
+          </div>
+          <div class="err" id="cErr" style="margin:0"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
   <div class="view hidden" id="voiceView">
     <div class="page">
       <div class="vgrid">
@@ -387,23 +420,6 @@
         </section>
 
         <div class="vside">
-        <aside class="card ppanel" aria-labelledby="cH" id="chatCard">
-          <div class="row" style="gap:8px">
-            <button type="button" class="btn outline small grey hidden" id="cBack" onclick="chatClose()" aria-label="Back to the chats">←</button>
-            <h2 class="display" id="cH" style="font-size:18px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Chats</h2>
-            <span class="mute" style="font-size:12px" id="cToneL">Tone</span>
-            <button class="switch" id="cTone" onclick="call('set_pref', 'chat_tone', !(S.chats && S.chats.notify))" aria-label="A tone on a new message"><span></span></button>
-          </div>
-          <div id="cList" class="plist" style="max-height:220px"></div>
-          <div id="cChat" class="hidden">
-            <div class="cmsgs" id="cMsgs" role="log" aria-label="Messages"></div>
-            <form class="row" style="gap:6px;margin-top:8px" onsubmit="chatSend(event)">
-              <input id="cText" maxlength="2000" autocomplete="off" aria-label="Message" placeholder="Message" style="flex:1;min-width:0">
-              <button type="submit" class="btn small" id="cSendBtn">Send</button>
-            </form>
-          </div>
-          <div class="err" id="cErr" style="margin:0"></div>
-        </aside>
         <aside class="card ppanel" aria-labelledby="vPeopleH">
           <div class="row" style="gap:8px">
             <h2 class="display" id="vPeopleH" style="font-size:18px;flex:1">People</h2>
@@ -554,8 +570,8 @@
     VIEW = v
     if (!$('installView').classList.contains('hidden')) return
     show('settingsView', false); $('gearBtn').classList.remove('on')
-    show('mainView', v === 'home'); show('voiceView', v === 'voice')
-    for (const [id, key] of [['tabHome', 'home'], ['tabVoice', 'voice']]) {
+    show('mainView', v === 'home'); show('voiceView', v === 'voice'); show('chatView', v === 'chat')
+    for (const [id, key] of [['tabHome', 'home'], ['tabVoice', 'voice'], ['tabChat', 'chat']]) {
       $(id).classList.toggle('on', v === key)
       if (v === key) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current')
     }
@@ -626,7 +642,7 @@
     const open = typeof section === 'string' || $('settingsView').classList.contains('hidden')
     if (!open) { showView(VIEW); return }
     closeInfo()
-    show('settingsView', true); show('mainView', false); show('voiceView', false)
+    show('settingsView', true); show('mainView', false); show('voiceView', false); show('chatView', false)
     $('gearBtn').classList.add('on')
     $('gearBtn').blur(); $('settingsView').focus({ preventScroll: true })
     if (typeof section === 'string') $(section).scrollIntoView({ block: 'start' })
@@ -1004,42 +1020,41 @@
     $('cTabBadge').setAttribute('aria-label', unread + ' unread messages')
     setSwitch('cTone', c.notify !== false)
     const open = c.open
-    show('cBack', !!open); show('cChat', !!open); show('cList', !open); show('cTone', !open); show('cToneL', !open)
-    $('cH').textContent = open ? open.label : 'Chats'
-    if (!open) {
-      cOpenKey = null; cMsgsDrawn = ''
-      const sig = JSON.stringify(c.channels)
-      if (sig !== cListDrawn) {
-        cListDrawn = sig
-        $('cList').innerHTML = c.channels.length ? c.channels.map(ch =>
-          '<button type="button" class="crow" data-chat="' + esc(ch.key) + '"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(ch.label) +
-          '</span><span class="csub">' + esc(ch.sub) + '</span>' + (ch.unread ? '<span class="cbadge" aria-label="' + ch.unread + ' unread">' + (ch.unread > 99 ? '99+' : ch.unread) + '</span>' : '') + '</button>').join('')
-          : '<div class="mute" style="font-size:12px;padding:4px 2px">No chats yet. A party, a ship with others aboard, an event squad, a group or a friend on 7Net gives you one.</div>'
-      }
-      $('cErr').textContent = c.error || ''
-      return
+    const listSig = JSON.stringify([c.channels, open && open.key])
+    if (listSig !== cListDrawn) {
+      cListDrawn = listSig
+      $('cList').innerHTML = c.channels.length ? c.channels.map(ch =>
+        '<button type="button" class="crow' + (open && open.key === ch.key ? ' on' : '') + '" data-chat="' + esc(ch.key) + '"' + (open && open.key === ch.key ? ' aria-current="true"' : '') +
+        '><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(ch.label) +
+        '</span><span class="csub">' + esc(ch.sub) + '</span>' + (ch.unread ? '<span class="cbadge" aria-label="' + ch.unread + ' unread">' + (ch.unread > 99 ? '99+' : ch.unread) + '</span>' : '') + '</button>').join('')
+        : '<div class="mute" style="font-size:12px;padding:4px 2px">No chats yet. A party, a ship with others aboard, an event squad, a group or a friend on 7Net gives you one.</div>'
     }
-    cListDrawn = ''
+    $('cListErr').textContent = c.error || ''
+    show('cChat', !!open); show('cHint', !open)
+    $('cH').textContent = open ? open.label : 'Pick a chat'
+    if (!open) { cOpenKey = null; cMsgsDrawn = ''; $('cErr').textContent = ''; return }
     const sig = JSON.stringify([open.key, c.messages, c.loading])
     if (sig !== cMsgsDrawn) {
       cMsgsDrawn = sig
       const box = $('cMsgs'), atEnd = cOpenKey !== open.key || box.scrollHeight - box.scrollTop - box.clientHeight < 40
       box.innerHTML = c.loading && !c.messages.length ? '<div class="mute" style="font-size:12px;align-self:center">Loading…</div>'
-        : c.messages.length ? c.messages.map(m => '<div class="cmsg' + (m.mine ? ' mine' : '') + '"><span class="cwho">' + esc(m.mine ? 'You' : m.from) + ' · ' + hhmm(m.at) +
-          '</span><span class="cbody">' + esc(m.body) + '</span></div>').join('')
+        : c.messages.length ? c.messages.map(m => '<div class="cmsg' + (m.mine ? ' mine' : '') + '"><span class="cwho">' + esc(m.mine ? 'You' : m.from) + ' · ' + hhmm(m.at) + '</span>' +
+          // A shared spot or waypoint: a click opens 7Net's map with it in the browser.
+          (m.share ? '<button type="button" class="cshare" data-share="' + esc(m.share) + '" title="Opens the map on 7Net in your browser"><span>' + esc(m.body) + '</span><b>Open ↗</b></button>'
+            : '<span class="cbody">' + esc(m.body) + '</span>') + '</div>').join('')
         : '<div class="mute" style="font-size:12px;align-self:center">No messages yet</div>'
       if (atEnd) box.scrollTop = box.scrollHeight
-      if (cOpenKey !== open.key) { cOpenKey = open.key; $('cText').value = ''; $('cText').focus() }
+      if (cOpenKey !== open.key) { cOpenKey = open.key; $('cText').value = ''; if (VIEW === 'chat') $('cText').focus() }
     }
     $('cErr').textContent = c.send_error || ''
   }
+  $('cMsgs').addEventListener('click', e => { const b = e.target.closest('[data-share]'); if (b) api('open_share', b.dataset.share) })
   $('cList').addEventListener('click', async e => {
     const b = e.target.closest('[data-chat]')
     if (!b) return
     const s = await api('chat_open', b.dataset.chat)
     if (s) { render(s); if (s.chat_result && s.chat_result.error) $('cErr').textContent = s.chat_result.error }
   })
-  function chatClose() { call('chat_close') }
   async function chatSend(e) {
     e.preventDefault()
     const text = $('cText').value.trim()

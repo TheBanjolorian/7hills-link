@@ -38,6 +38,7 @@ jobs:
         run: >
           pyinstaller --noconfirm --clean --onefile --windowed
           --name 7HillsLink
+          --icon assets/7hillslink.ico
           --paths src
           --add-data "src/sevenhills_link/ui;sevenhills_link/ui"
           --add-data "src/sevenhills_link/data;sevenhills_link/data"
