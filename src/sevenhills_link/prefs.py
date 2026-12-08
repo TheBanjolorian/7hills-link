@@ -10,7 +10,11 @@ from .paths import data_dir
 DEFAULTS = {
     "start_with_windows": True,   # opens minimized in the tray, no music
     "tray": True,                 # minimize and close hide the window to the tray
-    "play_on_start": True,        # play the music when the window opens (not on autostart)
+    # Play the music when the window opens (not on autostart). Off since 0.21.0: the music starts
+    # when the member presses Play. 0.21.0 also switched it off once for everyone who had it on
+    # ("music_off_021" remembers that it did), so turning it on again afterwards sticks.
+    "play_on_start": False,
+    "music_off_021": False,
     "install_declined": False,    # "Run without installing" was pressed: do not offer to install again
     # Send the exact position on a planet or moon with the place (position.py). On unless the
     # member turns it off on the main view. (0.8.0 and 0.8.1 had "share_position", off by default.)
@@ -48,6 +52,13 @@ class Prefs:
         except (OSError, ValueError):
             stored = {}
         self.values = {k: bool(stored.get(k, v)) for k, v in DEFAULTS.items()}
+        if not self.values["music_off_021"]:
+            self.values["play_on_start"] = False
+            self.values["music_off_021"] = True
+            try:
+                self.path.write_text(json.dumps(self.values), encoding="utf-8")
+            except OSError:
+                pass
 
     def get(self, key: str) -> bool:
         return self.values[key]

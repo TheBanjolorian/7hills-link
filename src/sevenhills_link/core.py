@@ -283,9 +283,15 @@ class Core:
         # Chats and Dispatch asks (chat.py, 0.20.0): shown on the Voice tab and on Home.
         self.chats = chat.Chats(token=lambda: self.token, on_new=lambda: self._tone("chat", 40))
         self.chats.set_notify(self.prefs.get("chat_tone"))
-        self.dispatch = chat.Dispatch(token=lambda: self.token, on_ask=lambda: self._tone("dispatch", voice.CUT_IN))
+        self.dispatch = chat.Dispatch(token=lambda: self.token, on_ask=self._dispatch_asked)
         self.chats.start()
         self.dispatch.start()
+
+    def _dispatch_asked(self) -> None:
+        """Org Command asks for help: the tone, then "Dispatch request" when 7Net has published it
+        and the member has callouts on (0.21.0)."""
+        self._tone("dispatch", voice.CUT_IN)
+        self.callouts.say_key("dispatch_request", voice.CUT_IN - 1)
 
     def _tone(self, name: str, priority: int) -> None:
         """A short tone of the client's own (tones.py), through the callout player."""

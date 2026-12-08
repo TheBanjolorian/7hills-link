@@ -195,3 +195,23 @@ def test_own_talk_sound_is_double_blip_in_single_blip_out():
     assert abs(int(np.abs(on).max()) - int(32767 * ve.CLICK_GAIN)) <= 1
     gap = on[int(ve.RATE * 0.035):int(ve.RATE * 0.065)]
     assert not gap.any()
+
+
+def test_say_key_says_a_published_callout_outside_the_telemetry_rules(tmp_path, monkeypatch):
+    """The Dispatch request (0.21.0): said when 7Net published it and the member has it on."""
+    net, player, c = make(tmp_path, monkeypatch)
+    net.sounds["dispatch_request"] = wav(freq=800)
+    net.listed.append("dispatch_request")
+    net.FAMILY = {**net.FAMILY, "dispatch_request": "missile"}       # any family that is on by default
+    c.sync(force=True)
+    assert c.say_key("dispatch_request") is False                   # callouts are off
+    c.set(on=True)
+    assert c.say_key("dispatch_request", 89) is True
+    assert player.said[-1] == ("dispatch_request.wav", 89)
+    assert c.say_key("not_published") is False
+    c.set(family="missile", family_on=False)
+    assert c.say_key("dispatch_request") is False
+    # A key the telemetry rules do not know leaves them working.
+    c.set(family="missile", family_on=True)
+    c.feed(CALM, [], 2.0)
+    assert c.feed(MISSILE, [], 2.2) == ["missile"]

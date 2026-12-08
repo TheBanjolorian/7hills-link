@@ -122,16 +122,16 @@ def test_sound_and_prefs_survive_restart(tmp_path, monkeypatch):
     c = core_mod.Core()
     assert c.status()["sound"] == {"muted": False, "volume": 0.1, "repeat": False, "stopped": False}
     c.set_sound(stopped=True)
-    assert c.status()["prefs"] == {"start_with_windows": True, "tray": True, "play_on_start": True, "install_declined": False,
+    assert c.status()["prefs"] == {"start_with_windows": True, "tray": True, "play_on_start": False, "music_off_021": True, "install_declined": False,   # the music waits for Play (0.21.0)
                                   "exact_position": True, "chat_tone": True, "blueprints": False,      # the exact position is on until the member turns it off; blueprints are off until turned on
                                   "deck_feed": True, "ship_actions": False,         # the Stream Deck feed is on (this PC only); ship actions off until turned on
                                   "blackbox": True, "gamelog": True, "edge_window": False}   # the black box is on; the Edge window only once asked
-    c.prefs.set("play_on_start", False)
+    c.prefs.set("play_on_start", True)                # switched on again after 0.21.0: it sticks
     c.prefs.set("start_with_windows", False)          # no registry outside the packaged exe
     c.set_sound(muted=True, volume=1.7)
     c2 = core_mod.Core()
     assert c2.sound_muted and c2.sound_volume == 1.0 and c2.sound_stopped
-    assert c2.prefs.as_dict() == {"start_with_windows": False, "tray": True, "play_on_start": False, "install_declined": False,
+    assert c2.prefs.as_dict() == {"start_with_windows": False, "tray": True, "play_on_start": True, "music_off_021": True, "install_declined": False,
                                   "exact_position": True, "chat_tone": True, "blueprints": False, "deck_feed": True, "ship_actions": False, "blackbox": True, "gamelog": True,
                                   "edge_window": False}
 
@@ -465,3 +465,18 @@ def test_stop_ends_the_loop_without_a_last_round(tmp_path, monkeypatch):
     c.stop(); t.join(2)
     assert not t.is_alive()
     assert rounds and rounds[1:] and not any(rounds[1:])      # after the forced first call, never once stopped
+
+
+def test_0_21_switches_the_music_off_once_for_those_who_had_it_on(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    import json
+    from sevenhills_link import prefs
+    from sevenhills_link.paths import data_dir
+    (data_dir() / "app.json").write_text(json.dumps({"play_on_start": True, "tray": False}), encoding="utf-8")   # from 0.20
+    p = prefs.Prefs()
+    assert p.get("play_on_start") is False and p.get("music_off_021") is True and p.get("tray") is False
+    assert json.loads((data_dir() / "app.json").read_text(encoding="utf-8"))["play_on_start"] is False
+    p.set("play_on_start", True)
+    assert prefs.Prefs().get("play_on_start") is True          # not switched off a second time
+

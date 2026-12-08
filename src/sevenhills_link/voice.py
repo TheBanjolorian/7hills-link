@@ -325,6 +325,17 @@ class Callouts:
                     self.last_said = (key, now)
             return [k for k, _ in said]
 
+    def say_key(self, key: str, priority: int = CUT_IN) -> bool:
+        """Say one published callout now, outside the telemetry rules (the Dispatch request, 0.21.0).
+        False when callouts are off, its family is off, or 7Net has not published it."""
+        with self._lock:
+            c = next((c for c in self.published if c.get("key") == key), None)
+            if not (self.on and c and key in self._seconds and self.family_on(str(c.get("family")))):
+                return False
+            self.player.say(self._play_file(key), self._seconds[key], priority)
+            self.last_said = (key, time.time())
+            return True
+
     def test(self) -> bool:
         """Say something now, at the member's volume: any published callout, a voice if there is one."""
         with self._lock:

@@ -136,7 +136,10 @@ class Chats:
         try:
             j = self._api.chat_messages(token, cur["kind"], cur["id"])
             msgs = [{"id": m.get("id"), "mine": bool(m.get("mine")), "from": m.get("from") or ("You" if m.get("mine") else cur["label"]),
-                     "body": str(m.get("body") or ""), "at": m.get("at")} for m in j.get("messages") or []]
+                     "body": str(m.get("body") or ""), "at": m.get("at"),
+                     # A shared spot or waypoint (7Net migration 205): the window opens it in the browser.
+                     "share": str(m["share"]["id"]) if isinstance(m.get("share"), dict) and m["share"].get("id") else None}
+                    for m in j.get("messages") or []]
             err = None
         except api.ApiError as e:
             msgs, err = None, e.message

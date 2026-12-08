@@ -131,3 +131,16 @@ def test_tones_are_short_wav_files(tmp_path):
             assert w.getnchannels() == 1 and w.getsampwidth() == 2 and w.getframerate() == tones.RATE
             assert abs(w.getnframes() / w.getframerate() - seconds) < 0.01
         assert 0.1 < seconds < 1.0
+
+
+def test_a_shared_waypoint_comes_through_as_a_share():
+    c, fake, rings = make()
+    sid = "11111111-2222-4333-8444-555555555555"
+    fake.msgs = [{"id": "m2", "mine": False, "from": "Kestrel", "body": "Shared a waypoint: Kudre Ore", "at": "2026-12-08T22:00:00Z", "share": {"id": sid}},
+                 {"id": "m3", "mine": True, "body": "On my way", "at": "2026-12-08T22:01:00Z"}]
+    c.tick(now=100.0)
+    c.open_chat("party:p1")
+    c.tick(now=101.0)
+    msgs = c.status()["messages"]
+    assert msgs[0]["share"] == sid and msgs[1]["share"] is None
+

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import threading
+import re
 import webbrowser
 
 from . import install as installer
@@ -255,6 +256,12 @@ class JsApi:
     def chat_send(self, text):
         r = self._core.chats.send(str(text or ""))
         return {**self.status(), "chat_result": r}
+
+    def open_share(self, share_id):
+        """A shared spot or waypoint from a chat: opens 7Net's map with it in the browser."""
+        sid = str(share_id or "")
+        if re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", sid):
+            webbrowser.open(SITE + "/live?share=" + sid)
 
     def dispatch_answer(self, sos_id, answer):
         r = self._core.dispatch.answer(str(sos_id), str(answer))
