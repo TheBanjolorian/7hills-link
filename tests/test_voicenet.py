@@ -611,3 +611,27 @@ def test_a_send_key_lights_when_its_person_talks_to_you(tmp_path, monkeypatch):
     d = v.deck_payload()
     assert next(n for n in d["nets"] if n["type"] == "send")["talking"] == ["Vexa"]
     assert {"name": "Vexa", "net": "direct", "label": "Direct", "type": "direct", "color": None, "from": VEXA} in d["talkers"]
+
+
+def test_sealed_identities_in_org_get_their_names_from_7net(tmp_path, monkeypatch):
+    """Org and the squadron nets carry no names (0.20.0): 7Net is asked who talks."""
+    v = make(tmp_path, monkeypatch)[0]
+    asked = []
+
+    def who(token, net, ids):
+        asked.append((net, list(ids)))
+        return {"who": {"m_abc": {"id": VEXA, "name": "Vexa"}}}
+
+    monkeypatch.setattr(voicenet.api, "voice_who", who)
+    monkeypatch.setattr(voicenet.threading, "Thread", lambda target, args=(), **kw: type("T", (), {"start": lambda self: target(*args)})())
+    v._on_engine({"op": "state", "nets": {"org": {"state": "connected", "talking": ["Member"], "talking_ids": {"m_abc": "Member", "m_zzz": "Member"}}}})
+    assert asked == [("org", ["m_abc", "m_zzz"])]
+    st = v.engine["nets"]["org"]
+    assert st["talking_ids"] == {"m_abc": "Vexa", "m_zzz": "Someone"} and st["talking"] == ["Someone", "Vexa"]
+    # Known names are not asked for again; the unknown one not within 3 seconds.
+    v._on_engine({"op": "state", "nets": {"org": {"state": "connected", "talking": ["Member"], "talking_ids": {"m_abc": "Member", "m_zzz": "Member"}}}})
+    assert len(asked) == 1
+    # Plain identities (party, ship, Direct) keep the names the room gave.
+    v._on_engine({"op": "state", "nets": {"party:p": {"state": "connected", "talking": ["Kestrel"], "talking_ids": {VEXA: "Kestrel"}}}})
+    assert v.engine["nets"]["party:p"]["talking"] == ["Kestrel"] and len(asked) == 1
+

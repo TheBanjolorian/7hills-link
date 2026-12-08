@@ -155,6 +155,19 @@
   .ppanel { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
   .ppanel input { background: #141414; color: var(--text); border: 1px solid #2A2A2A; border-radius: 6px; padding: 7px 10px; font: 13px Barlow, sans-serif; }
   .plist { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-y: auto; }
+  /* Chats (0.20.0): the list of chats, then one chat, in a card above People. */
+  .crow { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: 13px Barlow, sans-serif; text-align: left; cursor: pointer; }
+  .crow:hover, .crow:focus-visible { background: #1A1A1A; }
+  .crow .csub { font-size: 11px; color: #888; white-space: nowrap; }
+  .cbadge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--gold); color: #0D0D0D; font: 700 11px Barlow, sans-serif; display: inline-flex; align-items: center; justify-content: center; }
+  .cmsgs { display: flex; flex-direction: column; gap: 8px; height: 300px; overflow-y: auto; padding: 4px 2px; }
+  .cmsg { max-width: 84%; display: flex; flex-direction: column; gap: 1px; align-self: flex-start; }
+  .cmsg.mine { align-self: flex-end; align-items: flex-end; }
+  .cmsg .cwho { font-size: 11px; color: #8C8C8C; }
+  .cmsg .cbody { padding: 6px 10px; border-radius: 4px 12px 12px 12px; background: #1C1C1C; font-size: 13.5px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cmsg.mine .cbody { border-radius: 12px 4px 12px 12px; background: #3A2E12; }
+  .dask { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .dask + .dask { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(239,159,39,.25); }
   .prow { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; font-size: 13px; cursor: pointer; }
   .prow:hover { background: #161616; }
   .prow.on { background: rgba(240,180,67,.1); }
@@ -182,7 +195,7 @@
     <span class="name">7Hills Link</span><span class="dim" style="font-size:12px" id="ver"></span>
     <nav class="tabs" aria-label="Views" id="tabs">
       <button type="button" id="tabHome" class="on" aria-current="page" onclick="showView('home')">Home</button>
-      <button type="button" id="tabVoice" onclick="showView('voice')">Voice<span class="tdot hidden" id="vTabDot"></span></button>
+      <button type="button" id="tabVoice" onclick="showView('voice')">Voice<span class="tdot hidden" id="vTabDot"></span><span class="cbadge hidden" id="cTabBadge" style="margin-left:6px"></span></button>
     </nav>
     <span class="grow"></span>
     <button class="ghost" onclick="api('open_dashboard')">Dashboard ↗</button>
@@ -210,6 +223,8 @@
     <div class="notice gold hidden" id="updCard" style="margin:0">
       <div class="row"><div class="grow"><div id="updTitle"></div><div class="dim" style="font-size:12px" id="updText"></div></div><button class="btn small" id="updBtn" onclick="updAction()"></button></div>
     </div>
+
+    <section class="notice gold hidden" id="dispCard" aria-label="Org Command asks you to help" aria-live="polite" style="margin:0"></section>
 
     <section class="card" aria-label="Status" style="padding:14px 16px">
       <div class="row" style="gap:16px;flex-wrap:wrap">
@@ -372,6 +387,23 @@
         </section>
 
         <div class="vside">
+        <aside class="card ppanel" aria-labelledby="cH" id="chatCard">
+          <div class="row" style="gap:8px">
+            <button type="button" class="btn outline small grey hidden" id="cBack" onclick="chatClose()" aria-label="Back to the chats">←</button>
+            <h2 class="display" id="cH" style="font-size:18px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Chats</h2>
+            <span class="mute" style="font-size:12px" id="cToneL">Tone</span>
+            <button class="switch" id="cTone" onclick="call('set_pref', 'chat_tone', !(S.chats && S.chats.notify))" aria-label="A tone on a new message"><span></span></button>
+          </div>
+          <div id="cList" class="plist" style="max-height:220px"></div>
+          <div id="cChat" class="hidden">
+            <div class="cmsgs" id="cMsgs" role="log" aria-label="Messages"></div>
+            <form class="row" style="gap:6px;margin-top:8px" onsubmit="chatSend(event)">
+              <input id="cText" maxlength="2000" autocomplete="off" aria-label="Message" placeholder="Message" style="flex:1;min-width:0">
+              <button type="submit" class="btn small" id="cSendBtn">Send</button>
+            </form>
+          </div>
+          <div class="err" id="cErr" style="margin:0"></div>
+        </aside>
         <aside class="card ppanel" aria-labelledby="vPeopleH">
           <div class="row" style="gap:8px">
             <h2 class="display" id="vPeopleH" style="font-size:18px;flex:1">People</h2>
@@ -961,6 +993,94 @@
         '<button type="button" role="radio" data-act="pan" data-pan="' + k + '" class="' + ((n.pan || 'both') === k ? 'on' : '') + '" aria-checked="' + ((n.pan || 'both') === k) + '" title="' + l + '"' + (n.on ? '' : ' disabled') + '>' + t + '</button>').join('') + '</span>' +
       (n.optional ? '<button class="switch' + (n.on ? ' on' : '') + '" data-act="toggle" aria-label="' + esc(n.label) + ' net ' + (n.on ? 'on' : 'off') + '"><span></span></button>' : '<span></span>') + '</div>'
   }
+  // ------------------------------------------------------------ chats and Dispatch asks (chat.py)
+  let cListDrawn = '', cMsgsDrawn = '', cOpenKey = null, dDrawn = ''
+  const hhmm = iso => { const d = new Date(iso); return isNaN(d) ? '' : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') }
+  function paintChats(s) {
+    const c = s.chats || { channels: [], messages: [] }
+    const unread = c.unread || 0
+    show('cTabBadge', unread > 0)
+    $('cTabBadge').textContent = unread > 99 ? '99+' : String(unread)
+    $('cTabBadge').setAttribute('aria-label', unread + ' unread messages')
+    setSwitch('cTone', c.notify !== false)
+    const open = c.open
+    show('cBack', !!open); show('cChat', !!open); show('cList', !open); show('cTone', !open); show('cToneL', !open)
+    $('cH').textContent = open ? open.label : 'Chats'
+    if (!open) {
+      cOpenKey = null; cMsgsDrawn = ''
+      const sig = JSON.stringify(c.channels)
+      if (sig !== cListDrawn) {
+        cListDrawn = sig
+        $('cList').innerHTML = c.channels.length ? c.channels.map(ch =>
+          '<button type="button" class="crow" data-chat="' + esc(ch.key) + '"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(ch.label) +
+          '</span><span class="csub">' + esc(ch.sub) + '</span>' + (ch.unread ? '<span class="cbadge" aria-label="' + ch.unread + ' unread">' + (ch.unread > 99 ? '99+' : ch.unread) + '</span>' : '') + '</button>').join('')
+          : '<div class="mute" style="font-size:12px;padding:4px 2px">No chats yet. A party, a ship with others aboard, an event squad, a group or a friend on 7Net gives you one.</div>'
+      }
+      $('cErr').textContent = c.error || ''
+      return
+    }
+    cListDrawn = ''
+    const sig = JSON.stringify([open.key, c.messages, c.loading])
+    if (sig !== cMsgsDrawn) {
+      cMsgsDrawn = sig
+      const box = $('cMsgs'), atEnd = cOpenKey !== open.key || box.scrollHeight - box.scrollTop - box.clientHeight < 40
+      box.innerHTML = c.loading && !c.messages.length ? '<div class="mute" style="font-size:12px;align-self:center">Loading…</div>'
+        : c.messages.length ? c.messages.map(m => '<div class="cmsg' + (m.mine ? ' mine' : '') + '"><span class="cwho">' + esc(m.mine ? 'You' : m.from) + ' · ' + hhmm(m.at) +
+          '</span><span class="cbody">' + esc(m.body) + '</span></div>').join('')
+        : '<div class="mute" style="font-size:12px;align-self:center">No messages yet</div>'
+      if (atEnd) box.scrollTop = box.scrollHeight
+      if (cOpenKey !== open.key) { cOpenKey = open.key; $('cText').value = ''; $('cText').focus() }
+    }
+    $('cErr').textContent = c.send_error || ''
+  }
+  $('cList').addEventListener('click', async e => {
+    const b = e.target.closest('[data-chat]')
+    if (!b) return
+    const s = await api('chat_open', b.dataset.chat)
+    if (s) { render(s); if (s.chat_result && s.chat_result.error) $('cErr').textContent = s.chat_result.error }
+  })
+  function chatClose() { call('chat_close') }
+  async function chatSend(e) {
+    e.preventDefault()
+    const text = $('cText').value.trim()
+    if (!text) return
+    $('cSendBtn').disabled = true
+    const s = await api('chat_send', text)
+    $('cSendBtn').disabled = false
+    if (!s) return
+    if (!(s.chat_result && s.chat_result.error)) $('cText').value = ''
+    render(s)
+    $('cText').focus()
+  }
+  // Org Command asks you to help (7Net Dispatch): a prompt on Home, answered here.
+  function paintDispatch(s) {
+    const asks = ((s.dispatch || {}).asks || [])
+    const sig = JSON.stringify(asks)
+    show('dispCard', asks.length > 0)
+    if (sig === dDrawn) return
+    dDrawn = sig
+    $('dispCard').innerHTML = asks.map(a => {
+      const what = [a.needs && a.needs.length ? a.needs.join(' · ') : '', a.where].filter(Boolean).join(' · ')
+      const said = a.status === 'coming' ? 'You said you are coming.' : a.status === 'cant' ? 'You said you can\u2019t.' : ''
+      const btns = a.status === 'coming' ? '<button type="button" class="btn outline small grey" data-sos="' + esc(a.sos_id) + '" data-answer="cant">Can\u2019t after all</button>'
+        : a.status === 'cant' ? '<button type="button" class="btn outline small" data-sos="' + esc(a.sos_id) + '" data-answer="coming">I can come after all</button>'
+        : '<button type="button" class="btn small" data-sos="' + esc(a.sos_id) + '" data-answer="coming">Coming</button><button type="button" class="btn outline small grey" data-sos="' + esc(a.sos_id) + '" data-answer="cant">Can\u2019t</button>'
+      return '<div class="dask"><div class="grow" style="min-width:220px"><div><b>Org Command asks you to help</b> · ' + esc(a.level) + ' · ' + esc(a.name) + '</div>' +
+        '<div class="dim" style="font-size:12px">' + esc(what) + (said ? (what ? ' · ' : '') + said : '') + '</div></div>' + btns + '</div>'
+    }).join('') + '<div class="err" id="dispErr" style="margin:6px 0 0"></div>'
+  }
+  $('dispCard').addEventListener('click', async e => {
+    const b = e.target.closest('[data-sos]')
+    if (!b) return
+    b.disabled = true
+    const s = await api('dispatch_answer', b.dataset.sos, b.dataset.answer)
+    if (!s) return
+    const err = s.dispatch_result && s.dispatch_result.error
+    dDrawn = ''
+    render(s)
+    if (err && $('dispErr')) $('dispErr').textContent = err
+  })
+
   let vDrawn = '', vDevDrawn = ''
   function paintVoice(s, force) {
     const v = s.voice || {}, nets = v.nets || []
@@ -1249,6 +1369,8 @@
     paintEdge(s)
     paintCallouts(s)
     paintVoice(s)
+    paintChats(s)
+    paintDispatch(s)
     paintAccess(s)
     const pr = s.prefs || {}
     setSwitch('prefStart', pr.start_with_windows); setSwitch('prefTray', pr.tray); setSwitch('prefMusic', pr.play_on_start); setSwitch('prefPos', pr.exact_position)

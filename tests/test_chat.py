@@ -1,0 +1,133 @@
+import wave
+
+from sevenhills_link import api, chat, tones
+
+
+class FakeApi:
+    def __init__(self):
+        self.chats = [{"id": "party:p1", "type": "party", "label": "Party", "sub": "Bunker run", "unread": 0}]
+        self.friends = {"friends": [{"id": "f1", "name": "Juno", "unread": 0}], "groups": [{"id": "g1", "name": "Mining crew", "unread": 0}]}
+        self.msgs = [{"id": "m1", "mine": False, "from": "Kestrel", "body": "Going in", "at": "2026-12-08T21:06:00Z"}]
+        self.sent = []
+        self.asks = []
+        self.answered = []
+        self.friends_error = None
+
+    def get_chats(self, token):
+        return {"chats": self.chats}
+
+    def get_friends(self, token):
+        if self.friends_error:
+            raise self.friends_error
+        return self.friends
+
+    def chat_messages(self, token, kind, chat_id):
+        return {"messages": self.msgs}
+
+    def chat_send(self, token, kind, chat_id, body):
+        self.sent.append((kind, chat_id, body))
+        return {"ok": True}
+
+    def dispatch_asks(self, token):
+        return {"asks": self.asks}
+
+    def dispatch_answer(self, token, sos_id, answer):
+        self.answered.append((sos_id, answer))
+        return {"ok": True}
+
+
+def make(fake=None, token="7hl_x"):
+    fake = fake or FakeApi()
+    rings = []
+    c = chat.Chats(token=lambda: token, on_new=lambda: rings.append(1), calls=fake)
+    return c, fake, rings
+
+
+def test_lists_party_groups_and_friends_with_keys():
+    c, fake, rings = make()
+    c.tick(now=100.0)
+    s = c.status()
+    assert [x["key"] for x in s["channels"]] == ["party:p1", "group:g1", "friend:f1"]
+    assert s["unread"] == 0 and rings == []
+
+
+def test_a_tone_only_when_unread_grows_and_not_on_the_first_look():
+    c, fake, rings = make()
+    fake.chats[0]["unread"] = 2
+    c.tick(now=100.0)
+    assert rings == [] and c.status()["unread"] == 2         # what was unread at start stays quiet
+    c.tick(now=110.0)
+    assert rings == []                                         # not due yet
+    fake.friends["friends"][0]["unread"] = 1
+    c.tick(now=121.0)
+    assert rings == [1]
+    c.set_notify(False)
+    fake.friends["friends"][0]["unread"] = 3
+    c.tick(now=142.0)
+    assert rings == [1]
+
+
+def test_open_reads_sends_and_counts_the_open_chat_as_read():
+    c, fake, rings = make()
+    fake.chats[0]["unread"] = 3
+    c.tick(now=100.0)
+    assert c.open_chat("nope") == {"error": "That chat is not open to you now."}
+    assert c.open_chat("party:p1") == {"ok": True}
+    c.tick(now=101.0)
+    s = c.status()
+    assert s["open"]["key"] == "party:p1" and s["messages"][0]["body"] == "Going in" and s["unread"] == 0
+    assert c.send("   ") == {"error": "Write a message first."}
+    assert c.send(" On my way ") == {"ok": True}
+    assert fake.sent == [("comms", "party:p1", "On my way")]
+    c.open_chat("friend:f1")
+    c.send("hi")
+    assert fake.sent[-1] == ("friend", "f1", "hi")
+    c.open_chat("group:g1")
+    c.send("yo")
+    assert fake.sent[-1] == ("group", "g1", "yo")
+
+
+def test_a_chat_you_left_closes_and_no_friends_for_the_rank_is_not_an_error():
+    c, fake, rings = make()
+    c.tick(now=100.0)
+    c.open_chat("party:p1")
+    fake.chats = []
+    fake.friends_error = api.ApiError(403, "Friends are not open to your rank")
+    c.tick(now=121.0)
+    s = c.status()
+    assert s["open"] is None and s["channels"] == [] and s["error"] is None
+
+
+def test_unlinked_shows_nothing():
+    c, fake, rings = make(token=None)
+    c.tick(now=100.0)
+    assert c.status()["channels"] == []
+
+
+def test_dispatch_rings_once_per_ask_and_again_when_asked_again():
+    fake, rings = FakeApi(), []
+    d = chat.Dispatch(token=lambda: "7hl_x", on_ask=lambda: rings.append(1), calls=fake)
+    d.tick(now=100.0)
+    assert d.status()["asks"] == [] and rings == []
+    fake.asks = [{"id": "a1", "sos_id": "s1", "status": "asked", "ask_count": 1, "name": "Kestrel", "level": "SOS", "needs": ["Medical"], "where": "Daymar"}]
+    d.tick(now=121.0)
+    d.tick(now=142.0)
+    assert rings == [1]
+    fake.asks[0]["ask_count"] = 2
+    d.tick(now=163.0)
+    assert rings == [1, 1]
+    assert d.answer("s1", "maybe") == {"error": "Answer Coming or Can't."}
+    assert d.answer("s1", "coming") == {"ok": True}
+    assert fake.answered == [("s1", "coming")] and d.status()["asks"][0]["status"] == "coming"
+    fake.asks = [{**fake.asks[0], "status": "coming"}]
+    d.tick(now=200.0)
+    assert rings == [1, 1]                                   # an answered ask does not ring
+
+
+def test_tones_are_short_wav_files(tmp_path):
+    for name in ("chat", "dispatch"):
+        path, seconds = tones.tone_file(name, tmp_path)
+        with wave.open(str(path), "rb") as w:
+            assert w.getnchannels() == 1 and w.getsampwidth() == 2 and w.getframerate() == tones.RATE
+            assert abs(w.getnframes() / w.getframerate() - seconds) < 0.01
+        assert 0.1 < seconds < 1.0

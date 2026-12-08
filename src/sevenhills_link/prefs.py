@@ -15,6 +15,8 @@ DEFAULTS = {
     # Send the exact position on a planet or moon with the place (position.py). On unless the
     # member turns it off on the main view. (0.8.0 and 0.8.1 had "share_position", off by default.)
     "exact_position": True,
+    # A short tone when a new chat message comes (chat.py, 0.20.0).
+    "chat_tone": True,
     # Read the blueprints the player receives from LIVE's Game.log and logbackups and add
     # them on 7hills.space/blueprints (blueprints.py). Off until the member turns it on.
     "blueprints": False,
