@@ -569,3 +569,40 @@ def test_a_new_group_shows_at_once_even_when_the_people_list_fails(tmp_path, mon
     g = [b for b in v.status()["bindings"] if b["kind"] == "group" and b["id"] == "g7"]
     assert len(g) == 1 and g[0]["name"] == "Online lovers" and g[0]["mine"] is True and g[0]["members"] == 3
     assert v.people_error == "Too many requests"
+
+
+def test_stream_deck_talks_to_one_friend_without_a_send_binding(tmp_path, monkeypatch):
+    people = json.loads(json.dumps(PEOPLE))
+    people["people"][0]["friend"] = True
+    v, sent, tokens = make_direct(tmp_path, monkeypatch)
+    monkeypatch.setattr(api, "get_voice_people", lambda token: json.loads(json.dumps(people)))
+    v._tick()
+    # Shown on Talk to…: Vexa's inbox is joined ahead, so a press talks at once.
+    v.deck_prepare([VEXA, ME, "not-a-member"])
+    v._tick()
+    assert "direct:" + VEXA in tokens and list(v.adhoc) == [VEXA]
+    assert v._ptt_rooms("to:" + VEXA) == ["direct:" + VEXA]
+    assert v._ptt_rooms("to:" + ME) == []
+    v.deck_ptt("to:" + VEXA, True)
+    assert sent.ops("ptt")[-1] == {"op": "ptt", "net": "direct:" + VEXA, "down": True}
+    v.deck_ptt("to:" + VEXA, False)
+    assert sent.ops("ptt")[-1]["down"] is False
+    # Friends and who talks to you, for the deck.
+    v._on_engine({"op": "state", "nets": {"direct:" + ME: {"state": "connected", "talking": ["Vexa"], "talking_ids": {VEXA: "Vexa"}}}})
+    d = v.deck_payload()
+    assert [c["id"] for c in d["contacts"]] == [VEXA] and d["contacts"][0]["talking"] is True
+    assert {"name": "Vexa", "net": "direct", "label": "Direct", "type": "direct", "color": None, "from": VEXA} in d["talkers"]
+    # A picked person is let go after ADHOC_S.
+    v.adhoc[VEXA] = 0
+    assert VEXA not in v.bound_people()
+
+
+def test_a_send_key_lights_when_its_person_talks_to_you(tmp_path, monkeypatch):
+    v, sent, tokens = make_direct(tmp_path, monkeypatch)
+    v._tick()
+    v.ticked = [VEXA]
+    v.add_binding("send")
+    v.learn(None)
+    v._on_engine({"op": "state", "nets": {"direct:" + ME: {"state": "connected", "talking": ["Vexa"], "talking_ids": {VEXA: "Vexa"}}}})
+    send = next(n for n in v.deck_payload()["nets"] if n["type"] == "send")
+    assert send["talking"] == ["Vexa"]

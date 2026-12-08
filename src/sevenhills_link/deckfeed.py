@@ -11,7 +11,8 @@ directly, so a crew sees the same ship on the Stream Deck as on 7hills.space:
            group, who talks, on/off, ear, Mute all
 
 The plugin can also post: /v1/voice/ptt (a talk key held or let go; repeated every second
-while held) and /v1/voice/deafen (Mute all).
+while held; "to:<profile id>" talks to one person), /v1/voice/prepare (Talk to… shows or
+picked these people: join their inboxes ahead) and /v1/voice/deafen (Mute all).
 
 It is a small HTTP server on 127.0.0.1 only. At start it writes a fresh random key to
 deck.json in the client's data folder; the plugin reads the file and sends the key with
@@ -303,6 +304,21 @@ def _make_handler(feed: DeckFeed):
                 voice = getattr(feed.core, "voice", None)
                 if voice is not None:
                     voice.deck_ptt(net, down)
+                self.send_response(204)
+                self.end_headers()
+                return
+            if self.path == "/v1/voice/prepare":
+                # Talk to… on the Stream Deck shows or picked these people: {"ids": [profile id, …]}.
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                    ids = json.loads(self.rfile.read(min(n, 4096)) or b"{}")["ids"]
+                    if not isinstance(ids, list):
+                        raise TypeError
+                except (ValueError, KeyError, TypeError):
+                    return self._refuse(400, "bad request")
+                voice = getattr(feed.core, "voice", None)
+                if voice is not None:
+                    voice.deck_prepare([str(i) for i in ids][:20])
                 self.send_response(204)
                 self.end_headers()
                 return
