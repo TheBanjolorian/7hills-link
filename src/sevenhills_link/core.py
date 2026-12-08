@@ -278,7 +278,7 @@ class Core:
         self._callout_thread = threading.Thread(target=self._callouts_loop, name="callouts", daemon=True)
         # Voice nets (voicenet.py): radio-style voice with 7Net's nets, in a process of its own.
         # While it runs, the voice callouts play through it on the chosen headphones.
-        self.voice = voicenet.VoiceNets(token=lambda: self.token, on_refused=self._lost_key)
+        self.voice = voicenet.VoiceNets(token=lambda: self.token, on_refused=self._lost_key, on_active=self._active_channel)
         self.callouts.player.route = self.voice
         # Chats and Dispatch asks (chat.py, 0.20.0): shown on the Voice tab and on Home.
         self.chats = chat.Chats(token=lambda: self.token, on_new=lambda: self._tone("chat", 40))
@@ -292,6 +292,12 @@ class Core:
         and the member has callouts on (0.21.0)."""
         self._tone("dispatch", voice.CUT_IN)
         self.callouts.say_key("dispatch_request", voice.CUT_IN - 1)
+
+    def _active_channel(self, net: dict) -> None:
+        """Next or Previous channel stepped to this net (0.22.0): its kind is said ("Org", "Party",
+        "Squadron") when 7Net has published that callout and callouts are on; else a short tone."""
+        if not self.callouts.say_key("channel_" + str(net.get("type")), voice.CUT_IN - 1):
+            self._tone("channel", 60)
 
     def _tone(self, name: str, priority: int) -> None:
         """A short tone of the client's own (tones.py), through the callout player."""

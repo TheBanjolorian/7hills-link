@@ -635,3 +635,61 @@ def test_sealed_identities_in_org_get_their_names_from_7net(tmp_path, monkeypatc
     v._on_engine({"op": "state", "nets": {"party:p": {"state": "connected", "talking": ["Kestrel"], "talking_ids": {VEXA: "Kestrel"}}}})
     assert v.engine["nets"]["party:p"]["talking"] == ["Kestrel"] and len(asked) == 1
 
+
+
+# ------------------------------------------------------------ the active channel (0.22.0)
+
+PARTY, SQ = "party:11111111-1111-1111-1111-111111111111", "squadron:22222222-2222-2222-2222-222222222222"
+F9 = {"kind": "key", "label": "F9", "vk": 120}
+F10 = {"kind": "key", "label": "F10", "vk": 121}
+
+
+def test_the_active_channel_is_the_first_you_can_talk_in_until_one_is_picked(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    v._tick()
+    assert v.active_net()["id"] == PARTY                 # listen-only nets are never active
+    st = {n["id"]: (n["active"], n["can_active"]) for n in v.status()["nets"] if n["id"] in (PARTY, "org", SQ)}
+    assert st == {PARTY: (True, True), "org": (False, True), SQ: (False, False)}
+    assert v.set_active("org") is True and v.active_net()["id"] == "org"
+    assert v.set_active(SQ) is False and v.active_net()["id"] == "org"
+
+
+def test_next_and_previous_step_round_the_nets_that_are_on_and_tell_the_window(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    v._tick()
+    stepped = []
+    v._on_active = lambda net: stepped.append(net["type"])
+    v._on_engine({"op": "action", "key": "next"})
+    assert v.active_net()["id"] == "org"
+    v._on_engine({"op": "action", "key": "next"})
+    assert v.active_net()["id"] == PARTY                 # round again; the squadron is listen only
+    v._on_engine({"op": "action", "key": "prev"})
+    assert v.active_net()["id"] == "org" and stepped == ["org", "party", "org"]
+    v.set_net("org", on=False)                           # switched off: no longer a step, the first one is active
+    assert v.active_net()["id"] == PARTY
+
+
+def test_the_active_talk_button_is_one_more_talk_button_of_the_active_net(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    v._tick()
+    v.p["bind"]["org"] = F9
+    v.p["bind"][voicenet.ACTIVE_TALK] = F10
+    v.p["bind"][voicenet.ACTIVE_NEXT] = {"kind": "key", "label": "F11", "vk": 122}
+    v.set_active("org")
+    m = sent.ops("bindings")[-1]
+    assert m["map"]["org"] == [F9, F10] and PARTY not in m["map"]
+    assert list(m["actions"]) == ["next"]
+    v.step_active(1)
+    m = sent.ops("bindings")[-1]
+    assert m["map"] == {"org": F9, PARTY: [F10]}
+    keys = {k["key"]: k["binding"] for k in v.status()["active"]["keys"]}
+    assert keys == {"active:talk": "F10", "active:next": "F11", "active:prev": None}
+
+
+def test_the_active_choice_is_kept_between_starts(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    v._tick()
+    v.set_active("org")
+    v2, _, _ = make(tmp_path, monkeypatch)
+    v2._tick()
+    assert v2.active_net()["id"] == "org"

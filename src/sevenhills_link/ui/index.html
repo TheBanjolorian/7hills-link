@@ -118,6 +118,12 @@
   .vrow { display: grid; grid-template-columns: 30px minmax(0, 1fr) 110px 112px 84px 76px 40px; gap: 10px; align-items: center; border: 1px solid #222; border-radius: 10px; background: #111; padding: 8px 12px; }
   .vrow.me { border-color: var(--gold); background: rgba(240,180,67,.07); }
   .vrow.off { opacity: .55; }
+  .vrow.act { border-color: rgba(240,180,67,.55); }
+  .actbtn { margin-left: 6px; padding: 0 7px; height: 18px; border: 1px solid #3A3A3A; border-radius: 9px; background: transparent; color: #9A9A9A; font: 600 10.5px 'Barlow Condensed', Barlow, sans-serif; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; vertical-align: middle; }
+  .actbtn:hover, .actbtn:focus-visible { border-color: var(--gold); color: var(--gold); }
+  .actbtn.on { border-color: var(--gold); background: var(--gold); color: #0D0D0D; cursor: default; }
+  .vactive { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; border: 1px solid #222; border-radius: 10px; background: #111; padding: 8px 12px; }
+  .vactive .akey { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #9A9A9A; }
   .vname { font: 600 15px "Barlow Condensed", sans-serif; display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; }
   .vsub { color: var(--mute); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vstate { font-size: 12px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -428,6 +434,7 @@
           </div>
           <div class="notice gold hidden" id="vNetsPop" style="margin:0 0 4px;font-size:12px">Push to talk only. 7Net puts you in the nets your party, event, squadrons and rank give you. Nothing is sent unless you hold a talk button; the button keeps working in the game. Click a button chip to change it (Esc cancels). Org, Squadron Leads and squadrons can be switched off here; party and event nets end when you leave.</div>
           <div class="notice hidden" id="vNote" style="margin:0"></div>
+          <div class="vactive hidden" id="vActive" aria-label="Active channel"></div>
           <div id="vList" style="display:flex;flex-direction:column;gap:6px"></div>
           <div class="err" id="vErr"></div>
         </section>
@@ -1007,14 +1014,17 @@
     const [roleWord, roleOf] = String(n.role || '').split(', ')
     const badges = (roleWord ? ' <span class="badge2">' + esc(roleWord) + '</span>' : '') +
       (n.home ? ' <svg width="13" height="13" viewBox="0 0 24 24" fill="#F0B443" role="img" aria-label="Home squadron"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21.1l1.4-7L2 9.3l7-.8z"/></svg>' : '') +
-      (n.muted ? ' <span class="badge2" style="background:rgba(226,75,74,.14);color:var(--crit)">muted</span>' : '')
+      (n.muted ? ' <span class="badge2" style="background:rgba(226,75,74,.14);color:var(--crit)">muted</span>' : '') +
+      // The active channel (0.22.0): the one "Talk on active channel" talks in. A click makes this row it.
+      (n.active ? ' <button type="button" class="actbtn on" aria-pressed="true" title="The active talk button talks here" disabled>Active</button>'
+        : n.can_active ? ' <button type="button" class="actbtn" data-act="active" aria-pressed="false" title="Make this the channel the active talk button talks in">Make active</button>' : '')
     const sub = [n.type === 'event_squad' ? 'Event squad · ' + n.sub : n.type === 'squadron_leads' && roleOf ? 'You lead ' + roleOf : n.sub, n.type === 'command' && roleOf ? roleOf : '',
       n.type === 'direct' ? '' : n.state === 'connected' ? n.people + ' in voice' + (n.members ? ' of ' + n.members : '') : (n.members ? n.members + ' members' : '')].filter(Boolean).join(' · ')
     const key = n.type === 'direct' ? '<span class="vstate" title="Sends to you. To send, use Send to them or a group in People">Incoming</span>'
       : !n.can_talk ? '<span class="vstate" title="Your rank listens only here">Listen only</span>'
       : '<span class="keycell"><button type="button" class="key' + (learning ? ' learn' : n.binding ? '' : ' unset') + '" data-act="learn" data-key="' + esc(n.bind_key) + '" aria-label="' + esc(n.label) + ' talk button: ' + esc(n.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(n.binding || 'Set')) + '</button>' +
         (n.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(n.bind_key) + '" aria-label="Remove ' + esc(n.label) + ' talk button" title="Remove talk button">✕</button>' : '') + '</span>'
-    return '<div class="vrow' + (n.me ? ' me' : '') + (n.on ? '' : ' off') + '" data-net="' + esc(n.id) + '">' + netIcon(n) +
+    return '<div class="vrow' + (n.me ? ' me' : '') + (n.active ? ' act' : '') + (n.on ? '' : ' off') + '" data-net="' + esc(n.id) + '">' + netIcon(n) +
       '<div style="min-width:0"><div class="vname"' + (n.me ? ' style="color:var(--gold)"' : '') + '>' + esc(n.label) + badges + '</div><div class="vsub">' + esc(sub) + '</div></div>' +
       '<div class="vstate">' + netState(n) + '</div>' + key +
       '<input type="range" min="0" max="150" step="1" value="' + Math.round((n.volume ?? 1) * 100) + '" data-act="vol" aria-label="' + esc(n.label) + ' volume"' + (n.on ? '' : ' disabled') + '>' +
@@ -1188,6 +1198,16 @@
     const hintHtml = esc(hint) + (learnNet && learnNet.binding ? ' · <button type="button" class="link" style="font-size:12px" data-act="unbind" data-key="' + esc(learnNet.bind_key) + '">Remove ' + esc(learnNet.binding) + '</button>' : '')
     if ($('vHint').dataset.sig !== hintHtml) { $('vHint').innerHTML = hintHtml; $('vHint').dataset.sig = hintHtml }
     show('vHint', !!hint); $('vHint').classList.toggle('err', !v.learning && !!v.learn_error)
+    // Voice tab: the active channel. One talk button for whichever net is active, and two to step.
+    const act = v.active || { keys: [] }
+    const actHtml = !(act.keys || []).length || !nets.length ? '' :
+      '<div style="flex:1 1 220px;min-width:0"><div class="vname">Active channel · <span style="color:var(--gold)">' + esc(act.label || 'none') + '</span></div>' +
+      '<div class="vsub">One talk button for the active channel. Step with Next and Previous, or press Make active on a row. The button per channel keeps working.</div></div>' +
+      act.keys.map(k => '<span class="akey">' + esc(k.name.replace(' on active channel', '').replace(' channel', '')) + '<span class="keycell"><button type="button" class="key' + (v.learning === k.key ? ' learn' : k.binding ? '' : ' unset') +
+        '" data-act="learn" data-key="' + esc(k.key) + '" aria-label="' + esc(k.name) + ' button: ' + esc(k.binding || 'not set') + '. Change">' + (v.learning === k.key ? 'Press…' : esc(k.binding || 'Set')) + '</button>' +
+        (k.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(k.key) + '" aria-label="Remove ' + esc(k.name) + ' button" title="Remove button">✕</button>' : '') + '</span></span>').join('')
+    if ($('vActive').dataset.sig !== actHtml) { $('vActive').innerHTML = actHtml; $('vActive').dataset.sig = actHtml }
+    show('vActive', !!actHtml)
     $('vDeafen').classList.toggle('on', !!v.deaf); $('vDeafen').setAttribute('aria-pressed', v.deaf ? 'true' : 'false')
     $('vDeafen2').textContent = v.deaf ? 'Unmute all' : 'Mute all'
     // Voice tab: Audio
@@ -1322,8 +1342,14 @@
     const row = el.closest('[data-net]'); const id = row && row.dataset.net
     if (el.dataset.act === 'learn') call('voice_learn', S && S.voice && S.voice.learning === el.dataset.key ? null : el.dataset.key)
     else if (el.dataset.act === 'unbind') unbind(el.dataset.key)
+    else if (el.dataset.act === 'active' && id) call('voice_active', id)
     else if (el.dataset.act === 'toggle' && id) call('voice_net', id, !el.classList.contains('on'), null)
     else if (el.dataset.act === 'pan' && id) call('voice_net', id, null, null, el.dataset.pan)
+  })
+  $('vActive').addEventListener('click', e => {
+    const el = e.target.closest('[data-act]'); if (!el) return
+    if (el.dataset.act === 'learn') call('voice_learn', S && S.voice && S.voice.learning === el.dataset.key ? null : el.dataset.key)
+    else if (el.dataset.act === 'unbind') unbind(el.dataset.key)
   })
   $('vList').addEventListener('change', e => {
     const el = e.target; if (el.dataset.act !== 'vol') return

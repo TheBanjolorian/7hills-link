@@ -207,6 +207,11 @@ class JsApi:
         self._core.voice.set_option(str(key), value)
         return self.status()
 
+    def voice_active(self, net_id):
+        """A row's Active button on the Voice tab: the net the active talk button talks in."""
+        self._core.voice.set_active(str(net_id or ""))
+        return self.status()
+
     def voice_learn(self, key=None):
         self._core.voice.learn(None if key is None else str(key))
         return self.status()
