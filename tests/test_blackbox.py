@@ -7,18 +7,22 @@ from sevenhills_link import blackbox
 from sevenhills_link.api import ApiError
 
 
-def frame(shield=1.0, faces=None, hull=1.0, hit=False, misl=False, decoy=8, thr="NOMINAL", hp=1.0, rad=0.0, power=True):
+def frame(shield=1.0, faces=None, hull=1.0, hit=False, misl=False, decoy=8, thr="NOMINAL", hp=1.0, rad=0.0, power=True,
+          alt=3.4e38, ralt=None, pr=1.0):
     ann = {"hit": "ANNUNCIATOR_STATE_" + ("MINOR" if hit else "NOMINAL"), "misl": "ANNUNCIATOR_STATE_" + ("MAJOR" if misl else "NOMINAL"),
            "thr": "ANNUNCIATOR_STATE_" + thr}
+    instruments = {"speed": 210.0, "altitude": alt, "boost": {"engaged": False, "critical": False}}
+    if ralt is not None:
+        instruments["radar_altitude"] = ralt
     return {
         "actor": {"state": {"locomotion": "ACTOR_LOCOMOTION_STATE_SEATED", "seat_name": "Pilot", "crew_role": "ACTOR_CREW_ROLE_PILOT"},
-                  "vitals": {"health": {"current": hp * 100, "max": 100}}, "environment": {"ambient_radiation_rate": rad}},
+                  "vitals": {"health": {"current": hp * 100, "max": 100}, "pressure": pr}, "environment": {"ambient_radiation_rate": rad}},
         "vehicle": {"state": {
             "name": "RSI_Constellation_Andromeda_123", "class_name": "RSI_Constellation_Andromeda", "health": hull,
             "shields": {"level": shield, "faces": faces if faces is not None else [shield] * 4},
             "master_mode": {"mode": "VEHICLE_MASTER_MODE_SCM"}, "annunciators": ann,
             "power": {"powerplants": power, "engines": True},
-            "flight": {"state": {"is_landed": False, "gear": "RETRACTED"}, "instruments": {"speed": 210.0, "altitude": 3.4e38, "boost": {"engaged": False, "critical": False}}},
+            "flight": {"state": {"is_landed": False, "gear": "RETRACTED"}, "instruments": instruments},
         }},
         "weapons": {"weapons": [{"is_powered": True, "ready_to_fire": True}, {"is_powered": True, "ready_to_fire": False}],
                     "countermeasures": [{"type": "COUNTERMEASURE_TYPE_DECOY", "amount": decoy}, {"type": "COUNTERMEASURE_TYPE_NOISE", "amount": 6}]},
@@ -62,7 +66,23 @@ def test_sample_keeps_the_values_the_box_shows():
     assert s["l_thr"] == 2 and s["l_hit"] == 0 and s["p_powerplants"] == 1
     assert s["decoy"] == 4 and s["noise"] == 6 and s["guns_on"] == 2 and s["guns_ready"] == 1
     assert s["seat"] == "Pilot" and s["hp"] == 1.0 and s["rad"] == 1.25
+    assert s["alt"] is None and s["ralt"] is None          # in space the game sends FLT_MAX
     assert blackbox.sample(None) is None
+
+
+def test_sample_keeps_altitude_and_radar_altitude_near_a_planet():
+    s = blackbox.sample(frame(alt=1234.6, ralt=87.4))
+    assert s["alt"] == 1235 and s["ralt"] == 87
+    s = blackbox.sample(frame(alt=950.0, ralt=3.4e38))
+    assert s["alt"] == 950 and s["ralt"] is None
+    s = blackbox.sample(frame(alt=float("nan")))
+    assert s["alt"] is None
+
+
+def test_sample_keeps_the_pressure_where_the_member_is():
+    assert blackbox.sample(frame())["pr"] == 1.0
+    assert blackbox.sample(frame(pr=0.4567))["pr"] == 0.46          # a breached cabin
+    assert blackbox.sample(frame(pr=None))["pr"] is None
 
 
 def test_death_sends_two_minutes_with_markers(tmp_path):

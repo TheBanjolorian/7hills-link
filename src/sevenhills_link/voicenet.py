@@ -819,10 +819,11 @@ class VoiceNets:
             }
 
     def _talking_to_me(self) -> dict[str, str]:
-        """Who talks in your inbox now (Direct): profile id -> name."""
+        """Who talks in your inbox now (Direct): profile id -> name. Someone talking from Comms in a
+        phone's browser on 7Net joins as '<profile id>:web' (0.19.1): the same person."""
         me = self.people.get("me")
         st = ((self.engine.get("nets") or {}).get("direct:" + me) or {}) if me else {}
-        return dict(st.get("talking_ids") or {})
+        return {(k[:-4] if k.endswith(":web") else k): v for k, v in (st.get("talking_ids") or {}).items()}
 
     def deck_payload(self) -> dict:
         """The nets for the 7Hills Deck plugin's Voice page: one talk key per net. Also, for the

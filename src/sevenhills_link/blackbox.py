@@ -28,6 +28,7 @@ from typing import Callable
 
 from . import __version__
 from .callouts import Engine
+from .situation import NO_ALTITUDE
 
 HZ = 5
 KEEP_S = 300          # ring buffer
@@ -69,6 +70,14 @@ def _r(v: float | None, n: int) -> float | None:
     return None if v is None else round(v, n)
 
 
+def _metres(v) -> int | None:
+    """An altitude in whole metres, or None: missing, or in space (the game sends FLT_MAX there)."""
+    x = _num(v)
+    if x is None or x != x or x >= NO_ALTITUDE:
+        return None
+    return round(x)
+
+
 def _tail(v) -> str:
     return v.rsplit("_", 1)[-1] if isinstance(v, str) else ""
 
@@ -108,6 +117,8 @@ def sample(frame: dict | None) -> dict | None:
         "role": _tail(st.get("crew_role")) or None,
         "hp": _ratio(vit.get("health")),
         "o2": _ratio(vit.get("oxygen")),
+        # Pressure where the member is, in atm: aboard that is the cabin, so a breach shows as a drop.
+        "pr": _r(_num(vit.get("pressure")), 2),
         "rad": _r(_num(env.get("ambient_radiation_rate")), 3),
         "veh": None, "cls": None,
     }
@@ -128,6 +139,9 @@ def sample(frame: dict | None) -> dict | None:
             "hull": _r(_num(vs.get("health")), 3),
             "mode": _tail(mm.get("mode")) or None,
             "speed": _r(_num(ins.get("speed")), 1),
+            # The same two values as the ship card on 7Net's /live: Altitude and Radar alt.
+            "alt": _metres(ins.get("altitude")),
+            "ralt": _metres(ins.get("radar_altitude")),
             "boost": _bool01(boost.get("engaged")),
             "boost_crit": _bool01(boost.get("critical")),
         })

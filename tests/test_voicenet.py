@@ -606,3 +606,8 @@ def test_a_send_key_lights_when_its_person_talks_to_you(tmp_path, monkeypatch):
     v._on_engine({"op": "state", "nets": {"direct:" + ME: {"state": "connected", "talking": ["Vexa"], "talking_ids": {VEXA: "Vexa"}}}})
     send = next(n for n in v.deck_payload()["nets"] if n["type"] == "send")
     assert send["talking"] == ["Vexa"]
+    # From a phone's browser (Comms on 7Net) Vexa joins as '<id>:web': still Vexa.
+    v._on_engine({"op": "state", "nets": {"direct:" + ME: {"state": "connected", "talking": ["Vexa"], "talking_ids": {VEXA + ":web": "Vexa"}}}})
+    d = v.deck_payload()
+    assert next(n for n in d["nets"] if n["type"] == "send")["talking"] == ["Vexa"]
+    assert {"name": "Vexa", "net": "direct", "label": "Direct", "type": "direct", "color": None, "from": VEXA} in d["talkers"]
