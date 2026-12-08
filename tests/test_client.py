@@ -123,7 +123,7 @@ def test_sound_and_prefs_survive_restart(tmp_path, monkeypatch):
     assert c.status()["sound"] == {"muted": False, "volume": 0.1, "repeat": False, "stopped": False}
     c.set_sound(stopped=True)
     assert c.status()["prefs"] == {"start_with_windows": True, "tray": True, "play_on_start": True, "install_declined": False,
-                                  "exact_position": True, "blueprints": False,      # the exact position is on until the member turns it off; blueprints are off until turned on
+                                  "exact_position": True, "chat_tone": True, "blueprints": False,      # the exact position is on until the member turns it off; blueprints are off until turned on
                                   "deck_feed": True, "ship_actions": False,         # the Stream Deck feed is on (this PC only); ship actions off until turned on
                                   "blackbox": True, "gamelog": True, "edge_window": False}   # the black box is on; the Edge window only once asked
     c.prefs.set("play_on_start", False)
@@ -132,7 +132,7 @@ def test_sound_and_prefs_survive_restart(tmp_path, monkeypatch):
     c2 = core_mod.Core()
     assert c2.sound_muted and c2.sound_volume == 1.0 and c2.sound_stopped
     assert c2.prefs.as_dict() == {"start_with_windows": False, "tray": True, "play_on_start": False, "install_declined": False,
-                                  "exact_position": True, "blueprints": False, "deck_feed": True, "ship_actions": False, "blackbox": True, "gamelog": True,
+                                  "exact_position": True, "chat_tone": True, "blueprints": False, "deck_feed": True, "ship_actions": False, "blackbox": True, "gamelog": True,
                                   "edge_window": False}
 
 

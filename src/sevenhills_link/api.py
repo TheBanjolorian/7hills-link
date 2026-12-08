@@ -204,6 +204,47 @@ def voice_me(token: str, body: dict) -> dict:
     return _call("POST", "/api/voice/me", body, token=token, timeout=8)
 
 
+def voice_who(token: str, net: str, ids: list[str]) -> dict:
+    """Names behind the sealed identities of a net (Org and the squadron nets, 0.20.0):
+    {"who": {identity: {"id", "name"}}}. 7Net names whoever talks, and whom the rank rule shows."""
+    return _call("POST", "/api/voice/who", {"net": net, "ids": ids[:50]}, token=token, timeout=6)
+
+
+def get_chats(token: str) -> dict:
+    """The Party, Ship and Event squad chats the member is in now, with unread counts (chat.py)."""
+    return _call("GET", "/api/comms", token=token, timeout=8)
+
+
+def get_friends(token: str) -> dict:
+    """Friends and own groups with unread counts, as the top bar on 7Net has them."""
+    return _call("GET", "/api/friends", token=token, timeout=8)
+
+
+def chat_messages(token: str, kind: str, chat_id: str) -> dict:
+    """The newest messages of one chat; reading marks it read. kind: comms | group | friend."""
+    q = urllib.parse.quote(chat_id, safe="")
+    path = {"comms": "/api/comms/messages?net=" + q, "group": "/api/friends/groups/" + q + "/messages",
+            "friend": "/api/friends/messages?with=" + q}[kind]
+    return _call("GET", path, token=token, timeout=8)
+
+
+def chat_send(token: str, kind: str, chat_id: str, body: str) -> dict:
+    if kind == "comms":
+        return _call("POST", "/api/comms/messages", {"net": chat_id, "body": body}, token=token, timeout=8)
+    if kind == "group":
+        return _call("POST", "/api/friends/groups/" + urllib.parse.quote(chat_id, safe="") + "/messages", {"body": body}, token=token, timeout=8)
+    return _call("POST", "/api/friends/messages", {"to": chat_id, "body": body}, token=token, timeout=8)
+
+
+def dispatch_asks(token: str) -> dict:
+    """What Org Command asked this member to help with: {"asks": [{id, sos_id, status, name, level, needs, where}]}."""
+    return _call("GET", "/api/dispatch/asks", token=token, timeout=8)
+
+
+def dispatch_answer(token: str, sos_id: str, answer: str) -> dict:
+    return _call("POST", "/api/dispatch/answer", {"sos_id": sos_id, "answer": answer}, token=token, timeout=8)
+
+
 # ------------------------------------------------------------------ device key
 
 def _key_file():

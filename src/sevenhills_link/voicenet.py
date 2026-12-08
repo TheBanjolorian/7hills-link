@@ -92,6 +92,8 @@ class VoiceNets:
         self.server: dict = {"enabled": False, "reason": None, "url": None}
         self.error: str | None = None
         self.engine: dict = {}
+        self._who: dict[tuple[str, str], str] = {}          # (net, sealed identity) -> name, from 7Net
+        self._who_tried: dict[tuple[str, str], float] = {}
         self.learning: str | None = None
         self.learn_error: str | None = None
         self.hear_self = False
@@ -624,6 +626,43 @@ class VoiceNets:
             self.error = "Voice stopped; starting it again"
             self._wake.set()
 
+    # ---- who talks in Org and the squadron nets (0.20.0) --------------------------------------
+    # There 7Net lets nobody see who listens: everyone joins under a sealed identity ('m_…') and
+    # the name "Member". When someone talks, 7Net is asked who it is (api.voice_who); it names
+    # whoever talks, and anyone the rank rule shows this member anyway.
+    def _name_sealed(self, msg: dict) -> None:
+        """Puts the names 7Net gave in place of sealed identities, and asks for the ones missing."""
+        now = time.time()
+        for nid, st in (msg.get("nets") or {}).items():
+            ids = st.get("talking_ids") or {}
+            sealed = [i for i in ids if isinstance(i, str) and i.startswith("m_")]
+            if not sealed:
+                continue
+            ask = [i for i in sealed if (nid, i) not in self._who and now - self._who_tried.get((nid, i), 0.0) > 3.0]
+            if ask:
+                for i in ask:
+                    self._who_tried[(nid, i)] = now
+                threading.Thread(target=self._ask_who, args=(nid, ask), name="voice-who", daemon=True).start()
+            named = {i: (self._who.get((nid, i)) or "Someone") if i in sealed else nm for i, nm in ids.items()}
+            st["talking_ids"] = named
+            st["talking"] = sorted(set(named.values()))
+
+    def _ask_who(self, net: str, identities: list[str]) -> None:
+        token = self._token()
+        if not token:
+            return
+        try:
+            who = api.voice_who(token, net, identities).get("who") or {}
+        except api.ApiError:
+            return          # stays "Someone"; asked again the next time they talk
+        with self._lock:
+            for identity, w in who.items():
+                if isinstance(w, dict) and w.get("name"):
+                    self._who[(net, identity)] = str(w["name"])
+            if len(self._who) > 2000:
+                self._who.clear()
+            self._name_sealed(self.engine)
+
     def _on_engine(self, msg: dict) -> None:
         op = msg.get("op")
         if op in ("state", "hello"):
@@ -632,6 +671,7 @@ class VoiceNets:
                     self.engine = {"devices": msg.get("devices") or {}}
                 else:
                     was = self.engine.get("nets") or {}
+                    self._name_sealed(msg)
                     self.engine = msg
                     self._note_callers(msg)
                     for nid, st in (msg.get("nets") or {}).items():

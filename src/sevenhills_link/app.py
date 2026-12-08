@@ -160,6 +160,8 @@ class JsApi:
             return self.set_ship_actions(value)["status"]
         if str(key) in DEFAULTS:
             self._core.prefs.set(str(key), bool(value))
+            if str(key) == "chat_tone":
+                self._core.chats.set_notify(bool(value))
             if str(key) == "exact_position":
                 self._core.tracker.share_position = bool(value) and self._core.may("exact_position")
         return self.status()
@@ -240,6 +242,23 @@ class JsApi:
 
     def voice_block(self, profile_id, on):
         return {"error": self._core.voice.block(str(profile_id), bool(on)), "status": self.status()}
+
+    # Chats and Dispatch asks (chat.py)
+    def chat_open(self, key):
+        r = self._core.chats.open_chat(str(key))
+        return {**self.status(), "chat_result": r}
+
+    def chat_close(self):
+        self._core.chats.close_chat()
+        return self.status()
+
+    def chat_send(self, text):
+        r = self._core.chats.send(str(text or ""))
+        return {**self.status(), "chat_result": r}
+
+    def dispatch_answer(self, sos_id, answer):
+        r = self._core.dispatch.answer(str(sos_id), str(answer))
+        return {**self.status(), "dispatch_result": r}
 
     def set_blueprints(self, on):
         self._core.set_blueprints(bool(on))

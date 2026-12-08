@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, api, blackbox, blueprints, deckfeed, detect, gamecfg, gamelog, location, protoset, screen, shipview, situation, updater, voice, voicenet
+from . import __version__, api, blackbox, blueprints, chat, deckfeed, detect, gamecfg, gamelog, location, protoset, screen, shipview, situation, tones, updater, voice, voicenet
 from .log import log
 from .paths import data_dir
 from .prefs import Prefs, can_autostart
@@ -280,6 +280,20 @@ class Core:
         # While it runs, the voice callouts play through it on the chosen headphones.
         self.voice = voicenet.VoiceNets(token=lambda: self.token, on_refused=self._lost_key)
         self.callouts.player.route = self.voice
+        # Chats and Dispatch asks (chat.py, 0.20.0): shown on the Voice tab and on Home.
+        self.chats = chat.Chats(token=lambda: self.token, on_new=lambda: self._tone("chat", 40))
+        self.chats.set_notify(self.prefs.get("chat_tone"))
+        self.dispatch = chat.Dispatch(token=lambda: self.token, on_ask=lambda: self._tone("dispatch", voice.CUT_IN))
+        self.chats.start()
+        self.dispatch.start()
+
+    def _tone(self, name: str, priority: int) -> None:
+        """A short tone of the client's own (tones.py), through the callout player."""
+        try:
+            path, seconds = tones.tone_file(name)
+            self.callouts.player.say(path, seconds, priority)
+        except OSError:
+            log.exception("tone %s", name)
 
     def _callouts_loop(self) -> None:
         """Feeds the voice callouts and the black box from the telemetry, apart from the upload
@@ -940,6 +954,8 @@ class Core:
         self.deck.stop()
         self.callouts.stop()
         self.voice.stop()
+        self.chats.stop()
+        self.dispatch.stop()
 
     # ---------------------------------------------------------------- status for the window
 
@@ -1020,6 +1036,8 @@ class Core:
                 "deck": self.deck.status(),
                 "callouts": self.callouts.status(),
                 "voice": self.voice.status(),
+                "chats": self.chats.status(),
+                "dispatch": self.dispatch.status(),
                 "blackbox": self.blackbox.status(),
                 "logevents": {**self.logevents.status(), "live_found": self._live_folder() is not None},
                 "access": self.access,
