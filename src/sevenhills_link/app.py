@@ -212,6 +212,11 @@ class JsApi:
         self._core.voice.set_active(str(net_id or ""))
         return self.status()
 
+    def voice_say(self, on=None, pan=None):
+        """Say the active channel's name when it changes: the switch, and which ear (left, both, right)."""
+        self._core.voice.set_say(None if on is None else bool(on), None if pan is None else str(pan))
+        return self.status()
+
     def voice_learn(self, key=None):
         self._core.voice.learn(None if key is None else str(key))
         return self.status()

@@ -693,3 +693,77 @@ def test_the_active_choice_is_kept_between_starts(tmp_path, monkeypatch):
     v2, _, _ = make(tmp_path, monkeypatch)
     v2._tick()
     assert v2.active_net()["id"] == "org"
+
+
+# ------------------------------------------------------------ the active channel's name, spoken (0.22.1)
+
+def _wait_for(cond, seconds=2.0):
+    end = time.time() + seconds
+    while time.time() < end and not cond():
+        time.sleep(0.01)
+    return cond()
+
+
+def test_a_change_of_active_channel_says_its_name_once_the_sound_is_here(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    asked = []
+    monkeypatch.setattr(api, "get_voice_name_audio", lambda token, net, limit=0: asked.append(net) or b"RIFF" + b"\0" * 40)
+    v._sock = object()
+    v._tick()                                             # fetches the names of the nets that can be active
+    org = next(n for n in v.nets if n["id"] == "org")
+    assert _wait_for(lambda: v._name_file(org).exists())
+    assert sorted(asked) == sorted([PARTY, "org"])         # not the listen-only squadron
+    assert v.say_name(org) == "said"
+    m = sent.ops("play")[-1]
+    assert m["name"] is True and m["pan"] == "both" and m["path"] == str(v._name_file(org))
+
+
+def test_no_sound_yet_means_a_tone_and_one_request_only(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    asked = []
+
+    def none(token, net, limit=0):
+        asked.append(net)
+        raise api.ApiError(404, "Not Found")
+    monkeypatch.setattr(api, "get_voice_name_audio", none)
+    v._sock = object()
+    v._tick()
+    org = next(n for n in v.nets if n["id"] == "org")
+    assert _wait_for(lambda: len(asked) == 2 and not v._name_busy)
+    assert v.say_name(org) == "none" and sent.ops("play") == []
+    v.fetch_names()
+    assert len(asked) == 2                                 # asked again only after ten minutes
+
+
+def test_the_name_can_be_switched_off_and_sent_to_one_ear(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    monkeypatch.setattr(api, "get_voice_name_audio", lambda token, net, limit=0: b"RIFF" + b"\0" * 40)
+    v._sock = object()
+    v._tick()
+    org = next(n for n in v.nets if n["id"] == "org")
+    assert _wait_for(lambda: v._name_file(org).exists())
+    v.set_say(pan="left")
+    assert v.say_name(org) == "said" and sent.ops("play")[-1]["pan"] == "left"
+    v.set_say(on=False)
+    sent.clear()
+    assert v.say_name(org) == "off" and sent.ops("play") == []
+    assert v.status()["active"]["say"] is False and v.status()["active"]["pan"] == "left"
+    v2, _, _ = make(tmp_path, monkeypatch)
+    assert v2.p["say_names"] is False and v2.p["name_pan"] == "left"     # kept between starts
+
+
+def test_a_squadron_is_kept_by_its_name_and_every_other_net_by_its_kind(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    sq = {"id": SQ, "type": "squadron", "label": "Black Wolves"}
+    assert v._name_file(sq) != v._name_file({**sq, "label": "Grey Wolves"})          # renamed: fetched again
+    a = {"id": "party:1", "type": "party", "label": "Run"}
+    assert v._name_file(a) == v._name_file({"id": "party:2", "type": "party", "label": "Other"})
+
+
+def test_make_active_tells_the_window_too(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    v._tick()
+    told = []
+    v._on_active = lambda net: told.append(net["id"])
+    v.set_active("org")
+    assert told == ["org"]

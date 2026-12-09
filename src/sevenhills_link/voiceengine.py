@@ -658,7 +658,14 @@ class Engine:
                     self.deck_down.discard(nid)
             elif op == "play":
                 pcm = _read_wav(str(msg["path"]))
-                self.mixer.push("callout", "callouts", pcm, replace=True)
+                if msg.get("name"):
+                    # The spoken name of the active channel (0.22.1): a source of its own, at the
+                    # callouts' volume, in the ear the member chose for it.
+                    self.mixer.gains["fx:__name"] = self.mixer.gains.get("callouts", 1.0)
+                    self._set_pan("__name", msg.get("pan"))
+                    self.mixer.push("name", "fx:__name", pcm, replace=True)
+                else:
+                    self.mixer.push("callout", "callouts", pcm, replace=True)
             elif op == "stop_sound":
                 self.mixer.drop("callout")
             elif op == "deafen":

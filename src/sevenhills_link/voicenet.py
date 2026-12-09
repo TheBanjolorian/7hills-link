@@ -19,6 +19,7 @@ voice is on and this PC is linked. Nothing is sent unless a talk button is held.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import secrets
@@ -45,6 +46,8 @@ DEFAULTS = {
     "sends": {},
     # The active channel (0.22.0): the bind_key of the net "Talk on active channel" talks in.
     "active": None,
+    # The active channel's name is said when it changes (0.22.1), in this ear: "left", "right" or "both".
+    "say_names": True, "name_pan": "both",
 }
 
 
@@ -64,6 +67,7 @@ DECK_HOLD_S = 2.5           # a Stream Deck talk key is repeated every second; l
 # the nets you have on and may talk in. Kept in "bind" like every other button.
 ACTIVE_TALK, ACTIVE_NEXT, ACTIVE_PREV = "active:talk", "active:next", "active:prev"
 ACTIVE_LABELS = {ACTIVE_TALK: "Talk on active channel", ACTIVE_NEXT: "Next channel", ACTIVE_PREV: "Previous channel"}
+NAME_RETRY_S = 600          # a channel name 7Net had no sound for is asked for again after ten minutes
 TO = "to:"                   # a Stream Deck talk to one person, without a send binding: "to:<profile id>"
 ADHOC_S = 120.0             # a person picked on the Stream Deck stays joined this long after the last use
 
@@ -98,6 +102,13 @@ class VoiceNets:
         self.p["bind"].pop("direct", None)      # Direct is no talk button any more (0.18.0)
         if not isinstance(self.p["active"], str):
             self.p["active"] = None
+        self.p["say_names"] = self.p["say_names"] is not False
+        if self.p["name_pan"] not in ("left", "right"):
+            self.p["name_pan"] = "both"
+        # Spoken channel names from 7Net, kept on this PC: one WAV per name.
+        self.names_dir = (folder or data_dir()) / "voice-names"
+        self._name_tried: dict[str, float] = {}
+        self._name_busy: set[str] = set()
         self.nets: list[dict] = []
         self.server: dict = {"enabled": False, "reason": None, "url": None}
         self.error: str | None = None
@@ -326,7 +337,7 @@ class VoiceNets:
             return next((n for n in cycle if bind_key(n) == self.p["active"]), None) or (cycle[0] if cycle else None)
 
     def set_active(self, net_id: str) -> bool:
-        """A click on a row's Active button."""
+        """A click on a row's Make active button."""
         with self._lock:
             net = next((n for n in self._cycle() if n["id"] == net_id), None)
             if not net:
@@ -334,7 +345,83 @@ class VoiceNets:
             self.p["active"] = bind_key(net)
             self._save()
         self._send_bindings()
+        self._tell_active(net)
         return True
+
+    def _tell_active(self, net: dict) -> None:
+        if self._on_active:
+            try:
+                self._on_active(dict(net))
+            except Exception:
+                log.exception("active channel")
+
+    # ---- the active channel's name, spoken (0.22.1): only when the active channel changes
+
+    def set_say(self, on: bool | None = None, pan: str | None = None) -> None:
+        """The switch and the L / LR / R choice beside the active channel's buttons."""
+        with self._lock:
+            if on is not None:
+                self.p["say_names"] = bool(on)
+            if pan is not None:
+                self.p["name_pan"] = pan if pan in ("left", "right") else "both"
+            self._save()
+
+    def _name_file(self, net: dict) -> Path:
+        """Where a net's spoken name is kept: a squadron by itself, every other net by its kind.
+        The label is part of it, so a renamed squadron is fetched again."""
+        key = net["id"] if net.get("type") == "squadron" else str(net.get("type"))
+        label = net.get("label") if net.get("type") == "squadron" else ""
+        return self.names_dir / (hashlib.sha1((key + "|" + str(label)).encode()).hexdigest()[:20] + ".wav")
+
+    def _fetch_name(self, net: dict) -> None:
+        """Fetch one spoken name from 7Net, in the background, unless it is here or was tried lately."""
+        path = self._name_file(net)
+        token = self._token()
+        with self._lock:
+            if not token or path.exists() or path.name in self._name_busy \
+                    or time.time() - self._name_tried.get(path.name, 0.0) < NAME_RETRY_S:
+                return
+            self._name_busy.add(path.name)
+            self._name_tried[path.name] = time.time()
+
+        def work() -> None:
+            try:
+                data = api.get_voice_name_audio(token, net["id"])
+                self.names_dir.mkdir(parents=True, exist_ok=True)
+                tmp = path.with_suffix(".part")
+                tmp.write_bytes(data)
+                tmp.replace(path)
+            except api.ApiError as e:
+                if e.status not in (404, 0):
+                    log.info("channel name %s: %s", net.get("label"), e.message)
+            except OSError:
+                log.exception("channel name")
+            finally:
+                with self._lock:
+                    self._name_busy.discard(path.name)
+        threading.Thread(target=work, name="channel-name", daemon=True).start()
+
+    def fetch_names(self) -> None:
+        """The names of the nets that can be active, fetched ahead so the first change already speaks."""
+        with self._lock:
+            want = self.p["say_names"] and bool(self._cycle())
+            nets = [dict(n) for n in self._cycle()] if want else []
+        for n in nets:
+            self._fetch_name(n)
+
+    def say_name(self, net: dict) -> str:
+        """Say the net's name now, through the voice engine in the chosen ear. 'off': the member
+        switched it off (nothing is played); 'said'; 'none': no sound here yet (it is being fetched)."""
+        with self._lock:
+            if not self.p["say_names"]:
+                return "off"
+            pan = self.p["name_pan"]
+        path = self._name_file(net)
+        if path.exists() and self._sock is not None:
+            self._send({"op": "play", "path": str(path), "name": True, "pan": pan})
+            return "said"
+        self._fetch_name(net)
+        return "none"
 
     def step_active(self, step: int) -> dict | None:
         """Next channel (+1) or Previous channel (-1), round the nets you have on. Returns the new one."""
@@ -348,11 +435,7 @@ class VoiceNets:
             self.p["active"] = bind_key(net)
             self._save()
         self._send_bindings()
-        if self._on_active:
-            try:
-                self._on_active(dict(net))
-            except Exception:
-                log.exception("active channel")
+        self._tell_active(net)
         return net
 
     def _send_bindings(self) -> None:
@@ -812,6 +895,7 @@ class VoiceNets:
         if not self._start_engine():
             return RETRY_S * 3
         self._send_bindings()
+        self.fetch_names()
         now = time.time()
         soonest = POLL_S
         with self._lock:
@@ -924,6 +1008,7 @@ class VoiceNets:
                 "send_errors": dict(self.send_errors),
                 "bindings": self.bindings_list(),
                 "active": {"net": act["id"] if act else None, "label": act.get("label") if act else None,
+                           "say": bool(self.p["say_names"]), "pan": self.p["name_pan"],
                            "keys": [{"key": k, "name": ACTIVE_LABELS[k], "binding": (self.p["bind"].get(k) or {}).get("label")}
                                     for k in (ACTIVE_TALK, ACTIVE_NEXT, ACTIVE_PREV)]},
             }
