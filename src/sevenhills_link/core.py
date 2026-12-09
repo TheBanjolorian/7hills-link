@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, api, blackbox, blueprints, chat, deckfeed, detect, gamecfg, gamelog, location, protoset, screen, shipview, situation, tones, updater, voice, voicenet
+from . import __version__, aivoice, api, blackbox, blueprints, chat, deckfeed, detect, gamecfg, gamelog, location, protoset, screen, shipview, situation, tones, updater, voice, voicenet
 from .log import log
 from .paths import data_dir
 from .prefs import Prefs, can_autostart
@@ -286,6 +286,12 @@ class Core:
         self.dispatch = chat.Dispatch(token=lambda: self.token, on_ask=self._dispatch_asked)
         self.chats.start()
         self.dispatch.start()
+        # Talk to the 7Net AI (aivoice.py, 0.23.0): a talk key of its own in the voice engine,
+        # the answer in the same headphones.
+        self.ai = aivoice.AiVoice(token=lambda: self.token, nets=self.voice, on_heard=lambda: self._tone("heard", 50))
+        self.ai.set_sound(self.prefs.get("ai_sound"))
+        self.voice.on_ai_key = self.ai.key
+        self.ai.start()
 
     def _dispatch_asked(self) -> None:
         """Org Command asks for help: the tone, then "Dispatch request" when 7Net has published it
@@ -690,6 +696,7 @@ class Core:
                         self.token, self.linked, self.link = r["token"], True, None
                     self.refresh_settings(force=True)
                     self.voice.wake()
+                    self.ai.wake()
                     return
             except api.ApiError as e:
                 if e.status in (404, 410):
@@ -718,6 +725,7 @@ class Core:
         with self.lock:
             self.token, self.linked, self.member, self.settings = None, False, None, None
         self.voice.wake()     # leaves every net at once
+        self.ai.wake()
 
     def _lost_key(self, e: api.ApiError | None = None) -> None:
         """7Net refused the key: forget it and say why."""
@@ -969,6 +977,7 @@ class Core:
         self.voice.stop()
         self.chats.stop()
         self.dispatch.stop()
+        self.ai.stop()
 
     # ---------------------------------------------------------------- status for the window
 
@@ -1050,6 +1059,7 @@ class Core:
                 "callouts": self.callouts.status(),
                 "voice": self.voice.status(),
                 "chats": self.chats.status(),
+                "ai": self.ai.status(),
                 "dispatch": self.dispatch.status(),
                 "blackbox": self.blackbox.status(),
                 "logevents": {**self.logevents.status(), "live_found": self._live_folder() is not None},

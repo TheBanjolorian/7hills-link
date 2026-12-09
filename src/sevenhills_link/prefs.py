@@ -21,6 +21,8 @@ DEFAULTS = {
     "exact_position": True,
     # A short tone when a new chat message comes (chat.py, 0.20.0).
     "chat_tone": True,
+    # Read the 7Net AI's answers aloud in the headphones (aivoice.py, 0.23.0).
+    "ai_sound": True,
     # Read the blueprints the player receives from LIVE's Game.log and logbackups and add
     # them on 7hills.space/blueprints (blueprints.py). Off until the member turns it on.
     "blueprints": False,

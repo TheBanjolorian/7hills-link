@@ -163,6 +163,8 @@ class JsApi:
             self._core.prefs.set(str(key), bool(value))
             if str(key) == "chat_tone":
                 self._core.chats.set_notify(bool(value))
+            if str(key) == "ai_sound":
+                self._core.ai.set_sound(bool(value))
             if str(key) == "exact_position":
                 self._core.tracker.share_position = bool(value) and self._core.may("exact_position")
         return self.status()
@@ -259,6 +261,21 @@ class JsApi:
 
     def voice_block(self, profile_id, on):
         return {"error": self._core.voice.block(str(profile_id), bool(on)), "status": self.status()}
+
+    # Talking to the 7Net AI (aivoice.py). The talk key is learned like the others:
+    # voice_learn('ai:talk') and voice_unbind('ai:talk').
+    def ai_open(self, on):
+        self._core.ai.set_open(bool(on))
+        return self.status()
+
+    def ai_ask(self, text):
+        r = self._core.ai.ask_typed(str(text or ""))
+        return {**self.status(), "ai_result": r}
+
+    def ai_stop(self):
+        self._core.ai.cancel()
+        self._core.ai.stop_answer()
+        return self.status()
 
     # Chats and Dispatch asks (chat.py)
     def chat_open(self, key):

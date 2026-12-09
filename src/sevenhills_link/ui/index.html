@@ -219,6 +219,7 @@
       <button type="button" id="tabHome" class="on" aria-current="page" onclick="showView('home')">Home</button>
       <button type="button" id="tabVoice" onclick="showView('voice')">Voice<span class="tdot hidden" id="vTabDot"></span></button>
       <button type="button" id="tabChat" onclick="showView('chat')">Chat<span class="cbadge hidden" id="cTabBadge" style="margin-left:6px"></span></button>
+      <button type="button" id="tabAi" class="hidden" onclick="showView('ai')">AI</button>
     </nav>
     <span class="grow"></span>
     <button class="ghost" onclick="api('open_dashboard')">Dashboard ↗</button>
@@ -421,6 +422,38 @@
     </div>
   </div>
 
+  <div class="view hidden" id="aiView">
+    <div class="page">
+      <section class="card ppanel" aria-labelledby="aH" style="max-width:760px">
+        <div class="row" style="gap:10px;flex-wrap:wrap">
+          <h1 class="display" id="aH" style="font-size:20px;flex:1">7Net AI</h1>
+          <span class="mute" style="font-size:12px">Read answers aloud</span>
+          <button class="switch" id="aSound" onclick="call('set_pref', 'ai_sound', !(S.ai && S.ai.sound))" aria-label="Read answers aloud"><span></span></button>
+        </div>
+        <div class="row" style="gap:10px;flex-wrap:wrap">
+          <span class="mute" style="font-size:12.5px">Talk key</span>
+          <span class="keycell"><button type="button" class="key" id="aKey" style="max-width:220px" onclick="aiLearn()"></button><button type="button" class="btn outline small grey hidden" id="aKeyClear" onclick="call('voice_unbind', 'ai:talk')">Clear</button></span>
+          <span class="mute" id="aPhase" style="font-size:12.5px" role="status"></span>
+          <span class="grow"></span>
+          <button type="button" class="btn outline small hidden" id="aStop" onclick="call('ai_stop')">Stop</button>
+        </div>
+        <div class="err" id="aKeyErr" style="margin:0"></div>
+        <div class="row hidden" id="aMeter" style="gap:12px">
+          <span id="aLeft" style="font-size:12.5px;white-space:nowrap"></span>
+          <div role="img" id="aBar" style="flex:1;height:8px;border-radius:999px;background:#1F1F1F;overflow:hidden"><div id="aBarFill" style="height:100%;background:var(--gold)"></div></div>
+        </div>
+        <div class="notice hidden" id="aNote" style="margin:0;font-size:12.5px"></div>
+        <div class="cmsgs" id="aMsgs" role="log" aria-label="Questions and answers"></div>
+        <form class="row" style="gap:6px" onsubmit="aiAsk(event)">
+          <input id="aText" maxlength="2000" autocomplete="off" aria-label="Type to the AI" placeholder="Type to the AI" style="flex:1;min-width:0">
+          <button type="submit" class="btn small" id="aSendBtn">Send</button>
+        </form>
+        <div class="err" id="aErr" style="margin:0"></div>
+        <div class="mute" style="font-size:11.5px">Hold the talk key in the game, ask, and let go. The answer is short and is read in your headphones. 7Net already knows your ship and seat, so "my ship" needs no name. Nothing is recorded while the key is up.</div>
+      </section>
+    </div>
+  </div>
+
   <div class="view hidden" id="voiceView">
     <div class="page">
       <div class="vgrid">
@@ -591,8 +624,9 @@
     VIEW = v
     if (!$('installView').classList.contains('hidden')) return
     show('settingsView', false); $('gearBtn').classList.remove('on')
-    show('mainView', v === 'home'); show('voiceView', v === 'voice'); show('chatView', v === 'chat')
-    for (const [id, key] of [['tabHome', 'home'], ['tabVoice', 'voice'], ['tabChat', 'chat']]) {
+    show('mainView', v === 'home'); show('voiceView', v === 'voice'); show('chatView', v === 'chat'); show('aiView', v === 'ai')
+    api('ai_open', v === 'ai')
+    for (const [id, key] of [['tabHome', 'home'], ['tabVoice', 'voice'], ['tabChat', 'chat'], ['tabAi', 'ai']]) {
       $(id).classList.toggle('on', v === key)
       if (v === key) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current')
     }
@@ -1133,6 +1167,74 @@
     const s = await api('chat_open', b.dataset.chat)
     if (s) { render(s); if (s.chat_result && s.chat_result.error) $('cErr').textContent = s.chat_result.error }
   })
+  // ------------------------------------------------------------ the 7Net AI (aivoice.py)
+  const AI_KEY = 'ai:talk'
+  const AI_PLACE = { web: 'Web chat', phone: 'Phone', link: 'Link', deck: 'Engineering' }
+  const AI_PHASE = { idle: '', listening: 'Listening…', hearing: 'Finishing the transcript…', thinking: 'Got it. Looking it up…', speaking: 'Speaking' }
+  let aDrawn = ''
+  function aiLearn() { call('voice_learn', S && S.voice && S.voice.learning === AI_KEY ? null : AI_KEY) }
+  function paintAi(s) {
+    const a = s.ai || {}, v = s.voice || {}
+    // The tab is there for a member 7Net lets talk to the AI in Link, and for one it has refused with a reason.
+    show('tabAi', !!(s.linked && (a.allowed || a.refused)))
+    if (VIEW === 'ai' && !(s.linked && (a.allowed || a.refused))) showView('home')
+    if (VIEW !== 'ai') return
+    const learning = v.learning === AI_KEY
+    const key = $('aKey')
+    key.className = 'key' + (learning ? ' learn' : a.binding ? '' : ' unset')
+    key.textContent = learning ? 'Press a key or a button now…' : a.binding || 'Set a talk key'
+    key.setAttribute('aria-label', 'AI talk key: ' + (a.binding || 'not set') + '. Press to bind another key')
+    show('aKeyClear', !!a.binding && !learning)
+    $('aKeyErr').textContent = v.learn_error || ''
+    $('aSound').classList.toggle('on', !!a.sound); $('aSound').disabled = a.speaks === false
+    $('aPhase').textContent = a.phase === 'listening' && a.interim ? a.interim : AI_PHASE[a.phase] || ''
+    $('aPhase').style.color = a.phase === 'idle' ? '' : 'var(--gold)'
+    show('aStop', a.phase !== 'idle')
+    // Only the count: how many questions are left in the 24 hours.
+    const metered = a.allowed && a.left !== null && a.left !== undefined && a.total
+    show('aMeter', !!metered)
+    if (metered) {
+      $('aLeft').textContent = a.left > 0 ? a.left + ' of ' + a.total + ' questions left' : 'No questions left'
+      $('aLeft').style.color = a.left === 0 ? 'var(--crit)' : a.left <= 5 ? 'var(--warn)' : ''
+      $('aBarFill').style.width = Math.round(100 * a.left / a.total) + '%'
+      $('aBarFill').style.background = a.left <= 5 ? 'var(--warn)' : 'var(--gold)'
+      $('aBar').setAttribute('aria-label', a.left + ' of ' + a.total + ' questions left in 24 hours')
+    }
+    const note = !a.allowed ? (a.refused || 'Talking to the AI is not available yet')
+      : a.left === 0 ? 'You have asked ' + a.total + ' questions in the last 24 hours, which is the limit. A question comes back 24 hours after you asked it.'
+      : !a.can_listen ? 'This build cannot listen. You can type here.'
+      : !v.on || !a.voice_running ? 'Voice is off, so the talk key is not read and answers are not read aloud. Turn Voice on in the Voice tab. You can type here.'
+      : !a.binding ? 'Set a talk key to ask from the game.'
+      : ''
+    show('aNote', !!note); $('aNote').textContent = note
+    $('aText').disabled = $('aSendBtn').disabled = !a.allowed || a.left === 0
+    const turns = (a.turns || []).filter(t => !(a.live && t.status === 'running'))
+    const sig = JSON.stringify([turns, a.live])
+    if (sig !== aDrawn) {
+      aDrawn = sig
+      const box = $('aMsgs'), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60
+      const bubble = (mine, who, body) => '<div class="cmsg' + (mine ? ' mine' : '') + '"><span class="cwho">' + who + '</span><span class="cbody">' + body + '</span></div>'
+      const rows = turns.map(t =>
+        bubble(true, (t.input === 'typed' ? 'Typed' : 'Heard') + ' · ' + esc(AI_PLACE[t.place] || t.place || '') + ' · ' + hhmm(t.created_at), esc(t.question || '')) +
+        bubble(false, '7Net AI', t.answer ? esc(t.answer) : t.status === 'running' ? '<span class="mute">Working on it…</span>' : '<span class="mute">No answer (' + esc(t.status || 'stopped') + ')</span>'))
+      if (a.live) rows.push(bubble(true, a.live.typed ? 'Typed' : 'Heard', esc(a.live.question)) + bubble(false, '7Net AI', a.live.answer ? esc(a.live.answer) : '<span class="mute">Working on it…</span>'))
+      box.innerHTML = rows.length ? rows.join('') : '<div class="mute" style="font-size:12px;align-self:center">Nothing asked in the last 24 hours</div>'
+      if (atEnd) box.scrollTop = box.scrollHeight
+    }
+    $('aErr').textContent = a.error || ''
+  }
+  async function aiAsk(e) {
+    e.preventDefault()
+    const text = $('aText').value.trim()
+    if (!text) return
+    const s = await api('ai_ask', text)
+    if (!s) return
+    if (!s.ai_result) $('aText').value = ''
+    render(s)
+    if (s.ai_result) $('aErr').textContent = s.ai_result
+    $('aText').focus()
+  }
+
   async function chatSend(e) {
     e.preventDefault()
     const text = $('cText').value.trim()
@@ -1489,6 +1591,7 @@
     paintCallouts(s)
     paintVoice(s)
     paintChats(s)
+    paintAi(s)
     paintDispatch(s)
     paintAccess(s)
     const pr = s.prefs || {}
