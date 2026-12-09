@@ -43,6 +43,8 @@ DEFAULTS = {
     "voices": 0.85, "off": {}, "volume": {}, "bind": {}, "pan": {},
     # Send bindings: id -> the profile ids one talk button sends to (bind key "send:<id>").
     "sends": {},
+    # The active channel (0.22.0): the bind_key of the net "Talk on active channel" talks in.
+    "active": None,
 }
 
 
@@ -57,6 +59,11 @@ PEOPLE_S = 60               # the People list again after a minute
 CALLER_KEEP_S = 10 * 60     # "Last from …" on the Direct row for ten minutes
 MAX_TARGETS = 10            # direct sends at once
 DECK_HOLD_S = 2.5           # a Stream Deck talk key is repeated every second; let go when it stops
+# The active channel (0.22.0, asked for by Zedian): three buttons of their own, on top of the talk
+# button each net can have. Talk talks in whichever net is active; Next and Previous step through
+# the nets you have on and may talk in. Kept in "bind" like every other button.
+ACTIVE_TALK, ACTIVE_NEXT, ACTIVE_PREV = "active:talk", "active:next", "active:prev"
+ACTIVE_LABELS = {ACTIVE_TALK: "Talk on active channel", ACTIVE_NEXT: "Next channel", ACTIVE_PREV: "Previous channel"}
 TO = "to:"                   # a Stream Deck talk to one person, without a send binding: "to:<profile id>"
 ADHOC_S = 120.0             # a person picked on the Stream Deck stays joined this long after the last use
 
@@ -67,9 +74,10 @@ def available() -> bool:
 
 
 class VoiceNets:
-    def __init__(self, token=lambda: None, folder: Path | None = None, on_refused=None) -> None:
+    def __init__(self, token=lambda: None, folder: Path | None = None, on_refused=None, on_active=None) -> None:
         self._token = token
         self._on_refused = on_refused
+        self._on_active = on_active        # called with the net when Next or Previous steps to it
         self.path = (folder or data_dir()) / "voice.json"
         try:
             stored = json.loads(self.path.read_text(encoding="utf-8"))
@@ -88,6 +96,8 @@ class VoiceNets:
             self.p["sends"][sid] = [k.split(":", 1)[1]]
             self.p["bind"][SEND + sid] = self.p["bind"].pop(k)
         self.p["bind"].pop("direct", None)      # Direct is no talk button any more (0.18.0)
+        if not isinstance(self.p["active"], str):
+            self.p["active"] = None
         self.nets: list[dict] = []
         self.server: dict = {"enabled": False, "reason": None, "url": None}
         self.error: str | None = None
@@ -302,10 +312,58 @@ class VoiceNets:
                     "click": self.p["click"], "release_ms": self.p["release_ms"], "voices": self.p["voices"],
                     "hear_self": self.hear_self})
 
+    # ------------------------------------------------------------ the active channel (0.22.0)
+
+    def _cycle(self) -> list[dict]:
+        """The nets Next and Previous step through, in list order: on, and yours to talk in."""
+        return [n for n in self.nets if n.get("type") != "direct" and n.get("can_talk", True)
+                and not (n.get("optional") and self.p["off"].get(n["id"]))]
+
+    def active_net(self) -> dict | None:
+        """The net the active talk button talks in: the one picked, else the first you can talk in."""
+        with self._lock:
+            cycle = self._cycle()
+            return next((n for n in cycle if bind_key(n) == self.p["active"]), None) or (cycle[0] if cycle else None)
+
+    def set_active(self, net_id: str) -> bool:
+        """A click on a row's Active button."""
+        with self._lock:
+            net = next((n for n in self._cycle() if n["id"] == net_id), None)
+            if not net:
+                return False
+            self.p["active"] = bind_key(net)
+            self._save()
+        self._send_bindings()
+        return True
+
+    def step_active(self, step: int) -> dict | None:
+        """Next channel (+1) or Previous channel (-1), round the nets you have on. Returns the new one."""
+        with self._lock:
+            cycle = self._cycle()
+            if not cycle:
+                return None
+            cur = self.active_net()
+            i = next((i for i, n in enumerate(cycle) if cur and n["id"] == cur["id"]), -1)
+            net = cycle[(i + step) % len(cycle)] if i >= 0 else cycle[0]
+            self.p["active"] = bind_key(net)
+            self._save()
+        self._send_bindings()
+        if self._on_active:
+            try:
+                self._on_active(dict(net))
+            except Exception:
+                log.exception("active channel")
+        return net
+
     def _send_bindings(self) -> None:
         with self._lock:
             mapping: dict = {n["id"]: self.p["bind"].get(bind_key(n)) for n in self.nets
                              if n.get("type") != "direct" and self.p["bind"].get(bind_key(n))}
+            # The active talk button is one more talk button of the active net.
+            act, talk = self.active_net(), self.p["bind"].get(ACTIVE_TALK)
+            if act and talk:
+                mapping[act["id"]] = [b for b in (mapping.get(act["id"]), talk) if b]
+            actions = {k: self.p["bind"][key] for k, key in (("next", ACTIVE_NEXT), ("prev", ACTIVE_PREV)) if self.p["bind"].get(key)}
             # Send rooms: a send binding talks in the inbox of each person it holds. A person
             # in several send bindings answers to each of their buttons.
             for room in self._send_rooms():
@@ -314,7 +372,7 @@ class VoiceNets:
                       if pid in ids and self.p["bind"].get(SEND + sid)]
                 if bl:
                     mapping[room] = bl
-        self._send({"op": "bindings", "map": mapping})
+        self._send({"op": "bindings", "map": mapping, "actions": actions})
 
     # ------------------------------------------------------------ direct and groups
 
@@ -690,10 +748,15 @@ class VoiceNets:
                         self.p["bind"][key] = b
                         self._save()
             self._send_bindings()
+        elif op == "action":
+            if msg.get("key") in ("next", "prev"):
+                self.step_active(1 if msg["key"] == "next" else -1)
         elif op == "log":
             log.info("voice engine: %s", msg.get("text"))
 
     def _label_of(self, key: str) -> str:
+        if key in ACTIVE_LABELS:
+            return ACTIVE_LABELS[key]
         if key.startswith(SEND):
             b = next((x for x in self.bindings_list() if x["key"] == key), None)
             return b["name"] if b else "a send binding"
@@ -804,6 +867,8 @@ class VoiceNets:
             states = eng.get("nets") or {}
             nets = []
             names = {p["id"]: p.get("name") for p in self.people.get("people") or []}
+            act = self.active_net()
+            cycle = {n["id"] for n in self._cycle()}
             # The Ship net is always listed, so its talk button can be set before boarding. Until
             # 7Net puts you in a ship with others it is a stand-in that joins nothing.
             listed = list(self.nets)
@@ -830,6 +895,8 @@ class VoiceNets:
                     "talking": st.get("talking") or [],
                     "me": bool(st.get("me")),
                     "error": st.get("error"),
+                    # The active channel: this one, and whether it can be made it (on, yours to talk in).
+                    "active": bool(act and act["id"] == n["id"]), "can_active": n["id"] in cycle,
                 })
             return {
                 "available": available(),
@@ -856,6 +923,9 @@ class VoiceNets:
                 "last_caller": dict(self.last_caller) if self.last_caller and time.time() - self.last_caller["at"] < CALLER_KEEP_S else None,
                 "send_errors": dict(self.send_errors),
                 "bindings": self.bindings_list(),
+                "active": {"net": act["id"] if act else None, "label": act.get("label") if act else None,
+                           "keys": [{"key": k, "name": ACTIVE_LABELS[k], "binding": (self.p["bind"].get(k) or {}).get("label")}
+                                    for k in (ACTIVE_TALK, ACTIVE_NEXT, ACTIVE_PREV)]},
             }
 
     def _talking_to_me(self) -> dict[str, str]:
@@ -875,7 +945,7 @@ class VoiceNets:
             sends = {sid: list(ids) for sid, ids in self.p["sends"].items()}
         names = {p["id"]: p.get("name") for p in people}
         nets = [{k: n.get(k) for k in ("id", "type", "label", "tag", "color", "home", "can_talk", "me", "talking", "on",
-                                       "pan", "state", "people", "sub")}
+                                       "pan", "state", "people", "sub", "active")}
                 for n in s["nets"] if n.get("type") != "direct" and not n.get("placeholder")]
         # Each send binding is a talk key of its own on the deck and the Edge page; it lights up
         # when one of its people talks to you.

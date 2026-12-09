@@ -192,6 +192,10 @@ class Engine:
         self.mixer = Mixer()
         self.nets: dict[str, Net] = {}
         self.bindings: dict[str, dict] = {}
+        # Buttons that are no talk button (0.22.0): "next" and "prev" step the active channel. A press
+        # is reported once, as {"op": "action", "key": ...}; voicenet.py does the stepping.
+        self.actions: dict[str, dict] = {}
+        self._action_held: set[str] = set()
         self.inputs = None
         self.deck_down: set[str] = set()
         self.release_s = 0.15
@@ -581,6 +585,14 @@ class Engine:
                     if hb:
                         held_b[nid] = max(hb, key=lambda b: len(part_ids(b)))
             keys_held = set(held_b) - suppressed(held_b, set(held_b))
+            if self.learning is None:
+                for key, b in self.actions.items():
+                    if inputs.held(b):
+                        if key not in self._action_held:
+                            self._action_held.add(key)
+                            self.send({"op": "action", "key": key})
+                    else:
+                        self._action_held.discard(key)
             for nid, n in self.nets.items():
                 held = nid in self.deck_down or nid in keys_held
                 if held:
@@ -635,6 +647,7 @@ class Engine:
             elif op == "bindings":
                 self.bindings = {str(k): v for k, v in (msg.get("map") or {}).items()
                                  if isinstance(v, dict) or (isinstance(v, list) and all(isinstance(x, dict) for x in v))}
+                self.actions = {str(k): v for k, v in (msg.get("actions") or {}).items() if isinstance(v, dict)}
             elif op == "learn":
                 self.learning = "start" if msg.get("on") else None
             elif op == "ptt":

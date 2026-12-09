@@ -207,6 +207,11 @@ class JsApi:
         self._core.voice.set_option(str(key), value)
         return self.status()
 
+    def voice_active(self, net_id):
+        """A row's Active button on the Voice tab: the net the active talk button talks in."""
+        self._core.voice.set_active(str(net_id or ""))
+        return self.status()
+
     def voice_learn(self, key=None):
         self._core.voice.learn(None if key is None else str(key))
         return self.status()
@@ -255,6 +260,11 @@ class JsApi:
 
     def chat_send(self, text):
         r = self._core.chats.send(str(text or ""))
+        return {**self.status(), "chat_result": r}
+
+    def chat_friend(self, friend_id, action):
+        """The menu on a friend in the Chat tab: mute, unmute, hide, show, block, unblock."""
+        r = self._core.chats.friend_set(str(friend_id or ""), str(action or ""))
         return {**self.status(), "chat_result": r}
 
     def open_share(self, share_id):

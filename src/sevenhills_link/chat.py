@@ -8,6 +8,10 @@ Dispatch: what Org Command has asked this member to help with (7Net's /api/dispa
 The Home view shows a prompt with Coming and Can't, and a tone plays when a new ask comes.
 Because this client asks for them, 7Net sends the member no Discord DM on top.
 
+Friends (0.22.0): listed online first with a bubble; a right-click on a friend has Mute, Hide from
+and Block, and the members you blocked are listed last with Unblock. 7Net keeps all of it; a muted
+friend comes with no unread count, which is what keeps the tone and the tab number quiet.
+
 Both ask 7Net every 20 seconds; an open chat every 4. Keys: a comms chat is its net id
 ('party:<id>'), a group 'group:<id>', a friend 'friend:<id>'.
 """
@@ -39,7 +43,8 @@ class Chats:
         self._lock = threading.RLock()
         self._stop = threading.Event()
         self._wake = threading.Event()
-        self.channels: list[dict] = []          # {"key", "kind", "id", "label", "sub", "unread"}
+        self.channels: list[dict] = []          # {"key", "kind", "id", "label", "sub", "unread"}; a friend also "online", "muted", "hidden"
+        self.blocked: list[dict] = []           # {"id", "name", "friend"}: members this member blocked
         self.open: dict | None = None           # {"key", "kind", "id", "label"}
         self.messages: list[dict] = []
         self.loading = False
@@ -76,7 +81,7 @@ class Chats:
         token = self._token()
         if not token:
             with self._lock:
-                self.channels, self.open, self.messages, self._seen_total = [], None, [], None
+                self.channels, self.blocked, self.open, self.messages, self._seen_total = [], [], None, [], None
             return
         if now >= self._next_list:
             self._next_list = now + LIST_S
@@ -89,6 +94,7 @@ class Chats:
 
     def _load_list(self, token: str) -> None:
         out: list[dict] = []
+        blocked: list[dict] | None = None
         err = None
         try:
             for c in self._api.get_chats(token).get("chats") or []:
@@ -106,7 +112,10 @@ class Chats:
                             "sub": "Group", "unread": int(g.get("unread") or 0)})
             for p in f.get("friends") or []:
                 out.append({"key": "friend:" + p["id"], "kind": "friend", "id": p["id"], "label": p.get("name") or "Friend",
-                            "sub": "Friend", "unread": int(p.get("unread") or 0)})
+                            "sub": "Friend", "unread": int(p.get("unread") or 0), "online": p.get("online") is True,
+                            "muted": p.get("muted") is True, "hidden": p.get("show_me") is False})
+            blocked = [{"id": b["id"], "name": b.get("name") or "Member", "friend": b.get("friend") is True}
+                       for b in f.get("blocked") or []]
         except api.ApiError as e:
             if e.status != 403:        # 403: friends are not open to this rank; the other chats still work
                 err = err or e.message
@@ -123,6 +132,8 @@ class Chats:
                 ring = True
             self._seen_total = total
             self.channels = out
+            if blocked is not None:
+                self.blocked = blocked
             self.error = err
             if self.open and not any(c["key"] == open_key for c in out) and err is None:
                 self.open, self.messages = None, []      # left the party, the ship or the group
@@ -192,13 +203,35 @@ class Chats:
         self._wake.set()
         return {"ok": True}
 
+    FRIEND_ACTIONS = {"mute": {"muted": True}, "unmute": {"muted": False}, "hide": {"show_me": False}, "show": {"show_me": True},
+                      "block": {"block": True}, "unblock": {"block": False}}
+
+    def friend_set(self, friend_id: str, action: str) -> dict:
+        """The menu on a friend: mute, unmute, hide, show, block, unblock. 7Net keeps it; the list is read again."""
+        body = self.FRIEND_ACTIONS.get(action)
+        token = self._token()
+        if not body or not friend_id:
+            return {"error": "Unknown choice."}
+        if not token:
+            return {"error": "Link this PC first."}
+        try:
+            self._api.friend_patch(token, friend_id, body)
+        except api.ApiError as e:
+            # 7Net before migration 206 takes this only from the website.
+            return {"error": "7Net cannot do that from here yet." if e.status in (401, 404, 405) else e.message}
+        with self._lock:
+            if action == "block" and self.open and self.open["key"] == "friend:" + friend_id:
+                self.open, self.messages, self.loading = None, [], False
+        self._load_list(token)
+        return {"ok": True}
+
     def set_notify(self, on: bool) -> None:
         with self._lock:
             self.notify = bool(on)
 
     def status(self) -> dict:
         with self._lock:
-            return {"channels": [dict(c) for c in self.channels], "open": dict(self.open) if self.open else None,
+            return {"channels": [dict(c) for c in self.channels], "blocked": [dict(b) for b in self.blocked], "open": dict(self.open) if self.open else None,
                     "messages": list(self.messages), "loading": self.loading, "error": self.error, "send_error": self.send_error,
                     "unread": sum(c["unread"] for c in self.channels), "notify": self.notify}
 

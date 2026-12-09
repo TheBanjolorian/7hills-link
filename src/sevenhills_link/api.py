@@ -220,6 +220,12 @@ def get_friends(token: str) -> dict:
     return _call("GET", "/api/friends", token=token, timeout=8)
 
 
+def friend_patch(token: str, friend_id: str, body: dict) -> dict:
+    """One friend's switches, from the menu on a friend in the Chat tab (0.22.0, 7Net migration 206):
+    {"muted": bool} | {"show_me": bool} | {"block": bool}."""
+    return _call("PATCH", "/api/friends/" + urllib.parse.quote(friend_id, safe=""), body, token=token, timeout=8)
+
+
 def chat_messages(token: str, kind: str, chat_id: str) -> dict:
     """The newest messages of one chat; reading marks it read. kind: comms | group | friend."""
     q = urllib.parse.quote(chat_id, safe="")
