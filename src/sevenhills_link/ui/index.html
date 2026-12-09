@@ -1202,10 +1202,15 @@
     const act = v.active || { keys: [] }
     const actHtml = !(act.keys || []).length || !nets.length ? '' :
       '<div style="flex:1 1 220px;min-width:0"><div class="vname">Active channel · <span style="color:var(--gold)">' + esc(act.label || 'none') + '</span></div>' +
-      '<div class="vsub">One talk button for the active channel. Step with Next and Previous, or press Make active on a row. The button per channel keeps working.</div></div>' +
+      '<div class="vsub">One talk button for the active channel. Step with Next and Previous, or press Make active on a row; its name is said when it changes. The button per channel keeps working.</div></div>' +
       act.keys.map(k => '<span class="akey">' + esc(k.name.replace(' on active channel', '').replace(' channel', '')) + '<span class="keycell"><button type="button" class="key' + (v.learning === k.key ? ' learn' : k.binding ? '' : ' unset') +
         '" data-act="learn" data-key="' + esc(k.key) + '" aria-label="' + esc(k.name) + ' button: ' + esc(k.binding || 'not set') + '. Change">' + (v.learning === k.key ? 'Press…' : esc(k.binding || 'Set')) + '</button>' +
-        (k.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(k.key) + '" aria-label="Remove ' + esc(k.name) + ' button" title="Remove button">✕</button>' : '') + '</span></span>').join('')
+        (k.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(k.key) + '" aria-label="Remove ' + esc(k.name) + ' button" title="Remove button">✕</button>' : '') + '</span></span>').join('') +
+      // 0.22.1: the channel's name is said when the active channel changes. Its own switch, and which ear.
+      '<span class="akey" title="Says the channel\u2019s name when you change active channel">Say name' +
+      '<span class="ear" role="radiogroup" aria-label="Channel name in which ear">' + [['left', 'L', 'Left ear'], ['both', 'LR', 'Both ears'], ['right', 'R', 'Right ear']].map(([k, t, l]) =>
+        '<button type="button" role="radio" data-act="saypan" data-pan="' + k + '" class="' + ((act.pan || 'both') === k ? 'on' : '') + '" aria-checked="' + ((act.pan || 'both') === k) + '" title="' + l + '"' + (act.say === false ? ' disabled' : '') + '>' + t + '</button>').join('') + '</span>' +
+      '<button class="switch' + (act.say !== false ? ' on' : '') + '" data-act="say" aria-label="Say the channel name when the active channel changes: ' + (act.say !== false ? 'on' : 'off') + '"><span></span></button></span>'
     if ($('vActive').dataset.sig !== actHtml) { $('vActive').innerHTML = actHtml; $('vActive').dataset.sig = actHtml }
     show('vActive', !!actHtml)
     $('vDeafen').classList.toggle('on', !!v.deaf); $('vDeafen').setAttribute('aria-pressed', v.deaf ? 'true' : 'false')
@@ -1350,6 +1355,8 @@
     const el = e.target.closest('[data-act]'); if (!el) return
     if (el.dataset.act === 'learn') call('voice_learn', S && S.voice && S.voice.learning === el.dataset.key ? null : el.dataset.key)
     else if (el.dataset.act === 'unbind') unbind(el.dataset.key)
+    else if (el.dataset.act === 'say') call('voice_say', !el.classList.contains('on'), null)
+    else if (el.dataset.act === 'saypan') call('voice_say', null, el.dataset.pan)
   })
   $('vList').addEventListener('change', e => {
     const el = e.target; if (el.dataset.act !== 'vol') return

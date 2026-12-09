@@ -294,9 +294,10 @@ class Core:
         self.callouts.say_key("dispatch_request", voice.CUT_IN - 1)
 
     def _active_channel(self, net: dict) -> None:
-        """Next or Previous channel stepped to this net (0.22.0): its kind is said ("Org", "Party",
-        "Squadron") when 7Net has published that callout and callouts are on; else a short tone."""
-        if not self.callouts.say_key("channel_" + str(net.get("type")), voice.CUT_IN - 1):
+        """The active channel changed (Next, Previous or Make active). From 0.22.1 its name is said
+        ("Org", "Ghost Squadron", "Ship") with a sound from 7Net, in the ear the member chose; a short
+        tone while that sound is not on this PC yet; nothing when the member switched it off."""
+        if self.voice.say_name(net) == "none":
             self._tone("channel", 60)
 
     def _tone(self, name: str, priority: int) -> None:

@@ -156,6 +156,26 @@ def get_callouts(token: str) -> dict:
     return _call("GET", "/api/telemetry/device/callouts", token=token)
 
 
+def get_voice_name_audio(token: str, net_id: str, limit: int = 1_200_000) -> bytes:
+    """The spoken name of a voice channel, a WAV (0.22.1, 7Net migration 207): said when the active
+    channel changes. 404 when 7Net has no sound for it (yet). Raises ApiError like _call."""
+    req = urllib.request.Request(BASE + "/api/voice/names/audio?net=" + urllib.parse.quote(net_id, safe=""), method="GET")
+    req.add_header("User-Agent", UA)
+    req.add_header("Authorization", "Bearer " + token)
+    traffic["out"] += 300
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            data = r.read(limit + 1)
+        traffic["in"] += len(data) + 200
+        if len(data) > limit or data[:4] != b"RIFF":
+            raise ApiError(0, "7Net sent something that is not a sound.")
+        return data
+    except urllib.error.HTTPError as e:
+        raise ApiError(e.code, str(e.reason)) from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise ApiError(0, str(e)) from None
+
+
 def get_callout_audio(token: str, key: str, limit: int) -> bytes:
     """The published sound of one callout, a WAV. Raises ApiError like _call."""
     req = urllib.request.Request(BASE + "/api/telemetry/device/callouts/audio?key=" + urllib.parse.quote(key, safe=""), method="GET")
