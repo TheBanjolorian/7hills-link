@@ -46,8 +46,11 @@ DEFAULTS = {
     "sends": {},
     # The active channel (0.22.0): the bind_key of the net "Talk on active channel" talks in.
     "active": None,
-    # The active channel's name is said when it changes (0.22.1), in this ear: "left", "right" or "both".
-    "say_names": True, "name_pan": "both",
+    # The active channel's name is said when it changes (0.22.1): a tick of its own.
+    "say_names": True,
+    # 0.22.2: the active channel can be switched off as a whole, and the talk in whichever net is
+    # active can be heard in an ear of its own ("left", "right", "both"; None: the net's own ear).
+    "active_on": True, "active_pan": None,
 }
 
 
@@ -103,8 +106,9 @@ class VoiceNets:
         if not isinstance(self.p["active"], str):
             self.p["active"] = None
         self.p["say_names"] = self.p["say_names"] is not False
-        if self.p["name_pan"] not in ("left", "right"):
-            self.p["name_pan"] = "both"
+        self.p["active_on"] = self.p["active_on"] is not False
+        if self.p["active_pan"] not in ("left", "right", "both"):
+            self.p["active_pan"] = None
         # Spoken channel names from 7Net, kept on this PC: one WAV per name.
         self.names_dir = (folder or data_dir()) / "voice-names"
         self._name_tried: dict[str, float] = {}
@@ -189,7 +193,7 @@ class VoiceNets:
                     self.p["pan"].pop(key, None)
             if volume is not None or pan is not None:
                 self._send({"op": "volume", "net": net_id, "volume": self.p["volume"].get(key, 1.0),
-                            "pan": self.p["pan"].get(key, "both")})
+                            "pan": self._ear(net) if net else self.p["pan"].get(key, "both")})
             self._save()
         self._wake.set()
 
@@ -331,22 +335,60 @@ class VoiceNets:
                 and not (n.get("optional") and self.p["off"].get(n["id"]))]
 
     def active_net(self) -> dict | None:
-        """The net the active talk button talks in: the one picked, else the first you can talk in."""
+        """The net the active talk button talks in: the one picked, else the first you can talk in.
+        None while the member has the active channel switched off (0.22.2)."""
         with self._lock:
+            if not self.p["active_on"]:
+                return None
             cycle = self._cycle()
             return next((n for n in cycle if bind_key(n) == self.p["active"]), None) or (cycle[0] if cycle else None)
 
     def set_active(self, net_id: str) -> bool:
         """A click on a row's Make active button."""
         with self._lock:
-            net = next((n for n in self._cycle() if n["id"] == net_id), None)
+            net = next((n for n in self._cycle() if n["id"] == net_id), None) if self.p["active_on"] else None
             if not net:
                 return False
+            was = self.active_net()
             self.p["active"] = bind_key(net)
             self._save()
         self._send_bindings()
+        self._send_ears(was, net)
         self._tell_active(net)
         return True
+
+    def _ear(self, net: dict) -> str:
+        """Which ear a net plays in now: its own, unless it is the active channel and the member
+        picked an ear for the active channel (0.22.2). That choice follows the active channel:
+        the net goes back to its own ear when another becomes active."""
+        own = self.p["pan"].get(bind_key(net), "both")
+        act = self.active_net()
+        return self.p["active_pan"] if act and act["id"] == net.get("id") and self.p["active_pan"] else own
+
+    def _send_ears(self, *nets: dict | None) -> None:
+        """Tell the engine the ear of these nets again (the active channel changed, or its ear did)."""
+        seen: set[str] = set()
+        with self._lock:
+            for n in nets:
+                if n and n["id"] not in seen:
+                    seen.add(n["id"])
+                    self._send({"op": "volume", "net": n["id"], "volume": self.p["volume"].get(bind_key(n), 1.0), "pan": self._ear(n)})
+
+    def set_active_options(self, on: bool | None = None, pan: str | None = None) -> None:
+        """The switch on the Active channel row (the whole of it on or off) and its L / LR / R:
+        the ear for the talk in whichever net is active. The ear already picked, pressed again,
+        clears it: the active net plays in its own ear."""
+        with self._lock:
+            was = self.active_net()
+            if on is not None:
+                self.p["active_on"] = bool(on)
+            if pan is not None:
+                want = pan if pan in ("left", "right", "both") else None
+                self.p["active_pan"] = None if want == self.p["active_pan"] else want
+            self._save()
+            now = self.active_net()
+        self._send_bindings()
+        self._send_ears(was, now)
 
     def _tell_active(self, net: dict) -> None:
         if self._on_active:
@@ -357,13 +399,10 @@ class VoiceNets:
 
     # ---- the active channel's name, spoken (0.22.1): only when the active channel changes
 
-    def set_say(self, on: bool | None = None, pan: str | None = None) -> None:
-        """The switch and the L / LR / R choice beside the active channel's buttons."""
+    def set_say(self, on: bool) -> None:
+        """The Say name tick on the Active channel row: its own choice, nothing to do with the ear."""
         with self._lock:
-            if on is not None:
-                self.p["say_names"] = bool(on)
-            if pan is not None:
-                self.p["name_pan"] = pan if pan in ("left", "right") else "both"
+            self.p["say_names"] = bool(on)
             self._save()
 
     def _name_file(self, net: dict) -> Path:
@@ -404,21 +443,20 @@ class VoiceNets:
     def fetch_names(self) -> None:
         """The names of the nets that can be active, fetched ahead so the first change already speaks."""
         with self._lock:
-            want = self.p["say_names"] and bool(self._cycle())
+            want = self.p["say_names"] and self.p["active_on"] and bool(self._cycle())
             nets = [dict(n) for n in self._cycle()] if want else []
         for n in nets:
             self._fetch_name(n)
 
     def say_name(self, net: dict) -> str:
-        """Say the net's name now, through the voice engine in the chosen ear. 'off': the member
-        switched it off (nothing is played); 'said'; 'none': no sound here yet (it is being fetched)."""
+        """Say the net's name now, through the voice engine, in both ears. 'off': the member
+        unticked Say name (nothing is played); 'said'; 'none': no sound here yet (it is being fetched)."""
         with self._lock:
             if not self.p["say_names"]:
                 return "off"
-            pan = self.p["name_pan"]
         path = self._name_file(net)
         if path.exists() and self._sock is not None:
-            self._send({"op": "play", "path": str(path), "name": True, "pan": pan})
+            self._send({"op": "play", "path": str(path), "name": True, "pan": "both"})
             return "said"
         self._fetch_name(net)
         return "none"
@@ -427,7 +465,7 @@ class VoiceNets:
         """Next channel (+1) or Previous channel (-1), round the nets you have on. Returns the new one."""
         with self._lock:
             cycle = self._cycle()
-            if not cycle:
+            if not cycle or not self.p["active_on"]:
                 return None
             cur = self.active_net()
             i = next((i for i, n in enumerate(cycle) if cur and n["id"] == cur["id"]), -1)
@@ -435,6 +473,7 @@ class VoiceNets:
             self.p["active"] = bind_key(net)
             self._save()
         self._send_bindings()
+        self._send_ears(cur, net)
         self._tell_active(net)
         return net
 
@@ -446,7 +485,8 @@ class VoiceNets:
             act, talk = self.active_net(), self.p["bind"].get(ACTIVE_TALK)
             if act and talk:
                 mapping[act["id"]] = [b for b in (mapping.get(act["id"]), talk) if b]
-            actions = {k: self.p["bind"][key] for k, key in (("next", ACTIVE_NEXT), ("prev", ACTIVE_PREV)) if self.p["bind"].get(key)}
+            actions = {k: self.p["bind"][key] for k, key in (("next", ACTIVE_NEXT), ("prev", ACTIVE_PREV))
+                       if self.p["bind"].get(key) and self.p["active_on"]}
             # Send rooms: a send binding talks in the inbox of each person it holds. A person
             # in several send bindings answers to each of their buttons.
             for room in self._send_rooms():
@@ -934,7 +974,7 @@ class VoiceNets:
             self._joined[nid] = (t.get("version"), bool(t.get("can_talk")), now)
             self._send({"op": "join", "net": nid, "url": t.get("url"), "token": t.get("token"), "key": t.get("key"),
                         "version": t.get("version"), "can_talk": bool(t.get("can_talk")), "force": broken,
-                        "volume": self.p["volume"].get(bind_key(n), 1.0), "pan": self.p["pan"].get(bind_key(n), "both")})
+                        "volume": self.p["volume"].get(bind_key(n), 1.0), "pan": self._ear(n)})
         keep = {n["id"] for n in wanted}
         for nid in list(self._joined):
             if nid not in keep:
@@ -952,7 +992,7 @@ class VoiceNets:
             nets = []
             names = {p["id"]: p.get("name") for p in self.people.get("people") or []}
             act = self.active_net()
-            cycle = {n["id"] for n in self._cycle()}
+            cycle = {n["id"] for n in self._cycle()} if self.p["active_on"] else set()
             # The Ship net is always listed, so its talk button can be set before boarding. Until
             # 7Net puts you in a ship with others it is a stand-in that joins nothing.
             listed = list(self.nets)
@@ -1008,7 +1048,7 @@ class VoiceNets:
                 "send_errors": dict(self.send_errors),
                 "bindings": self.bindings_list(),
                 "active": {"net": act["id"] if act else None, "label": act.get("label") if act else None,
-                           "say": bool(self.p["say_names"]), "pan": self.p["name_pan"],
+                           "on": bool(self.p["active_on"]), "say": bool(self.p["say_names"]), "pan": self.p["active_pan"],
                            "keys": [{"key": k, "name": ACTIVE_LABELS[k], "binding": (self.p["bind"].get(k) or {}).get("label")}
                                     for k in (ACTIVE_TALK, ACTIVE_NEXT, ACTIVE_PREV)]},
             }

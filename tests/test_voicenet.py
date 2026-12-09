@@ -735,21 +735,60 @@ def test_no_sound_yet_means_a_tone_and_one_request_only(tmp_path, monkeypatch):
     assert len(asked) == 2                                 # asked again only after ten minutes
 
 
-def test_the_name_can_be_switched_off_and_sent_to_one_ear(tmp_path, monkeypatch):
+def test_say_name_is_a_tick_of_its_own_and_the_name_plays_in_both_ears(tmp_path, monkeypatch):
     v, sent, _ = make(tmp_path, monkeypatch)
     monkeypatch.setattr(api, "get_voice_name_audio", lambda token, net, limit=0: b"RIFF" + b"\0" * 40)
     v._sock = object()
     v._tick()
     org = next(n for n in v.nets if n["id"] == "org")
     assert _wait_for(lambda: v._name_file(org).exists())
-    v.set_say(pan="left")
-    assert v.say_name(org) == "said" and sent.ops("play")[-1]["pan"] == "left"
-    v.set_say(on=False)
+    v.set_active_options(pan="left")                      # the ear is for the talk, not for the name
+    assert v.say_name(org) == "said" and sent.ops("play")[-1]["pan"] == "both"
+    v.set_say(False)
     sent.clear()
     assert v.say_name(org) == "off" and sent.ops("play") == []
-    assert v.status()["active"]["say"] is False and v.status()["active"]["pan"] == "left"
+    assert v.status()["active"]["say"] is False
     v2, _, _ = make(tmp_path, monkeypatch)
-    assert v2.p["say_names"] is False and v2.p["name_pan"] == "left"     # kept between starts
+    assert v2.p["say_names"] is False                      # kept between starts
+
+
+def test_the_active_channel_has_an_ear_of_its_own_that_follows_it(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    v._tick()
+    v.set_net("org", pan="right")                         # Org's own ear
+    assert v.active_net()["id"] == PARTY
+    sent.clear()
+    v.set_active_options(pan="left")                      # the talk in the active channel: left
+    assert [(m["net"], m["pan"]) for m in sent.ops("volume")] == [(PARTY, "left")]
+    sent.clear()
+    v.step_active(1)                                       # Org becomes active: it moves left, the party goes back
+    assert sorted((m["net"], m["pan"]) for m in sent.ops("volume")) == sorted([(PARTY, "both"), ("org", "left")])
+    assert next(n for n in v.status()["nets"] if n["id"] == "org")["pan"] == "right"     # its own choice is kept
+    sent.clear()
+    v.set_active_options(pan="left")                      # the lit ear pressed again: back to the net's own
+    assert v.p["active_pan"] is None and [(m["net"], m["pan"]) for m in sent.ops("volume")] == [("org", "right")]
+
+
+def test_the_active_channel_can_be_switched_off_as_a_whole(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    v._tick()
+    v.p["bind"][voicenet.ACTIVE_TALK] = F10
+    v.p["bind"][voicenet.ACTIVE_NEXT] = {"kind": "key", "label": "F11", "vk": 122}
+    v.set_active_options(pan="left")
+    sent.clear()
+    v.set_active_options(on=False)
+    m = sent.ops("bindings")[-1]
+    assert m["map"] == {} and m["actions"] == {}         # the three buttons do nothing
+    assert [(x["net"], x["pan"]) for x in sent.ops("volume")] == [(PARTY, "both")]       # back in its own ear
+    st = v.status()
+    assert st["active"]["on"] is False and st["active"]["net"] is None
+    assert not any(n["active"] or n["can_active"] for n in st["nets"])
+    assert v.step_active(1) is None and v.set_active("org") is False
+    v.set_active_options(on=True)
+    assert v.active_net()["id"] == PARTY and sent.ops("bindings")[-1]["map"] == {PARTY: [F10]}
+    v2, _, _ = make(tmp_path, monkeypatch)
+    v2.p["active_on"] = False
+    assert v2.active_net() is None
 
 
 def test_a_squadron_is_kept_by_its_name_and_every_other_net_by_its_kind(tmp_path, monkeypatch):
