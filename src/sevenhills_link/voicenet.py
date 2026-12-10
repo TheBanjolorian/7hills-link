@@ -125,6 +125,9 @@ class VoiceNets:
         self._who_tried: dict[tuple[str, str], float] = {}
         self.learning: str | None = None
         self.learn_error: str | None = None
+        # A button that was pressed for one thing but already belongs to another (0.23.0): kept
+        # until the member says whether it moves. {"key", "binding", "other"}
+        self.clash: dict | None = None
         self.hear_self = False
         self.deaf = False
         self._joined: dict[str, tuple] = {}      # net id -> (version, can_talk, token time)
@@ -228,7 +231,25 @@ class VoiceNets:
         with self._lock:
             self.learning = key
             self.learn_error = None
+            self.clash = None
         self._send({"op": "learn", "on": key is not None})
+
+    def resolve_clash(self, move: bool) -> None:
+        """The member's answer to "this button is already used": move it here, or leave it where it is."""
+        with self._lock:
+            c, self.clash = self.clash, None
+            self.learn_error = None
+            if c and move:
+                self.p["bind"].pop(c["other"], None)
+                self.p["bind"][c["key"]] = c["binding"]
+                self._save()
+        self._send_bindings()
+
+    def clash_status(self) -> dict | None:
+        c = self.clash
+        if not c:
+            return None
+        return {"button": c["binding"].get("label"), "for": self._label_of(c["key"]), "has": self._label_of(c["other"])}
 
     def unbind(self, key: str) -> None:
         with self._lock:
@@ -888,6 +909,7 @@ class VoiceNets:
                     clash = next((k for k, v in self.p["bind"].items() if k != key and same(v, b)), None)
                     if clash:
                         self.learn_error = f"{b.get('label')} is already the talk button for {self._label_of(clash)}"
+                        self.clash = {"key": key, "binding": b, "other": clash}
                     else:
                         self.p["bind"][key] = b
                         self._save()
@@ -1065,7 +1087,7 @@ class VoiceNets:
                 "joysticks": eng.get("joysticks") or [],
                 "input": self.p["input"], "output": self.p["output"], "noise": self.p["noise"], "click": self.p["click"],
                 "release_ms": self.p["release_ms"], "voices": self.p["voices"], "hear_self": self.hear_self,
-                "learning": self.learning, "learn_error": self.learn_error,
+                "learning": self.learning, "learn_error": self.learn_error, "clash": self.clash_status(),
                 "nets": nets,
                 "direct": dict(self.direct),
                 "people": self.people.get("people") or [],

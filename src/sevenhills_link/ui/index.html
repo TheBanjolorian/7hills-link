@@ -226,6 +226,11 @@
     <button class="icon" id="gearBtn" onclick="toggleSettings()" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>
     <button class="icon" onclick="api('quit')" aria-label="Quit 7Hills Link" title="Quit 7Hills Link"><svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg></button>
   </header>
+  <div class="notice red hidden" id="clashBar" role="alertdialog" aria-labelledby="clashText" style="margin:10px 16px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <span id="clashText" style="flex:1 1 260px;font-size:13px"></span>
+    <button type="button" class="btn small" id="clashMove" onclick="call('voice_clash', true)"></button>
+    <button type="button" class="btn outline small grey" id="clashKeep" onclick="call('voice_clash', false)"></button>
+  </div>
 
   <div class="view hidden" id="installView">
     <div class="sec" style="padding-top:34px;max-width:640px">
@@ -1237,6 +1242,16 @@
     $('aText').focus()
   }
 
+  // A button pressed for one thing that already belongs to another: asked on every tab, in plain words.
+  function paintClash(s) {
+    const c = (s.voice || {}).clash
+    show('clashBar', !!c)
+    if (!c) return
+    $('clashText').textContent = c.button + ' is already the talk button for ' + c.has + ', so it was not set for ' + c.for + '.'
+    $('clashMove').textContent = 'Move it to ' + c.for
+    $('clashKeep').textContent = 'Keep it on ' + c.has
+  }
+
   async function chatSend(e) {
     e.preventDefault()
     const text = $('cText').value.trim()
@@ -1598,6 +1613,7 @@
     paintVoice(s)
     paintChats(s)
     paintAi(s)
+    paintClash(s)
     paintDispatch(s)
     paintAccess(s)
     const pr = s.prefs || {}

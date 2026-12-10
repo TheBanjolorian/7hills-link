@@ -67,13 +67,16 @@ def port_of(path: Path) -> int:
 
 
 def ports_for(path: Path) -> list[int]:
-    """Ports to try, in order: a forced port alone, else the user.cfg port and then 2942."""
+    """Ports to try, in order: a forced port alone, else the user.cfg port, then the two the game
+    has used (50051 and 2942). The stream stays on the first one that sends, so a game version
+    that listens somewhere else of these needs no new build."""
     forced = os.environ.get(PORT_ENV, "").strip()
     if forced.isdigit() and 1 <= int(forced) <= 65535:
         return [int(forced)]
     out = [port_of(path)]
-    if LIVE_PORT not in out:
-        out.append(LIVE_PORT)
+    for p in (DEFAULT_PORT, LIVE_PORT):
+        if p not in out:
+            out.append(p)
     return out
 
 

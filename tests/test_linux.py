@@ -102,7 +102,9 @@ def test_ports_for(tmp_path: Path, monkeypatch):
     monkeypatch.delenv(gamecfg.PORT_ENV, raising=False)
     assert gamecfg.ports_for(cfg) == [gamecfg.DEFAULT_PORT, gamecfg.LIVE_PORT]
     cfg.write_text("grpc.client.server.port = 2942\n")
-    assert gamecfg.ports_for(cfg) == [2942]
+    assert gamecfg.ports_for(cfg) == [2942, gamecfg.DEFAULT_PORT]
+    cfg.write_text("grpc.client.server.port = 50123\n")
+    assert gamecfg.ports_for(cfg) == [50123, gamecfg.DEFAULT_PORT, gamecfg.LIVE_PORT]
     monkeypatch.setenv(gamecfg.PORT_ENV, "50123")
     assert gamecfg.ports_for(cfg) == [50123]
 

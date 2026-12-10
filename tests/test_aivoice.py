@@ -289,10 +289,25 @@ def test_the_ai_key_is_sent_to_the_engine_as_a_hold_and_cannot_clash(tmp_path, m
     v._on_engine({"op": "learned", "binding": key})
     assert v.ai_binding() == "T"
     assert [m for m in sent if m.get("op") == "bindings"][-1]["holds"] == {"ai": key}
-    # the same button for a net is refused, and says what has it
+    # the same button for something else is not set, and says what has it
     v.learn(voicenet.ACTIVE_TALK)
     v._on_engine({"op": "learned", "binding": dict(key)})
     assert v.learn_error == "T is already the talk button for the 7Net AI"
+    # ...and asked about: keeping it leaves everything as it was
+    assert v.clash_status()["button"] == "T" and v.clash_status()["has"] == "the 7Net AI"
+    v.resolve_clash(False)
+    assert v.clash_status() is None and v.learn_error is None and v.ai_binding() == "T"
+    assert voicenet.ACTIVE_TALK not in v.p["bind"]
+    # moving it takes it from the AI and gives it to the other
+    v.learn(voicenet.ACTIVE_TALK)
+    v._on_engine({"op": "learned", "binding": dict(key)})
+    v.resolve_clash(True)
+    assert v.ai_binding() is None and v.p["bind"][voicenet.ACTIVE_TALK]["label"] == "T"
+    assert [m for m in sent if m.get("op") == "bindings"][-1]["holds"] == {}
+    v.learn(voicenet.AI_TALK)
+    v._on_engine({"op": "learned", "binding": dict(key)})
+    v.resolve_clash(True)                       # and back again, for the rest of the test
+    assert v.ai_binding() == "T" and voicenet.ACTIVE_TALK not in v.p["bind"]
     # press and release reach whoever listens
     seen = []
     v.on_ai_key = seen.append

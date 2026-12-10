@@ -229,6 +229,10 @@ class JsApi:
         self._core.voice.learn(None if key is None else str(key))
         return self.status()
 
+    def voice_clash(self, move):
+        self._core.voice.resolve_clash(bool(move))
+        return self.status()
+
     def voice_unbind(self, key):
         self._core.voice.unbind(str(key))
         return self.status()
