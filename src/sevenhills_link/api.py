@@ -151,6 +151,12 @@ def get_view(token: str) -> dict:
     return _call("GET", "/api/telemetry/device/view", token=token, timeout=6)
 
 
+def get_device_timers(token: str) -> dict:
+    """The game timers switched on for the web (Executive Hangar, …): anchor and phases, for the
+    Stream Deck plugin's TIMERS page. {"timers": [...], "server_now": iso}."""
+    return _call("GET", "/api/telemetry/device/timers", token=token, timeout=8)
+
+
 def get_callouts(token: str) -> dict:
     """The voice callouts 7Net has published (voice.py): families, callouts, a hash per sound."""
     return _call("GET", "/api/telemetry/device/callouts", token=token)
