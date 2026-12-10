@@ -143,8 +143,14 @@ class EdgeApi:
         from . import __version__
         stream = getattr(self._core, "stream", None)
         ok, reason = self._seat_ok()
+        try:
+            pills = self._core.pills()
+        except Exception:
+            pills = None
         return {
             "version": __version__,
+            # The same pills as the main window (pills.py). None: the page keeps its own dots.
+            "pills": pills,
             "game": bool(stream and stream.connected),
             "actions": bool(self._core.prefs.get("ship_actions")) and bool(stream and stream.can_trigger()),
             "seat_ok": ok,

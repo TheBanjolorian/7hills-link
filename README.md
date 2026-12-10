@@ -47,6 +47,7 @@ Who sees your place: you on /live, Org Command (manager and up) when you share *
 34. **A button that is already used** (from v0.23.0): pressing a button for a net, the active channel or the AI that already belongs to another of them no longer just fails. A red bar on every tab says which one has it and asks: *Move it to …* or *Keep it on …*.
 35. **Telemetry port** (from v0.23.0): the client tries the port in `user.cfg`, then 50051, then 2942, and stays on the first that sends, so a game version that moves between these needs no new build.
 36. **Lighter while you play** (from v0.23.0). While the window is hidden in the tray or minimized, nothing in it is painted and it asks the client for its state every fifth second instead of every second; the chat lists and the Voice tab are painted only while their tab is showing. Chats are asked for twice as often as before: the list every 10 seconds, an open chat every 2.
+37. **The Edge page shows the same status as the main window** (from v0.23.1): Game, 7Net, Telemetry, Stream Deck and Voice are worked out once in [`pills.py`](src/sevenhills_link/pills.py) and handed to both. Before, the Edge page had three dots of its own (GAME, 7NET, LOCAL) that meant other things and turned red when the game simply was not running.
 
 ## Linux (Wine / Proton)
 
