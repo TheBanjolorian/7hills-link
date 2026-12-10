@@ -137,6 +137,17 @@ class _Sdl:
             self.scan()
         self.s.SDL_JoystickUpdate()
 
+    def close(self) -> None:
+        """Let go of every stick (same thread as the rest), so another process reads them alone."""
+        s = self.s
+        for j, *_rest in self.open.values():
+            try:
+                s.SDL_JoystickClose(j)
+            except Exception:  # noqa: BLE001
+                pass
+        self.open, self.by_key = {}, {}
+        s.SDL_QuitSubSystem(s.SDL_INIT_JOYSTICK)
+
     def order(self, key: str) -> int:
         keys = [v[1] for _, v in sorted(self.open.items())]
         return keys.index(key) + 1 if key in keys else 0
@@ -184,6 +195,15 @@ class Inputs:
                 self.sdl.tick()
             except Exception as e:  # noqa: BLE001
                 self.sdl, self.sdl_error = None, f"{type(e).__name__}: {e}"
+
+    def close(self) -> None:
+        """Give the sticks back (0.23.2): the voice engine and the main program never both hold them."""
+        if self.sdl:
+            try:
+                self.sdl.close()
+            except Exception:  # noqa: BLE001
+                pass
+            self.sdl = None
 
     def devices(self) -> list[dict]:
         """For the Voice tab: which sticks are seen, so a member can tell why one does not bind."""

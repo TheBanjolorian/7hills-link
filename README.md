@@ -48,6 +48,7 @@ Who sees your place: you on /live, Org Command (manager and up) when you share *
 35. **Telemetry port** (from v0.23.0): the client tries the port in `user.cfg`, then 50051, then 2942, and stays on the first that sends, so a game version that moves between these needs no new build.
 36. **Lighter while you play** (from v0.23.0). While the window is hidden in the tray or minimized, nothing in it is painted and it asks the client for its state every fifth second instead of every second; the chat lists and the Voice tab are painted only while their tab is showing. Chats are asked for twice as often as before: the list every 10 seconds, an open chat every 2.
 37. **The Edge page shows the same status as the main window** (from v0.23.1): Game, 7Net, Telemetry, Stream Deck and Voice are worked out once in [`pills.py`](src/sevenhills_link/pills.py) and handed to both. Before, the Edge page had three dots of its own (GAME, 7NET, LOCAL) that meant other things and turned red when the game simply was not running.
+38. **One reader of the sticks at a time** (from v0.23.2): with Voice on, the voice engine reads every talk button, the AI's too; the main program opens the joysticks only while Voice is off and an AI talk key is set or being set, and gives them back when the engine connects. From 0.23.0 both held them, and a stick button could not be set for the AI. Setting a talk button now writes to the log which sticks were seen and what was learned.
 
 ## Linux (Wine / Proton)
 
