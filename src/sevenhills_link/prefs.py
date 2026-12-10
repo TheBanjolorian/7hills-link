@@ -43,6 +43,10 @@ DEFAULTS = {
     # Open www.7hills.space/edge full-screen on the wide touch screen (Corsair Xeneon Edge) when
     # 7Hills Link starts (edgewin.py). Off until the member turns it on.
     "edge_window": False,
+    # The Game tab (game/manager.py, 0.27.0, moved from 7Bind): back up the game's settings when
+    # it closes, and send the backups to 7Net. Both on by default (Costas, 2026-12-10).
+    "game_backup": True,
+    "game_cloud": True,
 }
 
 

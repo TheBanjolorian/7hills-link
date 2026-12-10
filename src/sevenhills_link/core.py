@@ -294,6 +294,12 @@ class Core:
         self.ai.set_sound(self.prefs.get("ai_sound"))
         self.voice.on_ai_key = self.ai.key
         self.ai.start()
+        # The Game tab (game/manager.py, 0.27.0): settings backups (moved here from 7Bind), copy
+        # and restore, the joysticks and the binding editor. Its own thread, started in run().
+        from .game.manager import GameSettings
+        self.game = GameSettings(token=lambda: self.token, installs=lambda: list(self.installs), prefs=self.prefs,
+                                 on_refused=self._lost_key, owner=self._handle, telemetry_ok=self._cfg_ok,
+                                 base=api.BASE, user_agent=api.UA, api_module=api)
 
     def _dispatch_asked(self) -> None:
         """Org Command asks for help: the tone, then "Dispatch request" when 7Net has published it
@@ -851,9 +857,14 @@ class Core:
 
     # ---------------------------------------------------------------- upload loop
 
+    def _cfg_ok(self, channel: str) -> bool | None:
+        c = self.cfg_state.get(channel)
+        return None if c is None else not c.get("missing")
+
     def run(self) -> None:
         self._callout_thread.start()
         self.scan()
+        self.game.start()
         self.ensure_stream()
         self.refresh_settings(force=True)
         if self.prefs.get("deck_feed") and self.may("deck_own"):
@@ -980,6 +991,7 @@ class Core:
         self.chats.stop()
         self.dispatch.stop()
         self.ai.stop()
+        self.game.stop()
 
     # ---------------------------------------------------------------- status for the window
 
@@ -1064,6 +1076,7 @@ class Core:
                 "ai": self.ai.status(),
                 "dispatch": self.dispatch.status(),
                 "blackbox": self.blackbox.status(),
+                "game": self.game.status(),
                 "logevents": {**self.logevents.status(), "live_found": self._live_folder() is not None},
                 "access": self.access,
                 "engineer": self.engineer(),

@@ -125,7 +125,8 @@ def test_sound_and_prefs_survive_restart(tmp_path, monkeypatch):
     assert c.status()["prefs"] == {"start_with_windows": True, "tray": True, "play_on_start": False, "music_off_021": True, "install_declined": False,   # the music waits for Play (0.21.0)
                                   "exact_position": True, "chat_tone": True, "ai_sound": True, "blueprints": False,      # the exact position is on until the member turns it off; blueprints are off until turned on
                                   "deck_feed": True, "ship_actions": False,         # the Stream Deck feed is on (this PC only); ship actions off until turned on
-                                  "blackbox": True, "gamelog": True, "edge_window": False}   # the black box is on; the Edge window only once asked
+                                  "blackbox": True, "gamelog": True, "edge_window": False,   # the black box is on; the Edge window only once asked
+                                  "game_backup": True, "game_cloud": True}          # the Game tab backs up and sends to 7Net (0.27.0)
     c.prefs.set("play_on_start", True)                # switched on again after 0.21.0: it sticks
     c.prefs.set("start_with_windows", False)          # no registry outside the packaged exe
     c.set_sound(muted=True, volume=1.7)
@@ -133,7 +134,7 @@ def test_sound_and_prefs_survive_restart(tmp_path, monkeypatch):
     assert c2.sound_muted and c2.sound_volume == 1.0 and c2.sound_stopped
     assert c2.prefs.as_dict() == {"start_with_windows": False, "tray": True, "play_on_start": True, "music_off_021": True, "install_declined": False,
                                   "exact_position": True, "chat_tone": True, "ai_sound": True, "blueprints": False, "deck_feed": True, "ship_actions": False, "blackbox": True, "gamelog": True,
-                                  "edge_window": False}
+                                  "edge_window": False, "game_backup": True, "game_cloud": True}
 
 
 def test_chosen_game_path_wins(tmp_path, monkeypatch):

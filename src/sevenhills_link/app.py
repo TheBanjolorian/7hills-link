@@ -20,6 +20,7 @@ SITE = "https://www.7hills.space"
 LINKS = {
     "site": SITE,
     "blueprints": SITE + "/blueprints",
+    "game_settings": SITE + "/profile?tab=game",   # the member's settings backups (Game tab)
     "discord": "https://discord.gg/7hills",
     "youtube": "https://www.youtube.com/@7hillsindustries",
     "spotify": "https://open.spotify.com/artist/2Y8asDjzVsVYEUFS1xnyk9",
@@ -168,6 +169,117 @@ class JsApi:
             if str(key) == "exact_position":
                 self._core.tracker.share_position = bool(value) and self._core.may("exact_position")
         return self.status()
+
+    # ---------------------------------------------------------------- Game tab (game/manager.py)
+    # Each answers {"ok": ..., "error": text} or the result; errors from the engine become text
+    # for the page, never an exception in the bridge.
+
+    def _game(self, fn, *a, **kw):
+        from .game import editor, ops, writer
+        try:
+            return {"ok": fn(*a, **kw)}
+        except (ops.OpError, writer.Refused, editor.EditError, KeyError, ValueError, OSError) as e:
+            return {"error": str(e)[:300]}
+        except Exception as e:  # noqa: BLE001 - a 7Net or network error
+            return {"error": getattr(e, "message", None) or str(e)[:300]}
+
+    def game_view(self, channel, watch=None):
+        g = self._core.game
+        g.view_channel = str(channel or "LIVE").upper()
+        if watch is not None:
+            g.watch_sticks(bool(watch))
+        return self.status()
+
+    def game_watch(self, on):
+        self._core.game.watch_sticks(bool(on))
+        return {"ok": True}
+
+    def game_pref(self, key, on):
+        if str(key) in ("game_backup", "game_cloud"):
+            self._core.prefs.set(str(key), bool(on))
+            if str(key) == "game_cloud":
+                self._core.game._last_sync = 0
+        return self.status()
+
+    def game_backup_now(self, name=None):
+        return self._game(self._core.game.backup_now, (name or "").strip() or None)
+
+    def game_plan_copy(self, source, target, groups):
+        return self._game(self._core.game.plan_copy, str(source), str(target), list(groups or []))
+
+    def game_plan_restore(self, backup_id, target, groups):
+        return self._game(self._core.game.plan_restore, str(backup_id), str(target), list(groups or []))
+
+    def game_override(self, plan_id, source_instance, target_instance):
+        return self._game(self._core.game.set_override, str(plan_id), int(source_instance), target_instance)
+
+    def game_run_plan(self, plan_id, typed=None):
+        return self._game(self._core.game.run_plan, str(plan_id), typed)
+
+    def game_cloud_list(self, channel=None):
+        return self._game(self._core.game.cloud_list, channel)
+
+    def game_fetch_cloud(self, cloud_id):
+        return self._game(self._core.game.fetch_cloud, str(cloud_id))
+
+    def game_sheet(self, backup_id=None, channel=None):
+        return self._game(self._core.game.export_sheet, backup_id, channel)
+
+    def game_nick(self, key, nick):
+        self._core.game.choices.set_nick(str(key), nick)
+        return self.status()
+
+    def game_lock(self, key, js):
+        self._core.game.choices.set_lock(str(key), int(js) if js else None)
+        return self.status()
+
+    def game_dismiss_moved(self, channel):
+        self._core.game.dismiss_moved(str(channel))
+        return self.status()
+
+    def game_copy_text(self, text):
+        """Put a console command on the clipboard (Windows)."""
+        return {"ok": passphrase.write_clipboard(str(text)[:200])}
+
+    def game_unlock_live(self, acknowledged):
+        return self._game(self._core.game.unlock_live, acknowledged is True)
+
+    def game_lock_live(self):
+        self._core.game.lock_live()
+        return self.status()
+
+    def game_pressed(self, channel):
+        return self._core.game.pressed_input(str(channel))
+
+    def game_uses(self, channel, inp):
+        return self._game(self._core.game.uses, str(channel), str(inp))
+
+    def game_search(self, channel, query):
+        return self._game(self._core.game.search, str(channel), str(query or ""))
+
+    def game_add(self, channel, actionmap, action, inp, mode=None, multitap=None, replace=False):
+        return self._game(self._core.game.add_change, str(channel), str(actionmap), str(action), str(inp),
+                          mode or None, multitap, bool(replace))
+
+    def game_unbind(self, channel, actionmap, action, prefix_instance):
+        return self._game(self._core.game.unbind, str(channel), str(actionmap), str(action), str(prefix_instance))
+
+    def game_undo(self, channel, change_id=None):
+        return self._game(self._core.game.undo, str(channel), change_id)
+
+    def game_save(self, channel):
+        return self._game(self._core.game.save, str(channel))
+
+    def game_drop_waiting(self, channel):
+        return self._game(self._core.game.drop_waiting, str(channel))
+
+    def game_clear_reset(self, channel):
+        self._core.game.pending.clear_reset(str(channel).upper())
+        return self.status()
+
+    def game_refresh_catalogue(self, channel):
+        ok = self._core.game.catalogue.refresh(str(channel), force=True)
+        return {"ok": ok, "error": self._core.game.catalogue.error}
 
     # Voice callouts (voice.py)
     def set_callouts(self, on=None, volume=None):
