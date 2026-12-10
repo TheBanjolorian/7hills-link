@@ -171,6 +171,16 @@ talk button is held.
     - whether the game is connected and the ship buttons may be pressed;
     - one of nine ship buttons: gear, VTOL, lights, NAV/SCM, quantum, flight ready, power, ATC and emergency exit. 7Hills Link sends them to the game with `TriggerGameAction`, only these nine, only with *Ship actions* on (Settings → Stream Deck), only from a seat that may fly the ship (the same rule as the Stream Deck plugin) and only while the window shows a page on www.7hills.space. A tap repeated within a quarter second counts once.
 
+## Game tab: settings backup, joysticks and the binding editor (0.27.0)
+
+7Bind's settings backup now lives in 7Hills Link; 7Bind is no longer needed. Backups 7Bind kept on this PC are copied over the first time 0.27 starts (7Bind's own folder is left as it is).
+
+- **Backup.** A few seconds after the game closes, Link copies the files Star Citizen keeps your setup in, per channel: `actionmaps.xml` (bindings, devices, curves, press types), `attributes.xml` (+ `attributesVR.xml`: graphics, FOV, audio, sensitivity), `controls\mappings\*.xml` (saved control profiles) and `user.cfg`. Identical files are never stored twice, the first backup on a new game version is always kept, and nothing is ever deleted. Each backup is about 5 KB, kept in `%LOCALAPPDATA%\7HillsLink\backups` and, with *Send backups to 7hills.space* on, on 7Net (Profile → Game settings; only you see them).
+- **Copy between channels and Restore.** Copy (e.g. LIVE → PTU) never writes to LIVE. Restore needs `RESTORE` typed. Both need the game closed, back the target up first (and keep a raw copy for 30 days), move each joystick binding to the stick it belonged to, and merge `user.cfg` so Link's own lines stay.
+- **Joysticks.** Every stick with the number the game gives it (js1, js2 …), read from the game's own file. Press a button and its card lights up. Name a stick, or lock it to a number: when it comes up with another number, Link shows the game's own console command (`pp_resortdevices joystick A B`) to swap it back.
+- **Binding editor.** Press a button (or a key), pick an action and a press type (all of the game's own: tap, hold, double tap, delayed press …), see what the button already does, save. Link changes only those lines in `actionmaps.xml` and proves it by reading both versions before it writes; everything else in the file stays byte for byte. While the game runs it waits and writes right after the game closes (the game rewrites the file on exit). A backup is taken before every write. LIVE is locked until you unlock it behind a warning, for as long as Link runs. After the next session Link checks that the game kept the bindings, and offers Restore if it threw them away.
+- The action names, defaults and press types come from the game files: 7Net publishes the list per channel with the rest of its data (`/api/sc-data/<channel>/bindings.json`). Without it, the editor still shows your own bindings but offers no search or press types.
+
 ## Updates
 
 From v0.4.0 the client checks this repository's latest release at start and every 6 hours, downloads a newer `7HillsLink.exe` and checks its SHA-256 against the release. It installs by itself when the game is not running (you can switch that off under Settings and press *Restart now* instead). The client starts the downloaded exe as the installer and closes; the new exe copies itself over the old one (kept as `7HillsLink.old.exe`), starts, and puts the old one back if it does not start within 20 seconds. The steps are logged in `%LOCALAPPDATA%\7HillsLink\update\update.log`. v0.4.0 to v0.4.3 may not update themselves; install v0.4.4 or later by hand once. Keep the exe in a folder you can write to, such as Downloads or Desktop.
@@ -179,6 +189,7 @@ From v0.4.0 the client checks this repository's latest release at start and ever
 
 - It does not read game memory, inject anything, or touch Easy Anti-Cheat. It only uses the telemetry server the game itself provides.
 - It sends nothing to the game except the nine Edge window buttons (15), and those only when you press one.
+- It writes the game's settings files only in three ways: Copy (never into LIVE), Restore (after `RESTORE` is typed) and the binding editor's Save (LIVE only after *Unlock LIVE*). Never while that channel's game runs.
 - Live data on 7Net is deleted after 24 hours. Org Command sees what you choose: *Off*, *Online only* (default: your name and "in game") or *Full* (ship, seat, status, health and vitals, and where you are). The aUEC balance is removed before anything is uploaded (from v0.6.1).
 
 ## Run from source

@@ -363,6 +363,57 @@ def dispatch_answer(token: str, sos_id: str, answer: str) -> dict:
     return _call("POST", "/api/dispatch/answer", {"sos_id": sos_id, "answer": answer}, token=token, timeout=8)
 
 
+# ------------------------------------------------------------------ settings backups (Game tab)
+# The same 7Net endpoints 7Bind used (7Bind's docs/API.md): one gzip'd blob per backup.
+
+def _raw(method: str, path: str, data: bytes | None, token: str, content_type: str = "application/gzip",
+         timeout: float = 60) -> bytes:
+    req = urllib.request.Request(BASE + path, data=data, method=method)
+    req.add_header("User-Agent", UA)
+    if data is not None:
+        req.add_header("Content-Type", content_type)
+    req.add_header("Authorization", "Bearer " + token)
+    traffic["out"] += len(data or b"") + 300
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            body = r.read(8_000_000) or b""
+            traffic["in"] += len(body) + 200
+            return body
+    except urllib.error.HTTPError as e:
+        code = reason = None
+        try:
+            j = json.loads(e.read() or b"{}")
+            msg = j.get("error", e.reason)
+            code, reason = j.get("code"), j.get("reason")
+        except Exception:
+            msg = str(e.reason)
+        raise ApiError(e.code, str(msg), code if isinstance(code, str) else None, reason if isinstance(reason, str) else None) from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise ApiError(0, str(e)) from None
+
+
+def upload_backup(token: str, meta: dict, blob: bytes) -> dict:
+    """POST the backup blob; the index fields travel in the query so the body stays the exact blob."""
+    req_meta = {k: meta.get(k) for k in ("id", "channel", "kind", "name", "game_version", "game_build",
+                                          "content_hash", "created_at", "pc")}
+    path = "/api/bind/backups?meta=" + urllib.parse.quote(json.dumps(req_meta, separators=(",", ":")))
+    body = _raw("POST", path, blob, token)
+    try:
+        answer = json.loads(body or b"{}")
+    except ValueError:
+        raise ApiError(0, "Got a web page instead of an answer from 7Net. Check the connection.") from None
+    return answer if isinstance(answer, dict) else {}
+
+
+def list_backups(token: str, channel: str | None = None) -> list[dict]:
+    q = "?channel=" + urllib.parse.quote(channel) if channel else ""
+    return _call("GET", "/api/bind/backups" + q, token=token, timeout=20).get("backups") or []
+
+
+def download_backup(token: str, cloud_id: str) -> bytes:
+    return _raw("GET", f"/api/bind/backups/{urllib.parse.quote(cloud_id)}/download", None, token)
+
+
 # ------------------------------------------------------------------ device key
 
 def _key_file():

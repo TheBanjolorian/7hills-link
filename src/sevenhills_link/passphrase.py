@@ -113,6 +113,25 @@ def metadata(value: str | None) -> list[tuple[str, str]] | None:
     return [("authorization", f"Bearer {value}")]
 
 
+def write_clipboard(text: str) -> bool:
+    """Put text on the clipboard on Windows (the Game tab's console commands). False elsewhere,
+    where the window copies with its own clipboard."""
+    if os.name != "nt":
+        return False
+    try:
+        import win32clipboard  # type: ignore
+        import win32con  # type: ignore
+        win32clipboard.OpenClipboard()
+        try:
+            win32clipboard.EmptyClipboard()
+            win32clipboard.SetClipboardData(win32con.CF_UNICODETEXT, text)
+            return True
+        finally:
+            win32clipboard.CloseClipboard()
+    except Exception:
+        return False
+
+
 def read_clipboard() -> str | None:
     """The clipboard's text on Windows (the game copies the passphrase there). None elsewhere,
     where the window's own paste is used."""
