@@ -40,9 +40,11 @@ Who sees your place: you on /live, Org Command (manager and up) when you share *
 
 33. **Talk to the 7Net AI** (from v0.23.0, the **AI** tab; Windows). Bind a talk key on the AI tab (a keyboard key with or without Ctrl, Alt or Shift, a mouse side button, or a button on a stick, throttle or panel; it is read like the voice talk buttons and keeps working in the game, and it cannot be a button a net already has). Hold it in the game, ask, let go: the question goes to 7Net and the short answer is read in your headphones while it is still being written, and shown on the AI tab. You can also type there. See the top of [`aivoice.py`](src/sevenhills_link/aivoice.py).
     - **Who may** is set on 7Net; the tab is there when 7Net lets you, or tells you why not. The tab shows how many questions you have left in the 24 hours, and nothing else about the limit.
-    - **What leaves the PC**: while the key is held, the sound of the Windows default microphone goes to Microsoft's Azure Speech (with a ten-minute token from 7Net) to be turned into text. Nothing is recorded while the key is up, and no sound is kept. The text, the recognizer's other guesses for it and how long you held the key go to 7Net, which keeps your questions and answers for the time set there.
-    - **Needs Voice on** (Voice tab): the key is read and the answer is played by the voice engine, at the callouts' volume, on the headphones chosen there. With Voice off you can still type and read. The microphone is the Windows default one, not the one picked for the nets.
+    - **What leaves the PC**: while the key is held, the sound of the microphone picked on the Voice tab (else the Windows default one) goes to Microsoft's Azure Speech (with a ten-minute token from 7Net) to be turned into text. Nothing is recorded while the key is up, and no sound is kept. The text, the recognizer's other guesses for it and how long you held the key go to 7Net, which keeps your questions and answers for the time set there.
+    - **Voice does not have to be on.** With Voice on, the voice engine reads the key and plays the answer at the callouts' volume. With Voice off, the client reads the key and plays the answer itself. Either way the microphone and headphones are the ones picked on the Voice tab.
     - *Read answers aloud* turns the sound off; *Stop* ends an answer. Asking again cuts the answer off.
+
+34. **Lighter while you play** (from v0.23.0). While the window is hidden in the tray or minimized, nothing in it is painted and it asks the client for its state every fifth second instead of every second; the chat lists are painted only while the Chat tab is showing. Chats are asked for twice as often as before: the list every 10 seconds, an open chat every 2.
 
 ## Linux (Wine / Proton)
 

@@ -4,7 +4,7 @@ told about the key."""
 
 import time
 
-from sevenhills_link import aitext, aivoice, api, voicenet
+from sevenhills_link import aiaudio, aitext, aivoice, api, voicenet
 
 
 # ---------------------------------------------------------------- aitext
@@ -48,9 +48,25 @@ def test_other_guesses_are_whole_questions_that_differ():
 
 # ---------------------------------------------------------------- aivoice
 
+class FakePlayer:
+    def __init__(self):
+        self.played, self.stops = [], 0
+
+    def play(self, path):
+        self.played.append(path)
+
+    def stop(self):
+        self.stops += 1
+
+    def playing(self):
+        return False
+
+
 class FakeNets:
     def __init__(self):
         self.played, self.stops, self.playing, self.running = [], 0, False, True
+        self.p = {"input": "Headset Mic", "output": "Headset", "bind": {}}
+        self.learning = None
 
     def can_play(self):
         return self.running
@@ -109,8 +125,9 @@ class FakeApi:
 class FakeListener:
     made = []
 
-    def __init__(self, token, region, language, phrases, on_interim):
+    def __init__(self, token, region, language, phrases, on_interim, mic=None):
         self.args = (token, region, language, phrases)
+        self.mic = mic
         self.parts, self.guesses, self.detected, self.error = [], [], None, None
         self.on_interim, self.started, self.stopped = on_interim, False, False
         FakeListener.made.append(self)
@@ -129,7 +146,7 @@ def make(tmp_path, calls=None, nets=None, has_sdk=True):
     calls, nets = calls or FakeApi(), nets or FakeNets()
     heard = []
     a = aivoice.AiVoice(token=lambda: "7hl_test", nets=nets, calls=calls, folder=tmp_path, listener=FakeListener,
-                        on_heard=lambda: heard.append(1), has_sdk=lambda: has_sdk)
+                        on_heard=lambda: heard.append(1), has_sdk=lambda: has_sdk, player=FakePlayer())
     a.tick()
     return a, calls, nets, heard
 
@@ -166,6 +183,7 @@ def test_hold_ask_release_speaks_the_answer_in_order(tmp_path):
     a._press()
     assert a.phase == "listening" and FakeListener.made[0].started
     assert FakeListener.made[0].args == ("speech", "swedencentral", "en", ["Gatac", "Hyun"])
+    assert FakeListener.made[0].mic == "Headset Mic"          # the microphone picked for the nets
     FakeListener.made[0].on_interim("What pods")
     assert a.status()["interim"] == "What pods"
     a._release()
@@ -200,15 +218,20 @@ def test_retract_drops_what_was_written_before_a_tool_call(tmp_path):
     assert calls.spoken[-1][0] == "Eight manned turrets."
 
 
-def test_no_sound_when_the_member_turned_it_off_or_voice_is_not_running(tmp_path):
+def test_no_sound_when_the_member_turned_it_off(tmp_path):
     a, calls, nets, _ = make(tmp_path)
     a.set_sound(False)
     a._ask("Q one two three?", typed=True, lang="en", released=time.monotonic())
-    assert calls.spoken == [] and nets.played == []
-    a.set_sound(True)
-    nets.running = False
+    assert calls.spoken == [] and nets.played == [] and a._player.played == []
+
+
+def test_with_voice_off_the_answer_is_played_here(tmp_path):
+    a, calls, nets, _ = make(tmp_path)
+    nets.running = False                    # the voice engine is not running
     a._ask("Q one two three?", typed=True, lang="en", released=time.monotonic())
-    assert calls.spoken == []
+    assert len(calls.spoken) == 2 and nets.played == [] and len(a._player.played) == 2
+    a.stop_answer()
+    assert a._player.stops >= 1
 
 
 def test_the_limit_stops_the_key_and_the_box(tmp_path):
@@ -289,3 +312,72 @@ def test_the_mixer_queues_an_answer_without_dropping_it():
     assert len(m._bufs["ai"]) == 2 * len(one) and m.busy("ai")
     m.drop("ai")
     assert not m.busy("ai")
+
+
+# ---------------------------------------------------------------- aiaudio
+
+class FakeSd:
+    class default:
+        device = (1, 2)
+
+    def __init__(self):
+        self.written = []
+
+    def query_hostapis(self):
+        return [{"name": "MME", "devices": [0], "default_input_device": 0, "default_output_device": -1},
+                {"name": "Windows WASAPI", "devices": [1, 2, 3], "default_input_device": 1, "default_output_device": 2}]
+
+    def query_devices(self):
+        return [{"name": "Headset Mic", "max_input_channels": 2, "max_output_channels": 0},
+                {"name": "Webcam", "max_input_channels": 1, "max_output_channels": 0},
+                {"name": "Speakers", "max_input_channels": 0, "max_output_channels": 2},
+                {"name": "Headset Mic", "max_input_channels": 1, "max_output_channels": 0, "default_samplerate": 48000}]
+
+    def RawOutputStream(self, **kw):
+        outer = self
+
+        class Out:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def write(self, data):
+                outer.written.append((kw["device"], kw["samplerate"], len(data)))
+        return Out()
+
+
+def test_find_device_takes_the_named_one_from_wasapi_else_the_default():
+    sd = FakeSd()
+    assert aiaudio.find_device("Headset Mic", "input", sd)[0] == 3      # the WASAPI one, as the engine lists it
+    assert aiaudio.find_device("Gone", "input", sd)[0] == 1
+    assert aiaudio.find_device(None, "output", sd)[0] == 2
+
+
+def test_resample_keeps_the_length_in_time():
+    import numpy as np
+    one_second = np.zeros(48000, dtype=np.int16)
+    assert len(aiaudio.resample(one_second, 48000, 16000)) == 16000
+    assert aiaudio.resample(np.array([40000.0]), 16000, 16000)[0] == 32767
+
+
+def test_player_plays_in_order_and_stop_drops_the_rest(tmp_path):
+    import wave
+    sd = FakeSd()
+    paths = []
+    for i in range(2):
+        p = tmp_path / f"s{i}.wav"
+        with wave.open(str(p), "wb") as w:
+            w.setnchannels(1), w.setsampwidth(2), w.setframerate(24000)
+            w.writeframes(b"\0\0" * 2400 * (i + 1))
+        paths.append(str(p))
+    pl = aiaudio.Player(output=lambda: "Speakers", sd=sd)
+    for p in paths:
+        pl.play(p)
+    assert wait(lambda: not pl.playing())
+    assert sum(n for _, _, n in sd.written) == 4800 + 9600 and all(d == 2 and r == 24000 for d, r, _ in sd.written)
+    pl.stop()
+    pl.play(paths[0])                      # a new answer after Stop plays again
+    assert wait(lambda: not pl.playing())
+    assert sum(n for _, _, n in sd.written) == 4800 + 9600 + 4800

@@ -11,13 +11,17 @@ How it fits together:
   the key        one more talk button in voice.json ("ai:talk"), read by the voice engine with the
                  other talk buttons (keyboard, mouse side buttons, sticks). The engine reports
                  press and release; nothing is recorded while the key is up.
-  listening      Azure Speech, streamed from the Windows default microphone with a ten-minute
-                 token from 7Net (the Speech key never leaves 7Net). The recognizer is given
+  listening      Azure Speech, streamed from the microphone picked on the Voice tab (else the
+                 Windows default one) with a ten-minute token from 7Net (the Speech key never
+                 leaves 7Net). The recognizer is given
                  7Net's list of game terms and ship names, and its other guesses for what was
                  said go to 7Net with the question.
   the answer     7Net's /api/assistant/voice/ask streams the text; each finished sentence is
                  fetched as a WAV from /speak and queued in the voice engine, which plays it at
                  the callouts' volume.
+  without Voice  with Voice off the engine is not running: this module then reads the talk key
+                 itself (pttinput.py, as the engine does) and plays the answer itself
+                 (aiaudio.py), on the headphones picked on the Voice tab.
   the list       the member's own questions of the last 24 hours from every place (phone, web),
                  read from 7Net while the AI tab is open. Nothing is stored on this PC but the
                  sentences being played, which are deleted afterwards.
@@ -35,7 +39,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import api
+from . import aiaudio, api
 from .aitext import for_speech, other_guesses, take_sentences
 from .paths import data_dir
 
@@ -62,16 +66,28 @@ class Listener:
 
     `language`: "en", "sv" or "auto" (English or Swedish, whichever is spoken)."""
 
-    def __init__(self, token: str, region: str, language: str, phrases: list[str], on_interim) -> None:
+    def __init__(self, token: str, region: str, language: str, phrases: list[str], on_interim, mic: str | None = None) -> None:
         import azure.cognitiveservices.speech as sdk
         self._sdk = sdk
+        self._feed = None
+        self._push = None
         self.parts: list[str] = []
         self.guesses: list[list[str]] = []
         self.detected: str | None = None
         self.error: str | None = None
         self._on_interim = on_interim
         cfg = sdk.SpeechConfig(auth_token=token, region=region)
-        audio = sdk.audio.AudioConfig(use_default_microphone=True)
+        # The microphone picked for the nets, fed to the recognizer; if that cannot be opened,
+        # the recognizer opens the Windows default microphone itself.
+        try:
+            fmt = sdk.audio.AudioStreamFormat(samples_per_second=aiaudio.MIC_RATE, bits_per_sample=16, channels=1)
+            self._push = sdk.audio.PushAudioInputStream(stream_format=fmt)
+            self._feed = aiaudio.MicFeed(mic, self._push.write)
+            audio = sdk.audio.AudioConfig(stream=self._push)
+        except Exception as e:  # noqa: BLE001
+            log.warning("ai voice: the picked microphone could not be opened, using the default one: %s", e)
+            self._feed = self._push = None
+            audio = sdk.audio.AudioConfig(use_default_microphone=True)
         self._auto = language == "auto"
         if self._auto:
             detect = sdk.languageconfig.AutoDetectSourceLanguageConfig(languages=["en-US", "sv-SE"])
@@ -126,20 +142,26 @@ class Listener:
     def stop(self) -> None:
         """Returns when the last words have arrived."""
         try:
+            if self._feed is not None:
+                self._feed.close()
+                self._push.close()
             self._rec.stop_continuous_recognition_async().get()
         finally:
-            self._rec = None
+            self._rec = self._feed = self._push = None
 
 
 class AiVoice:
     def __init__(self, token=lambda: None, nets=None, calls=api, folder: Path | None = None,
-                 listener=Listener, on_heard=lambda: None, has_sdk=sdk_available) -> None:
+                 listener=Listener, on_heard=lambda: None, has_sdk=sdk_available, player=None) -> None:
         self._token = token
         self._nets = nets                   # voicenet.VoiceNets: the talk key and the headphones
         self._api = calls
         self._listener = listener
         self._on_heard = on_heard           # a short tone: the question was taken
         self._has_sdk = has_sdk
+        # The answer's sound when the voice engine is not running (Voice off).
+        self._player = player or aiaudio.Player(output=lambda: (getattr(self._nets, "p", None) or {}).get("output"))
+        self._watch: threading.Thread | None = None
         self.dir = (folder or data_dir()) / "ai-voice"
         self._lock = threading.RLock()
         self._stop = threading.Event()
@@ -168,6 +190,8 @@ class AiVoice:
             self._sweep()
             self._thread = threading.Thread(target=self._loop, name="ai-voice", daemon=True)
             self._thread.start()
+            self._watch = threading.Thread(target=self._watch_key, name="ai-keys", daemon=True)
+            self._watch.start()
 
     def stop(self) -> None:
         self._stop.set()
@@ -243,8 +267,69 @@ class AiVoice:
 
     def set_sound(self, on: bool) -> None:
         self.sound = bool(on)
-        if not on and self._nets:
+        if not on:
+            self._hush()
+
+    # ------------------------------------------------------------ the headphones
+    def _engine(self) -> bool:
+        """The voice engine is running: it reads the key and plays the answer."""
+        return bool(self._nets and self._nets.can_play())
+
+    def _hush(self) -> None:
+        if self._nets:
             self._nets.stop_ai()
+        self._player.stop()
+
+    def _play(self, path: str) -> None:
+        if self._engine():
+            self._nets.play_ai(path)
+        else:
+            self._player.play(path)
+
+    def _playing(self) -> bool:
+        return bool(self._nets and self._nets.ai_playing()) or self._player.playing()
+
+    # ------------------------------------------------------------ the talk key without the engine
+    def _watch_key(self) -> None:
+        """With Voice off nobody reads the talk buttons: read the AI's one here, and learn it here."""
+        from .voicenet import AI_TALK
+        try:
+            from .pttinput import Inputs, Learner
+            inputs = Inputs()
+        except Exception as e:  # noqa: BLE001  (not Windows, or no way to read keys)
+            log.info("ai voice: the talk key is read by the voice engine only: %s", e)
+            return
+        learner = None
+        down = False
+        while not self._stop.wait(0.03):
+            nets = self._nets
+            if nets is None or self._engine():
+                learner, down = None, False
+                self._stop.wait(0.5)
+                continue
+            learning = nets.learning == AI_TALK
+            binding = nets.p["bind"].get(AI_TALK)
+            if not learning and not isinstance(binding, dict):
+                learner = None
+                self._stop.wait(0.5)
+                continue
+            try:
+                inputs.tick()
+                if learning:
+                    learner = learner or Learner(inputs)
+                    got = learner.poll()
+                    if got is not None:
+                        learner = None
+                        nets._on_engine({"op": "learned", "binding": None if got.get("kind") == "cancel" else got})
+                    continue
+                learner = None
+                held = inputs.held(binding)
+                if held != down:
+                    down = held
+                    self.key(down)
+            except Exception as e:  # noqa: BLE001
+                log.warning("ai voice: reading the talk key: %s", e)
+                self._stop.wait(2.0)
 
     def left(self) -> tuple[int | None, int | None]:
         """(questions left in the 24 hours, the limit); None, None when there is no limit."""
@@ -296,12 +381,12 @@ class AiVoice:
             talk = self._talk = {"listener": None, "pressed": time.monotonic(), "released": None}
             self._run += 1                      # talking over an answer cuts it off
             self.error, self.interim, self.live, self.phase = None, "", None, "listening"
-        if self._nets:
-            self._nets.stop_ai()
+        self._hush()
         try:
             speech, region = self._speech_token(token)
             pick = (self.settings or {}).get("language") or "en"
-            lst = self._listener(speech, region, pick, list((self.settings or {}).get("phrases") or []), self._interim(talk))
+            mic = (getattr(self._nets, "p", None) or {}).get("input")
+            lst = self._listener(speech, region, pick, list((self.settings or {}).get("phrases") or []), self._interim(talk), mic=mic)
             lst.start()
         except api.ApiError as e:
             self._talk = None
@@ -395,8 +480,7 @@ class AiVoice:
             self.live = None
             if self.phase in ("thinking", "speaking"):
                 self.phase = "idle"
-        if self._nets:
-            self._nets.stop_ai()
+        self._hush()
         self._next_history = 0.0
         self._wake.set()
 
@@ -411,12 +495,11 @@ class AiVoice:
             self.error, self.phase = None, "thinking"
             self.live = {"question": question, "answer": "", "typed": typed}
             self._asked_here += 1
-        if self._nets:
-            self._nets.stop_ai()
+        self._hush()
         alive = lambda: self._run == run and not self._stop.is_set()  # noqa: E731
         self._quiet(self._on_heard)
 
-        speak = bool(self.sound and (self.settings or {}).get("speaks") is not False and self._nets and self._nets.can_play())
+        speak = bool(self.sound and (self.settings or {}).get("speaks") is not False)
         says: queue.Queue = queue.Queue()       # (generation, sentence) or None at the end
         state = {"log": None, "gen": 0, "spoken": False, "said": 0}
         worker = threading.Thread(target=self._speaker, args=(token, lang, says, state, alive, released), name="ai-speak", daemon=True)
@@ -463,8 +546,7 @@ class AiVoice:
                 elif kind == "retract":
                     # The model wrote before calling a tool: drop the text and what was queued to be said.
                     state["gen"] += 1
-                    if self._nets:
-                        self._nets.stop_ai()
+                    self._hush()
                     buffer, shown, turn = "", "", None
                     with self._lock:
                         if alive() and self.live:
@@ -494,7 +576,7 @@ class AiVoice:
                 self.live = None
         if speak:
             worker.join(timeout=60)
-            while alive() and self._nets and self._nets.ai_playing():
+            while alive() and self._playing():
                 time.sleep(0.2)
         with self._lock:
             if alive():
@@ -525,7 +607,7 @@ class AiVoice:
                 self._files += 1
                 path = self.dir / f"say-{self._files % 60:02d}.wav"
                 path.write_bytes(wav)
-                self._nets.play_ai(str(path))
+                self._play(str(path))
             except OSError as e:
                 log.warning("ai voice: %s", e)
                 continue
@@ -548,7 +630,6 @@ class AiVoice:
                 "allowed": self.settings is not None,
                 "refused": self.refused,
                 "can_listen": self._has_sdk(),
-                "voice_running": bool(nets and nets.can_play()),
                 "speaks": (self.settings or {}).get("speaks") is not False,
                 "sound": self.sound,
                 "phase": self.phase,
