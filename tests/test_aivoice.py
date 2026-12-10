@@ -420,3 +420,20 @@ def test_the_watcher_leaves_the_sticks_to_the_engine(monkeypatch):
     ai._nets = type("N", (), {"engine_alive": lambda self: True, "learning": "ai:talk", "p": {"bind": {}}})()
     ai._watch_key()
     assert made == []
+
+
+def test_deck_ai_key_is_let_go_when_the_deck_stops_repeating(monkeypatch):
+    """0.25.0: the AI key on the Stream Deck; a lost key-up never leaves the microphone open."""
+    import threading
+    ai = aivoice.AiVoice.__new__(aivoice.AiVoice)
+    ai._lock, ai._deck_at, ai._deck_watch = threading.Lock(), None, object()
+    keys = []
+    ai.key = lambda down: keys.append(down)
+    ai.deck_key(True); ai.deck_key(True); ai.deck_key(False)
+    assert keys == [True, False]
+    ai.deck_key(True)
+    ai._deck_at -= aivoice.DECK_HOLD_S + 1
+    waits = iter([False, True])
+    ai._stop = type("S", (), {"wait": lambda self, _s: next(waits, True)})()
+    ai._watch_deck()
+    assert keys == [True, False, True, False] and ai._deck_at is None

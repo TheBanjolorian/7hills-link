@@ -77,6 +77,9 @@ AI_TALK = "ai:talk"
 # Sending only; 7Net lists the event in "event_all" (running or next event first) and gives a
 # send-only token for each squad room the member is not in. One button, kept across events.
 EVENT_ALL = "event:all"
+# The Stream Deck's Active talk key (0.25.0): talks in whichever net is active, as the bound
+# "Talk on active channel" button does. The net is kept for the whole press (deck_ptt).
+DECK_ACTIVE = "active"
 NAME_RETRY_S = 600          # a channel name 7Net had no sound for is asked for again after ten minutes
 TO = "to:"                   # a Stream Deck talk to one person, without a send binding: "to:<profile id>"
 ADHOC_S = 120.0             # a person picked on the Stream Deck stays joined this long after the last use
@@ -284,6 +287,9 @@ class VoiceNets:
             return self._send_rooms_of(net_id[len(SEND):])
         if net_id == EVENT_ALL:
             return self._event_rooms()
+        if net_id == DECK_ACTIVE:
+            act = self.active_net()
+            return [act["id"]] if act else []
         if net_id.startswith(TO):
             pid = net_id[len(TO):]
             if not pid or pid == self.people.get("me") or not self.direct.get("can_send") or pid in self.send_errors:
@@ -1217,6 +1223,8 @@ class VoiceNets:
         talkers += [{"name": nm, "net": "direct", "label": "Direct", "type": "direct", "color": None, "from": pid}
                     for pid, nm in to_me.items()]
         return {
+            # The active channel, for the deck's Active talk, Previous and Next keys (0.25.0).
+            "active": {"on": bool(s["active"]["on"]), "net": s["active"]["net"], "label": s["active"]["label"]},
             "on": s["on"] and s["running"],
             "deaf": s["deaf"],
             "me": any(n.get("me") for n in nets) or bool(self._deck),
