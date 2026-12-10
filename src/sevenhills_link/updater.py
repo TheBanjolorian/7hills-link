@@ -179,7 +179,9 @@ def _copy_retry(src: Path, dst: Path, tries: int = 40) -> bool:
 
 def _start(exe: Path, *args: str):
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    return subprocess.Popen([str(exe), *args], close_fds=True, creationflags=flags, cwd=str(exe.parent))
+    # The next exe must not inherit paths into this exe's unpack folder, which is gone when this one exits.
+    env = {k: v for k, v in os.environ.items() if k != "PYSDL2_DLL_PATH"}
+    return subprocess.Popen([str(exe), *args], close_fds=True, creationflags=flags, cwd=str(exe.parent), env=env)
 
 
 READY_WAIT_TICKS = 240     # x 0.5 s = 2 minutes
