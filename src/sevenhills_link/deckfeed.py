@@ -12,7 +12,9 @@ directly, so a crew sees the same ship on the Stream Deck as on 7hills.space:
 
 The plugin can also post: /v1/voice/ptt (a talk key held or let go; repeated every second
 while held; "to:<profile id>" talks to one person), /v1/voice/prepare (Talk to… shows or
-picked these people: join their inboxes ahead) and /v1/voice/deafen (Mute all).
+picked these people: join their inboxes ahead), /v1/voice/deafen (Mute all), /v1/voice/active
+(Previous or Next channel; the net id "active" in /v1/voice/ptt talks in the active one) and
+/v1/ai/key (the 7Net AI's talk key, repeated every second while held, as a talk key is).
 
 It is a small HTTP server on 127.0.0.1 only. At start it writes a fresh random key to
 deck.json in the client's data folder; the plugin reads the file and sends the key with
@@ -195,7 +197,12 @@ class DeckFeed:
         if voice is None:
             return None
         try:
-            return voice.deck_payload()
+            payload = voice.deck_payload()
+            # The 7Net AI's talk key (0.25.0): whether it is there for this member and what it does now.
+            ai = getattr(self.core, "ai", None)
+            if ai is not None and isinstance(payload, dict):
+                payload["ai"] = ai.deck_status()
+            return payload
         except Exception:  # noqa: BLE001 - voice must never end the stream
             return None
 
@@ -319,6 +326,31 @@ def _make_handler(feed: DeckFeed):
                 voice = getattr(feed.core, "voice", None)
                 if voice is not None:
                     voice.deck_prepare([str(i) for i in ids][:20])
+                self.send_response(204)
+                self.end_headers()
+                return
+            if self.path in ("/v1/voice/active", "/v1/ai/key"):
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                    body = json.loads(self.rfile.read(min(n, 4096)) or b"{}")
+                    if self.path == "/v1/voice/active":
+                        # Previous or Next channel on the Stream Deck: {"step": -1 | 1}.
+                        step = int(body["step"])
+                        if step not in (-1, 1):
+                            raise ValueError
+                    else:
+                        # The AI talk key on the Stream Deck: {"down": true|false}, repeated every second while held.
+                        down = bool(body["down"])
+                except (ValueError, KeyError, TypeError):
+                    return self._refuse(400, "bad request")
+                if self.path == "/v1/voice/active":
+                    voice = getattr(feed.core, "voice", None)
+                    if voice is not None:
+                        voice.step_active(step)
+                else:
+                    ai = getattr(feed.core, "ai", None)
+                    if ai is not None:
+                        ai.deck_key(down)
                 self.send_response(204)
                 self.end_headers()
                 return

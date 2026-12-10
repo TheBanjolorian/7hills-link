@@ -891,3 +891,18 @@ def test_an_update_does_not_hand_on_the_sdl_path(monkeypatch, tmp_path):
     monkeypatch.setattr(updater.subprocess, "Popen", lambda cmd, **kw: seen.update(kw) or object())
     updater._start(tmp_path / "7HillsLink.exe", "--updated")
     assert "PYSDL2_DLL_PATH" not in seen["env"] and "PATH" in seen["env"]
+
+
+def test_deck_active_key_talks_in_the_active_net(tmp_path, monkeypatch):
+    """0.25.0: the Stream Deck's Active talk key, and its Previous and Next."""
+    v, sent, tokens = make(tmp_path, monkeypatch)
+    v._tick()
+    first = v.active_net()["id"]
+    assert v.deck_payload()["active"] == {"on": True, "net": first, "label": v.active_net()["label"]}
+    v.deck_ptt(voicenet.DECK_ACTIVE, True)
+    v.step_active(1)                                   # stepping while held does not move the press
+    v.deck_ptt(voicenet.DECK_ACTIVE, False)
+    assert [(m["net"], m["down"]) for m in sent.ops("ptt")] == [(first, True), (first, False)]
+    assert v.active_net()["id"] != first
+    v.set_active_options(False, None) if hasattr(v, "set_active_options") else v.p.__setitem__("active_on", False)
+    assert v._ptt_rooms(voicenet.DECK_ACTIVE) == []

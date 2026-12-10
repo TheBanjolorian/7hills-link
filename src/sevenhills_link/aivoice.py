@@ -43,6 +43,8 @@ from . import aiaudio, api
 from .aitext import for_speech, other_guesses, take_sentences
 from .paths import data_dir
 
+DECK_HOLD_S = 2.5          # a Stream Deck key is repeated every second; let go when it stops (as voicenet)
+
 log = logging.getLogger(__name__)
 
 STATUS_S = 300.0        # may I, the limit and the phrase list again every five minutes
@@ -184,6 +186,8 @@ class AiVoice:
         self._speech: tuple[str, str, float] | None = None
         self._run = 0                       # one question and its answer; a new one or Stop bumps it
         self._talk: dict | None = None      # {"listener", "pressed", "released"}
+        self._deck_at: float | None = None  # the Stream Deck's AI key is held: when it was last repeated
+        self._deck_watch: threading.Thread | None = None
         self._files = 0
 
     # ------------------------------------------------------------ lifecycle
@@ -372,6 +376,34 @@ class AiVoice:
             self.error, self.phase, self.interim, self.live = message, "idle", "", None
 
     # ------------------------------------------------------------ the talk key
+    def deck_key(self, down: bool) -> None:
+        """The AI key on the Stream Deck (deckfeed.py, 0.25.0). The plugin repeats the press every
+        second while the key is held; one that is not repeated for DECK_HOLD_S is let go here, so a
+        closed plugin or a lost key-up never leaves the microphone open."""
+        with self._lock:
+            was = self._deck_at is not None
+            self._deck_at = time.monotonic() if down else None
+            if down and self._deck_watch is None:
+                self._deck_watch = threading.Thread(target=self._watch_deck, name="ai-deck", daemon=True)
+                self._deck_watch.start()
+        if bool(down) != was:
+            self.key(bool(down))
+
+    def _watch_deck(self) -> None:
+        while not self._stop.wait(0.5):
+            with self._lock:
+                gone = self._deck_at is not None and time.monotonic() - self._deck_at > DECK_HOLD_S
+                if gone:
+                    self._deck_at = None
+            if gone:
+                self.key(False)
+
+    def deck_status(self) -> dict:
+        """For the Stream Deck's AI key: may they talk to it here, what it does now, questions left."""
+        left, total = self.left()
+        return {"allowed": bool(self.settings), "can_listen": self._has_sdk(), "phase": self.phase,
+                "left": left, "total": total, "error": self.error or self.refused or None}
+
     def key(self, down: bool) -> None:
         """The AI talk key went down or up (from the voice engine)."""
         threading.Thread(target=self._press if down else self._release, name="ai-key", daemon=True).start()
