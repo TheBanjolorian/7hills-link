@@ -73,6 +73,10 @@ ACTIVE_LABELS = {ACTIVE_TALK: "Talk on active channel", ACTIVE_NEXT: "Next chann
 # The talk key for the 7Net AI (0.23.0, aivoice.py): held while asking. Kept in "bind" like the others,
 # so it cannot be the same button as a net's.
 AI_TALK = "ai:talk"
+# All squads (0.24.0): the lead and co-hosts of an event send to every squad of it with one button.
+# Sending only; 7Net lists the event in "event_all" (running or next event first) and gives a
+# send-only token for each squad room the member is not in. One button, kept across events.
+EVENT_ALL = "event:all"
 NAME_RETRY_S = 600          # a channel name 7Net had no sound for is asked for again after ten minutes
 TO = "to:"                   # a Stream Deck talk to one person, without a send binding: "to:<profile id>"
 ADHOC_S = 120.0             # a person picked on the Stream Deck stays joined this long after the last use
@@ -139,6 +143,8 @@ class VoiceNets:
         self.ticked: list[str] = []               # profile ids picked in People, for Add to bindings
         self.last_caller: dict | None = None      # {id, name, at}
         self.send_errors: dict[str, str] = {}     # profile id -> why a send room was refused
+        self.event_all: list[dict] = []           # All squads: the events 7Net lists for this member
+        self.event_errors: dict[str, str] = {}    # squad room -> why its send-only place was refused
         self._join_at: dict[str, float] = {}
         # Stream Deck talk keys held now: net id -> (engine rooms pressed, last repeat).
         self._deck: dict[str, tuple[list[str], float]] = {}
@@ -259,11 +265,25 @@ class VoiceNets:
             self._save()
             self._send_bindings()
 
+    def _event_all(self) -> dict | None:
+        """The event All squads sends to: the first 7Net lists (the running or next one)."""
+        ea = self.event_all
+        return ea[0] if ea else None
+
+    def _event_rooms(self) -> list[str]:
+        """Every squad room of that event, once the button is set (nothing is joined before)."""
+        e = self._event_all()
+        if not e or not isinstance(self.p["bind"].get(EVENT_ALL), dict):
+            return []
+        return [r for r in e.get("rooms") or [] if isinstance(r, str) and r not in self.event_errors]
+
     def _ptt_rooms(self, net_id: str) -> list[str]:
         """The engine rooms a talk key talks in: the net itself; a send binding ("send:<id>")
         talks in the inbox of each of its people; nobody talks in their own inbox (Direct)."""
         if net_id.startswith(SEND):
             return self._send_rooms_of(net_id[len(SEND):])
+        if net_id == EVENT_ALL:
+            return self._event_rooms()
         if net_id.startswith(TO):
             pid = net_id[len(TO):]
             if not pid or pid == self.people.get("me") or not self.direct.get("can_send") or pid in self.send_errors:
@@ -542,6 +562,10 @@ class VoiceNets:
                       if pid in ids and self.p["bind"].get(SEND + sid)]
                 if bl:
                     mapping[room] = bl
+            # All squads: one more talk button in every squad room of the event, the member's own squad too.
+            for room in self._event_rooms():
+                have = mapping.get(room)
+                mapping[room] = (have if isinstance(have, list) else [have] if have else []) + [self.p["bind"][EVENT_ALL]]
             holds = {"ai": self.p["bind"][AI_TALK]} if isinstance(self.p["bind"].get(AI_TALK), dict) else {}
         self._send({"op": "bindings", "map": mapping, "actions": actions, "holds": holds})
 
@@ -921,6 +945,8 @@ class VoiceNets:
                         self.p["bind"][key] = b
                         self._save()
             self._send_bindings()
+            if key == EVENT_ALL:
+                self._wake.set()            # join the squads' rooms now, not at the next round
         elif op == "action":
             if msg.get("key") in ("next", "prev"):
                 self.step_active(1 if msg["key"] == "next" else -1)
@@ -938,6 +964,8 @@ class VoiceNets:
             return ACTIVE_LABELS[key]
         if key == AI_TALK:
             return "the 7Net AI"
+        if key == EVENT_ALL:
+            return "All squads"
         if key.startswith(SEND):
             b = next((x for x in self.bindings_list() if x["key"] == key), None)
             return b["name"] if b else "a send binding"
@@ -984,6 +1012,11 @@ class VoiceNets:
             self.nets = fresh
             d = got.get("direct") or {}
             self.direct = {"can_send": bool(d.get("can_send")), "dnd": bool(d.get("dnd"))}
+            ea = [e for e in (got.get("event_all") or []) if isinstance(e, dict) and e.get("rooms")]
+            if [e.get("event_id") for e in ea] != [e.get("event_id") for e in self.event_all]:
+                log.info("voice: All squads from 7Net: %s", ", ".join(f"{e.get('sub')!r} ({len(e['rooms'])} squads)" for e in ea) or "none")
+                self.event_errors = {}
+            self.event_all = ea
         if self.server["enabled"] and time.time() - self._people_at > PEOPLE_S:
             self._refresh_people(token)
         if not self.server["enabled"]:
@@ -1004,6 +1037,12 @@ class VoiceNets:
                 pid = room.split(":", 1)[1]
                 wanted.append({"id": room, "type": "direct_send", "label": names.get(pid) or "Direct",
                                "version": (self._joined.get(room) or (None,))[0], "can_talk": True, "send": True})
+            # All squads: a send-only place in each squad room of the event the member is not in.
+            mine = {n["id"] for n in self.nets}
+            for room in self._event_rooms():
+                if room not in mine:
+                    wanted.append({"id": room, "type": "event_send", "label": "All squads",
+                                   "version": (self._joined.get(room) or (None,))[0], "can_talk": True, "send": True})
             states = (self.engine.get("nets") or {})
         for n in wanted:
             nid = n["id"]
@@ -1019,6 +1058,13 @@ class VoiceNets:
             try:
                 t = api.get_voice_token(token, nid)
             except api.ApiError as e:
+                if n.get("type") == "event_send":
+                    # A squad room refused (no longer lead or co-host, the squad is gone): left out until 7Net's list changes.
+                    log.warning("voice: All squads, %s refused: %s", nid, e.message)
+                    with self._lock:
+                        self.event_errors[nid] = e.message or "Cannot send"
+                    self._send_bindings()
+                    continue
                 if n.get("send"):
                     # A send room refused (Do not disturb, blocked, no Link): drop it until ticked again.
                     with self._lock:
@@ -1105,11 +1151,27 @@ class VoiceNets:
                 "last_caller": dict(self.last_caller) if self.last_caller and time.time() - self.last_caller["at"] < CALLER_KEEP_S else None,
                 "send_errors": dict(self.send_errors),
                 "bindings": self.bindings_list(),
+                "event_all": self._event_all_status(states),
                 "active": {"net": act["id"] if act else None, "label": act.get("label") if act else None,
                            "on": bool(self.p["active_on"]), "say": bool(self.p["say_names"]), "pan": self.p["active_pan"],
                            "keys": [{"key": k, "name": ACTIVE_LABELS[k], "binding": (self.p["bind"].get(k) or {}).get("label")}
                                     for k in (ACTIVE_TALK, ACTIVE_NEXT, ACTIVE_PREV)]},
             }
+
+    def _event_all_status(self, states: dict) -> dict | None:
+        """The All squads row on the Voice tab: there for the lead and co-hosts of an event with squads."""
+        e = self._event_all()
+        if not e:
+            return None
+        b = self.p["bind"].get(EVENT_ALL)
+        rooms = [r for r in e.get("rooms") or [] if isinstance(r, str)]
+        reach = [r for r in rooms if r not in self.event_errors]
+        return {
+            "key": EVENT_ALL, "label": "All squads", "sub": e.get("sub") or "Event", "role": e.get("role"),
+            "squads": len(rooms), "binding": b.get("label") if isinstance(b, dict) else None,
+            "me": bool(isinstance(b, dict) and any((states.get(r) or {}).get("me") for r in reach)),
+            "error": None if len(reach) == len(rooms) else f"{len(rooms) - len(reach)} of {len(rooms)} squads cannot be reached",
+        }
 
     def _talking_to_me(self) -> dict[str, str]:
         """Who talks in your inbox now (Direct): profile id -> name. Someone talking from Comms in a
@@ -1139,6 +1201,11 @@ class VoiceNets:
             nets.append({"id": b["key"], "type": "send", "label": b["name"], "tag": None, "color": None, "home": False,
                          "can_talk": True, "me": bool(b.get("me")), "talking": [to_me[i] for i in ids if i in to_me],
                          "on": True, "pan": "both", "state": "connected", "people": len(b.get("people") or []), "sub": "Send"})
+        ea = s.get("event_all")
+        if ea and ea.get("binding"):
+            nets.append({"id": EVENT_ALL, "type": "send", "label": "All squads", "tag": None, "color": None, "home": False,
+                         "can_talk": True, "me": bool(ea.get("me")), "talking": [], "on": True, "pan": "both",
+                         "state": "connected", "people": ea.get("squads") or 0, "sub": ea.get("sub") or "Event"})
         # Friends for Talk to…: who can be sent to, and who talks to you now.
         contacts = [{"id": p["id"], "name": p.get("name") or "?", "online": bool(p.get("online")),
                      "reachable": bool(p.get("reachable", True)) and not p.get("blocked"), "dnd": bool(p.get("dnd")),

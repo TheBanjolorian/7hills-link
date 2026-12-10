@@ -806,3 +806,78 @@ def test_make_active_tells_the_window_too(tmp_path, monkeypatch):
     v._on_active = lambda net: told.append(net["id"])
     v.set_active("org")
     assert told == ["org"]
+
+
+# ---------------------------------------------------------------- All squads (0.24.0)
+
+SQ_A = "event_squad:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+SQ_B = "event_squad:bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+SQ_C = "event_squad:cccccccc-cccc-cccc-cccc-cccccccccccc"
+KEY_F8 = {"kind": "key", "vk": 0x77, "label": "F8"}
+
+
+def all_squads(tmp_path, monkeypatch, refuse=()):
+    nets = json.loads(json.dumps(NETS))
+    # The lead sits in squad A themselves; B is a squad they are not in.
+    nets["nets"].append({"id": SQ_A, "type": "event_squad", "label": "Ground", "sub": "Op", "optional": True, "can_talk": True, "version": "0.0.0"})
+    nets["event_all"] = [
+        {"event_id": "e1", "label": "All squads", "sub": "Op", "role": "event lead", "rooms": [SQ_A, SQ_B]},
+        {"event_id": "e2", "label": "All squads", "sub": "Later op", "role": "co-host", "rooms": [SQ_C]},
+    ]
+    v, sent, tokens = make(tmp_path, monkeypatch, nets)
+    plain = api.get_voice_token
+
+    def token(tok, net):
+        if net in refuse:
+            raise api.ApiError(403, "You are not in this net", code="not_in_net")
+        if net == SQ_B:
+            tokens.append(net)
+            return {"url": "wss://voice.example", "token": "jwt-send", "key": "a2V5", "version": "0.0.0", "can_talk": True, "send_only": True}
+        return plain(tok, net)
+    monkeypatch.setattr(api, "get_voice_token", token)
+    return v, sent, tokens
+
+
+def test_all_squads_joins_nothing_until_a_button_is_set(tmp_path, monkeypatch):
+    v, sent, tokens = all_squads(tmp_path, monkeypatch)
+    v._tick()
+    assert SQ_B not in tokens and SQ_C not in tokens
+    row = v.status()["event_all"]
+    assert row["sub"] == "Op" and row["squads"] == 2 and row["binding"] is None and row["role"] == "event lead"
+    assert v._ptt_rooms(voicenet.EVENT_ALL) == []
+
+
+def test_all_squads_sends_to_every_squad_of_the_first_event_only(tmp_path, monkeypatch):
+    v, sent, tokens = all_squads(tmp_path, monkeypatch)
+    v.p["bind"][voicenet.EVENT_ALL] = KEY_F8
+    v._tick()
+    # A send-only place in the squad they are not in; their own squad is joined as a normal net; the later event is left alone.
+    assert tokens.count(SQ_B) == 1 and SQ_C not in tokens
+    assert v._ptt_rooms(voicenet.EVENT_ALL) == [SQ_A, SQ_B]
+    v._send_bindings()
+    m = sent.ops("bindings")[-1]["map"]
+    assert KEY_F8 in m[SQ_A] and m[SQ_B] == [KEY_F8] and SQ_C not in m
+    deck = [n for n in v.deck_payload()["nets"] if n["id"] == voicenet.EVENT_ALL]
+    assert deck and deck[0]["type"] == "send" and deck[0]["label"] == "All squads"
+    # The button taken away: the send-only place is left.
+    v.unbind(voicenet.EVENT_ALL)
+    v._tick()
+    assert SQ_B in [x["net"] for x in sent.ops("leave")]
+
+
+def test_all_squads_a_refused_squad_is_left_out_and_said(tmp_path, monkeypatch):
+    v, sent, tokens = all_squads(tmp_path, monkeypatch, refuse=(SQ_B,))
+    v.p["bind"][voicenet.EVENT_ALL] = KEY_F8
+    v._tick()
+    assert v._ptt_rooms(voicenet.EVENT_ALL) == [SQ_A]
+    assert v.status()["event_all"]["error"] == "1 of 2 squads cannot be reached"
+    assert v.error is None
+
+
+def test_all_squads_button_clashes_like_any_other(tmp_path, monkeypatch):
+    v, sent, tokens = all_squads(tmp_path, monkeypatch)
+    v.p["bind"]["party"] = KEY_F8
+    v.learn(voicenet.EVENT_ALL)
+    v._on_engine({"op": "learned", "binding": dict(KEY_F8)})
+    assert voicenet.EVENT_ALL not in v.p["bind"]
+    assert v.clash_status() == {"button": "F8", "for": "All squads", "has": "Party"}
