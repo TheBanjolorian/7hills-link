@@ -234,3 +234,28 @@ def test_voice_keys_talk_mute_all_and_let_go_when_the_plugin_leaves(tmp_path, mo
         assert ("release",) in voice.calls
     finally:
         f.stop()
+
+
+def test_game_timers_are_fetched_now_and_then_and_carry_the_clock_offset(tmp_path, monkeypatch):
+    """0.26.0: the Executive Hangar timer for the plugin's TIMERS page."""
+    from datetime import datetime, timezone
+    calls = []
+
+    def timers(token):
+        calls.append(token)
+        return {"timers": [{"key": "exec-hangar", "name": "Executive Hangar", "anchor_at": "2026-12-10T10:00:00Z", "phases": [], "status": "confirmed"}],
+                "server_now": datetime.fromtimestamp(time.time() + 30, timezone.utc).isoformat().replace("+00:00", "Z")}
+    monkeypatch.setattr(deckfeed.api, "get_device_timers", timers)
+    f = deckfeed.DeckFeed(FakeCore(), folder=tmp_path, port=0, get_view=lambda token: {"party": None})
+    assert f.timers_payload() is None and f.snapshot()["timers"] is None
+    f._fetch_timers("7hl_test")
+    f._fetch_timers("7hl_test")                       # not again within five minutes
+    assert len(calls) == 1
+    p = f.timers_payload()
+    assert p["timers"][0]["key"] == "exec-hangar"
+    assert 29000 <= p["clock_offset_ms"] <= 31000     # 7Net's clock is 30 s ahead of this PC's
+    # 7Net cannot be reached: what we have is kept.
+    f._timers_try = 0
+    monkeypatch.setattr(deckfeed.api, "get_device_timers", lambda token: (_ for _ in ()).throw(deckfeed.api.ApiError(503, "down")))
+    f._fetch_timers("7hl_test")
+    assert f.timers_payload()["timers"][0]["key"] == "exec-hangar"

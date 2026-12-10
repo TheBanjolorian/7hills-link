@@ -9,6 +9,8 @@ directly, so a crew sees the same ship on the Stream Deck as on 7hills.space:
            same view as the party page on the site, about once a second while in one
   voice    the voice nets (voicenet.py deck_payload), whenever one changes: a new net or
            group, who talks, on/off, ear, Mute all
+  timers   the game timers 7Net keeps (Executive Hangar, …): anchor and phases, asked for every
+           five minutes; the plugin counts down by itself (0.26.0)
 
 The plugin can also post: /v1/voice/ptt (a talk key held or let go; repeated every second
 while held; "to:<profile id>" talks to one person), /v1/voice/prepare (Talk to… shows or
@@ -48,6 +50,8 @@ WHERE_GAP = 1.0          # position for waypoint guidance: once a second is enou
 VIEW_EVERY = 1.0         # while in a party
 VIEW_IDLE = 10.0         # not in a party: look again now and then
 VIEW_ERROR_WAIT = 5.0
+TIMERS_EVERY = 300.0     # the game timers again every five minutes (a reset or a switch on 7Net)
+TIMERS_RETRY = 60.0      # until the first answer
 
 
 class DeckFeed:
@@ -64,6 +68,10 @@ class DeckFeed:
         self.view: dict | None = None
         self.view_at = 0.0
         self.view_error: str | None = None
+        # Game timers from 7Net (0.26.0): asked for every TIMERS_EVERY while a plugin listens.
+        self.timers: dict | None = None
+        self.timers_at = 0.0
+        self._timers_try = 0.0
         self.clients: dict[int, dict] = {}
         self._lock = threading.Lock()
         self._server: ThreadingHTTPServer | None = None
@@ -206,9 +214,41 @@ class DeckFeed:
         except Exception:  # noqa: BLE001 - voice must never end the stream
             return None
 
+    def timers_payload(self) -> dict | None:
+        """The game timers (Executive Hangar, …) as 7Net gave them, with how far this PC's clock is
+        from 7Net's: the plugin works out lights and countdowns itself, every second."""
+        t = self.timers
+        if not t:
+            return None
+        return {"timers": t.get("timers") or [], "clock_offset_ms": t.get("clock_offset_ms", 0), "fetched_at": self.timers_at}
+
+    def _fetch_timers(self, token: str) -> None:
+        now = time.time()
+        if now - self._timers_try < (TIMERS_EVERY if self.timers else TIMERS_RETRY):
+            return
+        self._timers_try = now
+        try:
+            got = api.get_device_timers(token)
+        except api.ApiError as e:
+            # An older 7Net, or not a member: keep what we have and try again later.
+            log.info("deck feed: timers not loaded: %s %s", e.status, e.message)
+            return
+        except Exception as e:  # noqa: BLE001 - never let the thread die
+            log.info("deck feed: timers not loaded: %s", e)
+            return
+        offset = 0
+        try:
+            from datetime import datetime
+            server = datetime.fromisoformat(str(got.get("server_now")).replace("Z", "+00:00")).timestamp()
+            offset = int(round((server - time.time()) * 1000))
+        except (TypeError, ValueError):
+            pass
+        self.timers = {"timers": [t for t in got.get("timers") or [] if isinstance(t, dict)], "clock_offset_ms": offset}
+        self.timers_at = time.time()
+
     def snapshot(self) -> dict:
         return {"api": API, "status": self.status_payload(), "frame": self.frame_payload(), "view": self.view_payload(),
-                "where": self.where_payload(), "voice": self.voice_payload()}
+                "where": self.where_payload(), "voice": self.voice_payload(), "timers": self.timers_payload()}
 
     def status(self) -> dict:
         """For the window."""
@@ -237,6 +277,7 @@ class DeckFeed:
                 self.view, self.view_at = (None, 0.0) if not token else (self.view, self.view_at)
                 wait = VIEW_EVERY
             else:
+                self._fetch_timers(token)
                 try:
                     v = self.get_view(token)
                     self.view, self.view_at, self.view_error = v, time.time(), None
@@ -382,7 +423,7 @@ def _make_handler(feed: DeckFeed):
                 self.send_header("Connection", "close")
                 self.end_headers()
                 self.close_connection = True
-                last = {"status": "", "frame": "", "view": "", "where": "", "voice": ""}
+                last = {"status": "", "frame": "", "view": "", "where": "", "voice": "", "timers": ""}
                 last_frame_sent = 0.0
                 last_where = 0.0
                 last_write = time.time()
@@ -390,7 +431,7 @@ def _make_handler(feed: DeckFeed):
                 while not feed._stop.is_set() and feed.generation == gen:
                     now = time.time()
                     for kind, payload in (("status", feed.status_payload()), ("view", feed.view_payload()),
-                                          ("voice", feed.voice_payload())):
+                                          ("voice", feed.voice_payload()), ("timers", feed.timers_payload())):
                         js = json.dumps(payload, sort_keys=True, default=str)
                         if js != last[kind]:
                             last[kind] = js
