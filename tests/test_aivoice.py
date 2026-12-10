@@ -238,8 +238,11 @@ def test_the_limit_stops_the_key_and_the_box(tmp_path):
     calls = FakeApi()
     calls.status["asked_last_day"] = 40
     a, calls, nets, _ = make(tmp_path, calls)
+    empty = []
+    a._on_empty = lambda: empty.append(1)
     a._press()
     assert a.phase == "idle" and "which is the limit" in a.error and not FakeListener.made
+    assert empty == [1]                     # a tone of its own: in the game the tab is not seen
     assert "which is the limit" in a.ask_typed("One more?")
 
 

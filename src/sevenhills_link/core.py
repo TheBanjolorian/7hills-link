@@ -288,7 +288,8 @@ class Core:
         self.dispatch.start()
         # Talk to the 7Net AI (aivoice.py, 0.23.0): a talk key of its own in the voice engine,
         # the answer in the same headphones.
-        self.ai = aivoice.AiVoice(token=lambda: self.token, nets=self.voice, on_heard=lambda: self._tone("heard", 50))
+        self.ai = aivoice.AiVoice(token=lambda: self.token, nets=self.voice, on_heard=lambda: self._tone("heard", 50),
+                                  on_empty=lambda: self._tone("empty", 50))
         self.ai.set_sound(self.prefs.get("ai_sound"))
         self.voice.on_ai_key = self.ai.key
         self.ai.start()

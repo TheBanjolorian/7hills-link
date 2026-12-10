@@ -152,12 +152,14 @@ class Listener:
 
 class AiVoice:
     def __init__(self, token=lambda: None, nets=None, calls=api, folder: Path | None = None,
-                 listener=Listener, on_heard=lambda: None, has_sdk=sdk_available, player=None) -> None:
+                 listener=Listener, on_heard=lambda: None, has_sdk=sdk_available, player=None,
+                 on_empty=lambda: None) -> None:
         self._token = token
         self._nets = nets                   # voicenet.VoiceNets: the talk key and the headphones
         self._api = calls
         self._listener = listener
         self._on_heard = on_heard           # a short tone: the question was taken
+        self._on_empty = on_empty           # two low notes: no questions left, nothing was sent
         self._has_sdk = has_sdk
         # The answer's sound when the voice engine is not running (Voice off).
         self._player = player or aiaudio.Player(output=lambda: (getattr(self._nets, "p", None) or {}).get("output"))
@@ -374,6 +376,7 @@ class AiVoice:
                 return
             if self.left()[0] == 0:
                 self.error = f"You have asked {self.left()[1]} questions in the last 24 hours, which is the limit."
+                self._quiet(self._on_empty)     # heard in the game, where the AI tab is not seen
                 return
             if not self._has_sdk():
                 self.error = "This build cannot listen. Type the question on the AI tab."

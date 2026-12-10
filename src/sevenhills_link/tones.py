@@ -18,6 +18,8 @@ TONES = {
     "channel": [(1040.0, 0.05, 0.0)],
     # The 7Net AI took the question (aivoice.py).
     "heard": [(880.0, 0.11, 0.0)],
+    # The AI talk key was pressed with no questions left in the 24 hours: two low notes, falling.
+    "empty": [(440.0, 0.09, 0.05), (330.0, 0.16, 0.0)],
     "dispatch": [(700.0, 0.12, 0.05), (900.0, 0.12, 0.05), (1200.0, 0.2, 0.0)],
 }
 LEVEL = 0.32
