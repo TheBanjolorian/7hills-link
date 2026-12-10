@@ -232,6 +232,8 @@ class VoiceNets:
             self.learning = key
             self.learn_error = None
             self.clash = None
+        if key is not None:
+            log.info("talk button: waiting for one for %s (%s)", key, "voice engine" if self.engine_alive() else "main program")
         self._send({"op": "learn", "on": key is not None})
 
     def resolve_clash(self, move: bool) -> None:
@@ -324,6 +326,10 @@ class VoiceNets:
             self._expire_deck(time.time())
 
     # ------------------------------------------------------------ callouts (voice.Player.route)
+
+    def engine_alive(self) -> bool:
+        """The voice engine process is connected: it reads every talk button, the AI's too."""
+        return self._sock is not None
 
     def can_play(self) -> bool:
         return self._sock is not None and not self.engine.get("out_error")
@@ -904,6 +910,7 @@ class VoiceNets:
             b = msg.get("binding")
             with self._lock:
                 key, self.learning = self.learning, None
+                log.info("talk button: got %s for %s", (b or {}).get("label") if b else "nothing (cancelled)", key)
                 if key and b:
                     from .pttinput import same
                     clash = next((k for k, v in self.p["bind"].items() if k != key and same(v, b)), None)

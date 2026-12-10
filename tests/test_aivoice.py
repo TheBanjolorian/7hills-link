@@ -68,6 +68,9 @@ class FakeNets:
         self.p = {"input": "Headset Mic", "output": "Headset", "bind": {}}
         self.learning = None
 
+    def engine_alive(self):
+        return self.can_play()
+
     def can_play(self):
         return self.running
 
@@ -399,3 +402,21 @@ def test_player_plays_in_order_and_stop_drops_the_rest(tmp_path):
     pl.play(paths[0])                      # a new answer after Stop plays again
     assert wait(lambda: not pl.playing())
     assert sum(n for _, _, n in sd.written) == 4800 + 9600 + 4800
+
+
+def test_the_watcher_leaves_the_sticks_to_the_engine(monkeypatch):
+    """With the engine connected the main program opens no stick at all (0.23.2)."""
+    from sevenhills_link import pttinput
+    made = []
+    monkeypatch.setattr(pttinput, "Inputs", lambda: made.append(1))
+    ai = aivoice.AiVoice.__new__(aivoice.AiVoice)
+    waits = iter([False, False, True])
+
+    class Stop:
+        def wait(self, _s):
+            return next(waits, True)
+
+    ai._stop = Stop()
+    ai._nets = type("N", (), {"engine_alive": lambda self: True, "learning": "ai:talk", "p": {"bind": {}}})()
+    ai._watch_key()
+    assert made == []

@@ -293,29 +293,49 @@ class AiVoice:
 
     # ------------------------------------------------------------ the talk key without the engine
     def _watch_key(self) -> None:
-        """With Voice off nobody reads the talk buttons: read the AI's one here, and learn it here."""
+        """With Voice off nobody reads the talk buttons: read the AI's one here, and learn it here.
+
+        The sticks are opened only while this loop needs them and given back as soon as the voice
+        engine is connected (0.23.2). In 0.23.0 they were opened at start and kept, so two
+        processes held every stick; with Voice on a stick button could then not be set for the AI.
+        """
         from .voicenet import AI_TALK
         try:
             from .pttinput import Inputs, Learner
-            inputs = Inputs()
-        except Exception as e:  # noqa: BLE001  (not Windows, or no way to read keys)
+        except Exception as e:  # noqa: BLE001
             log.info("ai voice: the talk key is read by the voice engine only: %s", e)
             return
+        inputs = None
         learner = None
         down = False
+
+        def let_go():
+            nonlocal inputs, learner, down
+            if inputs is not None:
+                inputs.close()
+                log.info("ai voice: the sticks are left to the voice engine")
+            inputs, learner, down = None, None, False
+
         while not self._stop.wait(0.03):
             nets = self._nets
-            if nets is None or self._engine():
-                learner, down = None, False
+            # Connected is enough: the engine reads the buttons also when its sound output failed.
+            if nets is None or nets.engine_alive():
+                let_go()
                 self._stop.wait(0.5)
                 continue
             learning = nets.learning == AI_TALK
             binding = nets.p["bind"].get(AI_TALK)
             if not learning and not isinstance(binding, dict):
-                learner = None
+                let_go()
                 self._stop.wait(0.5)
                 continue
             try:
+                if inputs is None:
+                    inputs = Inputs()
+                    seen = inputs.devices()
+                    log.info("ai voice: reading the talk key here (Voice is off): %d stick(s) through %s%s",
+                             len(seen), "SDL" if inputs.sdl else "winmm",
+                             "; SDL: " + inputs.sdl_error if inputs.sdl_error else "")
                 inputs.tick()
                 if learning:
                     learner = learner or Learner(inputs)

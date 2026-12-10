@@ -574,6 +574,10 @@ class Engine:
             if self.learning is not None:
                 if self.learning == "start":
                     self.learning = Learner(inputs)
+                    seen = inputs.devices()
+                    self.send({"op": "log", "text": f"learning a talk button: {len(seen)} stick(s) seen"
+                               + (" through SDL" if inputs.sdl else " through winmm")
+                               + ("; " + ", ".join(f"{d['name']} ({d['buttons']})" for d in seen) if seen else "")})
                 got = self.learning.poll()
                 if got is not None:
                     self.learning = None
