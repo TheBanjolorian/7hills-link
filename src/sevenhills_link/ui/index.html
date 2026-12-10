@@ -1040,6 +1040,20 @@
     if (st) return '<span' + (n.state === 'failed' ? ' style="color:var(--warn)" title="' + esc(n.error || '') + '"' : '') + '>' + st + '</span>'
     return n.can_talk ? 'Quiet' : 'Listening'
   }
+  // All squads (0.24.0): for the lead and co-hosts of an event. One talk button heard in every squad
+  // of the event; sending only, so there is no volume, ear or switch on the row.
+  function allRow(a, v) {
+    const learning = v.learning === a.key
+    const sub = [a.sub, a.squads + (a.squads === 1 ? ' squad' : ' squads'), 'they hear you, you hear nothing here'].join(' · ')
+    const state = a.me ? '<span style="color:var(--gold);font-weight:600">● You</span>' : a.error ? '<span style="color:var(--warn)" title="' + esc(a.error) + '">' + esc(a.error) + '</span>' : a.binding ? 'Ready' : 'Set a button'
+    return '<div class="vrow' + (a.me ? ' me' : '') + '" data-net="' + esc(a.key) + '">' +
+      '<span class="tag2" style="width:30px;height:30px;background:rgba(240,180,67,.14)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#F0B443" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6"/><path d="M18 6a8 8 0 0 1 0 12"/></svg></span>' +
+      '<div style="min-width:0"><div class="vname"' + (a.me ? ' style="color:var(--gold)"' : '') + '>' + esc(a.label) + (a.role ? ' <span class="badge2">' + esc(a.role) + '</span>' : '') + '</div><div class="vsub">' + esc(sub) + '</div></div>' +
+      '<div class="vstate">' + state + '</div>' +
+      '<span class="keycell"><button type="button" class="key' + (learning ? ' learn' : a.binding ? '' : ' unset') + '" data-act="learn" data-key="' + esc(a.key) + '" aria-label="All squads talk button: ' + esc(a.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(a.binding || 'Set')) + '</button>' +
+      (a.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(a.key) + '" aria-label="Remove All squads talk button" title="Remove talk button">✕</button>' : '') + '</span>' +
+      '<span></span><span></span><span></span></div>'
+  }
   function netRow(n, v) {
     const learning = v.learning === n.bind_key
     // "co-lead, Bravo": the badge says co-lead, the squad goes in the line under the name.
@@ -1356,13 +1370,14 @@
     $('vFoot').innerHTML = '<span class="bub ' + (v.running ? 'g' : 'x') + '"></span><span>' + esc((v.server || {}).url ? String(v.server.url).replace(/^wss?:\/\//, '') : 'voice') + '</span><span class="grow"></span><span>' +
       (v.learning ? 'Press a key, a combo (e.g. Ctrl+F9) or a joystick button, then let go · Esc cancels' : 'Hold a talk button to talk. Nothing is sent otherwise.') + '</span>'
     // The rows: drawn again only when something in them changed, and never under a slider being dragged.
-    const sig = JSON.stringify([nets.map(n => [n.id, n.label, n.sub, n.role, n.home, n.muted, n.on, n.binding, n.can_talk, n.state, n.people, n.talking, n.me, n.members, n.volume, n.pan]), v.learning])
+    const sig = JSON.stringify([nets.map(n => [n.id, n.label, n.sub, n.role, n.home, n.muted, n.on, n.binding, n.can_talk, n.state, n.people, n.talking, n.me, n.members, n.volume, n.pan]), v.learning, v.event_all])
     const dragging = document.activeElement && $('vList').contains(document.activeElement) && document.activeElement.type === 'range'
     if ((sig === vDrawn && !force) || dragging) return
     vDrawn = sig
     const NOW = ['party', 'event_squad', 'command', 'direct']
     const now = nets.filter(n => NOW.includes(n.type)), groups = nets.filter(n => n.type === 'group'), always = nets.filter(n => !NOW.includes(n.type) && n.type !== 'group')
-    $('vList').innerHTML = (now.length ? '<div class="vgroup">Now</div>' + now.map(n => netRow(n, v)).join('') : '') +
+    const all = v.event_all && v.running ? allRow(v.event_all, v) : ''
+    $('vList').innerHTML = (now.length || all ? '<div class="vgroup">Now</div>' + now.map(n => netRow(n, v)).join('') + all : '') +
       (groups.length ? '<div class="vgroup">Groups</div>' + groups.map(n => netRow(n, v)).join('') : '') +
       (always.length ? '<div class="vgroup">Always</div>' + always.map(n => netRow(n, v)).join('') : '')
   }
