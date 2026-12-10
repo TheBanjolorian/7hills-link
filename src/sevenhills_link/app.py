@@ -163,6 +163,8 @@ class JsApi:
             self._core.prefs.set(str(key), bool(value))
             if str(key) == "chat_tone":
                 self._core.chats.set_notify(bool(value))
+            if str(key) == "ai_sound":
+                self._core.ai.set_sound(bool(value))
             if str(key) == "exact_position":
                 self._core.tracker.share_position = bool(value) and self._core.may("exact_position")
         return self.status()
@@ -227,6 +229,10 @@ class JsApi:
         self._core.voice.learn(None if key is None else str(key))
         return self.status()
 
+    def voice_clash(self, move):
+        self._core.voice.resolve_clash(bool(move))
+        return self.status()
+
     def voice_unbind(self, key):
         self._core.voice.unbind(str(key))
         return self.status()
@@ -259,6 +265,21 @@ class JsApi:
 
     def voice_block(self, profile_id, on):
         return {"error": self._core.voice.block(str(profile_id), bool(on)), "status": self.status()}
+
+    # Talking to the 7Net AI (aivoice.py). The talk key is learned like the others:
+    # voice_learn('ai:talk') and voice_unbind('ai:talk').
+    def ai_open(self, on):
+        self._core.ai.set_open(bool(on))
+        return self.status()
+
+    def ai_ask(self, text):
+        r = self._core.ai.ask_typed(str(text or ""))
+        return {**self.status(), "ai_result": r}
+
+    def ai_stop(self):
+        self._core.ai.cancel()
+        self._core.ai.stop_answer()
+        return self.status()
 
     # Chats and Dispatch asks (chat.py)
     def chat_open(self, key):
@@ -363,12 +384,26 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
 
     quitting = threading.Event()
 
+    def tell_page(js: str) -> None:
+        # From a thread of its own: a window event handler must not wait for the page.
+        def run():
+            try:
+                window.evaluate_js(js)
+            except Exception:
+                pass
+        threading.Thread(target=run, name="ui-tell", daemon=True).start()
+
+    def ui_hidden(hidden: bool) -> None:
+        """The page stops painting and asks for the state less often while nobody can see it."""
+        tell_page("window.uiHidden && window.uiHidden(%s)" % ("true" if hidden else "false"))
+
     def show_window():
         try:
             window.show()
             window.restore()
         except Exception:
             pass
+        ui_hidden(False)
 
     def quit_app():
         quitting.set()
@@ -382,6 +417,7 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
 
     def toggle_mute():
         core.set_sound(muted=not core.sound_muted)
+        tell_page("window.tick && window.tick()")     # the music is in the page: mute it now, hidden or not
 
     def mute_callouts():
         core.callouts.set(on=not core.callouts.on)
@@ -398,17 +434,26 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
         return tray.can_hide and core.prefs.get("tray") and not quitting.is_set()
 
     def on_minimized(*_):
+        ui_hidden(True)
         if to_tray():
             window.hide()
+
+    def on_restored(*_):
+        ui_hidden(False)
 
     def on_closing(*_):
         # With "Minimize to tray" on, the close button hides the window; Quit is in the tray menu.
         if to_tray():
             window.hide()
+            ui_hidden(True)
             return False
         return True
 
     window.events.minimized += on_minimized
+    for name in ("restored", "shown", "maximized"):
+        ev = getattr(window.events, name, None)
+        if ev is not None:
+            ev += on_restored
     window.events.closing += on_closing
 
     def install(new_exe):

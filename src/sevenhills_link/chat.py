@@ -12,7 +12,7 @@ Friends (0.22.0): listed online first with a bubble; a right-click on a friend h
 and Block, and the members you blocked are listed last with Unblock. 7Net keeps all of it; a muted
 friend comes with no unread count, which is what keeps the tone and the tab number quiet.
 
-Both ask 7Net every 20 seconds; an open chat every 4. Keys: a comms chat is its net id
+Both ask 7Net every 10 seconds; an open chat every 2 (halved in 0.23.0). Keys: a comms chat is its net id
 ('party:<id>'), a group 'group:<id>', a friend 'friend:<id>'.
 """
 from __future__ import annotations
@@ -25,9 +25,9 @@ from . import api
 
 log = logging.getLogger(__name__)
 
-LIST_S = 20.0
-OPEN_S = 4.0
-ASKS_S = 20.0
+LIST_S = 10.0
+OPEN_S = 2.0
+ASKS_S = 10.0
 MAX_BODY = 2000
 
 

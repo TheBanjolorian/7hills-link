@@ -70,6 +70,9 @@ DECK_HOLD_S = 2.5           # a Stream Deck talk key is repeated every second; l
 # the nets you have on and may talk in. Kept in "bind" like every other button.
 ACTIVE_TALK, ACTIVE_NEXT, ACTIVE_PREV = "active:talk", "active:next", "active:prev"
 ACTIVE_LABELS = {ACTIVE_TALK: "Talk on active channel", ACTIVE_NEXT: "Next channel", ACTIVE_PREV: "Previous channel"}
+# The talk key for the 7Net AI (0.23.0, aivoice.py): held while asking. Kept in "bind" like the others,
+# so it cannot be the same button as a net's.
+AI_TALK = "ai:talk"
 NAME_RETRY_S = 600          # a channel name 7Net had no sound for is asked for again after ten minutes
 TO = "to:"                   # a Stream Deck talk to one person, without a send binding: "to:<profile id>"
 ADHOC_S = 120.0             # a person picked on the Stream Deck stays joined this long after the last use
@@ -84,6 +87,7 @@ class VoiceNets:
     def __init__(self, token=lambda: None, folder: Path | None = None, on_refused=None, on_active=None) -> None:
         self._token = token
         self._on_refused = on_refused
+        self.on_ai_key = None              # called with True/False when the AI talk key goes down/up
         self._on_active = on_active        # called with the net when Next or Previous steps to it
         self.path = (folder or data_dir()) / "voice.json"
         try:
@@ -121,6 +125,9 @@ class VoiceNets:
         self._who_tried: dict[tuple[str, str], float] = {}
         self.learning: str | None = None
         self.learn_error: str | None = None
+        # A button that was pressed for one thing but already belongs to another (0.23.0): kept
+        # until the member says whether it moves. {"key", "binding", "other"}
+        self.clash: dict | None = None
         self.hear_self = False
         self.deaf = False
         self._joined: dict[str, tuple] = {}      # net id -> (version, can_talk, token time)
@@ -224,7 +231,25 @@ class VoiceNets:
         with self._lock:
             self.learning = key
             self.learn_error = None
+            self.clash = None
         self._send({"op": "learn", "on": key is not None})
+
+    def resolve_clash(self, move: bool) -> None:
+        """The member's answer to "this button is already used": move it here, or leave it where it is."""
+        with self._lock:
+            c, self.clash = self.clash, None
+            self.learn_error = None
+            if c and move:
+                self.p["bind"].pop(c["other"], None)
+                self.p["bind"][c["key"]] = c["binding"]
+                self._save()
+        self._send_bindings()
+
+    def clash_status(self) -> dict | None:
+        c = self.clash
+        if not c:
+            return None
+        return {"button": c["binding"].get("label"), "for": self._label_of(c["key"]), "has": self._label_of(c["other"])}
 
     def unbind(self, key: str) -> None:
         with self._lock:
@@ -308,6 +333,22 @@ class VoiceNets:
 
     def stop_sound(self) -> None:
         self._send({"op": "stop_sound"})
+
+    # ------------------------------------------------------------ the 7Net AI's answers (aivoice.py)
+
+    def play_ai(self, file: str) -> None:
+        """One sentence of an answer, queued behind the one before it."""
+        self._send({"op": "play", "path": str(file), "ai": True})
+
+    def stop_ai(self) -> None:
+        self._send({"op": "stop_ai"})
+
+    def ai_playing(self) -> bool:
+        return bool(self.engine.get("ai_playing"))
+
+    def ai_binding(self) -> str | None:
+        b = self.p["bind"].get(AI_TALK)
+        return b.get("label") if isinstance(b, dict) else None
 
     # ------------------------------------------------------------ engine process
 
@@ -495,7 +536,8 @@ class VoiceNets:
                       if pid in ids and self.p["bind"].get(SEND + sid)]
                 if bl:
                     mapping[room] = bl
-        self._send({"op": "bindings", "map": mapping, "actions": actions})
+            holds = {"ai": self.p["bind"][AI_TALK]} if isinstance(self.p["bind"].get(AI_TALK), dict) else {}
+        self._send({"op": "bindings", "map": mapping, "actions": actions, "holds": holds})
 
     # ------------------------------------------------------------ direct and groups
 
@@ -867,6 +909,7 @@ class VoiceNets:
                     clash = next((k for k, v in self.p["bind"].items() if k != key and same(v, b)), None)
                     if clash:
                         self.learn_error = f"{b.get('label')} is already the talk button for {self._label_of(clash)}"
+                        self.clash = {"key": key, "binding": b, "other": clash}
                     else:
                         self.p["bind"][key] = b
                         self._save()
@@ -874,12 +917,20 @@ class VoiceNets:
         elif op == "action":
             if msg.get("key") in ("next", "prev"):
                 self.step_active(1 if msg["key"] == "next" else -1)
+        elif op == "hold":
+            if msg.get("key") == "ai" and self.on_ai_key:
+                try:
+                    self.on_ai_key(bool(msg.get("down")))
+                except Exception as e:  # noqa: BLE001
+                    log.warning("ai talk key: %s", e)
         elif op == "log":
             log.info("voice engine: %s", msg.get("text"))
 
     def _label_of(self, key: str) -> str:
         if key in ACTIVE_LABELS:
             return ACTIVE_LABELS[key]
+        if key == AI_TALK:
+            return "the 7Net AI"
         if key.startswith(SEND):
             b = next((x for x in self.bindings_list() if x["key"] == key), None)
             return b["name"] if b else "a send binding"
@@ -1036,7 +1087,7 @@ class VoiceNets:
                 "joysticks": eng.get("joysticks") or [],
                 "input": self.p["input"], "output": self.p["output"], "noise": self.p["noise"], "click": self.p["click"],
                 "release_ms": self.p["release_ms"], "voices": self.p["voices"], "hear_self": self.hear_self,
-                "learning": self.learning, "learn_error": self.learn_error,
+                "learning": self.learning, "learn_error": self.learn_error, "clash": self.clash_status(),
                 "nets": nets,
                 "direct": dict(self.direct),
                 "people": self.people.get("people") or [],

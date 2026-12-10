@@ -195,6 +195,92 @@ def get_callout_audio(token: str, key: str, limit: int) -> bytes:
         raise ApiError(0, str(e)) from None
 
 
+# ---- talking to the 7Net AI (aivoice.py). This PC's key makes the place 'link' on 7Net. ----
+
+def ai_status(token: str) -> dict:
+    """May I talk to the AI here, how it is set up, how many questions I asked in 24 hours and
+    the limit, and the phrases the recognizer should listen for."""
+    return _call("GET", "/api/assistant/voice?place=link", token=token, timeout=15)
+
+
+def ai_speech_token(token: str) -> dict:
+    """A ten-minute Azure Speech token for the microphone: {token, region}."""
+    return _call("POST", "/api/assistant/voice", {"place": "link"}, token=token, timeout=15)
+
+
+def ai_history(token: str, after: int | None = None) -> dict:
+    """My questions of the last 24 hours from every place, oldest first."""
+    return _call("GET", "/api/assistant/voice/history?place=link" + (f"&after={int(after)}" if after else ""), token=token, timeout=15)
+
+
+def ai_first_sound(token: str, log_id: int, ms: int) -> dict:
+    return _call("POST", "/api/assistant/voice/history", {"place": "link", "log_id": log_id, "first_sound_ms": ms}, token=token)
+
+
+def ai_ask(token: str, body: dict, timeout: float = 90):
+    """Asks; yields the answer's events as dicts while it is written (start, delta, retract,
+    done, error). Raises ApiError like _call. Closing the generator ends the request."""
+    data = json.dumps({**body, "place": "link"}).encode()
+    req = urllib.request.Request(BASE + "/api/assistant/voice/ask", data=data, method="POST")
+    req.add_header("User-Agent", UA)
+    req.add_header("Content-Type", "application/json")
+    req.add_header("Accept", "text/event-stream")
+    req.add_header("Authorization", "Bearer " + token)
+    traffic["out"] += len(data) + 300
+    try:
+        r = urllib.request.urlopen(req, timeout=timeout)
+    except urllib.error.HTTPError as e:
+        try:
+            j = json.loads(e.read() or b"{}")
+            msg, code = j.get("error", e.reason), j.get("code")
+        except Exception:
+            msg, code = str(e.reason), None
+        raise ApiError(e.code, str(msg), code if isinstance(code, str) else None) from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise ApiError(0, str(e)) from None
+    try:
+        for raw in r:
+            traffic["in"] += len(raw)
+            line = raw.decode("utf-8", "replace").strip()
+            if not line.startswith("data: "):
+                continue
+            try:
+                ev = json.loads(line[6:])
+            except ValueError:
+                continue
+            if isinstance(ev, dict):
+                yield ev
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise ApiError(0, str(e)) from None
+    finally:
+        r.close()
+
+
+def ai_speak(token: str, text: str, lang: str, first: bool, log_id: int, limit: int = 4_000_000) -> bytes:
+    """One sentence of an answer as a WAV, in the voice set on 7Net. Raises ApiError like _call."""
+    data = json.dumps({"place": "link", "text": text, "lang": lang, "first": first, "log_id": log_id}).encode()
+    req = urllib.request.Request(BASE + "/api/assistant/voice/speak", data=data, method="POST")
+    req.add_header("User-Agent", UA)
+    req.add_header("Content-Type", "application/json")
+    req.add_header("Authorization", "Bearer " + token)
+    traffic["out"] += len(data) + 300
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            wav = r.read(limit + 1)
+        traffic["in"] += len(wav) + 200
+        if len(wav) > limit or wav[:4] != b"RIFF":
+            raise ApiError(0, "7Net sent something that is not a sound.")
+        return wav
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read() or b"{}").get("error", e.reason)
+        except Exception:
+            msg = str(e.reason)
+        raise ApiError(e.code, str(msg)) from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise ApiError(0, str(e)) from None
+
+
 def patch_settings(token: str, patch: dict) -> dict:
     return _call("PATCH", "/api/telemetry/device/settings", patch, token=token)
 

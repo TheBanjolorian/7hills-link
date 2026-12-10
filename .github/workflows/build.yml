@@ -53,6 +53,7 @@ jobs:
           --collect-all sdl2dll
           --hidden-import sdl2
           --collect-data _sounddevice_data
+          --collect-all azure.cognitiveservices.speech
           run_client.py
       - name: Smoke test
         shell: pwsh

@@ -14,8 +14,8 @@ The main process (voicenet.py) decides which nets to be in, with tokens and keys
   * plays every net, the voice callouts and a short radio click on the chosen headphones;
   * reads the talk buttons (pttinput.py) and learns new ones for Settings.
 
-Messages in:  config, join, leave, volume, bindings, learn, ptt, play, stop_sound, deafen, quit
-Messages out: hello, state (about 5 a second), learned, log
+Messages in:  config, join, leave, volume, bindings, learn, ptt, play, stop_sound, stop_ai, deafen, quit
+Messages out: hello, state (about 5 a second), learned, action, hold, log
 """
 
 from __future__ import annotations
@@ -55,7 +55,8 @@ class Mixer:
         self.master = 0.85                  # the Voices slider applies to the nets only
         self.deaf = False
 
-    def push(self, sid: str, group: str, pcm: bytes, replace: bool = False) -> None:
+    def push(self, sid: str, group: str, pcm: bytes, replace: bool = False, keep: bool = False) -> None:
+        """`keep`: add to what is waiting and drop nothing (the AI's answer, sentence after sentence)."""
         with self._lock:
             buf = self._bufs.get(sid)
             if buf is None or replace:
@@ -63,7 +64,7 @@ class Mixer:
                 self._group[sid] = group
             buf.extend(pcm)
             over = len(buf) - MAX_BUF * 2
-            if over > 0 and not replace:
+            if over > 0 and not replace and not keep:
                 del buf[:over + (over & 1)]
 
     def drop(self, sid: str) -> None:
@@ -196,6 +197,10 @@ class Engine:
         # is reported once, as {"op": "action", "key": ...}; voicenet.py does the stepping.
         self.actions: dict[str, dict] = {}
         self._action_held: set[str] = set()
+        # Buttons whose press AND release are reported (0.23.0): "ai" is the talk key for the 7Net
+        # AI. {"op": "hold", "key": ..., "down": ...}; aivoice.py listens and asks.
+        self.holds: dict[str, dict] = {}
+        self._hold_down: set[str] = set()
         self.inputs = None
         self.deck_down: set[str] = set()
         self.release_s = 0.15
@@ -593,6 +598,11 @@ class Engine:
                             self.send({"op": "action", "key": key})
                     else:
                         self._action_held.discard(key)
+                for key, b in self.holds.items():
+                    down = inputs.held(b)
+                    if down != (key in self._hold_down):
+                        (self._hold_down.add if down else self._hold_down.discard)(key)
+                        self.send({"op": "hold", "key": key, "down": down})
             for nid, n in self.nets.items():
                 held = nid in self.deck_down or nid in keys_held
                 if held:
@@ -648,6 +658,7 @@ class Engine:
                 self.bindings = {str(k): v for k, v in (msg.get("map") or {}).items()
                                  if isinstance(v, dict) or (isinstance(v, list) and all(isinstance(x, dict) for x in v))}
                 self.actions = {str(k): v for k, v in (msg.get("actions") or {}).items() if isinstance(v, dict)}
+                self.holds = {str(k): v for k, v in (msg.get("holds") or {}).items() if isinstance(v, dict)}
             elif op == "learn":
                 self.learning = "start" if msg.get("on") else None
             elif op == "ptt":
@@ -658,7 +669,12 @@ class Engine:
                     self.deck_down.discard(nid)
             elif op == "play":
                 pcm = _read_wav(str(msg["path"]))
-                if msg.get("name"):
+                if msg.get("ai"):
+                    # A sentence of the 7Net AI's answer (0.23.0): queued behind the one before it,
+                    # at the callouts' volume.
+                    self.mixer.gains["fx:__ai"] = self.mixer.gains.get("callouts", 1.0)
+                    self.mixer.push("ai", "fx:__ai", pcm, keep=True)
+                elif msg.get("name"):
                     # The spoken name of the active channel (0.22.1): a source of its own, at the
                     # callouts' volume, in the ear the member chose for it.
                     self.mixer.gains["fx:__name"] = self.mixer.gains.get("callouts", 1.0)
@@ -668,6 +684,8 @@ class Engine:
                     self.mixer.push("callout", "callouts", pcm, replace=True)
             elif op == "stop_sound":
                 self.mixer.drop("callout")
+            elif op == "stop_ai":
+                self.mixer.drop("ai")
             elif op == "deafen":
                 self.mixer.deaf = bool(msg.get("on"))
                 self._dirty = True
@@ -690,6 +708,7 @@ class Engine:
             "devices": self._devices,
             "joysticks": self.inputs.devices() if self.inputs else [],
             "callout_playing": self.mixer.busy("callout"),
+            "ai_playing": self.mixer.busy("ai"),
             "nets": {nid: {
                 "state": n.state, "error": n.error, "people": n.people, "me": n.talk_on, "can_talk": n.can_talk,
                 "talking": sorted(set(n.talking.values())), "version": n.version,
