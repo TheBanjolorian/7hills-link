@@ -994,16 +994,8 @@
   function pathOf(s) {
     const sent = s.last_upload_ago !== null && s.last_upload_ago !== undefined
     const cfgOn = s.cfg_ok && s.env_ok !== false
-    const net = { name: '7Net', ok: s.linked && !s.upload_error && sent, bad: s.linked && s.upload_error ? 'r' : 'y' }
-    // Red: the game runs and sends none, it is switched off, or it could not be read from the exe.
-    // Grey: nothing to say yet, the game is not running.
-    // Yellow while the game waits for its passphrase: nothing is broken, the member has one step left.
+    // The boxes themselves are worked out in the client (pills.py, 0.23.1); this is the headline.
     const pa = (s.passphrase || {}).state
-    const tele = { name: 'Telemetry', ok: s.game_connected, bad: pa ? 'y' : s.place_only || s.proto_error || (s.game_found && !cfgOn) ? 'r' : 'x' }
-    const steps = [{ name: 'Game', ok: s.game_found, bad: 'y' }, net, tele]
-    // Fourth box (0.12.0): shown while the Stream Deck feed is on; green when a plugin is connected.
-    if (s.deck && s.deck.on) steps.push({ name: 'Stream Deck', ok: (s.deck.clients || []).length > 0, bad: 'x' })
-    steps.forEach(st => { st.color = st.ok ? 'g' : st.bad })
     let head
     if (!s.game_found) head = { text: 'Star Citizen not found', color: 'y' }
     else if (!s.linked) head = { text: 'Link this PC', color: 'y' }
@@ -1015,7 +1007,7 @@
     else if (s.needs_restart) head = { text: 'Restart Star Citizen', color: 'y' }
     else if (s.proto_error) head = { text: 'Game connection failed', color: 'r' }
     else head = { text: 'Start the game and load in', color: 'y' }
-    return { steps, head }
+    return { head }
   }
 
   // ------------------------------------------------------------ voice nets (voicenet.py)
@@ -1551,9 +1543,8 @@
     $('screenLine').textContent = scr || ''
     show('teleLine', !!s.place_only)
     renderScreenTest(s)
-    const vo = s.voice || {}
-    const vPill = vo.on && vo.running ? [{ name: 'Voice', color: (vo.nets || []).some(n => n.state === 'connected') ? 'g' : 'y' }] : []
-    $('steps').innerHTML = p.steps.concat(vPill).map(st => '<span class="pill"><span class="bub ' + st.color + '"></span>' + esc(st.name) + '</span>').join('')
+    // The pills come from the client (pills.py, 0.23.1), the same list the Edge page shows.
+    $('steps').innerHTML = (s.pills || []).map(st => '<span class="pill"><span class="bub ' + st.color + '"></span>' + esc(st.name) + '</span>').join('')
     if (extra) $('subline').textContent += ' · ' + extra
 
     const d = s.delay || {}, t = s.traffic || {}

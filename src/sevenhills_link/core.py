@@ -17,6 +17,7 @@ from pathlib import Path
 from . import __version__, aivoice, api, blackbox, blueprints, chat, deckfeed, detect, gamecfg, gamelog, location, protoset, screen, shipview, situation, tones, updater, voice, voicenet
 from .log import log
 from .paths import data_dir
+from .pills import pills as pills_of
 from .prefs import Prefs, can_autostart
 from . import passphrase as pp
 from .stream import GameStream
@@ -1014,7 +1015,7 @@ class Core:
             inst = self.current()
             cfg = self.cfg_state.get(self.channel or "", {})
             frame = self._peek_frame()
-            return {
+            st = {
                 "version": __version__,
                 "update": self.updates.status(),
                 "sound": {"muted": self.sound_muted, "volume": self.sound_volume, "repeat": self.sound_repeat, "stopped": self.sound_stopped},
@@ -1069,3 +1070,13 @@ class Core:
                 "ship_actions_ok": self.ship_actions_ok(),
                 "ship_actions_cfg": bool(inst) and gamecfg.actions_on(inst.user_cfg),
             }
+            # The pills are worked out here once, for the main window and the Edge page alike.
+            st["pills"] = self._pills = pills_of(st)
+            self._pills_at = time.time()
+            return st
+
+    def pills(self) -> list:
+        """The status pills for the Edge page; read again when older than two seconds."""
+        if time.time() - getattr(self, "_pills_at", 0) > 2:
+            self.status()
+        return self._pills
