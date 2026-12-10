@@ -1302,6 +1302,9 @@
     const hintHtml = esc(hint) + (learnNet && learnNet.binding ? ' · <button type="button" class="link" style="font-size:12px" data-act="unbind" data-key="' + esc(learnNet.bind_key) + '">Remove ' + esc(learnNet.binding) + '</button>' : '')
     if ($('vHint').dataset.sig !== hintHtml) { $('vHint').innerHTML = hintHtml; $('vHint').dataset.sig = hintHtml }
     show('vHint', !!hint); $('vHint').classList.toggle('err', !v.learning && !!v.learn_error)
+    $('vDeafen').classList.toggle('on', !!v.deaf); $('vDeafen').setAttribute('aria-pressed', v.deaf ? 'true' : 'false')
+    // Everything below is the Voice tab: painted while it is showing (0.23.0). showView() paints it with force.
+    if (VIEW !== 'voice' && !force) return
     // Voice tab: the active channel. One talk button for whichever net is active, and two to step.
     const act = v.active || { keys: [] }
     const actHtml = !(act.keys || []).length || !nets.length ? '' :
@@ -1319,7 +1322,6 @@
       '<button class="switch' + (act.on !== false ? ' on' : '') + '" data-act="acton" aria-label="Active channel: ' + (act.on !== false ? 'on' : 'off') + '" title="Active channel on or off"><span></span></button>'
     if ($('vActive').dataset.sig !== actHtml) { $('vActive').innerHTML = actHtml; $('vActive').dataset.sig = actHtml }
     show('vActive', !!actHtml)
-    $('vDeafen').classList.toggle('on', !!v.deaf); $('vDeafen').setAttribute('aria-pressed', v.deaf ? 'true' : 'false')
     $('vDeafen2').textContent = v.deaf ? 'Unmute all' : 'Mute all'
     // Voice tab: Audio
     setSwitch('vOn', v.on); setSwitch('vNoise', v.noise); setSwitch('vClick', v.click)

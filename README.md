@@ -44,7 +44,7 @@ Who sees your place: you on /live, Org Command (manager and up) when you share *
     - **Voice does not have to be on.** With Voice on, the voice engine reads the key and plays the answer at the callouts' volume. With Voice off, the client reads the key and plays the answer itself. Either way the microphone and headphones are the ones picked on the Voice tab.
     - *Read answers aloud* turns the sound off; *Stop* ends an answer. Asking again cuts the answer off.
 
-34. **Lighter while you play** (from v0.23.0). While the window is hidden in the tray or minimized, nothing in it is painted and it asks the client for its state every fifth second instead of every second; the chat lists are painted only while the Chat tab is showing. Chats are asked for twice as often as before: the list every 10 seconds, an open chat every 2.
+34. **Lighter while you play** (from v0.23.0). While the window is hidden in the tray or minimized, nothing in it is painted and it asks the client for its state every fifth second instead of every second; the chat lists and the Voice tab are painted only while their tab is showing. Chats are asked for twice as often as before: the list every 10 seconds, an open chat every 2.
 
 ## Linux (Wine / Proton)
 
