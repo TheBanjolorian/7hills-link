@@ -881,3 +881,13 @@ def test_all_squads_button_clashes_like_any_other(tmp_path, monkeypatch):
     v._on_engine({"op": "learned", "binding": dict(KEY_F8)})
     assert voicenet.EVENT_ALL not in v.p["bind"]
     assert v.clash_status() == {"button": "F8", "for": "All squads", "has": "Party"}
+
+
+def test_an_update_does_not_hand_on_the_sdl_path(monkeypatch, tmp_path):
+    """0.24.1: the exe started after an update must find its own SDL2.dll, not the old exe's."""
+    from sevenhills_link import updater
+    seen = {}
+    monkeypatch.setenv("PYSDL2_DLL_PATH", r"C:\Temp\_MEI1\sdl2dll\dll")
+    monkeypatch.setattr(updater.subprocess, "Popen", lambda cmd, **kw: seen.update(kw) or object())
+    updater._start(tmp_path / "7HillsLink.exe", "--updated")
+    assert "PYSDL2_DLL_PATH" not in seen["env"] and "PATH" in seen["env"]

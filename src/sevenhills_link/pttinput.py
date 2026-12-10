@@ -23,6 +23,7 @@ Elsewhere than Windows nothing is held; the Stream Deck still works.
 from __future__ import annotations
 
 import ctypes
+import os
 import sys
 import time
 
@@ -88,7 +89,12 @@ class _Sdl:
     RESCAN_S = 2.0
 
     def __init__(self) -> None:
-        import sdl2dll  # noqa: F401  - sets the path to the bundled SDL2.dll
+        import sdl2dll
+        # Always this exe's own SDL2.dll (0.24.1). sdl2dll leaves PYSDL2_DLL_PATH alone when it is
+        # already set, and a process started by an older 7Hills Link (the restart after an update)
+        # inherited the old exe's unpack folder there, which is deleted when that exe exits. SDL2
+        # then did not load and only one stick with 32 buttons was seen, through winmm.
+        os.environ["PYSDL2_DLL_PATH"] = sdl2dll.get_dllpath()
         import sdl2
         self.s = sdl2
         # Read the sticks while another window (the game) has focus.
