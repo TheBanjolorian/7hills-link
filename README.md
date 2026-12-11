@@ -173,7 +173,7 @@ talk button is held.
 
 ## Your status in Chats (0.28.0)
 
-The Chats card has a status chooser, the same as the account menu on www.7hills.space: **Online** (the default: online while the game or Link runs), **Do not disturb** with a length (1 hour, 4 hours, until tomorrow, until you change it), **Hidden** (you look offline to everyone, but chat and see friends as usual) and **Offline** (looks offline and no notices at all; writing to a friend turns it off). Do not disturb shows you red to friends, sends no Discord notice for their messages, puts no number on the chat icon and closes direct voice sends, like the voice-only switch in People. A friend on Do not disturb has a red bubble. 7Net keeps the choice, so it is the same on the website, the phone and here.
+The dot in the window's header, on every view, is your status; press it for the same choices as the account menu on www.7hills.space: **Online** (the default: online while the game or Link runs), **Do not disturb** with a length (1 hour, 4 hours, until tomorrow, until you change it), **Hidden** (you look offline to everyone, but chat and see friends as usual) and **Offline** (looks offline and no notices at all; writing to a friend turns it off). Do not disturb shows you red to friends, sends no Discord notice for their messages, puts no number on the chat icon and closes direct voice sends, like the voice-only switch in People. A friend on Do not disturb has a red bubble. 7Net keeps the choice, so it is the same on the website, the phone and here.
 
 ## Game tab: settings backup, joysticks and the binding editor (0.27.0)
 

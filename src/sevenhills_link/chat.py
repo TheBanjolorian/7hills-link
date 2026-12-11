@@ -12,7 +12,7 @@ Friends (0.22.0): listed online first with a bubble; a right-click on a friend h
 and Block, and the members you blocked are listed last with Unblock. 7Net keeps all of it; a muted
 friend comes with no unread count, which is what keeps the tone and the tab number quiet.
 
-Presence (0.28.0, 7Net migration 235): the member's own status in the Chats header: Online (auto),
+Presence (0.28.0, 7Net migration 235): the member's own status, the dot in the window's header: Online (auto),
 Do not disturb (with a length), Hidden, Offline. 7Net keeps it and answers it as me_status with the
 friend list; a friend's own status comes as status (online | dnd | offline) beside the online flag.
 
@@ -240,7 +240,7 @@ class Chats:
         return {"ok": True}
 
     def set_presence(self, status: str, dnd: str | None = None) -> dict:
-        """The status chooser in the Chats header. 7Net keeps it; the list is read again."""
+        """The status menu on the dot in the header. 7Net keeps it; the list is read again."""
         token = self._token()
         if status not in PRESENCE or (dnd and dnd not in DND_LENGTHS):
             return {"error": "Unknown choice."}
