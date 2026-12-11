@@ -171,10 +171,19 @@
   .cdot { flex: none; width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box; border: 2px solid #5A5A5A; }
   .cdot.on { border: 0; background: #4ADE80; box-shadow: 0 0 0 3px rgba(74,222,128,.18); }
   .cdot.dnd { border: 0; background: #F2555A; box-shadow: 0 0 0 3px rgba(242,85,90,.18); }
-  /* Own presence status (0.28.0): the chooser in the Chats header. */
-  .pstat { display: flex; align-items: center; gap: 6px; }
-  .pstat select { background: #141414; color: var(--text); border: 1px solid #2A2A2A; border-radius: 6px; padding: 4px 6px; font: 12px Barlow, sans-serif; max-width: 150px; }
-  .pstat .cdot { width: 9px; height: 9px; }
+  /* Own presence status (0.28.0): the dot in the header, on every view, and its menu. */
+  .pbtn { position: relative; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .pbtn:hover { background: rgba(255,255,255,.06); }
+  .pbtn .cdot { width: 14px; height: 14px; }
+  .pmenu { position: absolute; right: 0; top: 40px; z-index: 30; width: 270px; background: #1B1B1B; border: 1px solid rgba(255,255,255,.15); border-radius: 8px; padding: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+  .pmenu .pitem { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: 14px Barlow, sans-serif; text-align: left; cursor: pointer; }
+  .pmenu .pitem:hover { background: rgba(255,255,255,.06); }
+  .pmenu .pitem.on { color: var(--gold); background: rgba(240,180,67,.1); }
+  .pmenu .pitem .cdot { width: 11px; height: 11px; }
+  .pmenu .phint { font-size: 11px; color: var(--mute); padding: 2px 10px 6px; line-height: 14px; }
+  .pmenu .plens { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px 8px 8px; }
+  .pmenu .plen { min-height: 28px; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.15); background: transparent; color: var(--mute); font: 12px Barlow, sans-serif; cursor: pointer; }
+  .pmenu .plen.on { border-color: rgba(240,180,67,.6); color: var(--gold); }
   .cdot.hid { border: 0; background: #8B98A5; }
   .cdot.off { border: 0; background: #4B5866; }
   .chead { padding: 8px 8px 2px; font: 600 11px 'Barlow Condensed', Barlow, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #888; }
@@ -261,6 +270,24 @@
       <button type="button" id="tabGame" onclick="showView('game')">Game<span class="tdot hidden" id="gTabDot" style="background:var(--warn)"></span></button>
     </nav>
     <span class="grow"></span>
+    <!-- Own status (0.28.0, 7Net migration 235): the dot on every view; the same choices as the account menu on 7Net. -->
+    <div style="position:relative" id="pWrap">
+      <button type="button" class="pbtn" id="pBtn" onclick="togglePresenceMenu()" aria-haspopup="menu" aria-expanded="false" aria-label="Your status" title="Your status"><span class="cdot on" id="cMeDot" aria-hidden="true"></span></button>
+      <div class="pmenu hidden" id="pMenu" role="menu" aria-label="Your status">
+        <button type="button" class="pitem" role="menuitemradio" data-st="auto" onclick="setPresence('auto')"><span class="cdot on"></span>Online</button>
+        <button type="button" class="pitem" role="menuitemradio" data-st="dnd" onclick="setPresence('dnd')"><span class="cdot dnd"></span>Do not disturb</button>
+        <div class="plens" role="group" aria-label="Do not disturb for how long">
+          <button type="button" class="plen on" data-len="1h" onclick="pickDnd('1h')">1 hour</button>
+          <button type="button" class="plen" data-len="4h" onclick="pickDnd('4h')">4 hours</button>
+          <button type="button" class="plen" data-len="tomorrow" onclick="pickDnd('tomorrow')">Until tomorrow</button>
+          <button type="button" class="plen" data-len="manual" onclick="pickDnd('manual')">Until I change it</button>
+        </div>
+        <button type="button" class="pitem" role="menuitemradio" data-st="hidden" onclick="setPresence('hidden')"><span class="cdot hid"></span>Hidden</button>
+        <button type="button" class="pitem" role="menuitemradio" data-st="offline" onclick="setPresence('offline')"><span class="cdot off"></span>Offline</button>
+        <div class="phint" id="cStatusHint"></div>
+        <div class="err" id="pErr" style="margin:0 10px 6px;font-size:12px"></div>
+      </div>
+    </div>
     <button class="ghost" onclick="api('open_dashboard')">Dashboard ↗</button>
     <button class="icon" id="gearBtn" onclick="toggleSettings()" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>
     <button class="icon" onclick="api('quit')" aria-label="Quit 7Hills Link" title="Quit 7Hills Link"><svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg></button>
@@ -446,23 +473,6 @@
             <span class="mute" style="font-size:12px">Tone</span>
             <button class="switch" id="cTone" onclick="call('set_pref', 'chat_tone', !(S.chats && S.chats.notify))" aria-label="A tone on a new message"><span></span></button>
           </div>
-          <!-- Own status (0.28.0, 7Net migration 235): the same choices as the account menu on 7Net. -->
-          <div class="pstat" role="group" aria-label="Your status">
-            <span class="cdot" id="cMeDot" role="img" aria-label="Your status"></span>
-            <select id="cStatus" aria-label="Your status" onchange="setPresence(this.value)">
-              <option value="auto">Online</option>
-              <option value="dnd">Do not disturb</option>
-              <option value="hidden">Hidden</option>
-              <option value="offline">Offline</option>
-            </select>
-            <select id="cDnd" class="hidden" aria-label="Do not disturb for how long" onchange="setPresence('dnd', this.value)">
-              <option value="1h">1 hour</option>
-              <option value="4h">4 hours</option>
-              <option value="tomorrow">Until tomorrow</option>
-              <option value="manual">Until I change it</option>
-            </select>
-          </div>
-          <div class="mute" id="cStatusHint" style="font-size:11.5px"></div>
           <div id="cList" class="plist" style="max-height:none"></div>
           <div class="mute" id="cFriendHint" style="font-size:11.5px">Right-click a friend to mute, hide from or block them.</div>
           <div class="err" id="cListErr" style="margin:0"></div>
@@ -1357,15 +1367,17 @@
     hidden: 'You look offline to everyone, but can chat and see friends as usual.',
     offline: 'Looks offline and no notices at all. Writing to a friend turns it off.'
   }
-  let presenceDrawn = ''
+  const PRESENCE_NAME = { auto: 'Online', dnd: 'Do not disturb', hidden: 'Hidden', offline: 'Offline' }
+  let presenceDrawn = '', dndLen = '1h'
   function paintPresence(c) {
     const st = c.me_status || 'auto'
     const sig = st + '|' + (c.me_until || '')
     if (sig === presenceDrawn) return
     presenceDrawn = sig
-    if (document.activeElement !== $('cStatus')) $('cStatus').value = st
-    show('cDnd', st === 'dnd')
     $('cMeDot').className = 'cdot ' + ({ auto: 'on', dnd: 'dnd', hidden: 'hid', offline: 'off' }[st] || 'on')
+    $('pBtn').title = 'Your status: ' + PRESENCE_NAME[st]
+    $('pBtn').setAttribute('aria-label', 'Your status: ' + PRESENCE_NAME[st] + '. Change')
+    document.querySelectorAll('#pMenu .pitem').forEach(b => { const on = b.dataset.st === st; b.classList.toggle('on', on); b.setAttribute('aria-checked', on) })
     let hint = PRESENCE_HINT[st] || ''
     if (st === 'dnd' && c.me_until) {
       const d = new Date(c.me_until), now = new Date()
@@ -1373,12 +1385,23 @@
     }
     $('cStatusHint').textContent = hint
   }
+  function togglePresenceMenu(on) {
+    const open = on === undefined ? $('pMenu').classList.contains('hidden') : !!on
+    show('pMenu', open)
+    $('pBtn').setAttribute('aria-expanded', open)
+  }
+  document.addEventListener('mousedown', e => { if (!$('pWrap').contains(e.target)) togglePresenceMenu(false) })
+  function pickDnd(len) {
+    dndLen = len
+    document.querySelectorAll('#pMenu .plen').forEach(b => b.classList.toggle('on', b.dataset.len === len))
+    if (S && S.chats && S.chats.me_status === 'dnd') setPresence('dnd', len)
+  }
   async function setPresence(status, dnd) {
-    if (status === 'dnd' && !dnd) dnd = $('cDnd').value || '1h'
+    if (status === 'dnd' && !dnd) dnd = dndLen
     const s = await api('chat_presence', status, dnd || null)
-    if (s && s.chat_result && s.chat_result.error) $('cListErr').textContent = s.chat_result.error
-    else $('cListErr').textContent = ''
+    $('pErr').textContent = (s && s.chat_result && s.chat_result.error) || ''
     if (s) render(s)
+    if (status !== 'dnd' && !$('pErr').textContent) togglePresenceMenu(false)
   }
   async function chatFriend(id, action) {
     cMenuClose()
