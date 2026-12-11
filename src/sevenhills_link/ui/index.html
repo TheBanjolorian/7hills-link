@@ -170,6 +170,13 @@
   .crow.on { background: rgba(240,180,67,.12); }
   .cdot { flex: none; width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box; border: 2px solid #5A5A5A; }
   .cdot.on { border: 0; background: #4ADE80; box-shadow: 0 0 0 3px rgba(74,222,128,.18); }
+  .cdot.dnd { border: 0; background: #F2555A; box-shadow: 0 0 0 3px rgba(242,85,90,.18); }
+  /* Own presence status (0.28.0): the chooser in the Chats header. */
+  .pstat { display: flex; align-items: center; gap: 6px; }
+  .pstat select { background: #141414; color: var(--text); border: 1px solid #2A2A2A; border-radius: 6px; padding: 4px 6px; font: 12px Barlow, sans-serif; max-width: 150px; }
+  .pstat .cdot { width: 9px; height: 9px; }
+  .cdot.hid { border: 0; background: #8B98A5; }
+  .cdot.off { border: 0; background: #4B5866; }
   .chead { padding: 8px 8px 2px; font: 600 11px 'Barlow Condensed', Barlow, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #888; }
   .chead.red { color: #FF7B72; }
   .cblk { display: flex; align-items: center; gap: 8px; min-height: 38px; margin: 3px 2px; padding: 3px 5px 3px 8px; border: 1px solid rgba(255,123,114,.45); border-radius: 6px; background: rgba(255,123,114,.08); font-size: 13px; color: #FF9B94; }
@@ -439,6 +446,23 @@
             <span class="mute" style="font-size:12px">Tone</span>
             <button class="switch" id="cTone" onclick="call('set_pref', 'chat_tone', !(S.chats && S.chats.notify))" aria-label="A tone on a new message"><span></span></button>
           </div>
+          <!-- Own status (0.28.0, 7Net migration 235): the same choices as the account menu on 7Net. -->
+          <div class="pstat" role="group" aria-label="Your status">
+            <span class="cdot" id="cMeDot" role="img" aria-label="Your status"></span>
+            <select id="cStatus" aria-label="Your status" onchange="setPresence(this.value)">
+              <option value="auto">Online</option>
+              <option value="dnd">Do not disturb</option>
+              <option value="hidden">Hidden</option>
+              <option value="offline">Offline</option>
+            </select>
+            <select id="cDnd" class="hidden" aria-label="Do not disturb for how long" onchange="setPresence('dnd', this.value)">
+              <option value="1h">1 hour</option>
+              <option value="4h">4 hours</option>
+              <option value="tomorrow">Until tomorrow</option>
+              <option value="manual">Until I change it</option>
+            </select>
+          </div>
+          <div class="mute" id="cStatusHint" style="font-size:11.5px"></div>
           <div id="cList" class="plist" style="max-height:none"></div>
           <div class="mute" id="cFriendHint" style="font-size:11.5px">Right-click a friend to mute, hide from or block them.</div>
           <div class="err" id="cListErr" style="margin:0"></div>
@@ -1283,6 +1307,7 @@
     if (VIEW !== 'chat') return
     const open = c.open
     const blocked = c.blocked || []
+    paintPresence(c)
     const listSig = JSON.stringify([c.channels, blocked, open && open.key])
     if (listSig !== cListDrawn) {
       cListDrawn = listSig
@@ -1291,7 +1316,7 @@
         const fr = ch.kind === 'friend'
         const sub = fr ? [ch.muted ? 'Muted' : '', ch.hidden ? 'Hidden from' : ''].filter(Boolean).join(' · ') : ch.sub
         return '<button type="button" class="crow' + (open && open.key === ch.key ? ' on' : '') + '" data-chat="' + esc(ch.key) + '"' + (fr ? ' data-friend="' + esc(ch.id) + '"' : '') + (open && open.key === ch.key ? ' aria-current="true"' : '') +
-          '>' + (fr ? '<span class="cdot' + (ch.online ? ' on' : '') + '" role="img" aria-label="' + (ch.online ? 'Online' : 'Offline') + '"></span>' : '') +
+          '>' + (fr ? '<span class="cdot' + (ch.status === 'dnd' ? ' dnd' : ch.online ? ' on' : '') + '" role="img" aria-label="' + (ch.status === 'dnd' ? 'Do not disturb' : ch.online ? 'Online' : 'Offline') + '"></span>' : '') +
           '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(ch.label) +
           '</span><span class="csub">' + esc(sub) + '</span>' + (ch.unread ? '<span class="cbadge" aria-label="' + ch.unread + ' unread">' + (ch.unread > 99 ? '99+' : ch.unread) + '</span>' : '') + '</button>'
       }
@@ -1325,6 +1350,36 @@
   }
   $('cMsgs').addEventListener('click', e => { const b = e.target.closest('[data-share]'); if (b) api('open_share', b.dataset.share) })
   // The menu on a friend (0.22.0): Mute, Hide from, Block. 7Net keeps the choice; the same menu is in the friends panel there.
+  // Own presence status (0.28.0): Online (auto), Do not disturb with a length, Hidden, Offline.
+  const PRESENCE_HINT = {
+    auto: 'Friends see you; all notices arrive. Online while the game or Link runs.',
+    dnd: 'Shown as busy. No Discord notice, no number on the chat icon, no direct voice sends; messages are kept.',
+    hidden: 'You look offline to everyone, but can chat and see friends as usual.',
+    offline: 'Looks offline and no notices at all. Writing to a friend turns it off.'
+  }
+  let presenceDrawn = ''
+  function paintPresence(c) {
+    const st = c.me_status || 'auto'
+    const sig = st + '|' + (c.me_until || '')
+    if (sig === presenceDrawn) return
+    presenceDrawn = sig
+    if (document.activeElement !== $('cStatus')) $('cStatus').value = st
+    show('cDnd', st === 'dnd')
+    $('cMeDot').className = 'cdot ' + ({ auto: 'on', dnd: 'dnd', hidden: 'hid', offline: 'off' }[st] || 'on')
+    let hint = PRESENCE_HINT[st] || ''
+    if (st === 'dnd' && c.me_until) {
+      const d = new Date(c.me_until), now = new Date()
+      hint = 'Busy until ' + (d.toDateString() === now.toDateString() ? '' : 'tomorrow ') + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '. ' + hint
+    }
+    $('cStatusHint').textContent = hint
+  }
+  async function setPresence(status, dnd) {
+    if (status === 'dnd' && !dnd) dnd = $('cDnd').value || '1h'
+    const s = await api('chat_presence', status, dnd || null)
+    if (s && s.chat_result && s.chat_result.error) $('cListErr').textContent = s.chat_result.error
+    else $('cListErr').textContent = ''
+    if (s) render(s)
+  }
   async function chatFriend(id, action) {
     cMenuClose()
     const s = await api('chat_friend', id, action)

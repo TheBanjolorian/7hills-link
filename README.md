@@ -171,6 +171,10 @@ talk button is held.
     - whether the game is connected and the ship buttons may be pressed;
     - one of nine ship buttons: gear, VTOL, lights, NAV/SCM, quantum, flight ready, power, ATC and emergency exit. 7Hills Link sends them to the game with `TriggerGameAction`, only these nine, only with *Ship actions* on (Settings → Stream Deck), only from a seat that may fly the ship (the same rule as the Stream Deck plugin) and only while the window shows a page on www.7hills.space. A tap repeated within a quarter second counts once.
 
+## Your status in Chats (0.28.0)
+
+The Chats card has a status chooser, the same as the account menu on www.7hills.space: **Online** (the default: online while the game or Link runs), **Do not disturb** with a length (1 hour, 4 hours, until tomorrow, until you change it), **Hidden** (you look offline to everyone, but chat and see friends as usual) and **Offline** (looks offline and no notices at all; writing to a friend turns it off). Do not disturb shows you red to friends, sends no Discord notice for their messages, puts no number on the chat icon and closes direct voice sends, like the voice-only switch in People. A friend on Do not disturb has a red bubble. 7Net keeps the choice, so it is the same on the website, the phone and here.
+
 ## Game tab: settings backup, joysticks and the binding editor (0.27.0)
 
 7Bind's settings backup now lives in 7Hills Link; 7Bind is no longer needed. Backups 7Bind kept on this PC are copied over the first time 0.27 starts (7Bind's own folder is left as it is).

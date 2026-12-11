@@ -411,6 +411,11 @@ class JsApi:
         r = self._core.chats.friend_set(str(friend_id or ""), str(action or ""))
         return {**self.status(), "chat_result": r}
 
+    def chat_presence(self, status, dnd=None):
+        """The status chooser in the Chats header (0.28.0): auto | dnd (+ length) | hidden | offline."""
+        r = self._core.chats.set_presence(str(status or ""), str(dnd) if dnd else None)
+        return {**self.status(), "chat_result": r}
+
     def open_share(self, share_id):
         """A shared spot or waypoint from a chat: opens 7Net's map with it in the browser."""
         sid = str(share_id or "")

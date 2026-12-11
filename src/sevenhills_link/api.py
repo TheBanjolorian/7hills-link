@@ -332,6 +332,15 @@ def get_friends(token: str) -> dict:
     return _call("GET", "/api/friends", token=token, timeout=8)
 
 
+def set_presence(token: str, status: str, dnd: str | None = None) -> dict:
+    """The member's own presence status (0.28.0, 7Net migration 235): 'auto' (Online), 'dnd' with a
+    length ('1h' | '4h' | 'tomorrow' | 'manual'), 'hidden' or 'offline'. Answers {status, until}."""
+    body: dict = {"status": status}
+    if dnd:
+        body["dnd"] = dnd
+    return _call("PATCH", "/api/presence", body, token=token, timeout=8)
+
+
 def friend_patch(token: str, friend_id: str, body: dict) -> dict:
     """One friend's switches, from the menu on a friend in the Chat tab (0.22.0, 7Net migration 206):
     {"muted": bool} | {"show_me": bool} | {"block": bool}."""
