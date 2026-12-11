@@ -26,6 +26,10 @@ class FakeApi:
     def chat_messages(self, token, kind, chat_id):
         return {"messages": self.msgs}
 
+    def set_presence(self, token, status, dnd=None):
+        self.presence = (status, dnd)
+        return {"status": status, "until": "2026-12-11T11:00:00Z" if dnd == "1h" else None}
+
     def friend_patch(self, token, friend_id, body):
         if self.patch_error:
             raise self.patch_error
@@ -191,3 +195,25 @@ def test_an_older_7net_refuses_the_friend_menu_with_a_plain_sentence():
     c.tick(now=100.0)
     fake.patch_error = api.ApiError(401, "Sign in")
     assert c.friend_set("f1", "mute") == {"error": "7Net cannot do that from here yet."}
+
+
+def test_own_status_is_read_with_the_friends_and_set_from_the_chooser():
+    fake = FakeApi()
+    fake.friends = {"me_status": "dnd", "me_until": "2026-12-11T12:00:00Z",
+                    "friends": [{"id": "f1", "name": "Juno", "unread": 0, "online": True, "status": "dnd"},
+                                {"id": "f2", "name": "Vex", "unread": 0, "online": False}], "groups": []}
+    c = chat.Chats(token=lambda: "k", calls=fake)
+    c._load_list("k")
+    st = c.status()
+    assert st["me_status"] == "dnd" and st["me_until"] == "2026-12-11T12:00:00Z"
+    by = {ch["id"]: ch for ch in st["channels"] if ch["kind"] == "friend"}
+    assert by["f1"]["status"] == "dnd" and by["f1"]["online"] is True
+    assert by["f2"]["status"] == "offline"          # an older 7Net without status: from the online flag
+    fake.friends["me_status"] = "auto"
+    assert c.set_presence("hidden") == {"ok": True}
+    assert fake.presence == ("hidden", None)
+    assert c.set_presence("dnd", "1h") == {"ok": True}
+    assert fake.presence == ("dnd", "1h")
+    assert c.set_presence("nope") == {"error": "Unknown choice."}
+    assert c.set_presence("dnd", "2h") == {"error": "Unknown choice."}
+    assert chat.Chats(token=lambda: None, calls=fake).set_presence("auto") == {"error": "Link this PC first."}

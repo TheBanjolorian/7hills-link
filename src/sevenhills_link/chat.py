@@ -12,6 +12,10 @@ Friends (0.22.0): listed online first with a bubble; a right-click on a friend h
 and Block, and the members you blocked are listed last with Unblock. 7Net keeps all of it; a muted
 friend comes with no unread count, which is what keeps the tone and the tab number quiet.
 
+Presence (0.28.0, 7Net migration 235): the member's own status in the Chats header: Online (auto),
+Do not disturb (with a length), Hidden, Offline. 7Net keeps it and answers it as me_status with the
+friend list; a friend's own status comes as status (online | dnd | offline) beside the online flag.
+
 Both ask 7Net every 10 seconds; an open chat every 2 (halved in 0.23.0). Keys: a comms chat is its net id
 ('party:<id>'), a group 'group:<id>', a friend 'friend:<id>'.
 """
@@ -29,6 +33,8 @@ LIST_S = 10.0
 OPEN_S = 2.0
 ASKS_S = 10.0
 MAX_BODY = 2000
+PRESENCE = ("auto", "dnd", "hidden", "offline")
+DND_LENGTHS = ("1h", "4h", "tomorrow", "manual")
 
 
 def chat_key(kind: str, chat_id: str) -> str:
@@ -43,7 +49,9 @@ class Chats:
         self._lock = threading.RLock()
         self._stop = threading.Event()
         self._wake = threading.Event()
-        self.channels: list[dict] = []          # {"key", "kind", "id", "label", "sub", "unread"}; a friend also "online", "muted", "hidden"
+        self.channels: list[dict] = []          # {"key", "kind", "id", "label", "sub", "unread"}; a friend also "online", "status", "muted", "hidden"
+        self.me_status: str = "auto"            # own presence: auto | dnd | hidden | offline (7Net migration 235)
+        self.me_until: str | None = None        # when a dnd ends, ISO, or None
         self.blocked: list[dict] = []           # {"id", "name", "friend"}: members this member blocked
         self.open: dict | None = None           # {"key", "kind", "id", "label"}
         self.messages: list[dict] = []
@@ -105,14 +113,18 @@ class Chats:
             err = e.message
         except (KeyError, TypeError, ValueError):
             err = "Unexpected answer from 7Net."
+        me_status, me_until = None, None
         try:
             f = self._api.get_friends(token)
+            if f.get("me_status") in PRESENCE:
+                me_status, me_until = f["me_status"], f.get("me_until")
             for g in f.get("groups") or []:
                 out.append({"key": "group:" + g["id"], "kind": "group", "id": g["id"], "label": g.get("name") or "Group",
                             "sub": "Group", "unread": int(g.get("unread") or 0)})
             for p in f.get("friends") or []:
                 out.append({"key": "friend:" + p["id"], "kind": "friend", "id": p["id"], "label": p.get("name") or "Friend",
                             "sub": "Friend", "unread": int(p.get("unread") or 0), "online": p.get("online") is True,
+                            "status": p.get("status") if p.get("status") in ("online", "dnd", "offline") else ("online" if p.get("online") is True else "offline"),
                             "muted": p.get("muted") is True, "hidden": p.get("show_me") is False})
             blocked = [{"id": b["id"], "name": b.get("name") or "Member", "friend": b.get("friend") is True}
                        for b in f.get("blocked") or []]
@@ -134,6 +146,8 @@ class Chats:
             self.channels = out
             if blocked is not None:
                 self.blocked = blocked
+            if me_status is not None:
+                self.me_status, self.me_until = me_status, me_until
             self.error = err
             if self.open and not any(c["key"] == open_key for c in out) and err is None:
                 self.open, self.messages = None, []      # left the party, the ship or the group
@@ -225,6 +239,24 @@ class Chats:
         self._load_list(token)
         return {"ok": True}
 
+    def set_presence(self, status: str, dnd: str | None = None) -> dict:
+        """The status chooser in the Chats header. 7Net keeps it; the list is read again."""
+        token = self._token()
+        if status not in PRESENCE or (dnd and dnd not in DND_LENGTHS):
+            return {"error": "Unknown choice."}
+        if not token:
+            return {"error": "Link this PC first."}
+        try:
+            got = self._api.set_presence(token, status, dnd if status == "dnd" else None)
+        except api.ApiError as e:
+            # 7Net before migration 235 has no /api/presence.
+            return {"error": "7Net cannot do that from here yet." if e.status in (401, 404, 405) else e.message}
+        with self._lock:
+            self.me_status = got.get("status") if got.get("status") in PRESENCE else status
+            self.me_until = got.get("until")
+        self._load_list(token)
+        return {"ok": True}
+
     def set_notify(self, on: bool) -> None:
         with self._lock:
             self.notify = bool(on)
@@ -233,7 +265,8 @@ class Chats:
         with self._lock:
             return {"channels": [dict(c) for c in self.channels], "blocked": [dict(b) for b in self.blocked], "open": dict(self.open) if self.open else None,
                     "messages": list(self.messages), "loading": self.loading, "error": self.error, "send_error": self.send_error,
-                    "unread": sum(c["unread"] for c in self.channels), "notify": self.notify}
+                    "unread": sum(c["unread"] for c in self.channels), "notify": self.notify,
+                    "me_status": self.me_status, "me_until": self.me_until}
 
 
 class Dispatch:
