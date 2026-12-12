@@ -61,6 +61,9 @@ DEFAULTS = {
     "pin": {},
 }
 
+# The sections of a ship, as 7Net names them (lib/voice-nets.mjs SHIP_SECTIONS).
+SHIP_SECTIONS = (("gunnery", "Gunnery"), ("engineering", "Engineering"), ("flight_deck", "Flight deck"), ("leaders", "Leaders"))
+
 PIN_DEFAULT = "00000"       # nobody typed a PIN: the net's key from 7Net as it is
 
 
@@ -221,7 +224,7 @@ class VoiceNets:
                 pan: str | None = None) -> None:
         """pan: which earcup the net plays in, "left", "right" or "both" (kept per bind_key like volume)."""
         with self._lock:
-            net = next((n for n in self.nets if n["id"] == net_id), None)
+            net = self._find(net_id)
             if on is not None and net and net.get("opt_in"):
                 # A section of the ship: off until you choose to listen, kept for the next ship too.
                 if on:
@@ -440,6 +443,28 @@ class VoiceNets:
         """The nets Next and Previous step through, in list order: on, and yours to talk in."""
         return [n for n in self.nets if n.get("type") != "direct" and n.get("can_talk", True) and self._is_on(n)]
 
+    def _stand_ins(self) -> list[dict]:
+        """Rows for the Ship net and its four sections while 7Net has not put you in a ship with
+        others: they join nothing, and let the talk button, ear, volume, listening and PIN be set
+        before boarding (all kept by name, so they hold in the next ship). 0.29.1: the sections too."""
+        if not self.server.get("enabled"):
+            return []
+        out = []
+        if not any(n.get("type") == "ship" and not n.get("section") for n in self.nets):
+            out.append({"id": "ship", "type": "ship", "label": "Ship", "sub": "Everyone aboard the same ship, two or more with 7Hills Link",
+                        "optional": False, "can_talk": True, "placeholder": True})
+        have = {n.get("section") for n in self.nets}
+        for key, label in SHIP_SECTIONS:
+            if key not in have:
+                # Its id is its bind key, so what is set here is what the real net finds.
+                out.append({"id": "ship:" + key, "type": "ship", "label": label, "sub": "Ship section · not aboard", "section": key,
+                            "optional": True, "opt_in": True, "pin": True, "can_talk": True, "placeholder": True})
+        return out
+
+    def _find(self, net_id: str) -> dict | None:
+        """A net by id: one 7Net listed, else its stand-in."""
+        return next((n for n in self.nets + self._stand_ins() if n["id"] == net_id), None)
+
     def _is_on(self, n: dict) -> bool:
         """Is the member listening to this net? A section of the ship is off until they choose it."""
         if n.get("opt_in"):
@@ -465,7 +490,7 @@ class VoiceNets:
         if not clean:
             return {"error": "A PIN is five digits."}
         with self._lock:
-            net = next((n for n in self.nets if n["id"] == net_id), None)
+            net = self._find(net_id)
             if not net or not net.get("pin"):
                 return {"error": "This net takes no PIN."}
             if clean == PIN_DEFAULT:
@@ -1178,10 +1203,7 @@ class VoiceNets:
             cycle = {n["id"] for n in self._cycle()} if self.p["active_on"] else set()
             # The Ship net is always listed, so its talk button can be set before boarding. Until
             # 7Net puts you in a ship with others it is a stand-in that joins nothing.
-            listed = list(self.nets)
-            if self.server.get("enabled") and not any(n.get("type") == "ship" for n in listed):
-                listed.append({"id": "ship", "type": "ship", "label": "Ship", "sub": "Everyone aboard the same ship, two or more with 7Hills Link",
-                               "optional": False, "can_talk": True, "placeholder": True})
+            listed = list(self.nets) + self._stand_ins()
             for n in listed:
                 st = states.get(n["id"]) or {}
                 b = self.p["bind"].get(bind_key(n))

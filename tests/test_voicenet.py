@@ -546,7 +546,7 @@ def test_ship_is_always_listed_so_its_button_can_be_set_before_boarding(tmp_path
     v, sent, tokens = make(tmp_path, monkeypatch)
     v._tick()
     s = v.status()
-    ship = [n for n in s["nets"] if n["type"] == "ship"]
+    ship = [n for n in s["nets"] if n["type"] == "ship" and not n.get("section")]      # its four sections stand in too (0.29.1)
     assert len(ship) == 1 and ship[0]["id"] == "ship" and ship[0]["state"] == "idle" and ship[0]["bind_key"] == "ship"
     # Not joined, no talk key on the deck, and talking in it sends nothing.
     assert "ship" not in tokens
@@ -989,3 +989,26 @@ def test_a_section_says_its_own_name(tmp_path, monkeypatch):
     gun = next(n for n in v.nets if n["id"] == GUN)
     ship = next(n for n in v.nets if n["id"] == SHIP)
     assert v._name_file(gun) != v._name_file(ship)
+
+
+def test_the_sections_are_listed_before_boarding_and_can_be_set_up_there(tmp_path, monkeypatch):
+    v, sent, tokens = make(tmp_path, monkeypatch)                                     # no ship in 7Net's list
+    v._tick()
+    rows = {n["id"]: n for n in v.status()["nets"]}
+    for key in ("gunnery", "engineering", "flight_deck", "leaders"):
+        r = rows["ship:" + key]
+        assert r["placeholder"] and r["state"] == "idle" and r["on"] is False and r["pin"] == "00000" and r["bind_key"] == "ship:" + key
+    assert rows["ship"]["placeholder"] and rows["ship"]["pin"] is None
+    n = len(sent.ops("join"))
+    v.set_net("ship:gunnery", on=True, pan="left")
+    assert v.set_pin("ship:gunnery", "48213") == {"ok": True}
+    v._tick()
+    assert len(sent.ops("join")) == n                                                 # a stand-in joins nothing
+    assert v.p["listen"] == {"ship:gunnery": True} and v.p["pin"] == {"ship:gunnery": "48213"} and v.p["pan"]["ship:gunnery"] == "left"
+    # Aboard: the real section finds what was set, and its stand-in is gone.
+    v2, sent2, _ = make(tmp_path, monkeypatch, SHIP_NETS)
+    v2._tick()
+    rows = {n["id"]: n for n in v2.status()["nets"]}
+    assert "ship:gunnery" not in rows and "ship" not in rows and "ship:leaders" in rows
+    assert rows[GUN]["on"] is True and rows[GUN]["pin"] == "48213" and rows[GUN]["pan"] == "left"
+    assert [m for m in sent2.ops("join") if m["net"] == GUN][-1]["key"] == voicenet.pin_key("a2V5", "48213")
