@@ -126,6 +126,13 @@
   .vactive .akey { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #9A9A9A; }
   .vname { font: 600 15px "Barlow Condensed", sans-serif; display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; }
   .vsub { color: var(--mute); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pinrow { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 11.5px; color: var(--mute); }
+  .pinrow input { width: 62px; height: 22px; padding: 0 6px; border: 1px solid #333; border-radius: 4px; background: #0A0A0A; color: var(--text); font: 600 12.5px ui-monospace, Consolas, monospace; letter-spacing: .12em; text-align: center; }
+  .pinrow input.set { border-color: var(--gold); color: var(--gold); }
+  .pinrow input:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .pinrow button { height: 22px; padding: 0 8px; border: 1px solid #333; border-radius: 4px; background: transparent; color: var(--mute); font: 600 11.5px Barlow, sans-serif; cursor: pointer; }
+  .pinrow button:hover:not(:disabled), .pinrow button:focus-visible { border-color: var(--gold); color: var(--gold); }
+  .pinrow button:disabled { opacity: .45; cursor: default; }
   .vstate { font-size: 12px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .key { justify-self: start; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11px "JetBrains Mono", monospace; color: var(--text); background: transparent; border: 1px solid #333; border-radius: 5px; padding: 4px 7px; cursor: pointer; }
   .key:hover { border-color: var(--gold); }
@@ -1295,7 +1302,11 @@
       : '<span class="keycell"><button type="button" class="key' + (learning ? ' learn' : n.binding ? '' : ' unset') + '" data-act="learn" data-key="' + esc(n.bind_key) + '" aria-label="' + esc(n.label) + ' talk button: ' + esc(n.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(n.binding || 'Set')) + '</button>' +
         (n.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(n.bind_key) + '" aria-label="Remove ' + esc(n.label) + ' talk button" title="Remove talk button">✕</button>' : '') + '</span>'
     return '<div class="vrow' + (n.me ? ' me' : '') + (n.active ? ' act' : '') + (n.on ? '' : ' off') + '" data-net="' + esc(n.id) + '">' + netIcon(n) +
-      '<div style="min-width:0"><div class="vname"' + (n.me ? ' style="color:var(--gold)"' : '') + '>' + esc(n.label) + badges + '</div><div class="vsub">' + esc(sub) + '</div></div>' +
+      '<div style="min-width:0"><div class="vname"' + (n.me ? ' style="color:var(--gold)"' : '') + '>' + esc(n.label) + badges + '</div><div class="vsub">' + esc(sub) + '</div>' +
+      // 0.29.0: a five-digit PIN on this net (the ship's sections, event squads). Only those on the same PIN
+      // hear each other; it is mixed into the key here and never leaves this PC. 00000 is no PIN.
+      (n.pin ? '<div class="pinrow"><label for="pin-' + esc(n.id) + '">PIN</label><input id="pin-' + esc(n.id) + '" type="text" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" autocomplete="off" spellcheck="false" data-act="pin" value="' + esc(n.pin) + '" class="' + (n.pin !== '00000' ? 'set' : '') +
+        '" title="Five digits. Only those on the same PIN hear each other. It stays on this PC."><button type="button" data-act="pinreset" title="Back to 00000: no PIN"' + (n.pin === '00000' ? ' disabled' : '') + '>Reset</button><span>' + (n.pin === '00000' ? 'No PIN: everyone here hears you' : 'Only those on this PIN hear you') + '</span></div>' : '') + '</div>' +
       '<div class="vstate">' + netState(n) + '</div>' + key +
       '<input type="range" min="0" max="150" step="1" value="' + Math.round((n.volume ?? 1) * 100) + '" data-act="vol" aria-label="' + esc(n.label) + ' volume"' + (n.on ? '' : ' disabled') + '>' +
       // Which earcup: left, both or right. Your own talk blips on this net follow it too.
@@ -1638,8 +1649,9 @@
     $('vFoot').innerHTML = '<span class="bub ' + (v.running ? 'g' : 'x') + '"></span><span>' + esc((v.server || {}).url ? String(v.server.url).replace(/^wss?:\/\//, '') : 'voice') + '</span><span class="grow"></span><span>' +
       (v.learning ? 'Press a key, a combo (e.g. Ctrl+F9) or a joystick button, then let go · Esc cancels' : 'Hold a talk button to talk. Nothing is sent otherwise.') + '</span>'
     // The rows: drawn again only when something in them changed, and never under a slider being dragged.
-    const sig = JSON.stringify([nets.map(n => [n.id, n.label, n.sub, n.role, n.home, n.muted, n.on, n.binding, n.can_talk, n.state, n.people, n.talking, n.me, n.members, n.volume, n.pan]), v.learning, v.event_all])
-    const dragging = document.activeElement && $('vList').contains(document.activeElement) && document.activeElement.type === 'range'
+    const sig = JSON.stringify([nets.map(n => [n.id, n.label, n.sub, n.role, n.home, n.muted, n.on, n.binding, n.can_talk, n.state, n.people, n.talking, n.me, n.members, n.volume, n.pan, n.pin]), v.learning, v.event_all])
+    // ... nor under a PIN being typed.
+    const dragging = document.activeElement && $('vList').contains(document.activeElement) && (document.activeElement.type === 'range' || document.activeElement.dataset.act === 'pin')
     if ((sig === vDrawn && !force) || dragging) return
     vDrawn = sig
     const NOW = ['party', 'event_squad', 'command', 'direct']
@@ -1748,7 +1760,18 @@
     else if (el.dataset.act === 'active' && id) call('voice_active', id)
     else if (el.dataset.act === 'toggle' && id) call('voice_net', id, !el.classList.contains('on'), null)
     else if (el.dataset.act === 'pan' && id) call('voice_net', id, null, null, el.dataset.pan)
+    else if (el.dataset.act === 'pinreset' && id) setPin(id, '00000')
   })
+  // A PIN is kept when the field is left or Enter is pressed. Anything but five digits is refused and the old PIN stays.
+  async function setPin(id, pin) {
+    const s = await api('voice_pin', id, pin)
+    if (!s) return
+    vDrawn = ''
+    render(s)
+    $('vErr').textContent = (s.pin_result && s.pin_result.error) || ''
+  }
+  $('vList').addEventListener('keydown', e => { if (e.target.dataset.act === 'pin' && e.key === 'Enter') e.target.blur() })
+  $('vList').addEventListener('input', e => { if (e.target.dataset.act === 'pin') e.target.value = e.target.value.replace(/[^0-9]/g, '').slice(0, 5) })
   $('vActive').addEventListener('click', e => {
     const el = e.target.closest('[data-act]'); if (!el) return
     if (el.dataset.act === 'learn') call('voice_learn', S && S.voice && S.voice.learning === el.dataset.key ? null : el.dataset.key)
@@ -1758,8 +1781,10 @@
   })
   $('vActive').addEventListener('change', e => { if (e.target.dataset.act === 'say') call('voice_say', e.target.checked) })
   $('vList').addEventListener('change', e => {
-    const el = e.target; if (el.dataset.act !== 'vol') return
-    const row = el.closest('[data-net]'); if (row) call('voice_net', row.dataset.net, null, el.value / 100)
+    const el = e.target; const row = el.closest('[data-net]')
+    if (el.dataset.act === 'pin' && row) { setPin(row.dataset.net, el.value); return }
+    if (el.dataset.act !== 'vol') return
+    if (row) call('voice_net', row.dataset.net, null, el.value / 100)
   })
 
   function render(s) {

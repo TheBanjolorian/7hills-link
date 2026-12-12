@@ -293,7 +293,8 @@ def patch_settings(token: str, patch: dict) -> dict:
 
 def get_voice_nets(token: str) -> dict:
     """The voice nets the member is in now (voicenet.py): {enabled, reason, url, nets: [...]}."""
-    return _call("GET", "/api/voice/nets", token=token, timeout=8)
+    # sections=1 (0.29.0): the ship's sections too; 7Net leaves them out for a client that does not ask.
+    return _call("GET", "/api/voice/nets?sections=1", token=token, timeout=8)
 
 
 def get_voice_token(token: str, net: str) -> dict:

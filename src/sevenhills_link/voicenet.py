@@ -19,9 +19,12 @@ voice is on and this PC is linked. Nothing is sent unless a talk button is held.
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
 import importlib.util
 import json
+import re
 import secrets
 import socket
 import subprocess
@@ -51,12 +54,37 @@ DEFAULTS = {
     # 0.22.2: the active channel can be switched off as a whole, and the talk in whichever net is
     # active can be heard in an ear of its own ("left", "right", "both"; None: the net's own ear).
     "active_on": True, "active_pan": None,
+    # 0.29.0: nets that are off until you choose to listen (the ship's sections), by bind_key.
+    "listen": {},
+    # 0.29.0: a five-digit PIN per net, by bind_key (the ship's sections, event squads). Only
+    # members on the same PIN hear each other. It is kept on this PC and never sent anywhere.
+    "pin": {},
 }
+
+PIN_DEFAULT = "00000"       # nobody typed a PIN: the net's key from 7Net as it is
+
+
+def clean_pin(pin) -> str | None:
+    """Five digits, or None."""
+    s = str(pin if pin is not None else "").strip()
+    return s if re.fullmatch(r"[0-9]{5}", s) else None
+
+
+def pin_key(key_b64: str, pin: str) -> str:
+    """The net's end-to-end key with the PIN mixed in (HMAC-SHA256 of the key with the PIN).
+    00000 leaves the key as 7Net gave it, so a net nobody put a PIN on works as before, also
+    with an older client and the phone page."""
+    if pin == PIN_DEFAULT:
+        return key_b64
+    raw = base64.b64decode(key_b64)
+    return base64.b64encode(hmac.new(raw, b"7hills-pin|" + pin.encode(), hashlib.sha256).digest()).decode()
 
 
 def bind_key(net: dict) -> str:
     """Where a net's talk button and volume are kept: by kind for nets that come and go.
     The inbox (type direct) is kept by kind too; nobody talks in it."""
+    if net.get("section"):
+        return "ship:" + str(net["section"])      # a section of whichever ship you are in (0.29.0)
     return net["type"] if net.get("type") in BY_KIND + ("direct",) else net["id"]
 
 
@@ -105,7 +133,7 @@ class VoiceNets:
             stored = {}
         # A copy of the defaults: the dicts in DEFAULTS must never be filled by one member's choices.
         self.p = json.loads(json.dumps({k: stored.get(k, v) for k, v in DEFAULTS.items()}))
-        for k in ("off", "volume", "bind", "pan", "sends"):
+        for k in ("off", "volume", "bind", "pan", "sends", "listen", "pin"):
             if not isinstance(self.p[k], dict):
                 self.p[k] = {}
         # 0.17.2 kept one person's button as "person:<id>": now a send binding of one.
@@ -194,7 +222,13 @@ class VoiceNets:
         """pan: which earcup the net plays in, "left", "right" or "both" (kept per bind_key like volume)."""
         with self._lock:
             net = next((n for n in self.nets if n["id"] == net_id), None)
-            if on is not None and net and net.get("optional"):
+            if on is not None and net and net.get("opt_in"):
+                # A section of the ship: off until you choose to listen, kept for the next ship too.
+                if on:
+                    self.p["listen"][bind_key(net)] = True
+                else:
+                    self.p["listen"].pop(bind_key(net), None)
+            elif on is not None and net and net.get("optional"):
                 if on:
                     self.p["off"].pop(net_id, None)
                 else:
@@ -404,8 +438,43 @@ class VoiceNets:
 
     def _cycle(self) -> list[dict]:
         """The nets Next and Previous step through, in list order: on, and yours to talk in."""
-        return [n for n in self.nets if n.get("type") != "direct" and n.get("can_talk", True)
-                and not (n.get("optional") and self.p["off"].get(n["id"]))]
+        return [n for n in self.nets if n.get("type") != "direct" and n.get("can_talk", True) and self._is_on(n)]
+
+    def _is_on(self, n: dict) -> bool:
+        """Is the member listening to this net? A section of the ship is off until they choose it."""
+        if n.get("opt_in"):
+            return self.p["listen"].get(bind_key(n)) is True
+        return not (n.get("optional") and self.p["off"].get(n["id"]))
+
+    # ---- PIN (0.29.0): five digits mixed into a net's key on this PC
+
+    def pin_of(self, n: dict) -> str:
+        """The PIN this net is on: the member's own for a net that takes one, else 00000. A send to
+        the other squads of an event ("All squads") goes out on the member's event squad PIN."""
+        key = "event_squad" if n.get("type") == "event_send" else bind_key(n) if n.get("pin") else None
+        return clean_pin(self.p["pin"].get(key)) or PIN_DEFAULT if key else PIN_DEFAULT
+
+    def _pin_tag(self, n: dict) -> str:
+        """Changes with the PIN, without telling it: a net joined on another PIN is joined again."""
+        pin = self.pin_of(n)
+        return "" if pin == PIN_DEFAULT else hashlib.sha256(("tag|" + n["id"] + "|" + pin).encode()).hexdigest()[:8]
+
+    def set_pin(self, net_id: str, pin) -> dict:
+        """The PIN field on a net's row, and its Reset (00000)."""
+        clean = clean_pin(pin)
+        if not clean:
+            return {"error": "A PIN is five digits."}
+        with self._lock:
+            net = next((n for n in self.nets if n["id"] == net_id), None)
+            if not net or not net.get("pin"):
+                return {"error": "This net takes no PIN."}
+            if clean == PIN_DEFAULT:
+                self.p["pin"].pop(bind_key(net), None)
+            else:
+                self.p["pin"][bind_key(net)] = clean
+            self._save()
+        self._wake.set()
+        return {"ok": True}
 
     def active_net(self) -> dict | None:
         """The net the active talk button talks in: the one picked, else the first you can talk in.
@@ -481,7 +550,7 @@ class VoiceNets:
     def _name_file(self, net: dict) -> Path:
         """Where a net's spoken name is kept: a squadron by itself, every other net by its kind.
         The label is part of it, so a renamed squadron is fetched again."""
-        key = net["id"] if net.get("type") == "squadron" else str(net.get("type"))
+        key = net["id"] if net.get("type") == "squadron" else str(net.get("section") or net.get("type"))
         label = net.get("label") if net.get("type") == "squadron" else ""
         return self.names_dir / (hashlib.sha1((key + "|" + str(label)).encode()).hexdigest()[:20] + ".wav")
 
@@ -498,7 +567,8 @@ class VoiceNets:
 
         def work() -> None:
             try:
-                data = api.get_voice_name_audio(token, net["id"])
+                # A section of the ship is asked for by its name ("gunnery"); every other net by its id.
+                data = api.get_voice_name_audio(token, str(net.get("section") or net["id"]))
                 self.names_dir.mkdir(parents=True, exist_ok=True)
                 tmp = path.with_suffix(".part")
                 tmp.write_bytes(data)
@@ -1036,7 +1106,7 @@ class VoiceNets:
         now = time.time()
         soonest = POLL_S
         with self._lock:
-            wanted = [n for n in self.nets if not (n.get("optional") and self.p["off"].get(n["id"]))]
+            wanted = [n for n in self.nets if self._is_on(n)]
             # Direct: a send-only room in each target's inbox, joined before the button is pressed.
             names = {p["id"]: p.get("name") for p in self.people.get("people") or []}
             for room in self._send_rooms():
@@ -1056,7 +1126,8 @@ class VoiceNets:
             st = (states.get(nid) or {}).get("state")
             broken = st in ("failed", "disconnected")
             stale = have is not None and now - have[2] > TOKEN_REFRESH_S and st != "connected"
-            if have and have[0] == n.get("version") and have[1] == bool(n.get("can_talk")) and not broken and not stale:
+            tag = self._pin_tag(n)
+            if have and have[0] == n.get("version") and have[1] == bool(n.get("can_talk")) and have[3] == tag and not broken and not stale:
                 continue
             if broken and now - self._join_at.get(nid, 0) < RETRY_S:
                 soonest = min(soonest, RETRY_S)
@@ -1081,9 +1152,11 @@ class VoiceNets:
                 soonest = min(soonest, RETRY_S * 2)
                 continue
             self._join_at[nid] = now
-            self._joined[nid] = (t.get("version"), bool(t.get("can_talk")), now)
-            self._send({"op": "join", "net": nid, "url": t.get("url"), "token": t.get("token"), "key": t.get("key"),
-                        "version": t.get("version"), "can_talk": bool(t.get("can_talk")), "force": broken,
+            self._joined[nid] = (t.get("version"), bool(t.get("can_talk")), now, tag)
+            # The PIN is mixed into the key here and goes no further than this PC's voice engine.
+            self._send({"op": "join", "net": nid, "url": t.get("url"), "token": t.get("token"),
+                        "key": pin_key(str(t.get("key") or ""), self.pin_of(n)),
+                        "version": str(t.get("version") or "") + ("~" + tag if tag else ""), "can_talk": bool(t.get("can_talk")), "force": broken,
                         "volume": self.p["volume"].get(bind_key(n), 1.0), "pan": self._ear(n)})
         keep = {n["id"] for n in wanted}
         for nid in list(self._joined):
@@ -1119,12 +1192,14 @@ class VoiceNets:
                     n = {**n, "can_talk": False, "sub": ("Last from " + c["name"]) if recent else "Sends to you"}
                 nets.append({
                     **n,
-                    "on": not (n.get("optional") and self.p["off"].get(n["id"])),
+                    "on": self._is_on(n),
+                    # 0.29.0: this net takes a PIN (shown in its row; 00000 is none), and whether it is off until chosen.
+                    "pin": self.pin_of(n) if n.get("pin") else None, "opt_in": bool(n.get("opt_in")),
                     "bind_key": bind_key(n),
                     "binding": b.get("label") if isinstance(b, dict) else None,
                     "volume": self.p["volume"].get(bind_key(n), 1.0),
                     "pan": self.p["pan"].get(bind_key(n), "both"),
-                    "state": "idle" if n.get("placeholder") else st.get("state") or ("off" if n.get("optional") and self.p["off"].get(n["id"]) else "waiting"),
+                    "state": "idle" if n.get("placeholder") else st.get("state") or ("waiting" if self._is_on(n) else "off"),
                     "people": st.get("people") or 0,
                     "talking": st.get("talking") or [],
                     "me": bool(st.get("me")),
