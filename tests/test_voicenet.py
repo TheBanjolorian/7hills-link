@@ -3,6 +3,7 @@ devices: the member's choices, joining and leaving nets, the mixer and learning 
 
 import io
 import time
+import base64
 import json
 import math
 import struct
@@ -906,3 +907,85 @@ def test_deck_active_key_talks_in_the_active_net(tmp_path, monkeypatch):
     assert v.active_net()["id"] != first
     v.set_active_options(False, None) if hasattr(v, "set_active_options") else v.p.__setitem__("active_on", False)
     assert v._ptt_rooms(voicenet.DECK_ACTIVE) == []
+
+
+# ------------------------------------------------------------ ship sections and PINs (0.29.0)
+
+SHIP = "ship:33333333-3333-3333-3333-333333333333"
+GUN = "ship:44444444-4444-4444-4444-444444444444"
+SQUAD = "event_squad:55555555-5555-5555-5555-555555555555"
+SHIP_NETS = {"enabled": True, "url": "wss://voice.test", "nets": [
+    {"id": SHIP, "type": "ship", "label": "Ship", "sub": "Idris", "optional": True, "can_talk": True, "version": "1.a"},
+    {"id": GUN, "type": "ship", "label": "Gunnery", "sub": "Ship section · Idris", "optional": True, "can_talk": True, "version": "1.a",
+     "section": "gunnery", "pin": True, "opt_in": True},
+    {"id": SQUAD, "type": "event_squad", "label": "Bravo", "sub": "Op", "optional": True, "can_talk": True, "version": "2", "pin": True},
+]}
+
+
+def test_a_section_is_off_until_you_listen_and_is_kept_by_its_name(tmp_path, monkeypatch):
+    v, sent, tokens = make(tmp_path, monkeypatch, SHIP_NETS)
+    v._tick()
+    assert sorted(m["net"] for m in sent.ops("join")) == sorted([SHIP, SQUAD])       # not the section
+    rows = {n["id"]: n for n in v.status()["nets"]}
+    assert rows[GUN]["on"] is False and rows[GUN]["opt_in"] is True and rows[GUN]["bind_key"] == "ship:gunnery"
+    assert rows[SHIP]["pin"] is None and rows[GUN]["pin"] == "00000" and rows[SQUAD]["pin"] == "00000"
+    v.set_net(GUN, on=True)
+    v._tick()
+    assert GUN in [m["net"] for m in sent.ops("join")]
+    v2, _, _ = make(tmp_path, monkeypatch, SHIP_NETS)                                  # the next ship, the next start
+    assert v2.p["listen"] == {"ship:gunnery": True}
+    v.set_net(GUN, on=False)
+    assert v.p["listen"] == {}
+
+
+def test_a_pin_changes_the_key_on_this_pc_and_joins_the_net_again(tmp_path, monkeypatch):
+    v, sent, tokens = make(tmp_path, monkeypatch, SHIP_NETS)
+    v._tick()
+    v.set_net(GUN, on=True)
+    v._tick()
+    first = next(m for m in sent.ops("join") if m["net"] == GUN)
+    assert first["key"] == "a2V5" and first["version"] == "1.a"                       # 00000: the key as 7Net gave it
+    assert v.set_pin(GUN, "48213") == {"ok": True}
+    v._tick()
+    again = [m for m in sent.ops("join") if m["net"] == GUN][-1]
+    assert again["key"] == voicenet.pin_key("a2V5", "48213") != "a2V5"
+    assert again["version"].startswith("1.a~") and "48213" not in json.dumps(again)
+    n = len(sent.ops("join"))
+    v._tick()
+    assert len(sent.ops("join")) == n                                                  # joined once on that PIN
+    assert v.set_pin(GUN, "00000") == {"ok": True} and v.p["pin"] == {}                # Reset
+    v._tick()
+    assert [m for m in sent.ops("join") if m["net"] == GUN][-1]["key"] == "a2V5"
+
+
+def test_two_members_on_the_same_pin_get_the_same_key_and_another_pin_another(tmp_path, monkeypatch):
+    assert voicenet.pin_key("a2V5", "12345") == voicenet.pin_key("a2V5", "12345")
+    assert voicenet.pin_key("a2V5", "12345") != voicenet.pin_key("a2V5", "12346")
+    assert voicenet.pin_key("a2V5", "12345") != voicenet.pin_key("b2V5", "12345")     # and it is this net's key
+    assert len(base64.b64decode(voicenet.pin_key("a2V5", "12345"))) == 32
+
+
+def test_a_pin_is_five_digits_and_only_for_nets_that_take_one(tmp_path, monkeypatch):
+    v, sent, tokens = make(tmp_path, monkeypatch, SHIP_NETS)
+    v._tick()
+    for bad in ("1234", "123456", "12a45", "", None):
+        assert v.set_pin(GUN, bad) == {"error": "A PIN is five digits."}
+    assert v.set_pin(SHIP, "12345") == {"error": "This net takes no PIN."}
+    assert v.set_pin(SQUAD, "90210") == {"ok": True} and v.p["pin"] == {"event_squad": "90210"}
+    v._tick()
+    assert [m for m in sent.ops("join") if m["net"] == SQUAD][-1]["key"] == voicenet.pin_key("a2V5", "90210")
+    assert next(n for n in v.status()["nets"] if n["id"] == SQUAD)["pin"] == "90210"
+
+
+def test_a_section_says_its_own_name(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch, SHIP_NETS)
+    asked = []
+    monkeypatch.setattr(api, "get_voice_name_audio", lambda token, net, limit=0: asked.append(net) or b"RIFF" + b"\0" * 40)
+    v._sock = object()
+    v._tick()
+    v.set_net(GUN, on=True)
+    v._tick()
+    assert _wait_for(lambda: "gunnery" in asked)
+    gun = next(n for n in v.nets if n["id"] == GUN)
+    ship = next(n for n in v.nets if n["id"] == SHIP)
+    assert v._name_file(gun) != v._name_file(ship)

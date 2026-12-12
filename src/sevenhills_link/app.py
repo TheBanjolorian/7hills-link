@@ -337,6 +337,11 @@ class JsApi:
         self._core.voice.set_active_options(None if on is None else bool(on), None if pan is None else str(pan))
         return self.status()
 
+    def voice_pin(self, net_id, pin):
+        """The PIN field on a net's row (five digits; 00000 is none). It never leaves this PC."""
+        r = self._core.voice.set_pin(str(net_id or ""), pin)
+        return {**self.status(), "pin_result": r}
+
     def voice_learn(self, key=None):
         self._core.voice.learn(None if key is None else str(key))
         return self.status()
