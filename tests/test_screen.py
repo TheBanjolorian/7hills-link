@@ -645,3 +645,72 @@ def test_a_way_that_reads_a_place_but_no_numbers_gives_way_to_one_that_reads_bot
     assert len(tries) == len(screen.WAYS) and r2.way == 0 and r2.last["place"] == "stanton/crusader/yela/grim-hex"
     _once_with(monkeypatch, r2, rect, None, never)
     assert len(tries) == len(screen.WAYS) + 1 and r2.place_id == "stanton/crusader/yela/grim-hex"
+
+
+# 0.30.1: a location line the place list does not know, put at a spot by the exact position.
+OUTPOST_NAME = "Pyro6 Outpost col m trdpst indy 001"
+
+
+def on_terminus(lat: float, lon: float, location: str | None = OUTPOST_NAME, radius_line: bool = True) -> str:
+    """A debug block on Terminus (radius 285 km) at a latitude and longitude, standing on
+    ground 2 km above the radius, as the game writes it (no CamPos line, as on LIVE 4.10)."""
+    import math
+    d = 285000.0 + 2000.0 + 2.0
+    la, lo = math.radians(lat), math.radians(lon)
+    xyz = (d * math.cos(la) * math.cos(lo), d * math.cos(la) * math.sin(lo), d * math.sin(la))
+    axis = max(range(3), key=lambda i: abs(xyz[i]))
+    lines = ["Zone: pyro6 Pos: " + " ".join(f"{v / 1000:.4f}km" for v in xyz),
+             "Zone: SolarSystem_967289531732 Pos: -48118040.2291km 48503263.1033km -102.2172km",
+             "Zone: Root Pos: -48118040.2291km 48503263.1033km -102.2172km"]
+    if location:
+        lines.append(f"Current player location : {location}  (LZ : {location})")
+    lines.append("Planet:pyro6  (Load Complete)")
+    if radius_line:
+        lines.append("Radius: 285000.000000 ElevationUnderCam: 2000.000000 Altitude 2.000000")
+        lines.append(f"XYPos: 1.0 2.0 Page: 1 ({'+' if xyz[axis] > 0 else '-'}{'XYZ'[axis]})")
+    return "\n".join(lines)
+
+
+def test_an_unknown_landing_name_is_the_named_spot_the_player_stands_at():
+    r = reader()
+    assert r.place_from_text(on_terminus(-20.844, 138.172, radius_line=False)) == "pyro/terminus"   # no position: the planet, as before
+    r.look(on_terminus(-20.844, 138.172))
+    assert r.look(on_terminus(-20.844, 138.172)) == "pyro/terminus/canard-view"
+    assert r.place_id == "pyro/terminus/canard-view"
+
+
+def test_the_spot_is_remembered_for_a_look_without_a_position():
+    r = reader()
+    r.look(on_terminus(-20.81, 138.15))
+    assert r.look(on_terminus(-20.81, 138.15, radius_line=False)) == "pyro/terminus/canard-view"
+    assert r.look(on_terminus(-20.81, 138.15, location="Some Other Name", radius_line=False)) == "pyro/terminus"
+
+
+def test_a_position_at_no_spot_wins_over_the_remembered_name():
+    """The game may use one such name for more than one building: where a position says the
+    player is at no named spot, the name gives nothing."""
+    r = reader()
+    r.look(on_terminus(-20.81, 138.15))
+    assert r.look(on_terminus(-30.0, 100.0)) == "pyro/terminus"
+
+
+def test_only_within_a_kilometre():
+    r = reader()
+    assert r.look(on_terminus(-20.81 + 0.25, 138.15)) == "pyro/terminus"       # about 1.2 km north of Canard View
+
+
+def test_a_line_naming_the_planet_itself_is_no_landing_area():
+    """Out on open ground the line can name the body: a position near an outpost does not put
+    the player in it."""
+    r = reader()
+    assert r.look(on_terminus(-20.81, 138.15, location="pyro6")) == "pyro/terminus"
+    assert r.look(on_terminus(-20.81, 138.15, location=None)) == "pyro/terminus"
+
+
+def test_a_spot_without_a_name_nearer_than_the_named_one():
+    """Between Stonetree and a bunker the game files place without a name, nearer the bunker:
+    not Stonetree, though it is within a kilometre."""
+    assert PLACES.nearest_spot("pyro/terminus", -23.86, 171.63, 285000, 1000) == "pyro/terminus/stonetree"
+    assert PLACES.nearest_spot("pyro/terminus", -23.74, 171.74, 285000, 1000) is None
+    assert PLACES.nearest_spot("pyro/terminus", -23.74, 171.74, 285000, 5000) is None
+    assert PLACES.nearest_spot("nowhere/at-all", 0.0, 0.0, 285000, 1000) is None

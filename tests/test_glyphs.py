@@ -361,3 +361,53 @@ def test_something_in_the_space_between_root_and_pos():
             img.putpixel((x + i, y), (250, 250, 250))
     found = numbers_in(img.tobytes("raw", "BGRX"), *img.size)
     assert found_before and found and found["system"] == found_before["system"]
+
+
+# The outpost screen (LIVE 4.10, 13 Dec 2026): on foot at Canard View on Terminus, at night.
+# Its block has no "CamPos" line. What Windows' reader could make of it: the names, and
+# numbers that are no numbers.
+OCR_OUTPOST = """CamDir: -158 -12 -55 FOV: 84 Focal: 0.10 FStop: 64.0
+Zone: pyro6 Pos: -2ØØ.Ø494km 179.Ø41bkm -1Ø2.2l72km
+Zone: SolarSystem_967289531732 Pos: -4811BØ4Ø.2291km 485Ø3263.1Ø33km
+Zone: Root Pos: -4811BØ4Ø.2291km
+Current player location : Pyro6 Outpost col m trdpst indy 001  (LZ : Pyro6 Outpost col m trdpst indy 001)
+Planet:pyro6  (Load Complete)
+Radius: 2B5ØØØ.ØØØØØØ ElevationUnderCam: 2263.6B75ØØ Altitude 6.24B362
+XYPos: 255071.152212 -145623.496894 Page: 1 (-X)"""
+
+
+def test_no_camera_line_and_the_radius_line_confirms_the_planet():
+    """No "CamPos" line on this screen: before 0.30.1 the planet's line was never read by
+    shape, and with only the reader's numbers the position on Terminus never counted. Its
+    distance from the middle (287 269.93 m) is what the Radius line adds up to (287 269.94 m)."""
+    found = numbers_in(*corner("outpost_night"))
+    assert found == {"system": "-48118040.2291km 48503263.1033km -102.2172km",
+                     "planet": "-200.0494km 179.0416km -102.2172km",
+                     "cam": None,
+                     "radius": ["285000.000000", "2263.687500", "6.248362"]}
+
+
+def test_without_the_radius_line_nothing_confirms_the_planet():
+    img = Image.open(DATA / "debug_numbers_outpost_night.png").convert("RGB")
+    img.paste((0, 0, 0), (0, 290, 760, 320))                 # the Radius line gone
+    found = numbers_in(img.tobytes("raw", "BGRX"), *img.size)
+    assert found and found["system"] and found["planet"] is None and found["radius"] is None
+
+
+def test_the_outpost_screen_gives_terminus_and_canard_view():
+    """The whole way: the numbers by shape go into what the reader read, the position on
+    Terminus checks out, and the location line the place list does not know ("Pyro6 Outpost
+    col m trdpst indy 001") is put at Canard View, about 200 m from where the player stands."""
+    found = numbers_in(*corner("outpost_night"))
+    text, lines = _with_numbers(OCR_OUTPOST, found, PLACES)
+    assert lines == 4                                       # SolarSystem, Root, pyro6, Radius
+    assert position.body_position(OCR_OUTPOST, PLACES) is None
+    pos = position.body_position(text, PLACES)
+    assert pos and pos["body"] == "pyro/terminus" and pos["checked"] == ["distance", "side"]
+    assert (pos["lat"], pos["lon"]) == (-20.844, 138.172)
+    r = ScreenReader(Tracker(PLACES), PLACES)
+    r.look(text, matched=lines)
+    r.look(text, matched=lines)
+    assert r.place_id == "pyro/terminus/canard-view"
+    assert r.position and r.position["body"] == "pyro/terminus" and r.position["r"] == 285
+    assert r.space and r.space["sys"] == "pyro"

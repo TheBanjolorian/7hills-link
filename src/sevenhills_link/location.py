@@ -50,6 +50,7 @@ screen) goes with it only when the member turned on "Share exact position".
 from __future__ import annotations
 
 import json
+import math
 import re
 import threading
 import time
@@ -166,6 +167,14 @@ class Places:
     """The place list (data/places.json, the same file 7Net uses)."""
 
     def __init__(self, places: list[dict]) -> None:
+        # Every spot with a point on its planet or moon, named or not, by body: for telling which
+        # spot an exact position stands at (nearest_spot). An unnamed one (a cave, a bunker) is
+        # kept here only so that a point next to it is not put at a named outpost further off.
+        self.geo_spots: dict[str, list[tuple[str | None, float, float]]] = {}
+        for p in places:
+            geo = p.get("geo")
+            if p.get("parent") and isinstance(geo, list) and len(geo) == 2 and p["kind"] in SPOT_KINDS:
+                self.geo_spots.setdefault(p["parent"], []).append((None if p.get("unnamed") else p["id"], float(geo[0]), float(geo[1])))
         # The list also holds spots the game files place but do not name (hundreds of "Cave",
         # `unnamed` on the place). They are for 7Net's map only: nothing here can tell one
         # from another, so they are never reported.
@@ -309,6 +318,24 @@ class Places:
             return None
         fits = [p["id"] for p in spots if all(t in _norm(p["name"]) for t in telling)]
         return fits[0] if len(fits) == 1 else None
+
+    def nearest_spot(self, body: str, lat: float, lon: float, radius_m: float, within_m: float) -> str | None:
+        """The named spot an exact position on a planet or moon stands at: the spot on that body
+        nearest to it, when that one is named and no further than `within_m` along the ground.
+        None when the nearest is a spot without a name (a cave, a bunker) or nothing is that near.
+
+        For a landing area the game names in a way the place list does not know (0.30.1: on
+        LIVE 4.10 the location line at Canard View on Terminus reads "Pyro6 Outpost col m trdpst
+        indy 001", the game's own name for the building, no English name at all)."""
+        best: tuple[float, str | None] | None = None
+        la = math.radians(lat)
+        for pid, plat, plon in self.geo_spots.get(body, ()):
+            lb = math.radians(plat)
+            c = math.sin(la) * math.sin(lb) + math.cos(la) * math.cos(lb) * math.cos(math.radians(lon - plon))
+            d = math.acos(max(-1.0, min(1.0, c))) * radius_m
+            if best is None or d < best[0]:
+                best = (d, pid)
+        return best[1] if best and best[0] <= within_m else None
 
     def kind(self, pid: str | None) -> str | None:
         p = self.by_id.get(pid) if pid else None
