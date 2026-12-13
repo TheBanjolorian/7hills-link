@@ -63,7 +63,7 @@ import threading
 import time
 
 from . import glyphs, position
-from .location import ship_zone
+from .location import AREA_KINDS, ship_zone
 from .log import log
 
 POLL_S = 2.0
@@ -81,6 +81,10 @@ COURSE_MIN_M = 20.0      # the course is taken between two positions at least th
 SPACE_SPEED_KMS = 5.0    # ... for numbers the OCR read; matched by shape, LIGHT_KMS (0.11.1, _look_space)
 SPACE_SLACK_KM = 5.0
 LIGHT_KMS = 300000.0     # no ship is faster, in quantum travel either: the furthest a position can move in a second
+# A location line naming a landing area the place list does not know (0.30.1): the named spot
+# on the same body nearest to the exact position, when it is no further than this.
+NEAR_SPOT_M = 1000.0
+SPOT_NAMES_MAX = 200     # how many such names are remembered for the session
 BOX = (760, 420)         # px in the window's top-right corner: the block is about 640 × 330 px on a real screen
 CORNER = (0.55, 0.0, 1.0, 0.40)   # the wider corner, as fractions of the window, should a screen draw the text larger
 # The ways a look can be made, in the order they are tried: which part of the window,
@@ -288,6 +292,10 @@ class ScreenReader:
         # a place we know. Game.log is not asked: in Pyro and Nyx it says nothing, and the last place
         # it gave can be hours old and in another system. Kept for the session.
         self._system_of_zone: dict[str, str] = {}
+        # A location-line name the place list does not have → the spot the exact position put it
+        # at (0.30.1, _spot_by_position). Kept for the session, so a look that reads no position
+        # still names the spot.
+        self._spot_of_name: dict[str, str] = {}
         self._last: str | None = None
         self._ship_last: str | None = None                 # the ship the look before this one named
         self.ship: str | None = None                       # the ship two looks agreed on, for "Test screen reading"
@@ -586,8 +594,9 @@ class ScreenReader:
         agree, the place. A look that names no place moves the reader on to the next of
         WAYS. Returns the place this reading names (also used by the tests)."""
         seen = read_debug_text(text)
-        pid = self.place_of(seen) if seen["block"] else None
+        # The position first: it can say which spot an unknown location-line name is (0.30.1).
         pos = self._look_position(text, time.time()) if seen["block"] else None
+        pid = self.place_of(seen, pos) if seen["block"] else None
         ship = self._look_ship(seen, time.time()) if seen["block"] else None
         space = self._look_space(text, time.time(), pid, sure=_space_matched(text, found)) if seen["block"] else None
         self.last = {"at": time.time(), "ship": ship, "space": space, "position": {**{k: pos[k] for k in ("body", "lat", "lon", "alt", "checked")}, "hdg": self._course} if pos else None, "size": list(size) if size else None, "scale": scale, "prepared": prep, "ms": ms,
@@ -615,10 +624,11 @@ class ScreenReader:
         self._last = pid
         return pid
 
-    def place_of(self, seen: dict) -> str | None:
+    def place_of(self, seen: dict, pos: dict | None = None) -> str | None:
         """The place a debug block names: the landing area on the location line when the place
         list has it and it lies where the zones say, else the deepest planet, moon, belt or
-        station among the zones."""
+        station among the zones. `pos`: the exact position this same look read
+        (position.body_position), for a location line the place list does not know."""
         area: str | None = None
         for zone in seen["zones"]:
             pid = self.places.named(zone) or self.places.hint(zone)
@@ -642,9 +652,43 @@ class ScreenReader:
             # The line can also name the moon or the system: one more zone.
             if area is None or (pid.count("/") > area.count("/") and self.places.within(pid, area)):
                 area = pid
+        if not spot:
+            spot = self._spot_by_position(seen, area, pos)
         if spot and (area is None or self.places.within(spot, area) or self.places.kind(area) == "system"):
             return spot
         return area
+
+    def _spot_by_position(self, seen: dict, area: str | None, pos: dict | None) -> str | None:
+        """The landing area a location line names in a way the place list does not know, from
+        where the player stands (0.30.1). On LIVE 4.10 some outposts have no English name and
+        the line shows the game's own: "Pyro6 Outpost col m trdpst indy 001" at Canard View on
+        Terminus. Only the planet came out of that, and the map said Terminus.
+
+        The spot is the named one on the same body nearest to the exact position, within
+        NEAR_SPOT_M, and never one further off than a spot without a name (Places.nearest_spot).
+        What is found is remembered for the name, so a look that reads no position names it too;
+        a look that does read one always decides by it.
+        A line that names the planet, the moon or the system itself (out on open ground) is no
+        landing area, and the zones naming a spot already settle it."""
+        if area and self.places.is_spot(area):
+            return None
+        names = [n for n in (seen.get("location"), seen.get("lz")) if n]
+        unknown = [n for n in names if self.places.kind(self.places.named(n)) not in AREA_KINDS]
+        if not unknown:
+            return None
+        key = re.sub(r"\s+", " ", unknown[0]).strip().lower()
+        if pos and (area is None or pos["body"] == area or self.places.within(area, pos["body"])):
+            lat, lon = pos.get("exact") or (pos["lat"], pos["lon"])
+            near = self.places.nearest_spot(pos["body"], lat, lon, pos["radius"], NEAR_SPOT_M)
+            if near:
+                if key not in self._spot_of_name and len(self._spot_of_name) >= SPOT_NAMES_MAX:
+                    self._spot_of_name.pop(next(iter(self._spot_of_name)))
+                self._spot_of_name[key] = near
+            # A position that puts the player at no named spot wins over what the name gave
+            # before: the game may use one such name for more than one building.
+            return near
+        known = self._spot_of_name.get(key)
+        return known if known and (area is None or self.places.within(known, area)) else None
 
     def place_from_text(self, text: str | None) -> str | None:
         """What OCR returned → a place, or None. Only inside the debug block."""
@@ -1018,7 +1062,7 @@ def check_screenshot(path: str | None) -> int:
                     "matched": lines_matched,
                     "position": {k: pos[k] for k in ("body", "lat", "lon", "alt", "checked")} if pos else None,
                     "lines": len([x for x in text.splitlines() if x.strip()]), "block": seen["block"], "zones": seen["zones"][:6],
-                    "location": seen["location"] or seen["lz"], "place": reader.place_of(seen) if seen["block"] else None, "text": text}
+                    "location": seen["location"] or seen["lz"], "place": reader.place_of(seen, pos) if seen["block"] else None, "text": text}
 
         try:
             looks = [read(*way) for way in WAYS]
