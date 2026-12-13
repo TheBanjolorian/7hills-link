@@ -9,7 +9,7 @@
   --port <n>           use only this telemetry port (default: the user.cfg port, then 2942).
                        Same as SEVENHILLS_SC_PORT.
   --updated <version>  (used by the updater) started by the previous version after an update
-  --autostart          (used by the Windows Run entry) start hidden in the tray, no music
+  --autostart          (used by the Windows Run entry) start hidden in the tray
   --install-to <exe> --wait <pids> --from-version <v>   (used by the updater) put this exe in place of <exe>
   --installed          (used by the installer) first start of the installed copy
   --remove-old <exe>   (used by the installer) delete the copy it was installed from

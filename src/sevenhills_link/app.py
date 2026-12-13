@@ -124,11 +124,6 @@ class JsApi:
         self._core.updates.set_auto(bool(on))
         return self.status()
 
-    def set_sound(self, muted=None, volume=None, repeat=None, stopped=None):
-        self._core.set_sound(None if muted is None else bool(muted), None if volume is None else float(volume),
-                             None if repeat is None else bool(repeat), None if stopped is None else bool(stopped))
-        return self.status()
-
     def browse_game(self, channel):
         """Windows file dialog for StarCitizen.exe; the pick is used for that channel."""
         import webview
@@ -486,13 +481,11 @@ class JsApi:
 def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
     import webview  # pywebview
 
-    # The music plays without a click on the page; WebView2 needs this to allow it.
-    os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required")
     core = Core()
     # Keep the Windows Run entry in step with the setting and the exe's current path.
     apply_startup(core.prefs.get("start_with_windows"))
 
-    # Served by pywebview's local http server, so the page can load music.mp3 next to it.
+    # Served by pywebview's local http server.
     page = str(resource("ui", "index.html"))
     js_api = JsApi(core, autostart)
     window = webview.create_window("7Hills Link", url=page, js_api=js_api, width=980, height=720,
@@ -538,13 +531,12 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
             os._exit(0)
 
     def toggle_mute():
-        core.set_sound(muted=not core.sound_muted)
-        tell_page("window.tick && window.tick()")     # the music is in the page: mute it now, hidden or not
+        core.voice.toggle_mute("tray")
 
     def mute_callouts():
         core.callouts.set(on=not core.callouts.on)
 
-    tray = Tray(show_window, lambda: webbrowser.open(SITE + "/live"), quit_app, toggle_mute, lambda: core.sound_muted,
+    tray = Tray(show_window, lambda: webbrowser.open(SITE + "/live"), quit_app, toggle_mute, lambda: core.voice.deaf,
                 extra=[("Mute callouts", mute_callouts, lambda: not core.callouts.on),
                        ("Hear the whole ship", lambda: core.callouts.set(whole_ship=not core.callouts.whole_ship),
                         lambda: core.callouts.whole_ship),

@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, aivoice, api, blackbox, blueprints, chat, deckfeed, detect, gamecfg, gamelog, location, protoset, screen, shipview, situation, tones, updater, voice, voicenet
+from . import __version__, aivoice, api, blackbox, blueprints, chat, commsrelay, deckfeed, detect, gamecfg, gamelog, location, protoset, screen, shipview, situation, tones, updater, voice, voicenet
 from .log import log
 from .paths import data_dir
 from .pills import pills as pills_of
@@ -211,17 +211,6 @@ class Core:
         except (OSError, ValueError, AttributeError):
             gp = {}
         self.game_paths: dict[str, str] = {str(k): str(v) for k, v in gp.items()} if isinstance(gp, dict) else {}
-        # Music: mute and volume, remembered across restarts. The window plays it.
-        self.sound_path = data_dir() / "sound.json"
-        try:
-            snd = json.loads(self.sound_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            snd = {}
-        self.sound_muted = bool(snd.get("muted", False))
-        v = snd.get("volume", 0.1)
-        self.sound_volume = min(1.0, max(0.0, float(v))) if isinstance(v, (int, float)) else 0.1
-        self.sound_repeat = bool(snd.get("repeat", False))
-        self.sound_stopped = bool(snd.get("stopped", False))   # Stop pressed: no music on start until Play
         self.link_error: str | None = None
         self.member: dict | None = None
         self.access: dict | None = None     # {feature: bool} from 7Net; None = not told (everything allowed)
@@ -281,6 +270,9 @@ class Core:
         # While it runs, the voice callouts play through it on the chosen headphones.
         self.voice = voicenet.VoiceNets(token=lambda: self.token, on_refused=self._lost_key, on_active=self._active_channel)
         self.callouts.player.route = self.voice
+        # Comms on 7hills.space (commsrelay.py, 0.30.0): Mute comms and the level from /live and /mobile.
+        self.comms = commsrelay.CommsRelay(token=lambda: self.token, voice=self.voice)
+        self.voice.on_comms = self.comms.nudge
         # Chats and Dispatch asks (chat.py, 0.20.0): shown on the Voice tab and on Home.
         self.chats = chat.Chats(token=lambda: self.token, on_new=lambda: self._tone("chat", 40))
         self.chats.set_notify(self.prefs.get("chat_tone"))
@@ -870,6 +862,7 @@ class Core:
         if self.prefs.get("deck_feed") and self.may("deck_own"):
             self.deck.start()
         self.voice.start()
+        self.comms.start()
         last_sent_frame_at = 0.0
         last_sent_json = ""
         last_loc_json = ""
@@ -947,24 +940,6 @@ class Core:
                     # Not a member right now, or a 401 that did not come from 7Net: keep the key, try again in a minute.
                     backoff_until = time.time() + 60.0
 
-    # ---------------------------------------------------------------- sound
-
-    def set_sound(self, muted: bool | None = None, volume: float | None = None, repeat: bool | None = None,
-                  stopped: bool | None = None) -> dict:
-        if stopped is not None:
-            self.sound_stopped = bool(stopped)
-        if muted is not None:
-            self.sound_muted = bool(muted)
-        if repeat is not None:
-            self.sound_repeat = bool(repeat)
-        if isinstance(volume, (int, float)):
-            self.sound_volume = min(1.0, max(0.0, float(volume)))
-        try:
-            self.sound_path.write_text(json.dumps({"muted": self.sound_muted, "volume": round(self.sound_volume, 2), "repeat": self.sound_repeat, "stopped": self.sound_stopped}), encoding="utf-8")
-        except OSError:
-            pass
-        return self.status()
-
     def traffic_rate(self) -> dict:
         """KB/s to and from 7Net over the last ~10 s."""
         now = time.time()
@@ -988,6 +963,7 @@ class Core:
         self.deck.stop()
         self.callouts.stop()
         self.voice.stop()
+        self.comms.stop()
         self.chats.stop()
         self.dispatch.stop()
         self.ai.stop()
@@ -1030,7 +1006,6 @@ class Core:
             st = {
                 "version": __version__,
                 "update": self.updates.status(),
-                "sound": {"muted": self.sound_muted, "volume": self.sound_volume, "repeat": self.sound_repeat, "stopped": self.sound_stopped},
                 "channels_known": detect.CHANNELS,
                 "prefs": self.prefs.as_dict(),
                 "traffic": self.traffic_rate(),

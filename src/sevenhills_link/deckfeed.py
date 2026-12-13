@@ -8,13 +8,14 @@ directly, so a crew sees the same ship on the Stream Deck as on 7hills.space:
   view     the member's running party from 7Net (GET /api/telemetry/device/view), the
            same view as the party page on the site, about once a second while in one
   voice    the voice nets (voicenet.py deck_payload), whenever one changes: a new net or
-           group, who talks, on/off, ear, Mute all
+           group, who talks, on/off, ear, Mute comms, the comms level ("voices", 0 to 1.5)
   timers   the game timers 7Net keeps (Executive Hangar, …): anchor and phases, asked for every
            five minutes; the plugin counts down by itself (0.26.0)
 
 The plugin can also post: /v1/voice/ptt (a talk key held or let go; repeated every second
 while held; "to:<profile id>" talks to one person), /v1/voice/prepare (Talk to… shows or
-picked these people: join their inboxes ahead), /v1/voice/deafen (Mute all), /v1/voice/active
+picked these people: join their inboxes ahead), /v1/voice/deafen (Mute comms: {"on": bool}, or
+{"toggle": true}), /v1/voice/comms (Comms - and +: {"step": -1 | 1}, 0.30.0), /v1/voice/active
 (Previous or Next channel; the net id "active" in /v1/voice/ptt talks in the active one) and
 /v1/ai/key (the 7Net AI's talk key, repeated every second while held, as a talk key is).
 
@@ -396,15 +397,36 @@ def _make_handler(feed: DeckFeed):
                 self.end_headers()
                 return
             if self.path == "/v1/voice/deafen":
-                # Mute all on the Stream Deck: {"on": true|false}, the same as Mute all in the window.
+                # Mute comms on the Stream Deck: {"on": true|false}, or {"toggle": true} (0.30.0),
+                # the same as Mute comms in the window.
                 try:
                     n = int(self.headers.get("Content-Length") or 0)
-                    on = bool(json.loads(self.rfile.read(min(n, 4096)) or b"{}")["on"])
+                    body = json.loads(self.rfile.read(min(n, 4096)) or b"{}")
+                    toggle = body.get("toggle") is True
+                    on = None if toggle else bool(body["on"])
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    return self._refuse(400, "bad request")
+                voice = getattr(feed.core, "voice", None)
+                if voice is not None:
+                    if toggle:
+                        voice.toggle_mute("Stream Deck")
+                    else:
+                        voice.set_mute(on, "Stream Deck")
+                self.send_response(204)
+                self.end_headers()
+                return
+            if self.path == "/v1/voice/comms":
+                # Comms - and + on the Stream Deck (0.30.0): {"step": -1 | 1}, 10 at a time.
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                    step = int(json.loads(self.rfile.read(min(n, 4096)) or b"{}")["step"])
+                    if step not in (-1, 1):
+                        raise ValueError
                 except (ValueError, KeyError, TypeError):
                     return self._refuse(400, "bad request")
                 voice = getattr(feed.core, "voice", None)
                 if voice is not None:
-                    voice.set_option("deafen", on)
+                    voice.step_voices(step, "Stream Deck")
                 self.send_response(204)
                 self.end_headers()
                 return

@@ -14,7 +14,7 @@ The main process (voicenet.py) decides which nets to be in, with tokens and keys
   * plays every net, the voice callouts and a short radio click on the chosen headphones;
   * reads the talk buttons (pttinput.py) and learns new ones for Settings.
 
-Messages in:  config, join, leave, volume, bindings, learn, ptt, play, stop_sound, stop_ai, deafen, quit
+Messages in:  config, join, leave, volume, bindings, learn, ptt, play, stop_sound, stop_ai, deafen, tone, quit
 Messages out: hello, state (about 5 a second), learned, action, hold, log
 """
 
@@ -53,6 +53,8 @@ class Mixer:
         self.gains: dict[str, float] = {}   # group -> gain
         self.pans: dict[str, str] = {}      # net id -> "left" | "right" (both ears when missing)
         self.master = 0.85                  # the Voices slider applies to the nets only
+        # Mute comms (0.30.0): what other players say goes silent: every net ("net:<id>") and their
+        # radio clicks ("rx:<id>"). Callouts, the AI, channel names and your own sounds still play.
         self.deaf = False
 
     def push(self, sid: str, group: str, pcm: bytes, replace: bool = False, keep: bool = False) -> None:
@@ -83,9 +85,10 @@ class Mixer:
             return bool(self._bufs.get(sid))
 
     def _pan(self, group: str) -> str:
-        # "net:<id>" is the net's voices, "fx:<id>" your own talk sound on that net.
+        # "net:<id>" is the net's voices, "rx:<id>" others starting and stopping there, "fx:<id>"
+        # your own talk sound on that net.
         _, _, nid = group.partition(":")
-        return self.pans.get(nid, "both") if group.startswith(("net:", "fx:")) else "both"
+        return self.pans.get(nid, "both") if group.startswith(("net:", "rx:", "fx:")) else "both"
 
     def pull(self, n: int):
         """Mono, for one-channel headphones: which ear a net is in does not apply."""
@@ -110,7 +113,7 @@ class Mixer:
                 gain = self.gains.get(group, 1.0)
                 if group.startswith("net:"):
                     gain *= self.master
-                if self.deaf and not group.startswith("fx"):
+                if self.deaf and group.startswith(("net:", "rx:")):
                     gain = 0.0
                 if not stereo:
                     out[: len(chunk)] += chunk * gain
@@ -147,6 +150,22 @@ def _talk_sound(np, on: bool) -> bytes:
                                 _blip(np, 1600.0, 0.035, 40.0)])
     else:
         wave_ = _blip(np, 900.0, 0.09, 25.0)
+    return (wave_ / max(1e-9, float(np.abs(wave_).max())) * 32767 * CLICK_GAIN).astype(np.int16).tobytes()
+
+
+def _ui_tone(np, kind: str, level: float = 0.0) -> bytes:
+    """The comms keys' own sounds (0.30.0). "mute": two blips falling (1.2 kHz, then 750 Hz);
+    "unmute": the same rising. They stand in until 7Net's spoken "Comms muted" is here.
+    "level": one short tick for Comms - and +, higher the louder (500 Hz at 0, 1.55 kHz at 150),
+    twice at either end."""
+    gap = np.zeros(int(RATE * 0.03), dtype=np.float32)
+    if kind in ("mute", "unmute"):
+        hi, lo = _blip(np, 1200.0, 0.04, 35.0), _blip(np, 750.0, 0.06, 30.0)
+        wave_ = np.concatenate([hi, gap, lo] if kind == "mute" else [_blip(np, 750.0, 0.04, 35.0), gap, _blip(np, 1200.0, 0.06, 30.0)])
+    else:
+        lv = max(0.0, min(1.0, float(level)))
+        tick = _blip(np, 500.0 + 1050.0 * lv, 0.035, 40.0)
+        wave_ = np.concatenate([tick, gap, tick]) if lv <= 0.001 or lv >= 0.999 else tick
     return (wave_ / max(1e-9, float(np.abs(wave_).max())) * 32767 * CLICK_GAIN).astype(np.int16).tobytes()
 
 
@@ -471,7 +490,7 @@ class Engine:
             else:
                 n.talking.pop(participant.identity, None)
             if was != on and self.click:
-                self.mixer.push("click", "fx:" + n.id, _click(np, on), replace=True)
+                self.mixer.push("rxclick", "rx:" + n.id, _click(np, on), replace=True)
             self._dirty = True
 
         @room.on("track_muted")
@@ -611,7 +630,8 @@ class Engine:
                 held = nid in self.deck_down or nid in keys_held
                 if held:
                     self._held_at[nid] = now
-                on = n.can_talk and n.track is not None and n.state == "connected" and not self.mixer.deaf and (
+                # Mute comms only silences others (0.30.0): you can still talk.
+                on = n.can_talk and n.track is not None and n.state == "connected" and (
                     held or now - self._held_at.get(nid, -99.0) < self.release_s)
                 if on != n.talk_on:
                     n.talk_on = on
@@ -678,6 +698,10 @@ class Engine:
                     # at the callouts' volume.
                     self.mixer.gains["fx:__ai"] = self.mixer.gains.get("callouts", 1.0)
                     self.mixer.push("ai", "fx:__ai", pcm, keep=True)
+                elif msg.get("ui"):
+                    # "Comms muted" / "Comms unmuted" (0.30.0): both ears, at the callouts' volume.
+                    self.mixer.gains["fx:__ui"] = self.mixer.gains.get("callouts", 1.0)
+                    self.mixer.push("ui", "fx:__ui", pcm, replace=True)
                 elif msg.get("name"):
                     # The spoken name of the active channel (0.22.1): a source of its own, at the
                     # callouts' volume, in the ear the member chose for it.
@@ -692,7 +716,13 @@ class Engine:
                 self.mixer.drop("ai")
             elif op == "deafen":
                 self.mixer.deaf = bool(msg.get("on"))
+                if self.mixer.deaf:
+                    for g in [g for g in set(self.mixer._group.values()) if g.startswith(("net:", "rx:"))]:
+                        self.mixer.drop_group(g)        # nothing already waiting plays on
                 self._dirty = True
+            elif op == "tone":
+                self.mixer.gains["fx:__ui"] = 1.0
+                self.mixer.push("ui", "fx:__ui", _ui_tone(_np(), str(msg.get("kind")), float(msg.get("level") or 0)), replace=True)
             elif op == "devices":
                 self._devices = self._list_devices()
                 self._dirty = True
@@ -771,6 +801,7 @@ def selftest(out_path) -> int:
         result["livekit"] = True
         result["click_bytes"] = len(_click(_np(), True))
         result["talk_sound_bytes"] = len(_talk_sound(_np(), True)) + len(_talk_sound(_np(), False))
+        result["ui_tone_bytes"] = len(_ui_tone(_np(), "mute")) + len(_ui_tone(_np(), "level", 1.0))
         if sys.platform == "win32":             # SDL2 for the sticks must load inside the exe
             from .pttinput import Inputs
             ins = Inputs()

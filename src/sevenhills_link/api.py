@@ -297,6 +297,19 @@ def get_voice_nets(token: str) -> dict:
     return _call("GET", "/api/voice/nets?sections=1", token=token, timeout=8)
 
 
+def post_voice_comms(token: str, body: dict) -> dict:
+    """Mute comms, the comms level and the nets as this PC has them (0.30.0, commsrelay.py), for
+    the Comms card on 7hills.space/live and /mobile. Kept in 7Net's memory only."""
+    return _call("POST", "/api/voice/comms", body, token=token, timeout=8)
+
+
+def wait_voice_comms(token: str, wait_s: int = 25) -> dict:
+    """What /live, /mobile or a browser's /edge asked Link to do (mute, unmute, Comms - / +):
+    {commands: [...]}. 7Net holds the request up to `wait_s` seconds and answers at once when a
+    press comes, so a press on the phone reaches this PC within a moment."""
+    return _call("GET", "/api/voice/comms/wait?s=" + str(int(wait_s)), token=token, timeout=wait_s + 10)
+
+
 def get_voice_token(token: str, net: str) -> dict:
     """A LiveKit token and the end-to-end key for one net: {url, room, token, key, version, can_talk}."""
     return _call("POST", "/api/voice/token", {"net": net}, token=token, timeout=8)

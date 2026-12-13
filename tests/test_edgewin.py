@@ -114,6 +114,22 @@ def test_voice_nets_and_touch_talk_buttons_only_for_the_site():
     assert evil.edge_ptt("org", True)["ok"] is False and calls == [("org", True)]
 
 
+def test_edge_mutes_comms_and_steps_the_level_only_for_the_site():
+    calls = []
+    voice = SimpleNamespace(deaf=False, p={"voices": 0.85})
+    voice.toggle_mute = lambda src: (calls.append(("toggle", src)), setattr(voice, "deaf", not voice.deaf))
+    voice.step_voices = lambda step, src: calls.append(("step", step, src))
+    a, core = api()
+    core.voice = voice
+    assert a.edge_comms("toggle") == {"ok": True, "deaf": True, "voices": 0.85}
+    assert a.edge_comms("up")["ok"] and a.edge_comms("down")["ok"]
+    assert a.edge_comms("loud")["ok"] is False
+    assert calls == [("toggle", "Edge"), ("step", 1, "Edge"), ("step", -1, "Edge")]
+    evil, core2 = api("https://evil.example/edge")
+    core2.voice = voice
+    assert evil.edge_comms("toggle")["ok"] is False and len(calls) == 3
+
+
 def test_window_stays_on_edge():
     s = edgewin.SITE
     assert edgewin.where_to(s + "/edge") is None
