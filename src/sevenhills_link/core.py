@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, aivoice, api, blackbox, blueprints, chat, deckfeed, detect, gamecfg, gamelog, location, protoset, screen, shipview, situation, tones, updater, voice, voicenet
+from . import __version__, aivoice, api, blackbox, blueprints, chat, commsrelay, deckfeed, detect, gamecfg, gamelog, location, protoset, screen, shipview, situation, tones, updater, voice, voicenet
 from .log import log
 from .paths import data_dir
 from .pills import pills as pills_of
@@ -270,6 +270,9 @@ class Core:
         # While it runs, the voice callouts play through it on the chosen headphones.
         self.voice = voicenet.VoiceNets(token=lambda: self.token, on_refused=self._lost_key, on_active=self._active_channel)
         self.callouts.player.route = self.voice
+        # Comms on 7hills.space (commsrelay.py, 0.30.0): Mute comms and the level from /live and /mobile.
+        self.comms = commsrelay.CommsRelay(token=lambda: self.token, voice=self.voice)
+        self.voice.on_comms = self.comms.nudge
         # Chats and Dispatch asks (chat.py, 0.20.0): shown on the Voice tab and on Home.
         self.chats = chat.Chats(token=lambda: self.token, on_new=lambda: self._tone("chat", 40))
         self.chats.set_notify(self.prefs.get("chat_tone"))
@@ -859,6 +862,7 @@ class Core:
         if self.prefs.get("deck_feed") and self.may("deck_own"):
             self.deck.start()
         self.voice.start()
+        self.comms.start()
         last_sent_frame_at = 0.0
         last_sent_json = ""
         last_loc_json = ""
@@ -959,6 +963,7 @@ class Core:
         self.deck.stop()
         self.callouts.stop()
         self.voice.stop()
+        self.comms.stop()
         self.chats.stop()
         self.dispatch.stop()
         self.ai.stop()

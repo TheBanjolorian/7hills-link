@@ -184,6 +184,23 @@ class EdgeApi:
         voice.ptt(str(net_id or ""), bool(down))
         return {"ok": True}
 
+    def edge_comms(self, what):
+        """Mute comms and Comms - / + on the Edge page (0.30.0): "toggle", "down" or "up". The page
+        shows the result from edge_voice() ("deaf", "voices") and draws its red frame from it."""
+        if not self._ok_page():
+            return {"ok": False, "error": "Only www.7hills.space may change comms"}
+        voice = getattr(self._core, "voice", None)
+        if not voice:
+            return {"ok": False, "error": "Voice is not running"}
+        w = str(what or "")
+        if w == "toggle":
+            voice.toggle_mute("Edge")
+        elif w in ("down", "up"):
+            voice.step_voices(-1 if w == "down" else 1, "Edge")
+        else:
+            return {"ok": False, "error": "Unknown"}
+        return {"ok": True, "deaf": voice.deaf, "voices": voice.p["voices"]}
+
     def edge_action(self, name, hold_ms=0):
         if not self._ok_page():
             return {"ok": False, "status": "REFUSED", "error": "Only www.7hills.space may send ship actions"}

@@ -280,8 +280,12 @@ def test_mixer_adds_up_sources_with_their_gains():
     assert not m.busy("callout")
     m.deaf = True
     m.push("a|x", "net:a", np.full(480, 1000, dtype=np.int16).tobytes())
+    m.push("rxclick", "rx:a", np.full(480, 7, dtype=np.int16).tobytes())
     m.push("click", "fx:a", np.full(480, 100, dtype=np.int16).tobytes())
-    assert m.pull(480)[0] == 100        # deafened: only the radio click
+    m.push("callout", "callouts", np.full(480, 20, dtype=np.int16).tobytes())
+    m.push("ui", "fx:__ui", np.full(480, 3, dtype=np.int16).tobytes())
+    # Mute comms (0.30.0): others' voices and clicks are silent; your talk blip, callouts and its own sound play
+    assert m.pull(480)[0] == 100 + 20 + 3
 
 
 def test_mixer_puts_each_net_in_its_ear():
@@ -1012,3 +1016,50 @@ def test_the_sections_are_listed_before_boarding_and_can_be_set_up_there(tmp_pat
     assert "ship:gunnery" not in rows and "ship" not in rows and "ship:leaders" in rows
     assert rows[GUN]["on"] is True and rows[GUN]["pin"] == "48213" and rows[GUN]["pan"] == "left"
     assert [m for m in sent2.ops("join") if m["net"] == GUN][-1]["key"] == voicenet.pin_key("a2V5", "48213")
+
+
+def test_comms_keys_mute_and_step_the_level_with_sounds(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    changes = []
+    v.on_comms = lambda: changes.append(v.comms_status())
+    monkeypatch.setattr(v, "fetch_mute_sounds", lambda: None)
+    v.p["bind"][voicenet.COMMS_MUTE] = {"kind": "key", "vk": 123, "label": "F12"}
+    v.p["bind"][voicenet.COMMS_UP] = {"kind": "key", "vk": 107, "label": "Num +"}
+    v._send_bindings()
+    acts = sent.ops("bindings")[-1]["actions"]
+    assert set(acts) == {"mute", "comms_up"}                       # only bound keys are read
+    # A press of the Mute comms key: muted, a tone (no spoken sound here yet), noted with the key
+    v._on_engine({"op": "action", "key": "mute"})
+    assert v.deaf and sent.ops("deafen")[-1] == {"op": "deafen", "on": True}
+    assert sent.ops("tone")[-1] == {"op": "tone", "kind": "mute"}
+    assert changes[-1]["muted"] and changes[-1]["log"][0]["text"] == "Muted" and changes[-1]["log"][0]["from"] == "F12"
+    # The spoken sound, once 7Net's is on this PC
+    v.names_dir.mkdir(parents=True, exist_ok=True)
+    (v.names_dir / "comms_unmuted.wav").write_bytes(b"RIFF")
+    v.toggle_mute("Stream Deck")
+    assert not v.deaf and sent.ops("play")[-1]["ui"] is True and sent.ops("play")[-1]["path"].endswith("comms_unmuted.wav")
+    n = len(changes)
+    v.set_mute(False, "this page")                                  # already unmuted: no sound, nothing noted
+    assert len(changes) == n
+    # Comms + and -: 10 at a time from 85, a tick that follows the level, saved
+    v._on_engine({"op": "action", "key": "comms_up"})
+    assert v.p["voices"] == 0.9 and sent.ops("tone")[-1] == {"op": "tone", "kind": "level", "level": 0.9 / 1.5}
+    assert sent.ops("config")[-1]["voices"] == 0.9
+    assert v.step_voices(-1) == 0.8 and v.step_voices(-1) == 0.7
+    for _ in range(20):
+        v.step_voices(1)
+    assert v.p["voices"] == 1.5 and sent.ops("tone")[-1]["level"] == 1.0
+    assert voicenet.VoiceNets(token=lambda: None, folder=tmp_path).p["voices"] == 1.5
+    assert v.set_voices(0.33, "this page") == 0.33
+    # Link always starts unmuted
+    assert voicenet.VoiceNets(token=lambda: None, folder=tmp_path).deaf is False
+    assert [k["key"] for k in v.status()["comms_keys"]] == [voicenet.COMMS_DOWN, voicenet.COMMS_UP, voicenet.COMMS_MUTE]
+
+
+def test_engine_ui_tones_rise_with_the_level():
+    np = pytest.importorskip("numpy")
+    from sevenhills_link import voiceengine
+    mute, unmute = voiceengine._ui_tone(np, "mute"), voiceengine._ui_tone(np, "unmute")
+    assert mute and unmute and mute != unmute
+    mid, top = voiceengine._ui_tone(np, "level", 0.5), voiceengine._ui_tone(np, "level", 1.0)
+    assert len(top) > len(mid)                                   # twice at the end

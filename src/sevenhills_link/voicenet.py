@@ -24,6 +24,7 @@ import hashlib
 import hmac
 import importlib.util
 import json
+import math
 import re
 import secrets
 import socket
@@ -111,6 +112,18 @@ EVENT_ALL = "event:all"
 # The Stream Deck's Active talk key (0.25.0): talks in whichever net is active, as the bound
 # "Talk on active channel" button does. The net is kept for the whole press (deck_ptt).
 DECK_ACTIVE = "active"
+# Comms keys (0.30.0): Mute comms silences what other players say (every net, and their radio
+# clicks) and is a toggle; Comms - and Comms + move the Voices level 10 at a time. Callouts, the
+# 7Net AI, channel names and your own talk sounds keep playing, and push to talk keeps working.
+# Kept in "bind" like every other button. Link always starts unmuted.
+COMMS_MUTE, COMMS_DOWN, COMMS_UP = "comms:mute", "comms:down", "comms:up"
+COMMS_LABELS = {COMMS_MUTE: "Mute comms", COMMS_DOWN: "Comms -", COMMS_UP: "Comms +"}
+COMMS_ACTIONS = {"mute": COMMS_MUTE, "comms_down": COMMS_DOWN, "comms_up": COMMS_UP}
+VOICES_STEP = 0.10
+VOICES_MAX = 1.5
+# The spoken "Comms muted" / "Comms unmuted" (7Net lib/voice-name-rules.mjs NET_NAMES), in the ship
+# voice of the callouts. Asked for once per start; until it is here a short tone plays instead.
+MUTE_SOUNDS = ("comms_muted", "comms_unmuted")
 NAME_RETRY_S = 600          # a channel name 7Net had no sound for is asked for again after ten minutes
 TO = "to:"                   # a Stream Deck talk to one person, without a send binding: "to:<profile id>"
 ADHOC_S = 120.0             # a person picked on the Stream Deck stays joined this long after the last use
@@ -168,6 +181,11 @@ class VoiceNets:
         self.clash: dict | None = None
         self.hear_self = False
         self.deaf = False
+        # Who or what last muted, unmuted or moved the comms level, and when (0.30.0): shown on
+        # 7hills.space/live. Kept for this run only, like the mute itself.
+        self.comms_log: list[dict] = []
+        self.on_comms = None               # called with no arguments after a mute or level change
+        self._mute_fetched = False
         self._joined: dict[str, tuple] = {}      # net id -> (version, can_talk, token time)
         # Direct sends and own groups (7Net migration 193)
         self.people: dict = {"me": None, "dnd": False, "people": [], "groups": []}
@@ -263,14 +281,139 @@ class VoiceNets:
             elif key == "hear_self":
                 self.hear_self = bool(value)
             elif key == "deafen":
-                self.deaf = bool(value)
-                self._send({"op": "deafen", "on": self.deaf})
-                return
+                pass                        # the Mute comms buttons in the window: below, outside the lock
             else:
                 return
-            if key != "hear_self":
+            if key not in ("hear_self", "deafen"):
                 self._save()
+            if key != "deafen":
+                self._send_config()
+        if key == "deafen":
+            self.set_mute(bool(value), "Link")
+
+    # ------------------------------------------------------------ comms keys (0.30.0)
+
+    def _note_comms(self, text: str, source: str) -> None:
+        with self._lock:
+            self.comms_log.insert(0, {"at": time.time(), "text": text, "from": source})
+            del self.comms_log[6:]
+        if self.on_comms:
+            try:
+                self.on_comms()
+            except Exception:  # noqa: BLE001
+                log.exception("comms change")
+
+    def set_mute(self, on: bool, source: str = "Link") -> bool:
+        """Mute comms on or off: what other players say goes silent (every net and their radio
+        clicks). Callouts, the AI, channel names and your own talk keep playing, and push to talk
+        keeps working. Said aloud ("Comms muted" / "Comms unmuted") when it changes."""
+        with self._lock:
+            changed = self.deaf != bool(on)
+            self.deaf = bool(on)
+        self._send({"op": "deafen", "on": self.deaf})
+        if changed:
+            self._mute_sound(self.deaf)
+            self._note_comms("Muted" if self.deaf else "Unmuted", source)
+        return self.deaf
+
+    def toggle_mute(self, source: str = "Link") -> bool:
+        return self.set_mute(not self.deaf, source)
+
+    def step_voices(self, step: int, source: str = "Link") -> float:
+        """Comms - (step -1) and Comms + (+1): the Voices level 10 at a time, 0 to 150. A tick plays,
+        higher the louder; at either end it ticks twice."""
+        with self._lock:
+            was = float(self.p["voices"])
+            # To the next step in that direction: 85 goes up to 90 and down to 80.
+            steps = math.floor(was / VOICES_STEP + 1e-6) + 1 if step > 0 else math.ceil(was / VOICES_STEP - 1e-6) - 1
+            now = round(max(0.0, min(VOICES_MAX, steps * VOICES_STEP)), 2)
+            self.p["voices"] = now
+            self._save()
             self._send_config()
+        self._send({"op": "tone", "kind": "level", "level": now / VOICES_MAX})
+        if now != was:
+            self._note_comms("Comms " + str(round(now * 100)), source)
+        return now
+
+    def set_voices(self, level: float, source: str = "Link") -> float:
+        """The Voices level set to a value (0 to 1.5), from 7hills.space."""
+        with self._lock:
+            was = float(self.p["voices"])
+            now = round(max(0.0, min(VOICES_MAX, float(level))), 2)
+            self.p["voices"] = now
+            self._save()
+            self._send_config()
+        self._send({"op": "tone", "kind": "level", "level": now / VOICES_MAX})
+        if now != was:
+            self._note_comms("Comms " + str(round(now * 100)), source)
+        return now
+
+    def _mute_file(self, on: bool) -> Path:
+        return self.names_dir / (MUTE_SOUNDS[0 if on else 1] + ".wav")
+
+    def _mute_sound(self, on: bool) -> None:
+        path = self._mute_file(on)
+        if path.exists():
+            self._send({"op": "play", "path": str(path), "ui": True})
+        else:
+            self._send({"op": "tone", "kind": "mute" if on else "unmute"})
+            self.fetch_mute_sounds()
+
+    def fetch_mute_sounds(self) -> None:
+        """"Comms muted" and "Comms unmuted" from 7Net, once per start (a new voice there replaces them)."""
+        token = self._token()
+        with self._lock:
+            if self._mute_fetched or not token:
+                return
+            self._mute_fetched = True
+
+        def work() -> None:
+            for ref in MUTE_SOUNDS:
+                try:
+                    data = api.get_voice_name_audio(token, ref)
+                    self.names_dir.mkdir(parents=True, exist_ok=True)
+                    path = self.names_dir / (ref + ".wav")
+                    tmp = path.with_suffix(".part")
+                    tmp.write_bytes(data)
+                    tmp.replace(path)
+                except api.ApiError as e:
+                    if e.status not in (404, 0):
+                        log.info("comms sound %s: %s", ref, e.message)
+                except OSError:
+                    log.exception("comms sound")
+        threading.Thread(target=work, name="comms-sounds", daemon=True).start()
+
+    def comms_payload(self) -> dict:
+        """What 7hills.space shows on the Comms card (/live, /mobile): muted, level, the comms keys,
+        the active channel, each net with who talks now, the devices and the last changes. Only for
+        the member's own page; the names are the ones 7Net already gave this PC."""
+        s = self.status()
+        keys = {k["key"]: k.get("binding") for k in s.get("comms_keys") or []}
+        act = s.get("active") or {}
+        nets = [{"id": n.get("id"), "type": n.get("type"), "label": n.get("label"), "tag": n.get("tag"), "color": n.get("color"),
+                 "sub": n.get("sub"), "people": n.get("people") or 0, "talking": list(n.get("talking") or [])[:6],
+                 "me": bool(n.get("me")), "on": bool(n.get("on")), "binding": n.get("binding"), "state": n.get("state")}
+                for n in s.get("nets") or [] if n.get("type") != "direct" and not n.get("placeholder") and n.get("on")][:30]
+        with self._lock:
+            log_ = [{"at": round(e["at"]), "text": e["text"], "from": e["from"]} for e in self.comms_log]
+        return {
+            "on": bool(s.get("on")) and bool(s.get("running")),
+            "muted": bool(s.get("deaf")), "voices": s.get("voices"),
+            "keys": {"mute": keys.get(COMMS_MUTE), "down": keys.get(COMMS_DOWN), "up": keys.get(COMMS_UP)},
+            "active": {"label": act.get("label") if act.get("on") else None,
+                       "keys": {k["key"].split(":", 1)[1]: k.get("binding") for k in act.get("keys") or []}},
+            "nets": nets,
+            "sending": any(n["me"] for n in nets),
+            "devices": {"input": s.get("input"), "output": s.get("output"),
+                        "mic_error": s.get("mic_error"), "out_error": s.get("out_error")},
+            "log": log_,
+        }
+
+    def comms_status(self) -> dict:
+        """For 7hills.space (/live, /mobile) and the Edge window: muted or not, the level, and lately."""
+        with self._lock:
+            return {"muted": self.deaf, "voices": self.p["voices"], "on": bool(self.p["on"]) and self._sock is not None,
+                    "log": [dict(e) for e in self.comms_log]}
 
     def learn(self, key: str | None) -> None:
         """Wait for the next button for `key` (a bind_key); None stops waiting."""
@@ -655,6 +798,8 @@ class VoiceNets:
                 mapping[act["id"]] = [b for b in (mapping.get(act["id"]), talk) if b]
             actions = {k: self.p["bind"][key] for k, key in (("next", ACTIVE_NEXT), ("prev", ACTIVE_PREV))
                        if self.p["bind"].get(key) and self.p["active_on"]}
+            # Comms keys (0.30.0): reported once per press, as Next and Previous are.
+            actions.update({k: self.p["bind"][key] for k, key in COMMS_ACTIONS.items() if isinstance(self.p["bind"].get(key), dict)})
             # Send rooms: a send binding talks in the inbox of each person it holds. A person
             # in several send bindings answers to each of their buttons.
             for room in self._send_rooms():
@@ -934,6 +1079,7 @@ class VoiceNets:
         self._send_config()
         if self.deaf:
             self._send({"op": "deafen", "on": True})
+        self.fetch_mute_sounds()
         return True
 
     def _stop_engine(self) -> None:
@@ -1051,6 +1197,11 @@ class VoiceNets:
         elif op == "action":
             if msg.get("key") in ("next", "prev"):
                 self.step_active(1 if msg["key"] == "next" else -1)
+            elif msg.get("key") == "mute":
+                self.toggle_mute((self.p["bind"].get(COMMS_MUTE) or {}).get("label") or "key")
+            elif msg.get("key") in ("comms_down", "comms_up"):
+                key = COMMS_DOWN if msg["key"] == "comms_down" else COMMS_UP
+                self.step_voices(-1 if msg["key"] == "comms_down" else 1, (self.p["bind"].get(key) or {}).get("label") or "key")
         elif op == "hold":
             if msg.get("key") == "ai" and self.on_ai_key:
                 try:
@@ -1063,6 +1214,8 @@ class VoiceNets:
     def _label_of(self, key: str) -> str:
         if key in ACTIVE_LABELS:
             return ACTIVE_LABELS[key]
+        if key in COMMS_LABELS:
+            return COMMS_LABELS[key]
         if key == AI_TALK:
             return "the 7Net AI"
         if key == EVENT_ALL:
@@ -1259,6 +1412,9 @@ class VoiceNets:
                            "on": bool(self.p["active_on"]), "say": bool(self.p["say_names"]), "pan": self.p["active_pan"],
                            "keys": [{"key": k, "name": ACTIVE_LABELS[k], "binding": (self.p["bind"].get(k) or {}).get("label")}
                                     for k in (ACTIVE_TALK, ACTIVE_NEXT, ACTIVE_PREV)]},
+                # Comms keys (0.30.0), under Audio › Keys.
+                "comms_keys": [{"key": k, "name": COMMS_LABELS[k], "binding": (self.p["bind"].get(k) or {}).get("label")}
+                               for k in (COMMS_DOWN, COMMS_UP, COMMS_MUTE)],
             }
 
     def _event_all_status(self, states: dict) -> dict | None:
@@ -1324,6 +1480,7 @@ class VoiceNets:
             "active": {"on": bool(s["active"]["on"]), "net": s["active"]["net"], "label": s["active"]["label"]},
             "on": s["on"] and s["running"],
             "deaf": s["deaf"],
+            "voices": s["voices"],          # the comms level, 0 to 1.5 (0.30.0)
             "me": any(n.get("me") for n in nets) or bool(self._deck),
             "can_send": bool(self.direct.get("can_send")),
             "nets": nets,

@@ -193,6 +193,15 @@ class FakeVoice:
     def set_option(self, key, value):
         self.calls.append((key, value))
 
+    def set_mute(self, on, source):
+        self.calls.append(("deafen", on, source))
+
+    def toggle_mute(self, source):
+        self.calls.append(("toggle", source))
+
+    def step_voices(self, step, source):
+        self.calls.append(("comms", step, source))
+
     def release_deck(self):
         self.calls.append(("release",))
 
@@ -221,7 +230,10 @@ def test_voice_keys_talk_mute_all_and_let_go_when_the_plugin_leaves(tmp_path, mo
         assert _post(f, "/v1/voice/deafen", {"on": True}, f.key) == 204
         assert _post(f, "/v1/voice/deafen", {}, f.key) == 400
         assert _post(f, "/v1/voice/deafen", {"on": True}, "wrong") == 401
-        assert voice.calls == [("ptt", "org", True), ("deafen", True)]
+        assert _post(f, "/v1/voice/deafen", {"toggle": True}, f.key) == 204        # 0.30.0: Mute comms key
+        assert _post(f, "/v1/voice/comms", {"step": 1}, f.key) == 204              # Comms +
+        assert _post(f, "/v1/voice/comms", {"step": 3}, f.key) == 400
+        assert voice.calls == [("ptt", "org", True), ("deafen", True, "Stream Deck"), ("toggle", "Stream Deck"), ("comms", 1, "Stream Deck")]
         assert f.snapshot()["voice"]["nets"][0]["id"] == "org"
         r, c = _req(f, "/v1/stream", key=f.key)
         assert r.status == 200

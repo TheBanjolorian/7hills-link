@@ -223,6 +223,7 @@
   .prow .psub { font-size: 11px; color: var(--mute, #888); white-space: nowrap; }
   .prow .link { font-size: 11px; }
   .btn.grey { color: #aaa; border-color: #333; }
+  .btn.outline.red { color: var(--crit); border-color: rgba(226,75,74,.55); }
   .apanel { flex: 0 1 300px; min-width: 260px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
   .apanel select { width: 100%; background: #141414; color: var(--text); border: 1px solid #2A2A2A; border-radius: 6px; padding: 7px 10px; font: 13px Barlow, sans-serif; }
   .mixrow { display: grid; grid-template-columns: 68px minmax(0, 1fr) 34px; gap: 8px; align-items: center; font-size: 13px; }
@@ -230,6 +231,14 @@
   .meter { flex: 1; height: 6px; border-radius: 3px; background: #1F1F1F; overflow: hidden; }
   .meter div { height: 6px; background: var(--ok); width: 0; transition: width .1s linear; }
   .arow { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  /* Comms keys (0.30.0): Comms -, Comms + and Mute comms under Audio */
+  .ckeys { display: flex; flex-direction: column; gap: 6px; }
+  .ckrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; }
+  /* Mute comms on: a red frame round the whole window and a pill in the header */
+  .app.cmuted::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--crit); pointer-events: none; z-index: 60; }
+  .cmpill { font: 600 11px "Barlow Condensed", sans-serif; letter-spacing: .1em; color: var(--crit); border: 1px solid rgba(226,75,74,.55); border-radius: 4px; padding: 3px 8px; background: rgba(226,75,74,.08); cursor: pointer; }
+  .cmpill:hover { background: rgba(226,75,74,.16); }
+  #vDeafen.on { color: var(--crit); border-color: rgba(226,75,74,.55) !important; }
   /* Game tab (0.27.0, mockup "7Hills Link Game tab – mockup"): joysticks, installs, backup (moved from 7Bind), the binding editor. */
   .gcard { border: 1px solid #222; border-radius: 12px; background: #111; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
   .ghead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -277,6 +286,7 @@
       <button type="button" id="tabGame" onclick="showView('game')">Game<span class="tdot hidden" id="gTabDot" style="background:var(--warn)"></span></button>
     </nav>
     <span class="grow"></span>
+    <button type="button" class="cmpill hidden" id="cmPill" onclick="voiceDeafen()" title="Comms are muted: others' voices are silent. Click to unmute">COMMS MUTED</button>
     <!-- Own status (0.28.0, 7Net migration 235): the dot on every view; the same choices as the account menu on 7Net. -->
     <div style="position:relative" id="pWrap">
       <button type="button" class="pbtn" id="pBtn" onclick="togglePresenceMenu()" aria-haspopup="menu" aria-expanded="false" aria-label="Your status" title="Your status"><span class="cdot on" id="cMeDot" aria-hidden="true"></span></button>
@@ -381,7 +391,7 @@
       <span class="display" style="font-size:16px;margin-right:6px">Voice</span>
       <span id="vChips" style="display:contents"></span>
       <span class="grow"></span>
-      <button type="button" class="icon" id="vDeafen" onclick="voiceDeafen()" aria-label="Mute all voice" title="Mute all voice" style="width:36px;height:36px;border:1px solid var(--line2);border-radius:8px;justify-content:center;align-items:center"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg></button>
+      <button type="button" class="icon" id="vDeafen" onclick="voiceDeafen()" aria-label="Mute comms" title="Mute comms: others' voices go silent" style="width:36px;height:36px;border:1px solid var(--line2);border-radius:8px;justify-content:center;align-items:center"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg></button>
       <button type="button" class="btn outline small" onclick="showView('voice')">Open Voice</button>
       <div id="vHint" class="hidden" role="status" style="flex-basis:100%;font-size:12px;color:var(--gold)"></div>
     </section>
@@ -528,7 +538,7 @@
             <button type="button" class="info" aria-label="About nets" onclick="toggleInfoEl('vNetsPop', this)" aria-expanded="false">i</button>
             <span class="grow"></span>
             <span class="mute" style="font-size:12px;display:inline-flex;align-items:center;gap:5px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5DCAA5" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Encrypted</span>
-            <button type="button" class="btn outline small" id="vDeafen2" onclick="voiceDeafen()">Mute all</button>
+            <button type="button" class="btn outline small" id="vDeafen2" onclick="voiceDeafen()">Mute comms</button>
           </div>
           <div class="notice gold hidden" id="vNetsPop" style="margin:0 0 4px;font-size:12px">Push to talk only. 7Net puts you in the nets your party, event, squadrons and rank give you. Nothing is sent unless you hold a talk button; the button keeps working in the game. Click a button chip to change it (Esc cancels). Org, Squadron Leads and squadrons can be switched off here; party and event nets end when you leave.</div>
           <div class="notice hidden" id="vNote" style="margin:0"></div>
@@ -567,6 +577,11 @@
             <div class="label">Mix</div>
             <div class="mixrow"><label for="vVoices">Voices</label><input type="range" id="vVoices" min="0" max="150" step="1" oninput="$('vVoicesPct').textContent = this.value" onchange="call('voice_option', 'voices', this.value / 100)"><span class="mono" id="vVoicesPct" style="text-align:right"></span></div>
             <div class="mixrow"><label for="coVol">Callouts</label><input type="range" id="coVol" min="0" max="100" step="1" oninput="$('coPct').textContent = this.value" onchange="call('set_callouts', null, this.value / 100)"><span class="mono" id="coPct" style="text-align:right"></span></div>
+          </div>
+          <div class="ckeys" style="border-top:1px solid var(--line);padding-top:12px">
+            <div class="label">Keys</div>
+            <div id="vCommsKeys" class="ckeys"></div>
+            <div class="mute" style="font-size:11.5px" id="vCommsNote">Comms - and + move Voices 10 at a time. Mute comms silences what others say; callouts, the AI and your own talk keep working.</div>
           </div>
           <div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:12px">
             <label class="label" for="vMic">Microphone</label>
@@ -1548,6 +1563,10 @@
     if ($('vHint').dataset.sig !== hintHtml) { $('vHint').innerHTML = hintHtml; $('vHint').dataset.sig = hintHtml }
     show('vHint', !!hint); $('vHint').classList.toggle('err', !v.learning && !!v.learn_error)
     $('vDeafen').classList.toggle('on', !!v.deaf); $('vDeafen').setAttribute('aria-pressed', v.deaf ? 'true' : 'false')
+    $('vDeafen').setAttribute('title', v.deaf ? 'Unmute comms' : 'Mute comms: others\u2019 voices go silent')
+    // Mute comms (0.30.0): a red frame round the whole window and a pill in the header, on every view.
+    document.querySelector('.app').classList.toggle('cmuted', !!v.deaf)
+    show('cmPill', !!v.deaf)
     // Everything below is the Voice tab: painted while it is showing (0.23.0). showView() paints it with force.
     if (VIEW !== 'voice' && !force) return
     // Voice tab: the active channel. One talk button for whichever net is active, and two to step.
@@ -1567,7 +1586,21 @@
       '<button class="switch' + (act.on !== false ? ' on' : '') + '" data-act="acton" aria-label="Active channel: ' + (act.on !== false ? 'on' : 'off') + '" title="Active channel on or off"><span></span></button>'
     if ($('vActive').dataset.sig !== actHtml) { $('vActive').innerHTML = actHtml; $('vActive').dataset.sig = actHtml }
     show('vActive', !!actHtml)
-    $('vDeafen2').textContent = v.deaf ? 'Unmute all' : 'Mute all'
+    $('vDeafen2').textContent = v.deaf ? 'Unmute comms' : 'Mute comms'
+    $('vDeafen2').classList.toggle('red', !!v.deaf)
+    // Audio › Keys (0.30.0): Comms -, Comms + and Mute comms. Read by the voice engine, so set with voice on.
+    const canSet = !!v.running
+    const ckHtml = (v.comms_keys || []).map(k => {
+      const name = esc(k.name.replace('Comms -', 'Comms \u2212'))
+      const learning = v.learning === k.key
+      return '<div class="ckrow"><span>' + name + '</span><span class="keycell"><button type="button" class="key' + (learning ? ' learn' : k.binding ? '' : ' unset') +
+        '" data-act="learn" data-key="' + esc(k.key) + '" aria-label="' + name + ' button: ' + esc(k.binding || 'not set') + '. Change"' + (canSet || learning ? '' : ' disabled title="Turn voice on to set it"') + '>' +
+        (learning ? 'Press\u2026' : esc(k.binding || 'Set')) + '</button>' +
+        (k.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(k.key) + '" aria-label="Remove ' + name + ' button" title="Remove button">\u2715</button>' : '') + '</span></div>'
+    }).join('')
+    if ($('vCommsKeys').dataset.sig !== ckHtml) { $('vCommsKeys').innerHTML = ckHtml; $('vCommsKeys').dataset.sig = ckHtml }
+    $('vCommsNote').textContent = canSet ? 'Comms \u2212 and + move Voices 10 at a time. Mute comms silences what others say; callouts, the AI and your own talk keep working.'
+      : 'Turn voice on to set these keys.'
     // Voice tab: Audio
     setSwitch('vOn', v.on); setSwitch('vNoise', v.noise); setSwitch('vClick', v.click)
     if (document.activeElement !== $('vVoices')) { $('vVoices').value = Math.round((v.voices ?? 0.85) * 100); $('vVoicesPct').textContent = $('vVoices').value }
@@ -1725,6 +1758,11 @@
     else if (el.dataset.act === 'actpan') call('voice_active_options', null, el.dataset.pan)
   })
   $('vActive').addEventListener('change', e => { if (e.target.dataset.act === 'say') call('voice_say', e.target.checked) })
+  $('vCommsKeys').addEventListener('click', e => {
+    const el = e.target.closest('[data-act]'); if (!el || el.disabled) return
+    if (el.dataset.act === 'learn') call('voice_learn', S && S.voice && S.voice.learning === el.dataset.key ? null : el.dataset.key)
+    else if (el.dataset.act === 'unbind') unbind(el.dataset.key)
+  })
   $('vList').addEventListener('change', e => {
     const el = e.target; const row = el.closest('[data-net]')
     if (el.dataset.act === 'pin' && row) { setPin(row.dataset.net, el.value); return }
