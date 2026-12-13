@@ -5,8 +5,9 @@ Two small loops, both only while this PC is linked and voice runs:
   report   tells 7Net how comms stand on this PC (voicenet.comms_payload): muted or not, the
            level, the comms keys, the active channel, the nets with who talks now, the devices
            and the last few changes. Sent when something changed (at most twice a second) and
-           every 30 seconds otherwise; once more with "on": false when voice stops. 7Net keeps it
-           in memory only and shows it to the member alone, on the Comms card.
+           every 30 seconds otherwise; once more with "on": false when voice stops. Who talks
+           counts as a change only while the member has the Comms card open (7Net answers
+           "watching"). 7Net keeps it in memory only and shows it to the member alone.
   commands asks 7Net what the member pressed on those pages (POST /api/voice/comms/me there).
            7Net holds the request up to 25 seconds and answers the moment a press comes, so a
            press on the phone reaches this PC at once. Only these are done: mute, unmute,
@@ -35,6 +36,13 @@ RETRY_S = 5.0
 SOURCE = {"live": "7hills.space/live", "mobile": "phone", "edge": "7hills.space/edge"}
 
 
+def _quiet(body: dict) -> dict:
+    """The report without who talks and who sends: what counts as a change while nobody watches."""
+    if not body.get("nets"):
+        return body
+    return {**body, "sending": False, "nets": [{**n, "talking": [], "me": False} for n in body["nets"]]}
+
+
 class CommsRelay:
     def __init__(self, token, voice) -> None:
         self._token = token
@@ -42,6 +50,7 @@ class CommsRelay:
         self._stop = threading.Event()
         self._nudge = threading.Event()
         self._seen: list[str] = []
+        self.watching = False              # 7Net: the member's Comms card is open
         self.error: str | None = None
 
     def start(self) -> None:
@@ -80,14 +89,15 @@ class CommsRelay:
             except Exception:  # noqa: BLE001 - a report must never take voice down
                 log.exception("comms report")
                 continue
-            text = json.dumps(body, sort_keys=True)
+            text = json.dumps(body if self.watching else _quiet(body), sort_keys=True)
             now = time.time()
             if text == last_json and now - last_at < REPORT_EVERY_S:
                 continue
             if now - last_at < MIN_GAP_S:
                 continue
             try:
-                api.post_voice_comms(token, body)
+                answer = api.post_voice_comms(token, body)
+                self.watching = bool(answer.get("watching"))
                 last_json, last_at, was_on, self.error = text, now, on, None
             except api.ApiError as e:
                 self.error = e.message
