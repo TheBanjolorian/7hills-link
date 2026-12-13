@@ -444,20 +444,7 @@
           <div class="mute" id="deckPlugSub" style="margin-top:4px"></div></div>
       </div>
 
-      <div class="tile" id="tMusic">
-        <div class="thead"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span class="ttl">Music</span><button class="icon" id="sndRepeat" onclick="call('set_sound', null, null, !(S && S.sound && S.sound.repeat))" aria-label="Repeat" title="Repeat"><svg viewBox="0 0 24 24"><path d="M4 12V9a3 3 0 0 1 3-3h13l-3-3M20 12v3a3 3 0 0 1-3 3H4l3 3"/></svg></button></div>
-        <div class="tval">Peacekeepers</div>
-        <div class="row" style="gap:6px;margin-top:auto">
-          <button class="icon" id="sndPlay" onclick="togglePlay()" aria-label="Play"></button>
-          <button class="icon" onclick="stopMusic()" aria-label="Stop"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></button>
-          <span class="mono" style="white-space:nowrap" id="sndTime">0:00</span>
-          <span class="grow"></span>
-          <button class="icon" id="sndMute" onclick="toggleMute()" aria-label="Mute"></button>
-        </div>
-      </div>
-
     </section>
-    <audio id="music" src="music.mp3" preload="auto"></audio>
 
     <div class="links" style="padding-top:2px">
       <span class="label">7Hills</span>
@@ -580,7 +567,6 @@
             <div class="label">Mix</div>
             <div class="mixrow"><label for="vVoices">Voices</label><input type="range" id="vVoices" min="0" max="150" step="1" oninput="$('vVoicesPct').textContent = this.value" onchange="call('voice_option', 'voices', this.value / 100)"><span class="mono" id="vVoicesPct" style="text-align:right"></span></div>
             <div class="mixrow"><label for="coVol">Callouts</label><input type="range" id="coVol" min="0" max="100" step="1" oninput="$('coPct').textContent = this.value" onchange="call('set_callouts', null, this.value / 100)"><span class="mono" id="coPct" style="text-align:right"></span></div>
-            <div class="mixrow"><label for="sndVol">Music</label><input type="range" id="sndVol" min="0" max="100" step="1" oninput="setVolume(this.value)" onchange="saveVolume(this.value)"><span class="mono" id="sndPct" style="text-align:right"></span></div>
           </div>
           <div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:12px">
             <label class="label" for="vMic">Microphone</label>
@@ -774,9 +760,8 @@
 
     <div class="sec" id="secGeneral">
       <div class="label" style="margin-bottom:6px">General</div>
-      <div class="srow"><div class="grow"><div id="startLabel">Start with Windows</div><div class="dim" style="font-size:12px" id="startHint">Opens minimized in the tray, no music</div></div><button class="switch" id="prefStart" onclick="togglePref('start_with_windows')" aria-label="Start with Windows"><span></span></button></div>
+      <div class="srow"><div class="grow"><div id="startLabel">Start with Windows</div><div class="dim" style="font-size:12px" id="startHint">Opens minimized in the tray</div></div><button class="switch" id="prefStart" onclick="togglePref('start_with_windows')" aria-label="Start with Windows"><span></span></button></div>
       <div class="srow"><div class="grow"><div>Minimize to tray</div><div class="dim" style="font-size:12px">Keeps running when the window is minimized or closed. Quit from the gold 7 in the tray.</div></div><button class="switch" id="prefTray" onclick="togglePref('tray')" aria-label="Minimize to tray"><span></span></button></div>
-      <div class="srow"><div class="grow"><div>Play music on start</div><div class="dim" style="font-size:12px">Play and mute are on Home; the volume is on the Voice tab, under Audio</div></div><button class="switch" id="prefMusic" onclick="togglePref('play_on_start')" aria-label="Play music on start"><span></span></button></div>
     </div>
 
     <div class="sec" id="secGame">
@@ -888,46 +873,6 @@
   }
   document.addEventListener('click', e => { if (!e.target.closest('.tile')) closeInfo() })
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeInfo() })
-
-  // ------------------------------------------------------------ music
-  const music = $('music')
-  let musicStarted = false
-  const fmt = t => isFinite(t) ? Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') : '0:00'
-  // Swap a button's icon only when it changes. Rewriting it on every timeupdate (4 times a second
-  // while music plays) replaced the element under the mouse between press and release, so the
-  // click never fired: Pause and Mute did nothing while the music was playing.
-  function setIcon(el, name) { if (el.dataset.icon !== name) { el.innerHTML = ICON[name]; el.dataset.icon = name } }
-  function paintMusic() {
-    const snd = (S && S.sound) || {}
-    const silent = snd.muted || !snd.volume
-    setIcon($('sndPlay'), music.paused ? 'play' : 'pause')
-    $('sndPlay').setAttribute('aria-label', music.paused ? 'Play' : 'Pause')
-    setIcon($('sndMute'), silent ? 'mute' : 'vol')
-    $('sndMute').classList.toggle('on', !!snd.muted)
-    $('sndMute').setAttribute('aria-label', snd.muted ? 'Unmute' : 'Mute')
-    $('sndVol').style.opacity = snd.muted ? .4 : 1
-    $('sndTime').textContent = fmt(music.currentTime)
-    music.loop = !!snd.repeat
-    $('sndRepeat').classList.toggle('on', !!snd.repeat)
-    $('sndRepeat').setAttribute('aria-pressed', snd.repeat ? 'true' : 'false')
-  }
-  ;['play', 'pause', 'ended', 'timeupdate', 'loadedmetadata'].forEach(e => music.addEventListener(e, paintMusic))
-  function setVolume(v) { music.volume = v / 100; $('sndPct').textContent = Math.round(v) }
-  function saveVolume(v) { call('set_sound', null, v / 100) }
-  // Stop is remembered: no music on the next start until Play is pressed again.
-  function togglePlay() {
-    if (music.paused) { music.play().catch(() => {}); if (S && S.sound && S.sound.stopped) call('set_sound', null, null, null, false) }
-    else music.pause()
-  }
-  function stopMusic() { music.pause(); music.currentTime = 0; paintMusic(); call('set_sound', null, null, null, true) }
-  // Mute stops the music right away (not only silences it) and is remembered across restarts.
-  function toggleMute() {
-    const muting = !(S && S.sound && S.sound.muted)
-    music.muted = muting
-    if (muting) music.pause()
-    paintMusic()
-    call('set_sound', muting, null)
-  }
 
   // ------------------------------------------------------------ settings view
   function toggleSettings(section) {
@@ -1788,19 +1733,8 @@
   })
 
   function render(s) {
-    const first = S === null
     S = s
-    const snd = s.sound || {}
-    music.muted = !!snd.muted
-    if (snd.muted && !music.paused) music.pause()   // also when muted from the tray menu
-    if (document.activeElement !== $('sndVol')) { $('sndVol').value = Math.round((snd.volume ?? 0.1) * 100); setVolume($('sndVol').value) }
-    if (first && !musicStarted) {
-      musicStarted = true
-      // Muted or at 0 counts as off: nothing starts until they press Play.
-      if (s.prefs && s.prefs.play_on_start && !snd.muted && !snd.stopped && snd.volume > 0 && !s.autostarted) music.play().catch(() => {})
-    }
-    paintMusic()
-    // Hidden in the tray or minimized: only the music follows (mute from the tray menu).
+    // Hidden in the tray or minimized: nothing is painted.
     if (uiQuiet()) return
 
     const u = s.update || {}
@@ -1918,11 +1852,11 @@
     paintGameDot(s)
     if (VIEW === 'game') paintGame(s)
     const pr = s.prefs || {}
-    setSwitch('prefStart', pr.start_with_windows); setSwitch('prefTray', pr.tray); setSwitch('prefMusic', pr.play_on_start); setSwitch('prefPos', pr.exact_position)
+    setSwitch('prefStart', pr.start_with_windows); setSwitch('prefTray', pr.tray); setSwitch('prefPos', pr.exact_position)
     $('prefStart').disabled = !s.can_autostart
     const linux = String(s.platform || '').startsWith('linux')
     $('startLabel').textContent = linux ? 'Start when you log in' : 'Start with Windows'
-    $('startHint').textContent = s.can_autostart ? (linux ? 'Adds 7hills-link.desktop to ~/.config/autostart; starts hidden in the tray, no music' : 'Opens minimized in the tray, no music') : 'Only in the packaged 7HillsLink.exe'
+    $('startHint').textContent = s.can_autostart ? (linux ? 'Adds 7hills-link.desktop to ~/.config/autostart; starts hidden in the tray' : 'Opens minimized in the tray') : 'Only in the packaged 7HillsLink.exe'
     setSwitch('prefAuto', u.auto)
     const ago = s.update_checked_ago
     const upInfo = { up_to_date: ' · up to date', source: ' · source build' }[u.state] || upText

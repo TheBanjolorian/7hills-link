@@ -43,7 +43,7 @@ class Tray:
                 pystray.MenuItem("Open my dashboard", lambda *_: on_dashboard()),
             ]
             if on_mute and is_muted:
-                items.append(pystray.MenuItem("Mute music", lambda *_: on_mute(), checked=lambda _item: is_muted()))
+                items.append(pystray.MenuItem("Mute comms", lambda *_: on_mute(), checked=lambda _item: is_muted()))
             # More ticked items: (label, toggle, is it ticked), e.g. the voice callouts.
             for label, toggle, ticked in extra or []:
                 items.append(pystray.MenuItem(label, (lambda t: lambda *_: t())(toggle), checked=(lambda c: lambda _item: bool(c()))(ticked)))
