@@ -36,7 +36,12 @@ A shape that looks like a digit is not believed for that alone:
     as the same three numbers; with something bright right behind the text they do not,
     and Windows' reading stands as before;
   - the planet's line has no twin, but the camera's line says the same spot in metres: a
-    zone line counts as the planet's only when the "CamPos" line agrees with it;
+    zone line counts as the planet's when the "CamPos" line agrees with it. Some screens
+    have no "CamPos" line (LIVE 4.10, on foot at an outpost on Terminus, 13 Dec 2026):
+    there a zone line counts as the planet's when its distance from the body's middle is
+    what the "Radius:" line adds up to (radius + elevation + altitude) within
+    RADIUS_SLACK_M. On real screens the two agree to a few centimetres; a misread digit
+    of any weight breaks it;
   - a number must have the game's own shape (metres with two decimals, kilometres with
     four, the other lines with six) and every character of it must match its shape
     (MIN_SCORE);
@@ -77,7 +82,11 @@ OFF_SURE = 0.80          # ... and the one on the whole line at least this well
 UNSURE = 0.45            # below this a shape is no character of a number at all ("?")
 MIN_SCORE = 0.50
 CAM_SLACK_M = 100.0      # how far the camera's line may lie from the planet's zone line (position.py uses the same)
-SURE = 14                # the characters at a line's end that decide how the line stands (a number's worth)
+# Without a camera's line: how far the planet's zone line may lie from the distance the
+# "Radius:" line adds up to. Measured on real screens: 0.005 to 0.02 m, standing and flying
+# at 4.9 km; the zone line's own rounding (0.1 m a number) is 0.2 m at most.
+RADIUS_SLACK_M = 5.0
+SURE = 14               # the characters at a line's end that decide how the line stands (a number's worth)
 ZONE_CHARS = 70          # how much of a zone line is read from its end: "Zone: Root Pos: " and three numbers of up to 17 characters
 LONG_CHARS = 90          # ... and of the "Radius:" and "CamPos" lines
 
@@ -238,7 +247,8 @@ def read_numbers(g: bytes | None, w: int, h: int, edge: int = EDGE) -> dict | No
     {"system": the three numbers of the SolarSystem line as text ("6468834.6490km ..."),
                which the Root line under it repeats,
      "planet": the three of the planet's or moon's zone line, or None: the zone line
-               above that the camera's line confirms,
+               above that the camera's line confirms, or with no camera's line on the
+               screen the one whose distance from the middle the "Radius:" line confirms,
      "cam":    the three of the "CamPos Planet Zone:" line (metres, no unit), or None,
      "radius": the three of the "Radius:" line, or None}
     """
@@ -304,5 +314,21 @@ def read_numbers(g: bytes | None, w: int, h: int, edge: int = EDGE) -> dict | No
         for _, _, _, m, _ in lines[:used[0]]:
             triple = m.group(1).replace("?", " ") if m else None
             if triple and max(abs(a - b) for a, b in zip(metres(triple), spot)) <= CAM_SLACK_M:
+                planet = triple
+    elif radius:
+        # No camera's line on this screen (0.30.1): the zone line whose distance from the
+        # middle is what the "Radius:" line adds up to. Only a line in the body's own frame
+        # lies that far out; an object container's or a ship's are a few hundred metres.
+        try:
+            out = sum(float(x) for x in radius)
+        except ValueError:
+            out = 0.0
+        for _, _, _, m, _ in lines[:used[0]]:
+            triple = m.group(1).replace("?", " ") if m else None
+            try:
+                dist = sum(v * v for v in metres(triple)) ** 0.5 if triple else None
+            except ValueError:
+                dist = None
+            if dist and out > 1000 and abs(dist - out) <= RADIUS_SLACK_M:
                 planet = triple
     return {"system": system, "planet": planet, "cam": cam if planet else None, "radius": radius}

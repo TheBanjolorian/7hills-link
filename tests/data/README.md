@@ -48,6 +48,11 @@ left is zone names and a position in Nyx on a test server.
 | `clouds` | cloud and sky | the same with cloud behind the text |
 | `nebula` | cyan nebula, open space | no planet near: the zone above the system line is not taken for one |
 | `white_mesh` | a white mesh right behind the numbers | must give nothing: the first minus sign is washed out on two lines alike |
+| `outpost_night` | rock at night, on foot at Canard View on Terminus (LIVE 4.10, 13 December 2026) | no `CamPos` line on the screen: the planet's line is confirmed by the `Radius:` line instead (0.30.1) |
+
+`outpost_night` is from a LIVE screen, not PTU: what is left in it is the three zone lines
+and the `Radius:` line, a position at a public outpost. The lines above and between them
+(camera direction, session, shard, server, times, the location line) are blacked out.
 
 To add one: a lossless screenshot (PNG, not the game's JPEG), cropped and blacked out the
 same way, and looked at before committing it.
