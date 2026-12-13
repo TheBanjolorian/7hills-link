@@ -1063,3 +1063,29 @@ def test_engine_ui_tones_rise_with_the_level():
     assert mute and unmute and mute != unmute
     mid, top = voiceengine._ui_tone(np, "level", 0.5), voiceengine._ui_tone(np, "level", 1.0)
     assert len(top) > len(mid)                                   # twice at the end
+
+
+def test_muted_sends_nothing_and_radio_sounds_are_two_switches(tmp_path, monkeypatch):
+    from sevenhills_link import voiceengine
+    # 0.30.2: Mute comms is silence both ways: no mic, not even in the release delay
+    assert voiceengine._sends(True, False, True, 0.0, 0.15) is True
+    assert voiceengine._sends(True, False, False, 0.1, 0.15) is True        # release delay
+    assert voiceengine._sends(True, True, True, 0.0, 0.15) is False         # muted: nothing goes out
+    assert voiceengine._sends(True, True, False, 0.1, 0.15) is False
+    assert voiceengine._sends(False, False, True, 0.0, 0.15) is False
+    v, sent, _ = make(tmp_path, monkeypatch)
+    v._on_engine({"op": "muted_talk"})
+    assert v.status()["muted_press_ago"] is not None and v.status()["muted_press_ago"] < 2
+    assert v.status()["rx_click"] is True
+    v.set_option("rx_click", False)
+    assert sent.ops("config")[-1]["rx_click"] is False and sent.ops("config")[-1]["click"] is True
+    assert voicenet.VoiceNets(token=lambda: None, folder=tmp_path).p["rx_click"] is False
+
+
+def test_0_30_2_radio_sounds_off_turns_both_off(tmp_path):
+    import json
+    (tmp_path / "voice.json").write_text(json.dumps({"click": False}), encoding="utf-8")     # from 0.30.1
+    v = voicenet.VoiceNets(token=lambda: None, folder=tmp_path)
+    assert v.p["click"] is False and v.p["rx_click"] is False
+    (tmp_path / "voice.json").write_text(json.dumps({"click": True}), encoding="utf-8")
+    assert voicenet.VoiceNets(token=lambda: None, folder=tmp_path).p["rx_click"] is True
