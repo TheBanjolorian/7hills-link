@@ -54,7 +54,8 @@ class Mixer:
         self.pans: dict[str, str] = {}      # net id -> "left" | "right" (both ears when missing)
         self.master = 0.85                  # the Voices slider applies to the nets only
         # Mute comms (0.30.0): what other players say goes silent: every net ("net:<id>") and their
-        # radio clicks ("rx:<id>"). Callouts, the AI, channel names and your own sounds still play.
+        # radio clicks ("rx:<id>"). Callouts, the AI and channel names still play. (From 0.30.2 the
+        # engine also sends nothing while muted.)
         self.deaf = False
 
     def push(self, sid: str, group: str, pcm: bytes, replace: bool = False, keep: bool = False) -> None:
@@ -153,6 +154,12 @@ def _talk_sound(np, on: bool) -> bytes:
     return (wave_ / max(1e-9, float(np.abs(wave_).max())) * 32767 * CLICK_GAIN).astype(np.int16).tobytes()
 
 
+def _sends(ready: bool, muted: bool, held: bool, since_held: float, release_s: float) -> bool:
+    """Is the mic sent in a net now? While its talk button is held, and for the release delay after;
+    never while comms are muted (0.30.2), not even in the release delay of a press before muting."""
+    return ready and not muted and (held or since_held < release_s)
+
+
 def _ui_tone(np, kind: str, level: float = 0.0) -> bytes:
     """The comms keys' own sounds (0.30.0). "mute": two blips falling (1.2 kHz, then 750 Hz);
     "unmute": the same rising. They stand in until 7Net's spoken "Comms muted" is here.
@@ -223,7 +230,8 @@ class Engine:
         self.inputs = None
         self.deck_down: set[str] = set()
         self.release_s = 0.15
-        self.click = True
+        self.click = True                   # your own blips when you start and stop sending
+        self.rx_click = True                # the click when someone else does (0.30.2)
         self.noise = True
         self.hear_self = False
         self.input_name: str | None = None
@@ -234,6 +242,7 @@ class Engine:
         self.out_error: str | None = None
         self.learning = None
         self._held_at: dict[str, float] = {}
+        self._muted_press: set[str] = set()    # talk buttons held while muted, told once per press (0.30.2)
         self._mic_q: asyncio.Queue | None = None
         self._in_stream = None
         self._out_stream = None
@@ -489,7 +498,7 @@ class Engine:
                 n.talking[participant.identity] = participant.name or participant.identity
             else:
                 n.talking.pop(participant.identity, None)
-            if was != on and self.click:
+            if was != on and self.rx_click:
                 self.mixer.push("rxclick", "rx:" + n.id, _click(np, on), replace=True)
             self._dirty = True
 
@@ -626,13 +635,22 @@ class Engine:
                     if down != (key in self._hold_down):
                         (self._hold_down.add if down else self._hold_down.discard)(key)
                         self.send({"op": "hold", "key": key, "down": down})
+            muted = self.mixer.deaf
             for nid, n in self.nets.items():
                 held = nid in self.deck_down or nid in keys_held
+                # Mute comms is silence both ways (0.30.2): a talk button sends nothing while muted.
+                # Link is told once per press, so the window can show why.
+                if held and muted:
+                    if nid not in self._muted_press:
+                        self._muted_press.add(nid)
+                        self.send({"op": "muted_talk"})
+                    held = False
+                elif not held:
+                    self._muted_press.discard(nid)
                 if held:
                     self._held_at[nid] = now
-                # Mute comms only silences others (0.30.0): you can still talk.
-                on = n.can_talk and n.track is not None and n.state == "connected" and (
-                    held or now - self._held_at.get(nid, -99.0) < self.release_s)
+                on = _sends(n.can_talk and n.track is not None and n.state == "connected", muted, held,
+                            now - self._held_at.get(nid, -99.0), self.release_s)
                 if on != n.talk_on:
                     n.talk_on = on
                     try:
@@ -654,6 +672,7 @@ class Engine:
         try:
             if op == "config":
                 self.click = bool(msg.get("click", True))
+                self.rx_click = bool(msg.get("rx_click", self.click))
                 self.release_s = max(0.0, min(1.0, float(msg.get("release_ms", 150)) / 1000))
                 self.mixer.master = max(0.0, min(1.5, float(msg.get("voices", 0.85))))
                 self.hear_self = bool(msg.get("hear_self", False))

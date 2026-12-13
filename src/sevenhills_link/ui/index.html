@@ -238,6 +238,9 @@
   .app.cmuted::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--crit); pointer-events: none; z-index: 60; }
   .cmpill { font: 600 11px "Barlow Condensed", sans-serif; letter-spacing: .1em; color: var(--crit); border: 1px solid rgba(226,75,74,.55); border-radius: 4px; padding: 3px 8px; background: rgba(226,75,74,.08); cursor: pointer; }
   .cmpill:hover { background: rgba(226,75,74,.16); }
+  /* A talk button pressed while muted (0.30.2): nothing was sent, the pill blinks to say why */
+  .cmpill.blink { animation: cmblink .25s steps(2, start) 6; }
+  @keyframes cmblink { to { background: var(--crit); color: #fff; } }
   #vDeafen.on { color: var(--crit); border-color: rgba(226,75,74,.55) !important; }
   /* Game tab (0.27.0, mockup "7Hills Link Game tab – mockup"): joysticks, installs, backup (moved from 7Bind), the binding editor. */
   .gcard { border: 1px solid #222; border-radius: 12px; background: #111; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
@@ -286,7 +289,7 @@
       <button type="button" id="tabGame" onclick="showView('game')">Game<span class="tdot hidden" id="gTabDot" style="background:var(--warn)"></span></button>
     </nav>
     <span class="grow"></span>
-    <button type="button" class="cmpill hidden" id="cmPill" onclick="voiceDeafen()" title="Comms are muted: others' voices are silent. Click to unmute">COMMS MUTED</button>
+    <button type="button" class="cmpill hidden" id="cmPill" onclick="voiceDeafen()" title="Comms are muted: nothing is sent and nothing others say is heard. Click to unmute">COMMS MUTED</button>
     <!-- Own status (0.28.0, 7Net migration 235): the dot on every view; the same choices as the account menu on 7Net. -->
     <div style="position:relative" id="pWrap">
       <button type="button" class="pbtn" id="pBtn" onclick="togglePresenceMenu()" aria-haspopup="menu" aria-expanded="false" aria-label="Your status" title="Your status"><span class="cdot on" id="cMeDot" aria-hidden="true"></span></button>
@@ -391,7 +394,7 @@
       <span class="display" style="font-size:16px;margin-right:6px">Voice</span>
       <span id="vChips" style="display:contents"></span>
       <span class="grow"></span>
-      <button type="button" class="icon" id="vDeafen" onclick="voiceDeafen()" aria-label="Mute comms" title="Mute comms: others' voices go silent" style="width:36px;height:36px;border:1px solid var(--line2);border-radius:8px;justify-content:center;align-items:center"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg></button>
+      <button type="button" class="icon" id="vDeafen" onclick="voiceDeafen()" aria-label="Mute comms" title="Mute comms: nothing sent, nothing heard" style="width:36px;height:36px;border:1px solid var(--line2);border-radius:8px;justify-content:center;align-items:center"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg></button>
       <button type="button" class="btn outline small" onclick="showView('voice')">Open Voice</button>
       <div id="vHint" class="hidden" role="status" style="flex-basis:100%;font-size:12px;color:var(--gold)"></div>
     </section>
@@ -581,7 +584,7 @@
           <div class="ckeys" style="border-top:1px solid var(--line);padding-top:12px">
             <div class="label">Keys</div>
             <div id="vCommsKeys" class="ckeys"></div>
-            <div class="mute" style="font-size:11.5px" id="vCommsNote">Comms - and + move Voices 10 at a time. Mute comms silences what others say; callouts, the AI and your own talk keep working.</div>
+            <div class="mute" style="font-size:11.5px" id="vCommsNote">Comms - and + move Voices 10 at a time. Mute comms is silence both ways: nothing is sent, nothing others say is heard. Callouts and the AI keep working.</div>
           </div>
           <div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:12px">
             <label class="label" for="vMic">Microphone</label>
@@ -596,7 +599,8 @@
           </div>
           <div style="display:flex;flex-direction:column">
             <div class="arow"><span class="grow">Noise suppression</span><button class="switch" id="vNoise" onclick="call('voice_option', 'noise', !(S && S.voice && S.voice.noise))" aria-label="Noise suppression"><span></span></button></div>
-            <div class="arow"><span class="grow">Radio sounds <span class="mute" style="font-size:11px">blips when you send and stop, click when others do</span></span><button class="switch" id="vClick" onclick="call('voice_option', 'click', !(S && S.voice && S.voice.click))" aria-label="Radio click"><span></span></button></div>
+            <div class="arow"><span class="grow">My blips <span class="mute" style="font-size:11px">when you start and stop sending</span></span><button class="switch" id="vClick" onclick="call('voice_option', 'click', !(S && S.voice && S.voice.click))" aria-label="My blips"><span></span></button></div>
+            <div class="arow"><span class="grow">Others' clicks <span class="mute" style="font-size:11px">when someone else starts and stops</span></span><button class="switch" id="vRxClick" onclick="call('voice_option', 'rx_click', !(S && S.voice && S.voice.rx_click))" aria-label="Others' clicks"><span></span></button></div>
             <div class="arow" style="align-items:flex-start"><span class="grow">Joysticks <span class="mute" style="font-size:11px;display:block" id="vJoys">—</span></span></div>
             <div class="arow"><label class="grow" for="vRelease">Release delay</label><input type="range" id="vRelease" min="0" max="500" step="10" style="width:90px" oninput="$('vReleasePct').textContent = this.value + ' ms'" onchange="call('voice_option', 'release_ms', this.value)"><span class="mono" id="vReleasePct" style="min-width:46px;text-align:right"></span></div>
           </div>
@@ -1565,10 +1569,14 @@
     if ($('vHint').dataset.sig !== hintHtml) { $('vHint').innerHTML = hintHtml; $('vHint').dataset.sig = hintHtml }
     show('vHint', !!hint); $('vHint').classList.toggle('err', !v.learning && !!v.learn_error)
     $('vDeafen').classList.toggle('on', !!v.deaf); $('vDeafen').setAttribute('aria-pressed', v.deaf ? 'true' : 'false')
-    $('vDeafen').setAttribute('title', v.deaf ? 'Unmute comms' : 'Mute comms: others\u2019 voices go silent')
+    $('vDeafen').setAttribute('title', v.deaf ? 'Unmute comms' : 'Mute comms: nothing sent, nothing heard')
     // Mute comms (0.30.0): a red frame round the whole window and a pill in the header, on every view.
     document.querySelector('.app').classList.toggle('cmuted', !!v.deaf)
     show('cmPill', !!v.deaf)
+    if (v.deaf && v.muted_press_ago != null && v.muted_press_ago < 1.2 && $('cmPill').dataset.blinked !== String(Math.floor(Date.now() / 1000 - v.muted_press_ago))) {
+      $('cmPill').dataset.blinked = String(Math.floor(Date.now() / 1000 - v.muted_press_ago))
+      $('cmPill').classList.remove('blink'); void $('cmPill').offsetWidth; $('cmPill').classList.add('blink')
+    }
     // Everything below is the Voice tab: painted while it is showing (0.23.0). showView() paints it with force.
     if (VIEW !== 'voice' && !force) return
     // Voice tab: the active channel. One talk button for whichever net is active, and two to step.
@@ -1601,10 +1609,10 @@
         (k.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(k.key) + '" aria-label="Remove ' + name + ' button" title="Remove button">\u2715</button>' : '') + '</span></div>'
     }).join('')
     if ($('vCommsKeys').dataset.sig !== ckHtml) { $('vCommsKeys').innerHTML = ckHtml; $('vCommsKeys').dataset.sig = ckHtml }
-    $('vCommsNote').textContent = canSet ? 'Comms \u2212 and + move Voices 10 at a time. Mute comms silences what others say; callouts, the AI and your own talk keep working.'
+    $('vCommsNote').textContent = canSet ? 'Comms \u2212 and + move Voices 10 at a time. Mute comms is silence both ways: nothing is sent, nothing others say is heard. Callouts and the AI keep working.'
       : 'Turn voice on to set these keys.'
     // Voice tab: Audio
-    setSwitch('vOn', v.on); setSwitch('vNoise', v.noise); setSwitch('vClick', v.click)
+    setSwitch('vOn', v.on); setSwitch('vNoise', v.noise); setSwitch('vClick', v.click); setSwitch('vRxClick', v.rx_click !== false)
     if (document.activeElement !== $('vVoices')) { $('vVoices').value = Math.round((v.voices ?? 0.85) * 100); $('vVoicesPct').textContent = $('vVoices').value }
     if (document.activeElement !== $('vRelease')) { $('vRelease').value = v.release_ms ?? 150; $('vReleasePct').textContent = (v.release_ms ?? 150) + ' ms' }
     $('vLevel').style.width = Math.round((v.level || 0) * 100) + '%'

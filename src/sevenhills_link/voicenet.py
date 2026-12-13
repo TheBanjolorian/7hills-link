@@ -44,7 +44,9 @@ TOKEN_REFRESH_S = 8 * 60    # a fresh token before the 10-minute one runs out, f
 BY_KIND = ("party", "event_squad", "command", "ship")
 
 DEFAULTS = {
-    "on": True, "input": None, "output": None, "noise": True, "click": True, "release_ms": 150,
+    # "click": your own blips when you start and stop sending; "rx_click" (0.30.2): the click
+    # when someone else starts and stops. One switch for both before 0.30.2.
+    "on": True, "input": None, "output": None, "noise": True, "click": True, "rx_click": True, "release_ms": 150,
     "voices": 0.85, "off": {}, "volume": {}, "bind": {}, "pan": {},
     # Send bindings: id -> the profile ids one talk button sends to (bind key "send:<id>").
     "sends": {},
@@ -112,10 +114,11 @@ EVENT_ALL = "event:all"
 # The Stream Deck's Active talk key (0.25.0): talks in whichever net is active, as the bound
 # "Talk on active channel" button does. The net is kept for the whole press (deck_ptt).
 DECK_ACTIVE = "active"
-# Comms keys (0.30.0): Mute comms silences what other players say (every net, and their radio
-# clicks) and is a toggle; Comms - and Comms + move the Voices level 10 at a time. Callouts, the
-# 7Net AI, channel names and your own talk sounds keep playing, and push to talk keeps working.
-# Kept in "bind" like every other button. Link always starts unmuted.
+# Comms keys (0.30.0): Mute comms is a toggle and silence both ways (0.30.2): nothing you say is
+# sent (no talk button, active channel, All squads or Stream Deck key sends) and nothing others say
+# is heard (every net, and their radio clicks). Callouts, the 7Net AI and channel names keep
+# playing. Comms - and Comms + move the Voices level 10 at a time. Kept in "bind" like every other
+# button. Link always starts unmuted.
 COMMS_MUTE, COMMS_DOWN, COMMS_UP = "comms:mute", "comms:down", "comms:up"
 COMMS_LABELS = {COMMS_MUTE: "Mute comms", COMMS_DOWN: "Comms -", COMMS_UP: "Comms +"}
 COMMS_ACTIONS = {"mute": COMMS_MUTE, "comms_down": COMMS_DOWN, "comms_up": COMMS_UP}
@@ -152,6 +155,9 @@ class VoiceNets:
         for k in ("off", "volume", "bind", "pan", "sends", "listen", "pin"):
             if not isinstance(self.p[k], dict):
                 self.p[k] = {}
+        # 0.30.2: Radio sounds became two switches; whoever had it off has both off.
+        if "rx_click" not in stored and stored.get("click") is False:
+            self.p["rx_click"] = False
         # 0.17.2 kept one person's button as "person:<id>": now a send binding of one.
         for k in [k for k in self.p["bind"] if k.startswith("person:")]:
             sid = secrets.token_hex(4)
@@ -185,6 +191,7 @@ class VoiceNets:
         # 7hills.space/live. Kept for this run only, like the mute itself.
         self.comms_log: list[dict] = []
         self.on_comms = None               # called with no arguments after a mute or level change
+        self._muted_press_at = 0.0         # a talk button pressed while muted, when (0.30.2)
         self._mute_fetched = False
         self._joined: dict[str, tuple] = {}      # net id -> (version, can_talk, token time)
         # Direct sends and own groups (7Net migration 193)
@@ -272,7 +279,7 @@ class VoiceNets:
         with self._lock:
             if key in ("input", "output"):
                 self.p[key] = str(value) if value else None
-            elif key in ("noise", "click"):
+            elif key in ("noise", "click", "rx_click"):
                 self.p[key] = bool(value)
             elif key == "release_ms":
                 self.p[key] = int(max(0, min(1000, float(value))))
@@ -304,9 +311,9 @@ class VoiceNets:
                 log.exception("comms change")
 
     def set_mute(self, on: bool, source: str = "Link") -> bool:
-        """Mute comms on or off: what other players say goes silent (every net and their radio
-        clicks). Callouts, the AI, channel names and your own talk keep playing, and push to talk
-        keeps working. Said aloud ("Comms muted" / "Comms unmuted") when it changes."""
+        """Mute comms on or off (0.30.2: both ways): nothing you say is sent and nothing others
+        say is heard (every net and their radio clicks). Callouts, the AI and channel names keep
+        playing. Said aloud ("Comms muted" / "Comms unmuted") when it changes."""
         with self._lock:
             changed = self.deaf != bool(on)
             self.deaf = bool(on)
@@ -577,7 +584,7 @@ class VoiceNets:
 
     def _send_config(self) -> None:
         self._send({"op": "config", "input": self.p["input"], "output": self.p["output"], "noise": self.p["noise"],
-                    "click": self.p["click"], "release_ms": self.p["release_ms"], "voices": self.p["voices"],
+                    "click": self.p["click"], "rx_click": self.p["rx_click"], "release_ms": self.p["release_ms"], "voices": self.p["voices"],
                     "hear_self": self.hear_self})
 
     # ------------------------------------------------------------ the active channel (0.22.0)
@@ -1194,6 +1201,8 @@ class VoiceNets:
             self._send_bindings()
             if key == EVENT_ALL:
                 self._wake.set()            # join the squads' rooms now, not at the next round
+        elif op == "muted_talk":
+            self._muted_press_at = time.time()      # nothing was sent: comms are muted (0.30.2)
         elif op == "action":
             if msg.get("key") in ("next", "prev"):
                 self.step_active(1 if msg["key"] == "next" else -1)
@@ -1394,7 +1403,9 @@ class VoiceNets:
                 "out_error": eng.get("out_error"),
                 "devices": eng.get("devices") or {"inputs": [], "outputs": []},
                 "joysticks": eng.get("joysticks") or [],
-                "input": self.p["input"], "output": self.p["output"], "noise": self.p["noise"], "click": self.p["click"],
+                "input": self.p["input"], "output": self.p["output"], "noise": self.p["noise"], "click": self.p["click"], "rx_click": self.p["rx_click"],
+                # A talk button pressed while comms are muted (0.30.2): nothing was sent; the window blinks COMMS MUTED.
+                "muted_press_ago": round(time.time() - self._muted_press_at, 1) if self._muted_press_at else None,
                 "release_ms": self.p["release_ms"], "voices": self.p["voices"], "hear_self": self.hear_self,
                 "learning": self.learning, "learn_error": self.learn_error, "clash": self.clash_status(),
                 "nets": nets,
