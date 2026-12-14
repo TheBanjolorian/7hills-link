@@ -385,7 +385,9 @@ class ScreenReader:
                 self._course = round(position.bearing(self._course_from[1], here)) % 360
                 self._course_from = (pos["body"], here)
             self.position = {"body": pos["body"], "lat": pos["lat"], "lon": pos["lon"], "alt": pos["alt"], "hdg": self._course,
-                             "r": round(pos["radius"] / 1000), "at": now}
+                             # The radius in km to the metre (0.33.1): "alt" is counted from the exact radius,
+                             # so r * 1000 + alt is the distance from the body's middle.
+                             "r": round(pos["radius"] / 1000, 3), "at": now}
             with self.tracker._lock:
                 self.tracker.screen_pos = dict(self.position)
         return pos
@@ -599,7 +601,7 @@ class ScreenReader:
         pid = self.place_of(seen, pos) if seen["block"] else None
         ship = self._look_ship(seen, time.time()) if seen["block"] else None
         space = self._look_space(text, time.time(), pid, sure=_space_matched(text, found)) if seen["block"] else None
-        self.last = {"at": time.time(), "ship": ship, "space": space, "position": {**{k: pos[k] for k in ("body", "lat", "lon", "alt", "checked")}, "hdg": self._course} if pos else None, "size": list(size) if size else None, "scale": scale, "prepared": prep, "ms": ms,
+        self.last = {"at": time.time(), "ship": ship, "space": space, "position": {**{k: pos[k] for k in ("body", "lat", "lon", "alt", "radius", "checked")}, "hdg": self._course} if pos else None, "size": list(size) if size else None, "scale": scale, "prepared": prep, "ms": ms,
                      "matched": matched,      # how many lines got their numbers by shape (glyphs.py); None: not tried
                      "lines": len([x for x in (text or "").splitlines() if x.strip()]),
                      "block": seen["block"], "zones": seen["zones"][:6], "location": seen["location"] or seen["lz"],
