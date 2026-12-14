@@ -16,7 +16,7 @@ here without a new client version. The keys match lib/callout-catalog.mjs on 7Ne
 same rules run on 7Net for the black box replay (lib/callout-rules.mjs): a change here is
 made there too, and tests/data/callout_cases.json (tools/make_callout_cases.py) checks both.
 
-Two layers (0.31.0). A warning that lasts has a tone that loops for as long as it lasts
+Two layers (0.32.0). A warning that lasts has a tone that loops for as long as it lasts
 (`loop`: pull up, missile, lock); everything else is a line said once over it. Which tone
 loops is worked out again every frame, so it stops the frame the danger is over.
 

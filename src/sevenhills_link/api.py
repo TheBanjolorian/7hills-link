@@ -202,7 +202,7 @@ def get_callout_audio(token: str, key: str, limit: int) -> bytes:
 
 
 def get_callout_weapon_audio(token: str, weapon: str, limit: int) -> bytes:
-    """The spoken name of one gun for "weapon inop" (0.31.0), e.g. "Size 4, M7A Cannon, inop",
+    """The spoken name of one gun for "weapon inop" (0.32.0), e.g. "Size 4, M7A Cannon, inop",
     a WAV made by 7Net. `weapon` is the gun's class without its item number. Raises ApiError
     like _call (404: 7Net knows no gun by that name)."""
     req = urllib.request.Request(BASE + "/api/telemetry/device/callouts/weapon?cls=" + urllib.parse.quote(weapon, safe=""), method="GET")

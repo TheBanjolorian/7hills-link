@@ -50,7 +50,7 @@ class Mixer:
         self._lock = threading.Lock()
         self._bufs: dict[str, bytearray] = {}
         self._group: dict[str, str] = {}
-        # Sounds that repeat until they are taken away (0.31.0: the callouts' warning tones):
+        # Sounds that repeat until they are taken away (0.32.0: the callouts' warning tones):
         # sid -> [samples (int16), where the next pull starts], played under everything else.
         self._loops: dict[str, list] = {}
         self.gains: dict[str, float] = {}   # group -> gain
@@ -766,7 +766,7 @@ class Engine:
             elif op == "stop_sound":
                 self.mixer.drop("callout")
             elif op == "loop":
-                # A callout warning tone that repeats until it is taken away (0.31.0), under the
+                # A callout warning tone that repeats until it is taken away (0.32.0), under the
                 # spoken callouts, at the callouts' volume.
                 path = msg.get("path")
                 self.mixer.set_loop("warn", "callouts", _read_wav(str(path)) if path else None)
