@@ -496,7 +496,7 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
     edge = EdgeWindow(core)
     js_api._edge = edge
 
-    from .tray import Tray
+    from .tray import Tray, tray_status
 
     quitting = threading.Event()
 
@@ -537,11 +537,33 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
     def mute_callouts():
         core.callouts.set(on=not core.callouts.on)
 
+    def go_online():
+        # From the tray (0.31.1): status back to Online, off the tray's own thread.
+        threading.Thread(target=lambda: core.chats.set_presence("auto"), name="tray-go-online", daemon=True).start()
+
+    def toggle_voice():
+        core.voice.set_on(not core.voice.p["on"])
+
     tray = Tray(show_window, lambda: webbrowser.open(SITE + "/live"), quit_app, toggle_mute, lambda: core.voice.deaf,
                 extra=[("Mute callouts", mute_callouts, lambda: not core.callouts.on),
                        ("Hear the whole ship", lambda: core.callouts.set(whole_ship=not core.callouts.whole_ship),
                         lambda: core.callouts.whole_ship),
-                       ("Edge window", lambda: edge.close() if edge.is_open else edge.open(), lambda: edge.is_open)])
+                       ("Edge window", lambda: edge.close() if edge.is_open else edge.open(), lambda: edge.is_open)],
+                on_go_online=go_online, on_voice=toggle_voice)
+
+    def tray_lamp():
+        """Keeps the lamp on the tray's 7 and its status items up to date (0.31.1), every 2 seconds."""
+        while not quitting.is_set():
+            try:
+                lamp, label, not_online = tray_status(core.chats.me_status, core.chats.me_until, bool(core.token),
+                                                      bool(core.voice.p["on"]), core.voice.status().get("running", False))
+                tray.refresh(lamp, label, not_online, bool(core.voice.p["on"]), bool(core.token))
+            except Exception:  # noqa: BLE001
+                pass
+            quitting.wait(2.0)
+
+    if tray.available:
+        threading.Thread(target=tray_lamp, name="tray-lamp", daemon=True).start()
     js_api._quit = quit_app
     instance.listen(show_window)   # a second start shows this window instead of running twice
 

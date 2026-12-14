@@ -204,6 +204,8 @@ talk button is held.
 
 None of them does anything on **Do not disturb**: the status stays, and voice does not come on by itself. Home then says so and has a *Join voice* button.
 
+**You are Offline · Go online** (0.31.1): while your status is Hidden, Offline or Do not disturb, the dot in the header becomes a button that says so ("You are Offline", "You are Hidden", "Do not disturb · until 23:00") with *Go online* (*End* on Do not disturb) one click away; the words open the status menu. The tray's 7 carries the lamp in its corner, its hover text says the status, and its right-click menu starts with the status, *Go online* while you are not Online, and *Join voice* or *Leave voice*.
+
 The dot in the header is the **status lamp**, the same rule as on www.7hills.space, /edge and the phone: **green** in voice (Link with voice on, or Comms), **red** when Link, 7Net or Comms is open without voice, **red with a white bar** on Do not disturb, **grey** for nothing open, Hidden or Offline (your own dot shows Hidden and Offline in two greys, only to you). Its menu opens with *Others see you*, which says it in words. Friends in the Chat tab have the same lamp, with why someone is red (*Link, voice off*, *7Net*, *Comms*) and *Game* or the ship's name for those who share Full. In People on the Voice tab only green can be ticked: green is in voice and hears a direct send at once.
 
 ## Your status in Chats (0.28.0)
