@@ -346,6 +346,12 @@ def get_friends(token: str) -> dict:
     return _call("GET", "/api/friends", token=token, timeout=8)
 
 
+def get_presence(token: str) -> dict:
+    """The member's own presence status (0.31.0): {status: 'auto' | 'dnd' | 'hidden' | 'offline',
+    until, chosen, lamp}. Read when Link starts, before going live (Do not disturb is left alone)."""
+    return _call("GET", "/api/presence", token=token, timeout=8)
+
+
 def set_presence(token: str, status: str, dnd: str | None = None) -> dict:
     """The member's own presence status (0.28.0, 7Net migration 235): 'auto' (Online), 'dnd' with a
     length ('1h' | '4h' | 'tomorrow' | 'manual'), 'hidden' or 'offline'. Answers {status, until}."""
