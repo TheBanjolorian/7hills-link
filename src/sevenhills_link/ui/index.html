@@ -191,6 +191,14 @@
   .pbtn { position: relative; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; }
   .pbtn:hover { background: rgba(255,255,255,.06); }
   .pbtn .cdot { width: 14px; height: 14px; }
+  /* You are Offline · Go online (0.32.1): in place of the dot while Hidden, Offline or Do not disturb. */
+  .ponl { display: inline-flex; align-items: stretch; border-radius: 999px; overflow: hidden; border: 1px solid rgba(255,255,255,.2); background: #151515; }
+  .ponl.dnd { border-color: rgba(242,85,90,.5); }
+  .ponl .pw { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: none; border: 0; color: var(--text); font: 14px Barlow, 'Segoe UI', sans-serif; cursor: pointer; white-space: nowrap; }
+  .ponl .pw:hover { background: rgba(255,255,255,.05); }
+  .ponl .pw .cdot { width: 11px; height: 11px; }
+  .ponl .pgo { padding: 0 14px; background: var(--gold); color: #111; border: 0; font: 700 13px 'Barlow Condensed', sans-serif; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
+  .ponl .pgo:disabled { opacity: .6; }
   .pmenu { position: absolute; right: 0; top: 40px; z-index: 30; width: 290px; background: #1B1B1B; border: 1px solid rgba(255,255,255,.15); border-radius: 8px; padding: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
   .pmenu .pitem { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: 14px Barlow, sans-serif; text-align: left; cursor: pointer; }
   .pmenu .pitem:hover { background: rgba(255,255,255,.06); }
@@ -302,6 +310,7 @@
     <!-- Own status (0.28.0, 7Net migration 235): the dot on every view; the same choices as the account menu on 7Net. -->
     <div style="position:relative" id="pWrap">
       <button type="button" class="pbtn" id="pBtn" onclick="togglePresenceMenu()" aria-haspopup="menu" aria-expanded="false" aria-label="Your status" title="Your status"><span class="cdot on" id="cMeDot" aria-hidden="true"></span></button>
+      <span class="ponl hidden" id="pOnl" role="group" aria-label="Your status"><button type="button" class="pw" id="pOnlWords" onclick="togglePresenceMenu()" aria-haspopup="menu"><span class="cdot off" id="pOnlDot" aria-hidden="true"></span><span id="pOnlText">You are Offline</span></button><button type="button" class="pgo" id="pOnlGo" onclick="goOnline()">Go online</button></span>
       <div class="pmenu hidden" id="pMenu" role="menu" aria-label="Your status">
         <div class="psee" id="pSee"><div class="label">Others see you</div><div class="pst"><span class="cdot on" id="pSeeDot"></span><span id="pSeeName">Online</span></div><div class="pwhy" id="pSeeWhy"></div></div>
         <button type="button" class="pitem" role="menuitemradio" data-st="auto" onclick="setPresence('auto')"><span class="cdot on"></span>Online</button>
@@ -1388,6 +1397,16 @@
     if (sig === presenceDrawn) return
     presenceDrawn = sig
     $('cMeDot').className = 'cdot ' + (st === 'hidden' ? 'hid' : st === 'offline' ? 'off' : LAMP_CLASS[lamp])
+    // You are Offline · Go online (0.32.1): the dot gives way to a button while not Online.
+    const notOnline = st === 'hidden' || st === 'offline' || st === 'dnd'
+    show('pBtn', !notOnline); show('pOnl', notOnline)
+    if (notOnline) {
+      $('pOnl').className = 'ponl' + (st === 'dnd' ? ' dnd' : '')
+      $('pOnlDot').className = 'cdot ' + ({ hidden: 'hid', offline: 'off', dnd: 'dnd' }[st])
+      const until = c.me_until ? (() => { const d = new Date(c.me_until), now = new Date(); return 'until ' + (d.toDateString() === now.toDateString() ? '' : 'tomorrow ') + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })() : 'until you change it'
+      $('pOnlText').textContent = st === 'dnd' ? 'Do not disturb · ' + until : st === 'hidden' ? 'You are Hidden' : 'You are Offline'
+      $('pOnlGo').textContent = st === 'dnd' ? 'End' : 'Go online'
+    }
     $('pBtn').title = 'Your status: ' + PRESENCE_NAME[st] + ' · others see ' + LAMP_NAME[lamp]
     $('pBtn').setAttribute('aria-label', 'Your status: ' + PRESENCE_NAME[st] + ', others see ' + LAMP_NAME[lamp] + '. Change')
     // Others see you, in words.
@@ -1413,13 +1432,17 @@
   function togglePresenceMenu(on) {
     const open = on === undefined ? $('pMenu').classList.contains('hidden') : !!on
     show('pMenu', open)
-    $('pBtn').setAttribute('aria-expanded', open)
+    $('pBtn').setAttribute('aria-expanded', open); $('pOnlWords').setAttribute('aria-expanded', open)
   }
   document.addEventListener('mousedown', e => { if (!$('pWrap').contains(e.target)) togglePresenceMenu(false) })
   function pickDnd(len) {
     dndLen = len
     document.querySelectorAll('#pMenu .plen').forEach(b => b.classList.toggle('on', b.dataset.len === len))
     if (S && S.chats && S.chats.me_status === 'dnd') setPresence('dnd', len)
+  }
+  async function goOnline() {
+    $('pOnlGo').disabled = true
+    try { await setPresence('auto') } finally { $('pOnlGo').disabled = false }
   }
   async function setPresence(status, dnd) {
     if (status === 'dnd' && !dnd) dnd = dndLen
