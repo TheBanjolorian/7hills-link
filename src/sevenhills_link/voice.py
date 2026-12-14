@@ -8,7 +8,7 @@ what each says, in which voice, and the numbers its rule uses. This module
     a callout that is no longer listed is removed here and can no longer be said;
   * keeps the member's choices in callouts.json: the main switch (off until the member
     turns it on), the volume, and one switch per family of callouts;
-  * plays them in two layers (0.31.0): a warning tone that loops for as long as the danger
+  * plays them in two layers (0.32.0): a warning tone that loops for as long as the danger
     lasts (pull up, missile, lock), and the spoken callouts over it, the most urgent first,
     missile and pull-up cutting off whatever is being said, and nothing older than three
     seconds, because by then it is no longer true. With voice on, both go through the voice
@@ -312,7 +312,7 @@ class Callouts:
         self.on = bool(s.get("on", False))
         v = s.get("volume", 0.7)
         self.volume = min(1.0, max(0.0, float(v))) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0.7
-        # The warning tones have their own level (0.31.0): a tone that loops wants to sit lower than the voice.
+        # The warning tones have their own level (0.32.0): a tone that loops wants to sit lower than the voice.
         tv = s.get("tone_volume", 0.5)
         self.tone_volume = min(1.0, max(0.0, float(tv))) if isinstance(tv, (int, float)) and not isinstance(tv, bool) else 0.5
         self.whole_ship = bool(s.get("whole_ship", True))   # on unless the member turns it off

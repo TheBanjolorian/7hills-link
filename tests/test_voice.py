@@ -226,7 +226,7 @@ def test_say_key_says_a_published_callout_outside_the_telemetry_rules(tmp_path, 
     assert c.feed(MISSILE, [], 2.2) == ["missile"]
 
 
-# --------------------------------------------------------------- 0.31.0: two layers
+# --------------------------------------------------------------- 0.32.0: two layers
 
 def loop_net(net):
     """7Net with the missile and lock tones published as loops, and the ship sizes."""
