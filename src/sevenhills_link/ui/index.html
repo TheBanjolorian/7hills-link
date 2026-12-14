@@ -1108,8 +1108,10 @@
     const p = l.position
     // What the tracker does with a position (0.10.1); an older core only knows the switch.
     const sending = r.sending != null ? !!r.sending : !!(s.prefs && s.prefs.exact_position)
-    const deg = (v, pos, neg) => Math.abs(v).toFixed(3) + '° ' + (v < 0 ? neg : pos)
-    lines.push(p ? 'Position: ' + deg(p.lat, 'N', 'S') + ', ' + deg(p.lon, 'E', 'W') + ', ' + (p.alt >= 1000 ? (p.alt / 1000).toFixed(1) + ' km' : p.alt + ' m') + ' above the radius · checked against: ' + (p.checked || []).join(', ') + ' · ' + (p.hdg != null ? 'course ' + p.hdg + '° · ' : '') + (sending ? 'shared' : 'not shared (Share exact position is off)')
+    const deg = (v, pos, neg) => Math.abs(v).toFixed(5) + '° ' + (v < 0 ? neg : pos)
+    // The body's radius as the screen gives it (0.32.2): 7Net counts the height from it.
+    const radius = p && typeof p.radius === 'number' ? ' · radius ' + (p.radius / 1000).toFixed(3) + ' km' : ''
+    lines.push(p ? 'Position: ' + deg(p.lat, 'N', 'S') + ', ' + deg(p.lon, 'E', 'W') + ', ' + (p.alt >= 1000 ? (p.alt / 1000).toFixed(1) + ' km' : p.alt + ' m') + ' above the radius' + radius + ' · checked against: ' + (p.checked || []).join(', ') + ' · ' + (p.hdg != null ? 'course ' + p.hdg + '° · ' : '') + (sending ? 'shared' : 'not shared (Share exact position is off)')
       : 'Position: none that checks out on this look (it needs the planet\'s Zone line and the Radius line, both read without a wrong digit)')
     const sp = l.space
     lines.push(sp ? 'In the solar system: ' + sp.x + ' km, ' + sp.y + ' km, ' + sp.z + ' km' + ((sp.checked || []).length ? ' · checked against: ' + sp.checked.join(', ') : '') + ' · ' + (sending ? 'shared after two readings that agree' : 'not shared (Share exact position is off)')

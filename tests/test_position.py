@@ -99,6 +99,24 @@ def test_two_positions_apart():
     assert b and 60 < position.apart_m(a, b) < 150
 
 
+def test_five_decimals_and_the_radius_to_the_metre():
+    """0.32.2: lat/lon to five decimals, and the radius in km to the metre, so 7Net's
+    r * 1000 + alt is the distance from the middle. Crusader's radius is 7 450 010 m: in whole
+    km the 10 m were lost (on a body up to 500 m)."""
+    p = position.body_position(ON_FOOT, PLACES)
+    lat, lon = p["exact"]
+    assert p["lat"] == round(lat, 5) and p["lon"] == round(lon, 5)
+    r, t = reader(True)
+    over = OVER_CRUSADER
+    r.look(over); r.look(over)
+    q = position.body_position(over, PLACES)
+    assert q["radius"] == 7450010.0
+    assert r.position["r"] == 7450.01
+    x, y, z = -2135.36, 2703.84, 10684427.2
+    assert r.position["r"] * 1000 + r.position["alt"] == pytest.approx((x * x + y * y + z * z) ** 0.5, abs=1)
+    assert r.last["position"]["radius"] == 7450010.0    # shown under "Test screen reading"
+
+
 def reader(share: bool):
     t = Tracker(PLACES)
     t.share_position = share
