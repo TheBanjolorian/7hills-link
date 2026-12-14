@@ -193,6 +193,13 @@ talk button is held.
     - whether the game is connected and the ship buttons may be pressed;
     - one of nine ship buttons: gear, VTOL, lights, NAV/SCM, quantum, flight ready, power, ATC and emergency exit. 7Hills Link sends them to the game with `TriggerGameAction`, only these nine, only with *Ship actions* on (Settings → Stream Deck), only from a seat that may fly the ship (the same rule as the Stream Deck plugin) and only while the window shows a page on www.7hills.space. A tap repeated within a quarter second counts once.
     - from v0.30.0: *Mute comms* and *Comms −* / *Comms +* (`edge_comms`), the same as the keys; the page draws its red frame from the voice state (`edge_voice`: `deaf`, `voices`).
+    - **Edge v2** (from v0.33.0, with the /edge rework of 2026-12-14): the tabs are now Flight, On foot, Crew, Chat, Nav, Map, Reach, Mining and AI. New calls, all under the same www.7hills.space check:
+      - *Edge key presses* (`edge_keys`, `edge_key`): the Flight tab's power assignment (weapons, engines, shields: − + MAX, reset) and decoy and noise press **your own keyboard binds**, read from your actionmaps (else the game's default from the bind list), because the game has no action of its own for them. Only these twelve, only into Star Citizen while it is the window in front, one press per tap (at most one every 0.12 s), by scan code, each press logged. A bind set to double tap or hold is not pressed. Off with Settings → Edge screen → *Edge key presses*.
+      - *Cockpit lock* (`edge_lock`): the page ignores mouse clicks and the mouse is fenced off the Edge screen (`ClipCursor`), when the Edge screen lies along one side of the desktop and nothing else holds the cursor. Fingers still work. Hold the lock one second to unlock.
+      - *A tab in a window of its own* (`edge_popout`): hold a tab (or right-click it) → *Open in its own window* opens www.7hills.space/edge?tab=…&solo=1 on the main screen; close it and the tab is back on the bar.
+      - *Status* (`edge_diag`): tap the status pills for why there is (no) game data in plain words: the game running, USER.cfg's lines, whether the game read them (Game.log) or started before they changed, the port, and what to do. Plus *Screen* (`edge_screens`, `edge_set_screen`, `edge_identify`): which screen, full screen or a floating window, kept in `edge.json`.
+      - *Hidden from screen capture* (`edge_capture`, on by default): OBS and screen sharing show nothing where the Edge windows are, as they show where you are.
+      - *Focus* : WebView2 draws into child windows of its own, and a tap on those could still take the game out of focus. Now every child window is marked not to activate too, and *Keep the game in focus* (on by default) gives the focus straight back to the game if a tap took it anyway. While a text box on the page has focus (`edge_typing`) it is left alone.
 
 ## Going live and the status lamp (0.31.0)
 
@@ -229,7 +236,7 @@ From v0.4.0 the client checks this repository's latest release at start and ever
 ## What it does not do
 
 - It does not read game memory, inject anything, or touch Easy Anti-Cheat. It only uses the telemetry server the game itself provides.
-- It sends nothing to the game except the nine Edge window buttons (15), and those only when you press one.
+- It sends nothing to the game except the nine Edge window buttons (15) and, from v0.33.0, the twelve Edge key presses (your own keyboard binds, only into the game while it is in front), and those only when you press one.
 - It writes the game's settings files only in three ways: Copy (never into LIVE), Restore (after `RESTORE` is typed) and the binding editor's Save (LIVE only after *Unlock LIVE*). Never while that channel's game runs.
 - Live data on 7Net is deleted after 24 hours. Org Command sees what you choose: *Off*, *Online only* (default: your name and "in game") or *Full* (ship, seat, status, health and vitals, and where you are). The aUEC balance is removed before anything is uploaded (from v0.6.1).
 
