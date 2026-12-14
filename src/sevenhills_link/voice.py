@@ -8,9 +8,15 @@ what each says, in which voice, and the numbers its rule uses. This module
     a callout that is no longer listed is removed here and can no longer be said;
   * keeps the member's choices in callouts.json: the main switch (off until the member
     turns it on), the volume, and one switch per family of callouts;
-  * plays them (Windows: winsound, a WAV file at a time, no extra package): the most
-    urgent first, missile and pull-up cutting off whatever is being said, and nothing
-    older than three seconds, because by then it is no longer true.
+  * plays them in two layers (0.31.0): a warning tone that loops for as long as the danger
+    lasts (pull up, missile, lock), and the spoken callouts over it, the most urgent first,
+    missile and pull-up cutting off whatever is being said, and nothing older than three
+    seconds, because by then it is no longer true. With voice on, both go through the voice
+    engine (voiceengine.py); otherwise through a mixer of their own on Windows' default sound
+    device (LocalOut), and only when that cannot open, winsound: one sound at a time, the tone
+    once instead of looping;
+  * says which gun was lost ("Size 4, M7A Cannon, inop"): 7Net makes one sound per gun, and
+    the client fetches those for the guns of the ship it sits in before they are needed.
 
 When a callout is given is callouts.py. Nothing here presses anything in the game.
 """
@@ -20,6 +26,7 @@ from __future__ import annotations
 import array
 import hashlib
 import json
+import re
 import sys
 import threading
 import time
@@ -27,7 +34,7 @@ import wave
 from pathlib import Path
 
 from . import api, shipview
-from .callouts import Engine
+from .callouts import LOOPS, Engine, weapon_class
 from .paths import data_dir
 
 SYNC_EVERY_S = 300
@@ -35,6 +42,10 @@ STALE_S = 3.0          # a waiting callout older than this is dropped
 CUT_IN = 90            # priority that cuts off what is playing
 MAX_WAITING = 4
 MAX_BYTES = 2_000_000  # no callout sound is anywhere near this
+LOOP_RESEND_S = 2.0    # a looping tone is told to the output again this often (an engine restart forgets it)
+WEAPON_RETRY_S = 3600  # a gun 7Net had no sound for is asked about again after this long
+WEAPON_MAX_AGE_S = 7 * 86400   # a gun's sound is fetched again after a week (the voice may have changed)
+_WEAPON = re.compile(r"^[A-Za-z0-9_]{2,80}$")
 
 
 def scaled(src: Path, dst: Path, volume: float) -> float:
@@ -58,10 +69,74 @@ def scaled(src: Path, dst: Path, volume: float) -> float:
     return params.nframes / float(params.framerate or 1)
 
 
-class Player:
-    """One sound at a time, the most urgent first. A no-op where there is no winsound."""
+class LocalOut:
+    """Windows' default sound device through PortAudio, with the voice engine's mixer, for when
+    voice is off: a tone looping under the spoken callouts needs a mixer, which winsound is not.
+    Opened at the first sound and kept open; tried again at most every 30 s when it fails."""
 
     def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._mixer = None
+        self._stream = None
+        self._failed_at = 0.0
+
+    def can_play(self) -> bool:
+        with self._lock:
+            if self._stream is not None:
+                if getattr(self._stream, "active", True):
+                    return True
+                self._close()
+            if time.time() - self._failed_at < 30:
+                return False
+            try:
+                import sounddevice as sd
+                from .voiceengine import RATE, Mixer
+                mixer = Mixer()
+
+                def fill(outdata, frames, _time, _status):
+                    outdata[:, 0] = mixer.pull(frames)
+
+                stream = sd.OutputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=480, callback=fill)
+                stream.start()
+                self._mixer, self._stream = mixer, stream
+                return True
+            except Exception:
+                self._failed_at = time.time()
+                self._mixer = self._stream = None
+                return False
+
+    def _close(self) -> None:
+        try:
+            if self._stream is not None:
+                self._stream.close()
+        except Exception:
+            pass
+        self._mixer = self._stream = None
+
+    def close(self) -> None:
+        with self._lock:
+            self._close()
+
+    def play_sound(self, file: str) -> None:
+        from .voiceengine import _read_wav
+        if self._mixer is not None:
+            self._mixer.push("callout", "callouts", _read_wav(str(file)), replace=True)
+
+    def stop_sound(self) -> None:
+        if self._mixer is not None:
+            self._mixer.drop("callout")
+
+    def loop_sound(self, file: str | None) -> None:
+        from .voiceengine import _read_wav
+        if self._mixer is not None:
+            self._mixer.set_loop("warn", "callouts", _read_wav(str(file)) if file else None)
+
+
+class Player:
+    """Two layers: one tone looping (set_loop) and one spoken callout at a time over it (say),
+    the most urgent first. A no-op where nothing can play."""
+
+    def __init__(self, local: LocalOut | None = None) -> None:
         try:
             import winsound
             self._ws = winsound
@@ -74,16 +149,60 @@ class Player:
         self._playing_priority = -1
         self._stop = threading.Event()
         # While voice runs (voicenet.py), callouts play through it on the chosen headphones,
-        # under the voices. None: winsound on Windows' default device, as before.
+        # under the voices. Otherwise LocalOut, and winsound only when that cannot open.
         self.route = None
+        self.local = local if local is not None else LocalOut()
+        self._loop_file: str | None = None
+        self._loop_out = None
+        self._loop_sent = 0.0
         self.played: list[str] = []       # last few files started, newest last (for the tests)
         self._thread = threading.Thread(target=self._run, name="callout-player", daemon=True)
         self._thread.start()
 
+    def _output(self):
+        """Where sounds go now: the voice engine, the local mixer, or None (winsound)."""
+        route = self.route
+        if route and route.can_play():
+            return route
+        local = self.local
+        if local is not None and local.can_play():
+            return local
+        return None
+
     @property
     def available(self) -> bool:
-        route = self.route
-        return self._ws is not None or bool(route and route.can_play())
+        return self._ws is not None or self._output() is not None
+
+    @property
+    def can_loop(self) -> bool:
+        return self._output() is not None
+
+    @property
+    def looping(self) -> str | None:
+        return self._loop_file
+
+    def set_loop(self, file: Path | str | None, now: float | None = None) -> None:
+        """The tone that should loop now (None: none). Cheap to call every frame: only a change,
+        a move between outputs, or every LOOP_RESEND_S reaches the output."""
+        now = time.time() if now is None else now
+        want = str(file) if file else None
+        if want is None and self._loop_file is None:
+            return                        # nothing looping and nothing wanted: leave the outputs alone
+        out = self._output()
+        with self._lock:
+            same = want == self._loop_file and out is self._loop_out
+            if same and (want is None or now - self._loop_sent < LOOP_RESEND_S):
+                return
+            old = self._loop_out
+            self._loop_file, self._loop_sent = want, now
+            self._loop_out = out if want else None
+        try:
+            if old is not None and old is not out:
+                old.loop_sound(None)
+            if out is not None:
+                out.loop_sound(want)
+        except Exception:
+            pass                          # a tone that will not play must never stop the client
 
     def say(self, file: Path, seconds: float, priority: int, now: float | None = None) -> None:
         now = time.time() if now is None else now
@@ -99,11 +218,14 @@ class Player:
         with self._lock:
             self._waiting.clear()
         self._cut.set()
+        self.set_loop(None)
 
     def stop(self) -> None:
         self._stop.set()
         self.clear()
         self._wake.set()
+        if self.local is not None:
+            self.local.close()
 
     def _next(self) -> tuple[int, float, str, float] | None:
         with self._lock:
@@ -123,11 +245,11 @@ class Player:
             self._playing_priority = priority
             self.played = (self.played + [file])[-10:]
             try:
-                route = self.route
-                if route and route.can_play():
-                    route.play_sound(file)
+                out = self._output()
+                if out is not None:
+                    out.play_sound(file)
                     if self._cut.wait(seconds + 0.05):
-                        route.stop_sound()
+                        out.stop_sound()
                     continue
                 if self._ws:
                     self._ws.PlaySound(file, self._ws.SND_FILENAME | self._ws.SND_ASYNC | self._ws.SND_NODEFAULT)
@@ -148,12 +270,18 @@ class Callouts:
         self.dir = folder or (data_dir() / "callouts")
         self.dir.mkdir(parents=True, exist_ok=True)
         (self.dir / "play").mkdir(exist_ok=True)
+        (self.dir / "weapons").mkdir(exist_ok=True)
         self._lock = threading.RLock()
         self.engine = Engine()
         # "Hear the whole ship": a second engine, fed from 7Net's party view (shipview.py).
         self.ship_engine = Engine()
         self.ship_state: dict = {"state": "off"}
         self.player = player or Player()
+        self._ship_loop: str | None = None          # the tone the whole ship wants (feed_ship)
+        self._weapon_tried: dict[str, float] = {}   # gun class -> when 7Net was last asked for its sound
+        self._weapon_vol: dict[str, float] = {}     # gun class -> the volume its play file was made at
+        self._weapon_busy = False
+        self._prev_loop: str | None = None
         self.error: str | None = None
         self.synced_at = 0.0
         self._last_try = 0.0
@@ -163,6 +291,9 @@ class Callouts:
         self.on = bool(s.get("on", False))
         v = s.get("volume", 0.7)
         self.volume = min(1.0, max(0.0, float(v))) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0.7
+        # The warning tones have their own level (0.31.0): a tone that loops wants to sit lower than the voice.
+        tv = s.get("tone_volume", 0.5)
+        self.tone_volume = min(1.0, max(0.0, float(tv))) if isinstance(tv, (int, float)) and not isinstance(tv, bool) else 0.5
         self.whole_ship = bool(s.get("whole_ship", True))   # on unless the member turns it off
         fam = s.get("families")
         self.choices: dict[str, bool] = {str(k): bool(x) for k, x in fam.items()} if isinstance(fam, dict) else {}
@@ -173,6 +304,8 @@ class Callouts:
         self.families: list[dict] = [f for f in m.get("families", []) if isinstance(f, dict)]
         self.published: list[dict] = [c for c in m.get("callouts", []) if isinstance(c, dict) and c.get("key")]
         self.version = str(m.get("version") or "")
+        # Ship class -> small | medium | heavy | ground, from 7Net (pull up warns bigger ships earlier).
+        self.ships: dict[str, str] = m.get("ships") if isinstance(m.get("ships"), dict) else {}
         self._render_all()
         self._apply()
 
@@ -188,7 +321,8 @@ class Callouts:
     def _save(self) -> None:
         try:
             (self.dir / "callouts.json").write_text(json.dumps({
-                "on": self.on, "volume": round(self.volume, 2), "whole_ship": self.whole_ship, "families": self.choices, "known": sorted(self.known)}), encoding="utf-8")
+                "on": self.on, "volume": round(self.volume, 2), "tone_volume": round(self.tone_volume, 2), "whole_ship": self.whole_ship,
+                "families": self.choices, "known": sorted(self.known)}), encoding="utf-8")
         except OSError:
             pass
 
@@ -198,11 +332,33 @@ class Callouts:
     def _play_file(self, key: str) -> Path:
         return self.dir / "play" / f"{key}.wav"
 
+    def _is_tone(self, key: str) -> bool:
+        return key in LOOPS or any(c.get("key") == key and c.get("kind") == "tone" for c in self.published)
+
     def _render(self, key: str) -> None:
         try:
-            self._seconds[key] = scaled(self._raw(key), self._play_file(key), self.volume)
+            vol = self.tone_volume if self._is_tone(key) else self.volume
+            self._seconds[key] = scaled(self._raw(key), self._play_file(key), vol)
         except (OSError, ValueError, EOFError, wave.Error):
             self._seconds.pop(key, None)
+
+    def _weapon_raw(self, cls: str) -> Path:
+        return self.dir / "weapons" / f"{cls}.wav"
+
+    def _weapon_play(self, cls: str) -> tuple[Path, float] | None:
+        """The lost gun's own sound at the member's volume, or None when 7Net has not given one yet."""
+        raw = self._weapon_raw(cls)
+        if not raw.exists():
+            return None
+        out = self.dir / "play" / f"weapon_{cls}.wav"
+        try:
+            if not out.exists() or out.stat().st_mtime < raw.stat().st_mtime or self._weapon_vol.get(cls) != self.volume:
+                self._weapon_vol[cls] = self.volume
+                return out, scaled(raw, out, self.volume)
+            with wave.open(str(out), "rb") as w:
+                return out, w.getnframes() / float(w.getframerate() or 1)
+        except (OSError, ValueError, EOFError, wave.Error):
+            return None
 
     def _render_all(self) -> None:
         self._seconds = {}
@@ -226,9 +382,11 @@ class Callouts:
         self.engine.configure(cfg)
         # Crew who hear the whole ship get its state, not the pilot's flying (shipview.PILOT_ONLY).
         self.ship_engine.configure({k: v for k, v in cfg.items() if k not in shipview.PILOT_ONLY} if self.whole_ship else {})
+        self.engine.set_ships(self.ships)
+        self.ship_engine.set_ships(self.ships)
 
     def set(self, on: bool | None = None, volume: float | None = None, family: str | None = None, family_on: bool | None = None,
-            whole_ship: bool | None = None) -> None:
+            whole_ship: bool | None = None, tone_volume: float | None = None) -> None:
         with self._lock:
             if whole_ship is not None:
                 self.whole_ship = bool(whole_ship)
@@ -236,9 +394,17 @@ class Callouts:
                 self.on = bool(on)
                 if not self.on:
                     self.player.clear()
+            changed = False
             if isinstance(volume, (int, float)) and not isinstance(volume, bool):
                 self.volume = min(1.0, max(0.0, float(volume)))
+                changed = True
+            if isinstance(tone_volume, (int, float)) and not isinstance(tone_volume, bool):
+                self.tone_volume = min(1.0, max(0.0, float(tone_volume)))
+                changed = True
+            if changed:
                 self._render_all()
+                if self.player.looping:
+                    self.player.set_loop(None)         # the next frame starts it again at the new level
             if family is not None and family_on is not None and any(f.get("key") == family for f in self.families):
                 self.choices[str(family)] = bool(family_on)
             self._save()
@@ -282,7 +448,10 @@ class Callouts:
                     self._play_file(key).unlink(missing_ok=True)
                 self.published, self.families = ready, families
                 self.version = str(listing.get("version") or "")
-                (self.dir / "published.json").write_text(json.dumps({"version": self.version, "families": families, "callouts": ready}), encoding="utf-8")
+                ships = listing.get("ships")
+                self.ships = {str(k).lower(): str(v) for k, v in ships.items()} if isinstance(ships, dict) else {}
+                (self.dir / "published.json").write_text(json.dumps({"version": self.version, "families": families, "callouts": ready,
+                                                                     "ships": self.ships}), encoding="utf-8")
                 self._render_all()
                 self._apply()
                 self.synced_at, self.error = time.time(), None
@@ -293,17 +462,79 @@ class Callouts:
 
     # ------------------------------------------------------------ playing
     def feed(self, frame: dict | None, events: list[str], now: float | None = None) -> list[str]:
-        """One telemetry frame in; what it gave is queued to be said. Returns the keys."""
+        """One telemetry frame in (None: no fresh frame); what it gave is queued to be said, and
+        the warning tone that should loop is set. Returns the keys."""
         now = time.time() if now is None else now
         with self._lock:
             if not self.on:
                 return []
             said = self.engine.feed(frame, events, now)
             for key, priority in said:
+                if key == "weapon_inop" and self.engine.detail.get(key):
+                    own = self._weapon_play(self.engine.detail[key])
+                    if own:
+                        self.player.say(own[0], own[1], priority, now)
+                        self.last_said = (key, now)
+                        continue
                 if key in self._seconds:
                     self.player.say(self._play_file(key), self._seconds[key], priority, now)
                     self.last_said = (key, now)
+            self._loop(self.engine.loop or self._ship_loop, now)
+            if frame and "weapon_inop" in self.engine.cfg:
+                self._want_weapons(frame, now)
             return [k for k, _ in said]
+
+    def _loop(self, key: str | None, now: float) -> None:
+        """Start, keep or stop the looping tone. Without a mixer (winsound only) the tone plays once."""
+        file = self._play_file(key) if key and key in self._seconds else None
+        if file is not None and not self.player.can_loop:
+            if self._prev_loop != key:
+                self.player.say(file, self._seconds[key], CUT_IN + 5, now)
+            self._prev_loop = key
+            return
+        self._prev_loop = key if file else None
+        self.player.set_loop(file, now)
+
+    # ------------------------------------------------------------ the lost gun's name
+    def _want_weapons(self, frame: dict, now: float) -> None:
+        """Ask 7Net for the sound of every gun on this ship we do not have, in the background,
+        so "Size 4, M7A Cannon, inop" is ready before a gun is lost."""
+        if self._weapon_busy:
+            return
+        want = []
+        for w in ((frame.get("weapons") or {}).get("weapons") or []):
+            cls = weapon_class(w.get("name")) if isinstance(w, dict) else ""
+            if not _WEAPON.match(cls) or now - self._weapon_tried.get(cls, -1e9) < WEAPON_RETRY_S:
+                continue
+            raw = self._weapon_raw(cls)
+            try:
+                if raw.exists() and time.time() - raw.stat().st_mtime < WEAPON_MAX_AGE_S:
+                    continue
+            except OSError:
+                pass
+            if cls not in want:
+                want.append(cls)
+        token = self._token()
+        if not want or not token:
+            return
+        for cls in want:
+            self._weapon_tried[cls] = now
+        self._weapon_busy = True
+        threading.Thread(target=self._fetch_weapons, args=(token, want), name="callout-weapons", daemon=True).start()
+
+    def _fetch_weapons(self, token: str, classes: list[str]) -> None:
+        try:
+            for cls in classes[:12]:
+                try:
+                    data = api.get_callout_weapon_audio(token, cls, MAX_BYTES)
+                    if data:
+                        self._weapon_raw(cls).write_bytes(data)
+                except api.ApiError:
+                    pass                  # 404: 7Net has no name for this gun; asked again in an hour
+                except OSError:
+                    pass
+        finally:
+            self._weapon_busy = False
 
     def feed_ship(self, view: dict | None, own_frame: dict | None, now: float | None = None) -> list[str]:
         """The party view in (about once a second); the ship's callouts are queued. Nothing when
@@ -312,13 +543,16 @@ class Callouts:
         with self._lock:
             if not (self.on and self.whole_ship):
                 self.ship_state = {"state": "off"}
+                self._ship_loop = None
                 return []
             if shipview.own_seat_has_ship(own_frame):
                 self.ship_engine.feed(None, [], now)
                 self.ship_state = {"state": "own"}
+                self._ship_loop = None
                 return []
             self.ship_state = shipview.describe(view, now)
             said = self.ship_engine.feed(shipview.ship_frame(view, now), [], now)
+            self._ship_loop = self.ship_engine.loop
             for key, priority in said:
                 if key in self._seconds:
                     self.player.say(self._play_file(key), self._seconds[key], priority, now)
@@ -360,6 +594,8 @@ class Callouts:
                 "whole_ship": self.whole_ship,
                 "ship": self.ship_state,
                 "volume": self.volume,
+                "tone_volume": self.tone_volume,
+                "loop": self.engine.loop or self._ship_loop,
                 "can_play": self.player.available,
                 "error": self.error,
                 "synced_ago": round(time.time() - self.synced_at) if self.synced_at else None,

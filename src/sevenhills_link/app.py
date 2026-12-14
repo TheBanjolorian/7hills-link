@@ -277,8 +277,9 @@ class JsApi:
         return {"ok": ok, "error": self._core.game.catalogue.error}
 
     # Voice callouts (voice.py)
-    def set_callouts(self, on=None, volume=None):
-        self._core.callouts.set(on=None if on is None else bool(on), volume=None if volume is None else float(volume))
+    def set_callouts(self, on=None, volume=None, tone_volume=None):
+        self._core.callouts.set(on=None if on is None else bool(on), volume=None if volume is None else float(volume),
+                                tone_volume=None if tone_volume is None else float(tone_volume))
         if on:
             self._core.callouts.sync(force=True)
         return self.status()

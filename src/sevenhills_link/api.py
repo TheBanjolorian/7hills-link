@@ -201,6 +201,27 @@ def get_callout_audio(token: str, key: str, limit: int) -> bytes:
         raise ApiError(0, str(e)) from None
 
 
+def get_callout_weapon_audio(token: str, weapon: str, limit: int) -> bytes:
+    """The spoken name of one gun for "weapon inop" (0.31.0), e.g. "Size 4, M7A Cannon, inop",
+    a WAV made by 7Net. `weapon` is the gun's class without its item number. Raises ApiError
+    like _call (404: 7Net knows no gun by that name)."""
+    req = urllib.request.Request(BASE + "/api/telemetry/device/callouts/weapon?cls=" + urllib.parse.quote(weapon, safe=""), method="GET")
+    req.add_header("User-Agent", UA)
+    req.add_header("Authorization", "Bearer " + token)
+    traffic["out"] += 300
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = r.read(limit + 1)
+        traffic["in"] += len(data) + 200
+        if len(data) > limit or data[:4] != b"RIFF":
+            raise ApiError(0, "7Net sent something that is not a sound.")
+        return data
+    except urllib.error.HTTPError as e:
+        raise ApiError(e.code, str(e.reason)) from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise ApiError(0, str(e)) from None
+
+
 # ---- talking to the 7Net AI (aivoice.py). This PC's key makes the place 'link' on 7Net. ----
 
 def ai_status(token: str) -> dict:

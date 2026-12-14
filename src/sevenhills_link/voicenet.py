@@ -553,6 +553,10 @@ class VoiceNets:
     def stop_sound(self) -> None:
         self._send({"op": "stop_sound"})
 
+    def loop_sound(self, file: str | None) -> None:
+        """A warning tone that repeats until loop_sound(None) (0.31.0)."""
+        self._send({"op": "loop", "path": str(file) if file else None})
+
     # ------------------------------------------------------------ the 7Net AI's answers (aivoice.py)
 
     def play_ai(self, file: str) -> None:
