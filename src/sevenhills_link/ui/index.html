@@ -177,12 +177,21 @@
   .crow.on { background: rgba(240,180,67,.12); }
   .cdot { flex: none; width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box; border: 2px solid #5A5A5A; }
   .cdot.on { border: 0; background: #4ADE80; box-shadow: 0 0 0 3px rgba(74,222,128,.18); }
-  .cdot.dnd { border: 0; background: #F2555A; box-shadow: 0 0 0 3px rgba(242,85,90,.18); }
+  .cdot.dnd { border: 0; background: #F2555A; box-shadow: 0 0 0 3px rgba(242,85,90,.18); position: relative; }
+  /* The status lamp (0.31.0): green in voice, red without voice, red with a white bar on Do not disturb, as in Teams. */
+  .cdot.dnd::after, .pdot.dnd::after { content: ""; position: absolute; left: 20%; right: 20%; top: calc(50% - 1px); height: 2px; border-radius: 1px; background: #fff; }
+  .cdot.red { border: 0; background: #F2555A; }
+  .cmk { display: inline-flex; align-items: center; gap: 3px; border: 1px solid #2A2A2A; border-radius: 999px; padding: 0 6px; font-size: 11px; color: #BDBDBD; white-space: nowrap; }
+  .cmk.ship { color: var(--gold); border-color: rgba(240,180,67,.35); }
+  .psee { margin: 0 0 4px; padding: 9px 10px; border-radius: 6px; background: rgba(255,255,255,.03); }
+  .psee.voice { background: rgba(74,222,128,.06); } .psee.red { background: rgba(242,85,90,.06); }
+  .psee .pst { display: flex; align-items: center; gap: 8px; margin-top: 3px; font: 600 16px 'Barlow Condensed', sans-serif; }
+  .psee .pwhy { font-size: 11px; line-height: 14px; color: var(--mute); margin-top: 3px; }
   /* Own presence status (0.28.0): the dot in the header, on every view, and its menu. */
   .pbtn { position: relative; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; }
   .pbtn:hover { background: rgba(255,255,255,.06); }
   .pbtn .cdot { width: 14px; height: 14px; }
-  .pmenu { position: absolute; right: 0; top: 40px; z-index: 30; width: 270px; background: #1B1B1B; border: 1px solid rgba(255,255,255,.15); border-radius: 8px; padding: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+  .pmenu { position: absolute; right: 0; top: 40px; z-index: 30; width: 290px; background: #1B1B1B; border: 1px solid rgba(255,255,255,.15); border-radius: 8px; padding: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
   .pmenu .pitem { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: 14px Barlow, sans-serif; text-align: left; cursor: pointer; }
   .pmenu .pitem:hover { background: rgba(255,255,255,.06); }
   .pmenu .pitem.on { color: var(--gold); background: rgba(240,180,67,.1); }
@@ -218,7 +227,7 @@
   .prow.on { background: rgba(240,180,67,.1); }
   .prow.off { opacity: .45; cursor: default; }
   .prow .tickbox { width: 15px; height: 15px; border: 1px solid #444; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; color: var(--gold); font-size: 11px; flex: none; }
-  .prow .pdot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .prow .pdot { width: 10px; height: 10px; border-radius: 50%; flex: none; position: relative; }
   .prow .pname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .prow .psub { font-size: 11px; color: var(--mute, #888); white-space: nowrap; }
   .prow .link { font-size: 11px; }
@@ -294,6 +303,7 @@
     <div style="position:relative" id="pWrap">
       <button type="button" class="pbtn" id="pBtn" onclick="togglePresenceMenu()" aria-haspopup="menu" aria-expanded="false" aria-label="Your status" title="Your status"><span class="cdot on" id="cMeDot" aria-hidden="true"></span></button>
       <div class="pmenu hidden" id="pMenu" role="menu" aria-label="Your status">
+        <div class="psee" id="pSee"><div class="label">Others see you</div><div class="pst"><span class="cdot on" id="pSeeDot"></span><span id="pSeeName">Online</span></div><div class="pwhy" id="pSeeWhy"></div></div>
         <button type="button" class="pitem" role="menuitemradio" data-st="auto" onclick="setPresence('auto')"><span class="cdot on"></span>Online</button>
         <button type="button" class="pitem" role="menuitemradio" data-st="dnd" onclick="setPresence('dnd')"><span class="cdot dnd"></span>Do not disturb</button>
         <div class="plens" role="group" aria-label="Do not disturb for how long">
@@ -395,6 +405,7 @@
       <span id="vChips" style="display:contents"></span>
       <span class="grow"></span>
       <button type="button" class="icon" id="vDeafen" onclick="voiceDeafen()" aria-label="Mute comms" title="Mute comms: nothing sent, nothing heard" style="width:36px;height:36px;border:1px solid var(--line2);border-radius:8px;justify-content:center;align-items:center"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg></button>
+      <button type="button" class="btn small hidden" id="vJoin" onclick="call('voice_on', true)">Join voice</button>
       <button type="button" class="btn outline small" onclick="showView('voice')">Open Voice</button>
       <div id="vHint" class="hidden" role="status" style="flex-basis:100%;font-size:12px;color:var(--gold)"></div>
     </section>
@@ -781,6 +792,14 @@
       <div class="label" style="margin-bottom:6px">General</div>
       <div class="srow"><div class="grow"><div id="startLabel">Start with Windows</div><div class="dim" style="font-size:12px" id="startHint">Opens minimized in the tray</div></div><button class="switch" id="prefStart" onclick="togglePref('start_with_windows')" aria-label="Start with Windows"><span></span></button></div>
       <div class="srow"><div class="grow"><div>Minimize to tray</div><div class="dim" style="font-size:12px">Keeps running when the window is minimized or closed. Quit from the gold 7 in the tray.</div></div><button class="switch" id="prefTray" onclick="togglePref('tray')" aria-label="Minimize to tray"><span></span></button></div>
+    </div>
+
+    <div class="sec" id="secLive">
+      <div class="label" style="margin-bottom:6px">Going live</div>
+      <div class="srow"><div class="grow"><div>Go online when Link starts</div><div class="dim" style="font-size:12px">Hidden or Offline goes back to Online: others see you red while Link runs, green once you are in voice.</div></div><button class="switch" id="prefOnlineStart" onclick="togglePref('online_on_start')" aria-label="Go online when Link starts"><span></span></button></div>
+      <div class="srow"><div class="grow"><div>Join voice when Link starts</div><div class="dim" style="font-size:12px">Voice comes on as soon as Link starts, also when it starts with Windows. Off: voice starts off.</div></div><button class="switch" id="vStartSw" onclick="call('voice_option', 'on_start', !(S && S.voice && S.voice.on_start))" aria-label="Join voice when Link starts"><span></span></button></div>
+      <div class="srow"><div class="grow"><div>Join voice when Star Citizen starts</div><div class="dim" style="font-size:12px">If voice is off when the game starts, it comes on. Turn it off during play and it stays off until the next start. It stays on when the game closes.</div></div><button class="switch" id="vGameSw" onclick="call('voice_option', 'with_game', !(S && S.voice && S.voice.with_game))" aria-label="Join voice when Star Citizen starts"><span></span></button></div>
+      <div class="notice red" style="margin-top:8px;padding:10px 12px;display:flex;gap:10px;align-items:center"><span class="cdot dnd" aria-hidden="true" style="width:12px;height:12px"></span><span style="font-size:12.5px"><b>Do not disturb:</b> none of these switch anything on. Your status stays Do not disturb, and voice stays as it is.</span></div>
     </div>
 
     <div class="sec" id="secGame">
@@ -1294,18 +1313,23 @@
     if (VIEW !== 'chat') return
     const open = c.open
     const blocked = c.blocked || []
-    paintPresence(c)
+    paintPresence(c, s)
     const listSig = JSON.stringify([c.channels, blocked, open && open.key])
     if (listSig !== cListDrawn) {
       cListDrawn = listSig
-      // A friend row carries the bubble (green: 7Hills Link or Comms is open) and, by right-click, the menu.
+      // A friend row carries the status lamp (0.31.0: green in voice, red without voice, red with a bar on
+      // Do not disturb), why they are red, the game marker and, by right-click, the menu.
+      const lampOf = ch => ch.lamp || (ch.status === 'dnd' ? 'dnd' : ch.online ? 'voice' : 'offline')
+      const VIA = { link: 'Link', comms: 'Comms', web: '7Net' }
+      const whyOf = ch => { const l = lampOf(ch); if (!ch.via || l === 'offline') return ''; if (l === 'online' && ch.via === 'link') return 'Link, voice off'; if (l === 'voice' && ch.via !== 'comms') return ''; return VIA[ch.via] || '' }
       const row = ch => {
         const fr = ch.kind === 'friend'
-        const sub = fr ? [ch.muted ? 'Muted' : '', ch.hidden ? 'Hidden from' : ''].filter(Boolean).join(' · ') : ch.sub
+        const sub = fr ? [whyOf(ch), ch.muted ? 'Muted' : '', ch.hidden ? 'Hidden from' : ''].filter(Boolean).join(' · ') : ch.sub
+        const mk = fr ? (ch.ship ? '<span class="cmk ship">' + esc(ch.ship) + '</span>' : ch.game ? '<span class="cmk">Game</span>' : '') : ''
         return '<button type="button" class="crow' + (open && open.key === ch.key ? ' on' : '') + '" data-chat="' + esc(ch.key) + '"' + (fr ? ' data-friend="' + esc(ch.id) + '"' : '') + (open && open.key === ch.key ? ' aria-current="true"' : '') +
-          '>' + (fr ? '<span class="cdot' + (ch.status === 'dnd' ? ' dnd' : ch.online ? ' on' : '') + '" role="img" aria-label="' + (ch.status === 'dnd' ? 'Do not disturb' : ch.online ? 'Online' : 'Offline') + '"></span>' : '') +
+          '>' + (fr ? '<span class="cdot' + (lampOf(ch) === 'offline' ? '' : ' ' + LAMP_CLASS[lampOf(ch)]) + '" role="img" aria-label="' + LAMP_NAME[lampOf(ch)] + '" title="' + LAMP_NAME[lampOf(ch)] + '"></span>' : '') +
           '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(ch.label) +
-          '</span><span class="csub">' + esc(sub) + '</span>' + (ch.unread ? '<span class="cbadge" aria-label="' + ch.unread + ' unread">' + (ch.unread > 99 ? '99+' : ch.unread) + '</span>' : '') + '</button>'
+          '</span><span class="csub">' + esc(sub) + '</span>' + mk + (ch.unread ? '<span class="cbadge" aria-label="' + ch.unread + ' unread">' + (ch.unread > 99 ? '99+' : ch.unread) + '</span>' : '') + '</button>'
       }
       const rest = c.channels.filter(ch => ch.kind !== 'friend'), friends = c.channels.filter(ch => ch.kind === 'friend')
       const on = friends.filter(f => f.online), off = friends.filter(f => !f.online)
@@ -1339,21 +1363,43 @@
   // The menu on a friend (0.22.0): Mute, Hide from, Block. 7Net keeps the choice; the same menu is in the friends panel there.
   // Own presence status (0.28.0): Online (auto), Do not disturb with a length, Hidden, Offline.
   const PRESENCE_HINT = {
-    auto: 'Friends see you; all notices arrive. Online while the game or Link runs.',
-    dnd: 'Shown as busy. No Discord notice, no number on the chat icon, no direct voice sends; messages are kept.',
+    auto: 'Green in voice, red without voice. Grey a minute after Link, 7Net and Comms close. All notices arrive.',
+    dnd: 'Red with a white bar. No Discord notice, no number on the chat icon, no direct voice sends; messages are kept. Link never changes it or starts voice.',
     hidden: 'You look offline to everyone, but can chat and see friends as usual.',
     offline: 'Looks offline and no notices at all. Writing to a friend turns it off.'
   }
   const PRESENCE_NAME = { auto: 'Online', dnd: 'Do not disturb', hidden: 'Hidden', offline: 'Offline' }
   let presenceDrawn = '', dndLen = '1h'
-  function paintPresence(c) {
-    const st = c.me_status || 'auto'
-    const sig = st + '|' + (c.me_until || '')
+  // The status lamp (0.31.0): what others see. Green in voice, red without voice, red with a bar
+  // on Do not disturb, grey for Hidden and Offline (your own dot shows which, only to you).
+  const LAMP_NAME = { voice: 'In voice', online: 'Online, no voice', dnd: 'Do not disturb', offline: 'Offline' }
+  const LAMP_CLASS = { voice: 'on', online: 'red', dnd: 'dnd', offline: 'off' }
+  function ownLamp(c, s) {
+    const st = c.me_status || 'auto', v = (s && s.voice) || {}
+    if (st === 'hidden' || st === 'offline' || !(s && s.linked)) return 'offline'
+    if (st === 'dnd') return 'dnd'
+    return v.on && v.running ? 'voice' : 'online'
+  }
+  function paintPresence(c, s) {
+    const st = c.me_status || 'auto', lamp = ownLamp(c, s), inVoice = !!(s && s.voice && s.voice.on && s.voice.running)
+    const sig = st + '|' + (c.me_until || '') + '|' + lamp + '|' + inVoice
     if (sig === presenceDrawn) return
     presenceDrawn = sig
-    $('cMeDot').className = 'cdot ' + ({ auto: 'on', dnd: 'dnd', hidden: 'hid', offline: 'off' }[st] || 'on')
-    $('pBtn').title = 'Your status: ' + PRESENCE_NAME[st]
-    $('pBtn').setAttribute('aria-label', 'Your status: ' + PRESENCE_NAME[st] + '. Change')
+    $('cMeDot').className = 'cdot ' + (st === 'hidden' ? 'hid' : st === 'offline' ? 'off' : LAMP_CLASS[lamp])
+    $('pBtn').title = 'Your status: ' + PRESENCE_NAME[st] + ' · others see ' + LAMP_NAME[lamp]
+    $('pBtn').setAttribute('aria-label', 'Your status: ' + PRESENCE_NAME[st] + ', others see ' + LAMP_NAME[lamp] + '. Change')
+    // Others see you, in words.
+    $('pSee').className = 'psee' + (lamp === 'voice' ? ' voice' : lamp === 'offline' ? '' : ' red')
+    $('pSeeDot').className = 'cdot ' + LAMP_CLASS[lamp]
+    $('pSeeName').textContent = LAMP_NAME[lamp]
+    $('pSeeName').style.color = lamp === 'voice' ? '#4ADE80' : lamp === 'offline' ? 'var(--text)' : '#F2555A'
+    const busyUntil = c.me_until ? (() => { const d = new Date(c.me_until), now = new Date(); return 'until ' + (d.toDateString() === now.toDateString() ? '' : 'tomorrow ') + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })() : 'until you change it'
+    $('pSeeWhy').textContent = st === 'hidden' ? 'You chose Hidden: everyone sees you grey.'
+      : st === 'offline' ? 'You chose Offline: grey, and no notices.'
+      : !(s && s.linked) ? 'Link this PC first.'
+      : lamp === 'dnd' ? 'Busy ' + busyUntil + '. No direct sends.' + (inVoice ? ' You are in voice.' : '')
+      : lamp === 'voice' ? 'Link runs on this PC with voice on. Turn voice off and you show red.'
+      : 'Link runs on this PC, voice off. Join voice to turn green.'
     document.querySelectorAll('#pMenu .pitem').forEach(b => { const on = b.dataset.st === st; b.classList.toggle('on', on); b.setAttribute('aria-checked', on) })
     let hint = PRESENCE_HINT[st] || ''
     if (st === 'dnd' && c.me_until) {
@@ -1559,13 +1605,23 @@
       if ((n.talking || []).length) return '<span class="chip talk">' + BARS + tag + esc(n.label) + ' · ' + esc(n.talking[0]) + keyCap(n) + '</span>'
       return '<span class="chip">' + tag + esc(n.label) + keyCap(n) + '</span>'
     })
-    const note = !v.available ? 'Not in this build' : !s.linked ? 'Link this PC first' : !v.on ? 'Off' : !(v.server || {}).enabled ? ((v.server || {}).reason === 'not_configured' ? 'Not set up on 7Net yet' : 'Off on 7Net') : !nets.length ? 'No nets right now' : ''
+    const meDnd = ((s.chats || {}).me_status) === 'dnd'
+    const offNote = 'Off' + (meDnd ? ' · Do not disturb' : v.with_game ? ' · joins when Star Citizen starts' : '')
+    show('vJoin', !!v.available && !!s.linked && !v.on)
+    const note = !v.available ? 'Not in this build' : !s.linked ? 'Link this PC first' : !v.on ? offNote : !(v.server || {}).enabled ? ((v.server || {}).reason === 'not_configured' ? 'Not set up on 7Net yet' : 'Off on 7Net') : !nets.length ? 'No nets right now' : ''
     const chipHtml = note ? '<span class="mute" style="font-size:12px">' + esc(note) + '</span>' : chips.slice(0, 5).join('') + (chips.length > 5 ? '<span class="mute" style="font-size:12px">+' + (chips.length - 5) + '</span>' : '')
     // Only when it changed: a chip rewritten under the mouse swallows the click on its key.
     if ($('vChips').dataset.sig !== chipHtml) { $('vChips').innerHTML = chipHtml; $('vChips').dataset.sig = chipHtml }
     const learnNet = v.learning ? nets.find(n => n.bind_key === v.learning) : null
-    const hint = v.learning ? 'Press a key, a combo (e.g. Ctrl+F9) or a joystick button, then let go · Esc cancels' : (v.learn_error || '')
-    const hintHtml = esc(hint) + (learnNet && learnNet.binding ? ' · <button type="button" class="link" style="font-size:12px" data-act="unbind" data-key="' + esc(learnNet.bind_key) + '">Remove ' + esc(learnNet.binding) + '</button>' : '')
+    // Going live (0.31.0): why voice came on, or stayed off, by itself.
+    const an = v.auto_note, AUTO_TEXT = {
+      start: 'Voice came on when Link started', game: 'Star Citizen started, voice is on',
+      dnd_start: 'Link started. You are on Do not disturb, so voice stays off.',
+      dnd_game: 'Star Citizen started. You are on Do not disturb, so voice stays off.' }
+    const autoText = an && ((an.why === 'start' || an.why === 'game') ? v.on : !v.on) ? AUTO_TEXT[an.why] || '' : ''
+    const hint = v.learning ? 'Press a key, a combo (e.g. Ctrl+F9) or a joystick button, then let go · Esc cancels' : (v.learn_error || autoText)
+    const hintHtml = esc(hint) + (learnNet && learnNet.binding ? ' · <button type="button" class="link" style="font-size:12px" data-act="unbind" data-key="' + esc(learnNet.bind_key) + '">Remove ' + esc(learnNet.binding) + '</button>'
+      : !v.learning && !v.learn_error && autoText && v.on ? ' · <button type="button" class="link" style="font-size:12px" data-act="voiceoff">Turn off</button>' : '')
     if ($('vHint').dataset.sig !== hintHtml) { $('vHint').innerHTML = hintHtml; $('vHint').dataset.sig = hintHtml }
     show('vHint', !!hint); $('vHint').classList.toggle('err', !v.learning && !!v.learn_error)
     $('vDeafen').classList.toggle('on', !!v.deaf); $('vDeafen').setAttribute('aria-pressed', v.deaf ? 'true' : 'false')
@@ -1654,16 +1710,23 @@
     const learning = S && S.voice && S.voice.learning
     api('voice_unbind', key).then(() => call('voice_learn', learning && learning !== key ? learning : null))
   }
-  $('vHint').addEventListener('click', e => { const el = e.target.closest('[data-act="unbind"]'); if (el) unbind(el.dataset.key) })
+  $('vHint').addEventListener('click', e => {
+    const el = e.target.closest('[data-act="unbind"]'); if (el) unbind(el.dataset.key)
+    if (e.target.closest('[data-act="voiceoff"]')) call('voice_on', false)
+  })
   // ---------------------------------------------------- People: direct sends and own groups
   let pDrawn = '', menuFor = null
   function personRow(p, v) {
     const on = (v.ticked || []).includes(p.id), err = (v.send_errors || {})[p.id]
-    const why = p.blocked ? 'blocked' : !p.reachable ? (p.dnd ? 'do not disturb' : 'not taking sends') : err ? err : p.online ? 'online' : 'offline'
-    const dot = p.blocked || !p.reachable ? '#c9a227' : p.online ? 'var(--ok)' : '#555'
-    const canTick = p.reachable && v.direct && v.direct.can_send
+    // The status lamp (0.31.0): only green (in voice) hears a direct send, so only green can be ticked.
+    // An older 7Net sends no lamp: then as before.
+    const lamp = p.lamp || null
+    const LAMP_WHY = { voice: 'in voice', online: 'voice off', dnd: 'do not disturb', offline: 'offline' }
+    const why = p.blocked ? 'blocked' : lamp === 'dnd' ? 'do not disturb' : !p.reachable ? (p.dnd ? 'do not disturb' : 'not taking sends') : err ? err : lamp ? LAMP_WHY[lamp] : p.online ? 'online' : 'offline'
+    const dot = p.blocked || (!p.reachable && lamp !== 'dnd') ? '#c9a227' : lamp ? { voice: '#4ADE80', online: '#F2555A', dnd: '#F2555A', offline: '#4B5866' }[lamp] : p.online ? 'var(--ok)' : '#555'
+    const canTick = p.reachable && v.direct && v.direct.can_send && (!lamp || lamp === 'voice' || on)
     return '<div class="prow' + (on ? ' on' : '') + (canTick ? '' : ' off') + '" role="listitem" data-id="' + esc(p.id) + '"' + (canTick ? ' tabindex="0" aria-pressed="' + on + '"' : '') + ' title="Right-click to ' + (p.blocked ? 'unblock' : 'block') + '">' +
-      '<span class="tickbox">' + (on ? '✓' : '') + '</span><span class="pdot" style="background:' + dot + '"></span>' +
+      '<span class="tickbox">' + (on ? '✓' : '') + '</span><span class="pdot' + (lamp === 'dnd' ? ' dnd' : '') + '" style="background:' + dot + '" title="' + esc(why) + '"></span>' +
       '<span class="pname">' + esc(p.name) + (p.friend ? ' <span title="Your friend on 7Net" style="color:#4ADE80">★</span>' : '') + '</span>' +
       (menuFor === p.id ? '<button type="button" class="link" data-act="block" data-on="' + (!p.blocked) + '">' + (p.blocked ? 'Unblock' : 'Block') + '</button>' : '<span class="psub">' + esc(why) + '</span>') + '</div>'
   }
@@ -1784,6 +1847,8 @@
     S = s
     // Hidden in the tray or minimized: nothing is painted.
     if (uiQuiet()) return
+    // The lamp in the header is on every view (0.31.0: what others see).
+    paintPresence(s.chats || {}, s)
 
     const u = s.update || {}
     const upText = { checking: ' · checking', downloading: ' · downloading v' + u.latest, ready: ' · v' + u.latest + ' ready', installing: ' · updating…', error: ' · update check failed' }[u.state] || ''
@@ -1901,6 +1966,8 @@
     if (VIEW === 'game') paintGame(s)
     const pr = s.prefs || {}
     setSwitch('prefStart', pr.start_with_windows); setSwitch('prefTray', pr.tray); setSwitch('prefPos', pr.exact_position)
+    setSwitch('prefOnlineStart', pr.online_on_start !== false)
+    setSwitch('vStartSw', !!(s.voice && s.voice.on_start)); setSwitch('vGameSw', !!(s.voice && s.voice.with_game))
     $('prefStart').disabled = !s.can_autostart
     const linux = String(s.platform || '').startsWith('linux')
     $('startLabel').textContent = linux ? 'Start when you log in' : 'Start with Windows'

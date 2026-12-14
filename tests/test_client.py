@@ -121,14 +121,14 @@ def test_prefs_survive_restart(tmp_path, monkeypatch):
     from sevenhills_link import core as core_mod
     c = core_mod.Core()
     assert "sound" not in c.status()                  # the music is gone (0.30.0)
-    assert c.status()["prefs"] == {"start_with_windows": True, "tray": True, "install_declined": False,
+    assert c.status()["prefs"] == {"start_with_windows": True, "tray": True, "online_on_start": True, "install_declined": False,
                                   "exact_position": True, "chat_tone": True, "ai_sound": True, "blueprints": False,      # the exact position is on until the member turns it off; blueprints are off until turned on
                                   "deck_feed": True, "ship_actions": False,         # the Stream Deck feed is on (this PC only); ship actions off until turned on
                                   "blackbox": True, "gamelog": True, "edge_window": False,   # the black box is on; the Edge window only once asked
                                   "game_backup": True, "game_cloud": True}          # the Game tab backs up and sends to 7Net (0.27.0)
     c.prefs.set("start_with_windows", False)          # no registry outside the packaged exe
     c2 = core_mod.Core()
-    assert c2.prefs.as_dict() == {"start_with_windows": False, "tray": True, "install_declined": False,
+    assert c2.prefs.as_dict() == {"start_with_windows": False, "tray": True, "online_on_start": True, "install_declined": False,
                                   "exact_position": True, "chat_tone": True, "ai_sound": True, "blueprints": False, "deck_feed": True, "ship_actions": False, "blackbox": True, "gamelog": True,
                                   "edge_window": False, "game_backup": True, "game_cloud": True}
 
@@ -474,3 +474,75 @@ def test_0_30_reads_an_older_app_json_without_the_music_keys(tmp_path, monkeypat
     p = prefs.Prefs()
     assert p.get("tray") is False and "play_on_start" not in p.as_dict() and "music_off_021" not in p.as_dict()
 
+
+
+# ---- Going live (0.31.0): Settings → Going live, and Do not disturb left alone
+
+def _live_core(tmp_path, monkeypatch, status):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    from sevenhills_link import api, core as core_mod
+    c = core_mod.Core()
+    c.token = "7hl_test"
+    monkeypatch.setattr(api, "get_presence", lambda token: {"status": status})
+    calls = []
+    monkeypatch.setattr(c.chats, "set_presence", lambda st, dnd=None: calls.append(st) or {"ok": True})
+    return c, calls
+
+
+def test_going_live_puts_hidden_back_online_and_joins_voice(tmp_path, monkeypatch):
+    c, calls = _live_core(tmp_path, monkeypatch, "hidden")
+    c.voice.p["on_start"] = True
+    c._going_live()
+    assert calls == ["auto"]
+    assert c.voice.p["on"] is True and c.voice.status()["auto_note"]["why"] == "start"
+    assert c._live_done is True
+
+
+def test_going_live_keeps_hidden_when_the_member_chose_so_and_voice_off(tmp_path, monkeypatch):
+    c, calls = _live_core(tmp_path, monkeypatch, "offline")
+    c.prefs.set("online_on_start", False)
+    c.voice.p["on_start"] = False
+    c._going_live()
+    assert calls == [] and c.voice.p["on"] is False
+
+
+def test_going_live_leaves_do_not_disturb_alone(tmp_path, monkeypatch):
+    c, calls = _live_core(tmp_path, monkeypatch, "dnd")
+    c.voice.p["on_start"] = True
+    c._going_live()
+    assert calls == []                                  # still Do not disturb
+    assert c.voice.p["on"] is False and c.voice.status()["auto_note"]["why"] == "dnd_start"
+
+
+def test_star_citizen_starting_joins_voice_unless_do_not_disturb(tmp_path, monkeypatch):
+    c, _ = _live_core(tmp_path, monkeypatch, "auto")
+    c._game_started()
+    assert c.voice.p["on"] is True and c.voice.status()["auto_note"]["why"] == "game"
+    d, _ = _live_core(tmp_path / "b", monkeypatch, "dnd")
+    d._game_started()
+    assert d.voice.p["on"] is False and d.voice.status()["auto_note"]["why"] == "dnd_game"
+    e, _ = _live_core(tmp_path / "c", monkeypatch, "auto")
+    e.voice.p["with_game"] = False
+    e._game_started()
+    assert e.voice.p["on"] is False
+
+
+def test_only_the_step_to_running_counts_as_a_game_start(tmp_path, monkeypatch):
+    from pathlib import Path
+    from sevenhills_link import detect
+    c, _ = _live_core(tmp_path, monkeypatch, "auto")
+    starts = []
+    c._game_started = lambda: starts.append(1)
+    running = []
+    monkeypatch.setattr(detect, "running_game_folders", lambda: list(running))
+    c._watch_game(100.0)                                # not live yet: not looked at
+    c._live_done = True
+    c._watch_game(200.0)                                # not running
+    running.append(Path("C:/SC/LIVE"))
+    c._watch_game(201.0)                                # too soon after the last look
+    c._watch_game(206.0)                                # started
+    c._watch_game(212.0)                                # still running: no second start
+    import time
+    time.sleep(0.2)
+    assert starts == [1]

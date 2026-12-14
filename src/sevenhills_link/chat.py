@@ -34,6 +34,7 @@ OPEN_S = 2.0
 ASKS_S = 10.0
 MAX_BODY = 2000
 PRESENCE = ("auto", "dnd", "hidden", "offline")
+LAMPS = ("voice", "online", "dnd", "offline")   # the status lamp (0.31.0): green, red, red with a bar, grey
 DND_LENGTHS = ("1h", "4h", "tomorrow", "manual")
 
 
@@ -125,6 +126,10 @@ class Chats:
                 out.append({"key": "friend:" + p["id"], "kind": "friend", "id": p["id"], "label": p.get("name") or "Friend",
                             "sub": "Friend", "unread": int(p.get("unread") or 0), "online": p.get("online") is True,
                             "status": p.get("status") if p.get("status") in ("online", "dnd", "offline") else ("online" if p.get("online") is True else "offline"),
+                            # The status lamp (0.31.0, 7Net 2026-12-14): voice | online | dnd | offline, why, and the game.
+                            "lamp": p.get("lamp") if p.get("lamp") in LAMPS else None,
+                            "via": p.get("via") if p.get("via") in ("link", "comms", "web") else None,
+                            "game": p.get("game") is True, "ship": p.get("ship") if isinstance(p.get("ship"), str) else None,
                             "muted": p.get("muted") is True, "hidden": p.get("show_me") is False})
             blocked = [{"id": b["id"], "name": b.get("name") or "Member", "friend": b.get("friend") is True}
                        for b in f.get("blocked") or []]

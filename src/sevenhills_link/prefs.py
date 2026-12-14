@@ -10,6 +10,9 @@ from .paths import data_dir
 DEFAULTS = {
     "start_with_windows": True,   # opens minimized in the tray
     "tray": True,                 # minimize and close hide the window to the tray
+    # Settings → Going live (0.31.0): when Link starts, Hidden or Offline goes back to Online.
+    # Do not disturb is never touched. Voice's own start choices are in voice.json.
+    "online_on_start": True,
     # (0.30.0: the music is gone, and with it "play_on_start" and "music_off_021"; an older
     # app.json that still has them is read without them.)
     "install_declined": False,    # "Run without installing" was pressed: do not offer to install again

@@ -32,6 +32,7 @@ class Sent(list):
 
 def make(tmp_path, monkeypatch, nets=NETS):
     v = voicenet.VoiceNets(token=lambda: "7hl_test", folder=tmp_path)
+    v.p["on"] = True        # 0.31.0: voice starts off; core.py switches it on when the member goes live
     sent = Sent()
     monkeypatch.setattr(v, "_send", lambda msg: sent.append(msg))
     monkeypatch.setattr(v, "_start_engine", lambda: True)
@@ -1089,3 +1090,41 @@ def test_0_30_2_radio_sounds_off_turns_both_off(tmp_path):
     assert v.p["click"] is False and v.p["rx_click"] is False
     (tmp_path / "voice.json").write_text(json.dumps({"click": True}), encoding="utf-8")
     assert voicenet.VoiceNets(token=lambda: None, folder=tmp_path).p["rx_click"] is True
+
+
+# ---- Going live (0.31.0): voice starts off; Link or the game switches it on by itself
+
+def test_voice_starts_off_and_the_start_choice_comes_from_how_it_was_left(tmp_path):
+    v = voicenet.VoiceNets(token=lambda: None, folder=tmp_path)
+    assert v.p["on"] is False and v.p["on_start"] is True and v.p["with_game"] is True
+    (tmp_path / "voice.json").write_text(json.dumps({"on": False}))
+    left_off = voicenet.VoiceNets(token=lambda: None, folder=tmp_path)
+    assert left_off.p["on"] is False and left_off.p["on_start"] is False
+    (tmp_path / "voice.json").write_text(json.dumps({"on": True, "on_start": False, "with_game": False}))
+    chosen = voicenet.VoiceNets(token=lambda: None, folder=tmp_path)
+    assert chosen.p["on"] is False and chosen.p["on_start"] is False and chosen.p["with_game"] is False
+
+
+def test_the_start_choices_are_settings_kept_on_this_pc(tmp_path):
+    v = voicenet.VoiceNets(token=lambda: None, folder=tmp_path)
+    v.set_option("on_start", False)
+    v.set_option("with_game", False)
+    st = v.status()
+    assert st["on_start"] is False and st["with_game"] is False
+    again = voicenet.VoiceNets(token=lambda: None, folder=tmp_path)
+    assert again.p["on_start"] is False and again.p["with_game"] is False
+
+
+def test_auto_on_switches_voice_on_once_and_says_why(tmp_path):
+    v = voicenet.VoiceNets(token=lambda: None, folder=tmp_path)
+    assert v.auto_on("game") is True
+    assert v.p["on"] is True and v.status()["auto_note"]["why"] == "game"
+    assert v.auto_on("game") is False            # already on: nothing more
+    v.set_on(False)                             # the member's own choice clears the note
+    assert v.p["on"] is False and v.status()["auto_note"] is None
+
+
+def test_do_not_disturb_leaves_voice_off_and_says_so(tmp_path):
+    v = voicenet.VoiceNets(token=lambda: None, folder=tmp_path)
+    v.note_dnd("dnd_game")
+    assert v.p["on"] is False and v.status()["auto_note"]["why"] == "dnd_game"

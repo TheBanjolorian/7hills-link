@@ -293,6 +293,83 @@ class Core:
                                  on_refused=self._lost_key, owner=self._handle, telemetry_ok=self._cfg_ok,
                                  base=api.BASE, user_agent=api.UA, api_module=api)
 
+        # Going live (0.31.0, Settings → Going live): done once per start, after the status is read.
+        self._live_done = False
+        self._game_up: bool | None = None
+        self._game_checked = 0.0
+
+    # ---------------------------------------------------------------- going live (0.31.0)
+
+    def _my_status(self) -> str | None:
+        """The member's presence status from 7Net now, or None when it cannot be read."""
+        token = self.token
+        if not token:
+            return None
+        try:
+            st = api.get_presence(token).get("status")
+            return st if st in chat.PRESENCE else None
+        except api.ApiError:
+            return None
+
+    def _going_live(self) -> None:
+        """When Link starts (also with Windows): go Online if the member was Hidden or Offline, and
+        join voice, as chosen under Settings → Going live. Do not disturb is left as it is and
+        voice does not come on then. Waits for the PC link and 7Net; tries for about a minute."""
+        status = None
+        for _ in range(12):
+            if self._stop.is_set():
+                return
+            if self.token:
+                status = self._my_status()
+                if status is not None:
+                    break
+            self._stop.wait(5.0)
+        if not self.token:
+            self._live_done = True      # not linked: nothing to go live with; the game check still runs
+            return
+        if status is None:
+            status = self.chats.me_status if self.chats.me_status in chat.PRESENCE else "auto"
+        log.info("going live: status %s, online_on_start=%s, voice on_start=%s", status,
+                 self.prefs.get("online_on_start"), self.voice.p["on_start"])
+        if status in ("hidden", "offline") and self.prefs.get("online_on_start"):
+            got = self.chats.set_presence("auto")
+            if got.get("error"):
+                log.warning("going live: status not changed: %s", got["error"])
+            else:
+                status = "auto"
+        if self.voice.p["on_start"]:
+            if status == "dnd":
+                self.voice.note_dnd("dnd_start")
+            else:
+                self.voice.auto_on("start")
+        self._live_done = True
+
+    def _game_started(self) -> None:
+        """Star Citizen started: join voice if it is off and the member chose so, unless the
+        status is Do not disturb. Runs in a thread of its own (it asks 7Net for the status)."""
+        if not self.voice.p["with_game"] or self.voice.p["on"] or not self.token:
+            return
+        status = self._my_status() or self.chats.me_status
+        if status == "dnd":
+            self.voice.note_dnd("dnd_game")
+        else:
+            self.voice.auto_on("game")
+
+    def _watch_game(self, now: float) -> None:
+        """Is any Star Citizen running (any channel)? On the step from not running to running,
+        _game_started. Looked at every RUNNING_EVERY seconds, from the first look after going live:
+        a game already running when Link starts counts as a start."""
+        if not self._live_done or now - self._game_checked < RUNNING_EVERY:
+            return
+        self._game_checked = now
+        try:
+            up = bool(detect.running_game_folders())
+        except Exception:  # noqa: BLE001
+            return
+        was, self._game_up = self._game_up, up
+        if up and not was:
+            threading.Thread(target=self._game_started, name="voice-with-game", daemon=True).start()
+
     def _dispatch_asked(self) -> None:
         """Org Command asks for help: the tone, then "Dispatch request" when 7Net has published it
         and the member has callouts on (0.21.0)."""
@@ -863,6 +940,7 @@ class Core:
             self.deck.start()
         self.voice.start()
         self.comms.start()
+        threading.Thread(target=self._going_live, name="going-live", daemon=True).start()
         last_sent_frame_at = 0.0
         last_sent_json = ""
         last_loc_json = ""
@@ -881,6 +959,7 @@ class Core:
             self.refresh_settings()
             self.updates.tick()
             self._sync_locations(now)
+            self._watch_game(now)
             if not self.token or now < backoff_until or now - last_try < MIN_GAP:
                 continue
             connected = bool(self.stream and self.stream.connected)

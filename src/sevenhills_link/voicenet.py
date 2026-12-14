@@ -6,6 +6,10 @@ asks for the list; for a net that is new, or whose key version or talk right cha
 asks 7Net for a token and the net's end-to-end key and tells the engine to join. A net
 that is no longer listed is left at once.
 
+Going live (0.31.0): voice starts off; whether it comes on by itself is the member's choice, kept
+as "on_start" (when Link starts) and "with_game" (when Star Citizen starts, if voice is off then).
+Neither does anything on Do not disturb (core.py checks the status first).
+
 The member's choices are kept in voice.json: voice on or off, microphone and headphones,
 noise suppression, radio click, release delay, the Voices level, per net on/off (Org,
 Squadron Leads and squadrons) and volume, and a talk button per net. Talk buttons for the
@@ -62,6 +66,9 @@ DEFAULTS = {
     # 0.29.0: a five-digit PIN per net, by bind_key (the ship's sections, event squads). Only
     # members on the same PIN hear each other. It is kept on this PC and never sent anywhere.
     "pin": {},
+    # 0.31.0, Settings → Going live: join voice when Link starts (None: not chosen yet, taken from
+    # how voice was left before 0.31), and join when Star Citizen starts if voice is off then.
+    "on_start": None, "with_game": True,
 }
 
 # The sections of a ship, as 7Net names them (lib/voice-nets.mjs SHIP_SECTIONS).
@@ -129,6 +136,7 @@ VOICES_MAX = 1.5
 MUTE_SOUNDS = ("comms_muted", "comms_unmuted")
 NAME_RETRY_S = 600          # a channel name 7Net had no sound for is asked for again after ten minutes
 TO = "to:"                   # a Stream Deck talk to one person, without a send binding: "to:<profile id>"
+AUTO_NOTE_S = 15 * 60        # the "voice came on because…" hint on Home stays this long (0.31.0)
 ADHOC_S = 120.0             # a person picked on the Stream Deck stays joined this long after the last use
 
 
@@ -155,6 +163,16 @@ class VoiceNets:
         for k in ("off", "volume", "bind", "pan", "sends", "listen", "pin"):
             if not isinstance(self.p[k], dict):
                 self.p[k] = {}
+        # 0.31.0: "on" is this run only. Whether voice comes on by itself when Link starts is
+        # "on_start", taken once from how voice was left; core.py switches it on after it has
+        # checked the status (never on Do not disturb).
+        if not isinstance(self.p["on_start"], bool):
+            self.p["on_start"] = stored.get("on", True) is not False
+        self.p["with_game"] = self.p["with_game"] is not False
+        self.p["on"] = False
+        # Why voice last came on or stayed off by itself, for the hint on Home (0.31.0):
+        # {"why": "start" | "game" | "dnd_start" | "dnd_game", "at": time}
+        self.auto_note: dict | None = None
         # 0.30.2: Radio sounds became two switches; whoever had it off has both off.
         if "rx_click" not in stored and stored.get("click") is False:
             self.p["rx_click"] = False
@@ -242,8 +260,28 @@ class VoiceNets:
     def set_on(self, on: bool) -> None:
         with self._lock:
             self.p["on"] = bool(on)
+            self.auto_note = None
             self._save()
         self._wake.set()
+
+    def auto_on(self, why: str) -> bool:
+        """Going live (0.31.0): voice on by itself, because Link or the game started ("start" or
+        "game"). Nothing happens if it is on already. Answers whether it switched on."""
+        with self._lock:
+            if self.p["on"]:
+                return False
+            self.p["on"] = True
+            self.auto_note = {"why": why, "at": time.time()}
+            self._save()
+        self._wake.set()
+        log.info("voice: on by itself (%s)", why)
+        return True
+
+    def note_dnd(self, why: str) -> None:
+        """Voice would have come on by itself, but the status is Do not disturb: say so on Home."""
+        with self._lock:
+            if not self.p["on"]:
+                self.auto_note = {"why": why, "at": time.time()}
 
     def set_net(self, net_id: str, on: bool | None = None, volume: float | None = None,
                 pan: str | None = None) -> None:
@@ -279,7 +317,7 @@ class VoiceNets:
         with self._lock:
             if key in ("input", "output"):
                 self.p[key] = str(value) if value else None
-            elif key in ("noise", "click", "rx_click"):
+            elif key in ("noise", "click", "rx_click", "on_start", "with_game"):
                 self.p[key] = bool(value)
             elif key == "release_ms":
                 self.p[key] = int(max(0, min(1000, float(value))))
@@ -1395,6 +1433,9 @@ class VoiceNets:
                 "available": available(),
                 "on": bool(self.p["on"]),
                 "running": self._sock is not None,
+                # Going live (0.31.0): Settings switches, and why voice came on or stayed off by itself.
+                "on_start": bool(self.p["on_start"]), "with_game": bool(self.p["with_game"]),
+                "auto_note": dict(self.auto_note) if self.auto_note and time.time() - self.auto_note["at"] < AUTO_NOTE_S else None,
                 "server": dict(self.server),
                 "error": self.error,
                 "level": eng.get("level") or 0,
