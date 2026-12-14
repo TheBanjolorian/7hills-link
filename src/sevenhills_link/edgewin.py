@@ -14,12 +14,36 @@ button. Only the nine actions below are ever sent, only with Ship actions on (Se
 Deck, which also writes the line the game needs in user.cfg) and only from a seat that may fly
 the ship (Core.ship_actions_ok, the same rule as the Stream Deck plugin). The aUEC balance never
 leaves the PC, here as in the upload.
+
+Edge v2 (0.33.0, decided 2026-12-14, mockup "7Hills Link Edge – v2 ideas") adds, all under the same
+page check (edgekit.py has the parts):
+
+- edge_keys() / edge_key(action): the power assignment and countermeasure buttons, pressed as the
+  player's own keyboard binds (the game's own actions have none of them). Only the actions in
+  KEY_ACTIONS, only into Star Citizen when it is the window in front, one press per tap, at most
+  one every MIN_KEY_GAP_S, each press logged. Off with Settings › Edge key presses.
+- edge_lock(on): the cockpit lock; the mouse is fenced off the Edge screen while it is on.
+- edge_popout(tab) / edge_status()["popouts"]: a tab in a window of its own (/edge?tab=<id>&solo=1).
+- edge_diag(): why there is (no) game data, in plain words, for the page's status panel.
+- edge_screens() / edge_set_screen(id, mode) / edge_identify(): which screen, filled or floating.
+- edge_capture(hidden): keep the Edge windows out of screen capture (on by default: it shows where
+  the player is).
+- edge_typing(on): a text box on the page has focus, so the focus guard leaves the window be.
+
+Focus (0.33.0): WS_EX_NOACTIVATE on the window alone was not enough, as WebView2 draws into child
+windows of its own process and a tap on those activated them. Now every child window gets the
+style too, again as WebView2 adds them, and a focus guard gives the focus straight back to the
+game if a tap took it anyway (edgekit.FocusGuard).
 """
 
 from __future__ import annotations
 
+import json
 import logging
+import threading
 import time
+
+from . import edgekit
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +57,52 @@ ALLOWED_ACTIONS = frozenset({
 })
 # A press repeated faster than this is a double tap, not two presses.
 MIN_GAP_S = 0.25
+
+# The key buttons (7Net lib/edge-bridge.ts, KEY_ACTIONS): pressed as the player's own keyboard binds.
+KEY_ACTIONS = frozenset({
+    "v_engineering_assignment_weapons_decrease", "v_engineering_assignment_weapons_increase", "v_engineering_assignment_weapons_max",
+    "v_engineering_assignment_engine_decrease", "v_engineering_assignment_engine_increase", "v_engineering_assignment_engine_max",
+    "v_engineering_assignment_shields_decrease", "v_engineering_assignment_shields_increase", "v_engineering_assignment_shields_max",
+    "v_engineering_assignment_reset",
+    "v_weapon_countermeasure_decoy_launch", "v_weapon_countermeasure_noise_launch",
+})
+MIN_KEY_GAP_S = 0.12
+
+# The tabs a window of their own may show (7Net app/edge/EdgeClient.tsx TABS).
+TAB_IDS = frozenset({"flight", "foot", "crew", "chat", "nav", "map", "reach", "mining", "ai"})
+
+
+def _edge_store():
+    from .paths import data_dir
+    return data_dir() / "edge.json"
+
+
+def load_choice() -> dict:
+    """The Edge window's screen ("auto" or a screen id) and mode ("fill" or "window")."""
+    try:
+        d = json.loads(_edge_store().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    screen = d.get("screen") if isinstance(d.get("screen"), str) else "auto"
+    mode = d.get("mode") if d.get("mode") in ("fill", "window") else "fill"
+    return {"screen": screen or "auto", "mode": mode}
+
+
+def save_choice(screen: str, mode: str) -> None:
+    try:
+        _edge_store().write_text(json.dumps({"screen": screen, "mode": mode}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def screen_id(s) -> str:
+    """A screen's id: its place and size, which stay the same across starts (an index can change)."""
+    return f"{getattr(s, 'x', 0)},{getattr(s, 'y', 0)},{getattr(s, 'width', 0)}x{getattr(s, 'height', 0)}"
+
+
+def is_edge_screen(s) -> bool:
+    w, h = getattr(s, "width", 0) or 0, getattr(s, "height", 0) or 0
+    return h > 0 and w / h >= 3.0
 
 
 def from_site(url: str | None) -> bool:
@@ -91,11 +161,30 @@ def keep_game_in_front(title: str = TITLE, tries: int = 20) -> bool:
         hwnd = u.FindWindowW(None, title)
         if hwnd:
             put(hwnd, GWL_EXSTYLE, no_activate_style(get(hwnd, GWL_EXSTYLE)))
+            # 0.33.0: WebView2's own child windows too, as it makes them (the first ten seconds,
+            # then every half minute while the window is open): a tap on one of those took the game
+            # out of focus.
+            def children():
+                i = 0
+                while u.IsWindow(hwnd):
+                    edgekit.no_activate_tree(hwnd)
+                    time.sleep(0.25 if i < 40 else 30)
+                    i += 1
+            threading.Thread(target=children, name="edge-noactivate-children", daemon=True).start()
             log.info("edge window: clicks leave the game in front")
             return True
         time.sleep(0.1)
     log.warning("edge window: could not find the window to keep the game in front")
     return False
+
+
+def pick_chosen(screens: list, choice: str) -> object | None:
+    """The screen the player chose (Edge v2), else the automatic pick."""
+    if choice and choice != "auto":
+        for s in screens or []:
+            if screen_id(s) == choice:
+                return s
+    return pick_screen(screens)
 
 
 def pick_screen(screens: list) -> object | None:
@@ -116,10 +205,12 @@ class EdgeApi:
     """What /edge may call. Only these three methods are public: pywebview hands every public
     attribute of this object to the page, so everything else starts with an underscore."""
 
-    def __init__(self, core, get_url):
+    def __init__(self, core, get_url, owner=None):
         self._core = core
         self._get_url = get_url
         self._last_press = 0.0
+        self._last_key = 0.0
+        self._owner = owner          # the EdgeWindow, for the lock, a tab's own window and the screen
 
     def _ok_page(self) -> bool:
         try:
@@ -155,6 +246,9 @@ class EdgeApi:
             "actions": bool(self._core.prefs.get("ship_actions")) and bool(stream and stream.can_trigger()),
             "seat_ok": ok,
             "reason": reason,
+            # Edge v2 (0.33.0): the tabs open in windows of their own, and whether capture is hidden.
+            "popouts": self._owner.popouts() if self._owner else [],
+            "hide_capture": bool(self._core.prefs.get("edge_hide_capture")),
         }
 
     def edge_frame(self):
@@ -225,19 +319,228 @@ class EdgeApi:
         log.info("edge action %s: %s", action, result.get("status"))
         return result
 
+    # ---------------------------------------------------------------- Edge v2 (0.33.0)
+
+    def _key_of(self, action: str) -> tuple[str | None, str | None]:
+        """The keyboard key the player has for an action now: their own bind, else the game's default."""
+        c = self._core
+        game = getattr(c, "game", None)
+        channel = getattr(c, "channel", None) or "LIVE"
+        if not game:
+            return None, "The Game tab is not running"
+        try:
+            prof = game.profile(channel)
+            binds = [b for b in (prof.bindings if prof else []) if b.action == action]
+            default = game.catalogue.default_input(channel, action, "kb") if game.catalogue.has(channel) else ""
+        except Exception as e:
+            log.debug("edge keys: %s", e)
+            return None, "Could not read the keybinds"
+        if not binds and not default and not game.catalogue.has(channel):
+            return None, "The game's own list of binds is not loaded yet"
+        return edgekit.keyboard_bind(binds, default)
+
+    def edge_keys(self):
+        if not self._ok_page():
+            return None
+        on = bool(self._core.prefs.get("edge_keys"))
+        keys = {}
+        for a in sorted(KEY_ACTIONS):
+            k, _why = self._key_of(a)
+            keys[a] = k if k and edgekit.key_inputs(k) else None
+        reason = None if on else "Edge key presses are off in 7Hills Link (Settings)"
+        if on and not edgekit.IS_WINDOWS:
+            on, reason = False, "Key presses work on Windows only"
+        return {"on": on, "reason": reason, "keys": keys}
+
+    def edge_key(self, action):
+        if not self._ok_page():
+            return {"ok": False, "error": "Only www.7hills.space may press keys"}
+        a = str(action or "")
+        if a not in KEY_ACTIONS:
+            return {"ok": False, "error": "Not one of the Edge key buttons"}
+        if not self._core.prefs.get("edge_keys"):
+            return {"ok": False, "error": "Edge key presses are off in 7Hills Link"}
+        now = time.time()
+        if now - self._last_key < MIN_KEY_GAP_S:
+            return {"ok": False, "error": "Too fast"}
+        key, why = self._key_of(a)
+        seq = edgekit.key_inputs(key)
+        if not seq:
+            return {"ok": False, "error": why or ("Unknown key: " + str(key))}
+        if not edgekit.game_in_front():
+            return {"ok": False, "error": "Star Citizen is not the window in front"}
+        self._last_key = now
+        ok = edgekit.press_keys(seq)
+        log.info("edge key %s: %s (%s)", a, "pressed" if ok else "failed", key)
+        return {"ok": ok, "error": None if ok else "The key press did not go through"}
+
+    def edge_lock(self, on):
+        if not self._ok_page():
+            return None
+        if not self._owner:
+            return {"ok": False, "locked": bool(on), "fenced": False}
+        fenced = self._owner.lock(bool(on))
+        return {"ok": True, "locked": bool(on), "fenced": fenced}
+
+    def edge_typing(self, on):
+        if not self._ok_page():
+            return None
+        if self._owner:
+            self._owner.typing = bool(on)
+        return {"ok": True}
+
+    def edge_popout(self, tab):
+        if not self._ok_page():
+            return {"ok": False, "error": "Only www.7hills.space may open windows"}
+        t = str(tab or "")
+        if t not in TAB_IDS:
+            return {"ok": False, "error": "Not an Edge tab"}
+        if not self._owner:
+            return {"ok": False, "error": "Not in the Edge window"}
+        return self._owner.popout(t)
+
+    def edge_screens(self):
+        if not self._ok_page():
+            return None
+        try:
+            import webview
+            screens = list(webview.screens)
+        except Exception:
+            screens = []
+        choice = load_choice()
+        return {
+            "screens": [{"id": screen_id(s), "n": i + 1, "width": getattr(s, "width", 0), "height": getattr(s, "height", 0),
+                         "x": getattr(s, "x", 0), "y": getattr(s, "y", 0), "edge": is_edge_screen(s)} for i, s in enumerate(screens)],
+            "current": choice["screen"],
+            "mode": choice["mode"],
+        }
+
+    def edge_set_screen(self, sid, mode):
+        if not self._ok_page():
+            return {"ok": False, "error": "Only www.7hills.space may move the window"}
+        sid = str(sid or "auto")[:60]
+        mode = mode if mode in ("fill", "window") else "fill"
+        save_choice(sid, mode)
+        if self._owner:
+            # Reopened a moment later: this call comes from the window that is about to close.
+            threading.Timer(0.4, self._owner.reopen).start()
+        return {"ok": True}
+
+    def edge_identify(self):
+        if not self._ok_page():
+            return None
+        if self._owner:
+            threading.Thread(target=self._owner.identify, name="edge-identify", daemon=True).start()
+        return {"ok": True}
+
+    def edge_capture(self, hidden):
+        if not self._ok_page():
+            return None
+        self._core.prefs.set("edge_hide_capture", bool(hidden))
+        if self._owner:
+            self._owner.apply_capture()
+        return {"ok": True, "hidden": bool(hidden)}
+
+    def edge_diag(self):
+        if not self._ok_page():
+            return None
+        c = self._core
+        facts: dict = {}
+        try:
+            inst = c.current() if hasattr(c, "current") else None
+            channel = getattr(c, "channel", None)
+            cfg = (getattr(c, "cfg_state", {}) or {}).get(channel or "", {})
+            stream = getattr(c, "stream", None)
+            game = getattr(c, "game", None)
+            running = bool(game and channel and game.game_running(channel))
+            started = edgekit.process_started(inst.folder) if (inst and running) else None
+            cfg_mtime = None
+            try:
+                cfg_mtime = inst.user_cfg.stat().st_mtime if inst else None
+            except OSError:
+                cfg_mtime = None
+            facts = {
+                "game_found": inst is not None, "channel": channel, "running": running,
+                "version": None,
+                "cfg_ok": inst is not None and not cfg.get("missing"),
+                "cfg_missing": list((cfg.get("missing") or {}).keys()),
+                "cfg_changed_after_start": bool(started and cfg_mtime and cfg_mtime > started + 2),
+                "read_lines": edgekit.read_lines_in_log(inst.folder / "Game.log") if (inst and running) else None,
+                "connected": bool(stream and stream.connected),
+                "port": getattr(stream, "port", None),
+                "ports": list(getattr(stream, "ports", []) or []),
+                "frames": round(stream.fps) if stream and getattr(stream, "fps", 0) else None,
+                "stream_error": getattr(stream, "error", None) if stream else None,
+                "needs_restart": bool(getattr(c, "needs_restart", False)),
+                "place_only": bool(getattr(c, "place_only", False)),
+            }
+        except Exception as e:
+            log.debug("edge diag: %s", e)
+        checks, fix = edgekit.diag_checks(facts)
+        return {"checks": checks, "fix": fix, "hide_capture": bool(c.prefs.get("edge_hide_capture"))}
+
 
 class EdgeWindow:
-    """Opens and closes the Edge window. pywebview allows windows to be made after start()."""
+    """Opens and closes the Edge window, and since 0.33.0 the tabs given windows of their own.
+    pywebview allows windows to be made after start()."""
 
     def __init__(self, core):
         self._core = core
         self._window = None
         self.error: str | None = None
         self.screen_found: bool | None = None
+        self._pops: dict[str, object] = {}       # tab -> its own window
+        self._fence = edgekit.Fence()
+        self.locked = False
+        self.typing = False
+        self._guard = edgekit.FocusGuard(self._guarded_titles)
 
     @property
     def is_open(self) -> bool:
         return self._window is not None
+
+    def _guarded_titles(self) -> list[str]:
+        if self.typing or not self._core.prefs.get("edge_focus_guard"):
+            return []
+        return [TITLE] + [pop_title(t) for t in list(self._pops)]
+
+    def _attach(self, w, home: str, title: str, on_closed=None) -> None:
+        """What every Edge window does: stays on its page, keeps the game in front, hides from capture."""
+        def closed(*_):
+            if on_closed:
+                on_closed()
+        w.events.closed += closed
+
+        # The window stays on its page: any other page on the site opens in the normal browser.
+        def loaded(*_):
+            try:
+                url = w.get_current_url()
+                what = where_to(url)
+                if what is None:
+                    return
+                if what == "browser":
+                    import webbrowser
+                    log.info("edge window: opening %s in the browser", url)
+                    webbrowser.open(url)
+                w.load_url(home)
+            except Exception as e:
+                log.debug("edge window: page check failed: %s", e)
+        try:
+            w.events.loaded += loaded
+        except Exception:
+            pass
+
+        # Clicking the Edge screen must not take the game out of focus, and screen capture does not see it.
+        def shown(*_):
+            def run():
+                keep_game_in_front(title)
+                self.apply_capture()
+                self._guard.start()
+            threading.Thread(target=run, name="edge-noactivate", daemon=True).start()
+        try:
+            w.events.shown += shown
+        except Exception:
+            pass
 
     def open(self) -> None:
         if self._window is not None:
@@ -247,16 +550,20 @@ class EdgeWindow:
                 pass
             return
         import webview
+        choice = load_choice()
         try:
-            screen = pick_screen(list(webview.screens))
+            screen = pick_chosen(list(webview.screens), choice["screen"])
         except Exception:
             screen = None
         self.screen_found = screen is not None
         holder: dict = {}
-        api = EdgeApi(self._core, lambda: holder["w"].get_current_url() if holder.get("w") else None)
+        api = EdgeApi(self._core, lambda: holder["w"].get_current_url() if holder.get("w") else None, owner=self)
         kw = dict(url=SITE + PATH, js_api=api, background_color="#0D0D0D")
-        if screen is not None:
+        if screen is not None and choice["mode"] == "fill":
             kw.update(screen=screen, x=screen.x, y=screen.y, width=screen.width, height=screen.height, fullscreen=True)
+        elif screen is not None:
+            w_, h_ = min(screen.width, 1600), min(screen.height, 500)
+            kw.update(screen=screen, x=screen.x + 40, y=screen.y + 40, width=w_, height=h_, min_size=(800, 300))
         else:
             kw.update(width=1280, height=400, min_size=(800, 300))
         try:
@@ -269,45 +576,116 @@ class EdgeWindow:
         self._window = w
         self.error = None
 
-        def closed(*_):
+        def gone():
             self._window = None
-        w.events.closed += closed
-
-        # The window stays on /edge: any other page on the site opens in the normal browser.
-        def loaded(*_):
-            try:
-                url = w.get_current_url()
-                what = where_to(url)
-                if what is None:
-                    return
-                if what == "browser":
-                    import webbrowser
-                    log.info("edge window: opening %s in the browser", url)
-                    webbrowser.open(url)
-                w.load_url(SITE + PATH)
-            except Exception as e:
-                log.debug("edge window: page check failed: %s", e)
-        try:
-            w.events.loaded += loaded
-        except Exception:
-            pass
-
-        # Clicking the Edge screen must not take the game out of focus.
-        def shown(*_):
-            import threading
-            threading.Thread(target=keep_game_in_front, name="edge-noactivate", daemon=True).start()
-        try:
-            w.events.shown += shown
-        except Exception:
-            pass
+            self.lock(False)
+        self._attach(w, SITE + PATH, TITLE, gone)
 
     def close(self) -> None:
+        w, self._window = self._window, None
+        self.lock(False)
+        for t in list(self._pops):
+            self._close_pop(t)
+        if w is not None:
+            try:
+                w.destroy()
+            except Exception:
+                pass
+        self._guard.stop()
+
+    def reopen(self) -> None:
+        """Close and open again, on the screen and in the mode now chosen (edge.json)."""
         w, self._window = self._window, None
         if w is not None:
             try:
                 w.destroy()
             except Exception:
                 pass
+        time.sleep(0.3)
+        self.open()
+
+    # ---- a tab in a window of its own
+
+    def popouts(self) -> list[str]:
+        return sorted(self._pops)
+
+    def popout(self, tab: str) -> dict:
+        if tab in self._pops:
+            try:
+                self._pops[tab].show()
+            except Exception:
+                pass
+            return {"ok": True}
+        import webview
+        url = SITE + PATH + "?tab=" + tab + "&solo=1"
+        try:
+            main = next((s for s in webview.screens if not is_edge_screen(s)), None)
+        except Exception:
+            main = None
+        holder: dict = {}
+        api = EdgeApi(self._core, lambda: holder["w"].get_current_url() if holder.get("w") else None, owner=self)
+        kw = dict(url=url, js_api=api, background_color="#0D0D0D", width=1100, height=520, min_size=(640, 320), resizable=True)
+        if main is not None:
+            kw.update(screen=main, x=main.x + 80, y=main.y + 80)
+        try:
+            w = webview.create_window(pop_title(tab), **kw)
+        except Exception as e:
+            log.warning("could not open the %s window: %s", tab, e)
+            return {"ok": False, "error": str(e)[:200]}
+        holder["w"] = w
+        self._pops[tab] = w
+        self._attach(w, url, pop_title(tab), lambda: self._pops.pop(tab, None))
+        log.info("edge: %s in a window of its own", tab)
+        return {"ok": True}
+
+    def _close_pop(self, tab: str) -> None:
+        w = self._pops.pop(tab, None)
+        if w is not None:
+            try:
+                w.destroy()
+            except Exception:
+                pass
+
+    # ---- the cockpit lock, capture and identify
+
+    def lock(self, on: bool) -> bool:
+        self.locked = bool(on)
+        rect = edgekit.window_rect(edgekit.find_window(TITLE)) if on else None
+        return self._fence.set(on, rect)
+
+    def apply_capture(self) -> None:
+        hidden = bool(self._core.prefs.get("edge_hide_capture"))
+        for title in [TITLE] + [pop_title(t) for t in list(self._pops)]:
+            edgekit.set_capture_hidden(edgekit.find_window(title), hidden)
+
+    def identify(self) -> None:
+        """Each screen's number on it for three seconds."""
+        try:
+            import webview
+            screens = list(webview.screens)
+        except Exception:
+            return
+        wins = []
+        for i, s in enumerate(screens):
+            html = ("<html><body style='margin:0;background:#0D0D0D;color:#F0B443;display:flex;align-items:center;"
+                    "justify-content:center;height:100vh;font:700 120px sans-serif'>" + str(i + 1) + "</body></html>")
+            try:
+                wins.append(webview.create_window("7Hills Link screen " + str(i + 1), html=html, screen=s,
+                                                  x=s.x + s.width // 2 - 110, y=s.y + s.height // 2 - 90, width=220, height=180,
+                                                  frameless=True, on_top=True, focus=False))
+            except Exception as e:
+                log.debug("identify: %s", e)
+        time.sleep(3)
+        for w in wins:
+            try:
+                w.destroy()
+            except Exception:
+                pass
 
     def status(self) -> dict:
-        return {"open": self.is_open, "screen_found": self.screen_found, "error": self.error}
+        return {"open": self.is_open, "screen_found": self.screen_found, "error": self.error,
+                "popouts": self.popouts(), "locked": self.locked}
+
+
+def pop_title(tab: str) -> str:
+    return TITLE + " · " + tab.capitalize()

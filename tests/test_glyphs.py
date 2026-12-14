@@ -404,7 +404,7 @@ def test_the_outpost_screen_gives_terminus_and_canard_view():
     assert position.body_position(OCR_OUTPOST, PLACES) is None
     pos = position.body_position(text, PLACES)
     assert pos and pos["body"] == "pyro/terminus" and pos["checked"] == ["distance", "side"]
-    assert (pos["lat"], pos["lon"]) == (-20.84388, 138.17187)     # five decimals (0.32.2)
+    assert (pos["lat"], pos["lon"]) == (-20.84388, 138.17187)     # five decimals (0.33.1)
     r = ScreenReader(Tracker(PLACES), PLACES)
     r.look(text, matched=lines)
     r.look(text, matched=lines)

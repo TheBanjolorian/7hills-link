@@ -385,7 +385,7 @@ class ScreenReader:
                 self._course = round(position.bearing(self._course_from[1], here)) % 360
                 self._course_from = (pos["body"], here)
             self.position = {"body": pos["body"], "lat": pos["lat"], "lon": pos["lon"], "alt": pos["alt"], "hdg": self._course,
-                             # The radius in km to the metre (0.32.2): "alt" is counted from the exact radius,
+                             # The radius in km to the metre (0.33.1): "alt" is counted from the exact radius,
                              # so r * 1000 + alt is the distance from the body's middle.
                              "r": round(pos["radius"] / 1000, 3), "at": now}
             with self.tracker._lock:

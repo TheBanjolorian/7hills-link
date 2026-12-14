@@ -33,9 +33,9 @@ The course (which way the player is moving, as a compass bearing) is worked out 
 screen.py from two positions at least 20 m apart; standing still keeps the last one.
 
 What leaves the PC, and only while "Share exact position" is on: the body's place id,
-latitude and longitude to five decimals (0.32.2; three before, some 5 to 10 m), the height
+latitude and longitude to five decimals (0.33.1; three before, some 5 to 10 m), the height
 in metres above the body's radius, the course in whole degrees and the body's radius in km
-to the metre (0.32.2; whole km before, so on a body whose radius is not a whole number of km
+to the metre (0.33.1; whole km before, so on a body whose radius is not a whole number of km
 the radius plus the height could be up to 500 m off the real distance from the middle, which
 put a member far off the ground in 7Net's 3D view of a place); and, from 0.9.0, the position
 in the solar system's frame as three numbers in km to one decimal (`system_position`).
@@ -257,7 +257,7 @@ def body_position(text: str | None, places) -> dict | None:
                 return None
             if abs(v[axis]) >= others * 0.95:
                 checked.append("side")
-        # Five decimals (0.32.2): well under a metre, for a member inside a place's 3D map.
+        # Five decimals (0.33.1): well under a metre, for a member inside a place's 3D map.
         return {"body": pid, "lat": round(lat, 5), "lon": round(lon, 5), "alt": round(dist - radius), "radius": radius, "checked": checked,
                 "exact": (lat, lon)}     # unrounded, for the course between two readings; not sent
     return None

@@ -100,7 +100,7 @@ def test_two_positions_apart():
 
 
 def test_five_decimals_and_the_radius_to_the_metre():
-    """0.32.2: lat/lon to five decimals, and the radius in km to the metre, so 7Net's
+    """0.33.1: lat/lon to five decimals, and the radius in km to the metre, so 7Net's
     r * 1000 + alt is the distance from the middle. Crusader's radius is 7 450 010 m: in whole
     km the 10 m were lost (on a body up to 500 m)."""
     p = position.body_position(ON_FOOT, PLACES)
