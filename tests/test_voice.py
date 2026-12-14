@@ -350,3 +350,58 @@ def test_the_mixer_loops_a_sound_under_the_rest():
     assert m.busy("warn")
     m.set_loop("warn", "callouts", None)
     assert list(m.pull(2)) == [0, 0] and not m.busy("warn")
+
+
+class FakeOut:
+    def __init__(self, ok=True):
+        self.ok, self.calls = ok, []
+
+    def can_play(self):
+        return self.ok
+
+    def play_sound(self, file):
+        self.calls.append(("play", file))
+
+    def stop_sound(self):
+        self.calls.append(("stop",))
+
+    def loop_sound(self, file):
+        self.calls.append(("loop", file))
+
+    def importable(self):
+        return True
+
+    def close_if_idle(self, looping):
+        pass
+
+    def close(self):
+        pass
+
+
+def test_the_loop_moves_to_the_voice_engine_when_voice_comes_on(tmp_path):
+    local, route = FakeOut(), FakeOut(ok=False)
+    p = voice.Player(local=local)
+    p.route = route
+    try:
+        p.set_loop(tmp_path / "missile_loop.wav", now=1.0)
+        assert local.calls == [("loop", str(tmp_path / "missile_loop.wav"))]
+        p.set_loop(tmp_path / "missile_loop.wav", now=1.2)          # same tone, same output: nothing sent
+        assert len(local.calls) == 1
+        route.ok = True                                              # voice comes on
+        p.set_loop(tmp_path / "missile_loop.wav", now=1.4)
+        assert local.calls[-1] == ("loop", None) and route.calls == [("loop", str(tmp_path / "missile_loop.wav"))]
+        p.set_loop(None, now=1.6)
+        assert route.calls[-1] == ("loop", None)
+        assert p.available and p.can_loop
+    finally:
+        p.stop()
+
+
+def test_asking_whether_sound_can_play_opens_no_device():
+    local = FakeOut()
+    p = voice.Player(local=local)
+    try:
+        assert p.available
+        assert local.calls == []
+    finally:
+        p.stop()

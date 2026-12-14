@@ -74,11 +74,25 @@ class LocalOut:
     voice is off: a tone looping under the spoken callouts needs a mixer, which winsound is not.
     Opened at the first sound and kept open; tried again at most every 30 s when it fails."""
 
+    IDLE_CLOSE_S = 60.0   # closed again after this long with nothing to play, so no idle stream runs
+
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._mixer = None
         self._stream = None
         self._failed_at = 0.0
+        self._used_at = 0.0
+
+    @staticmethod
+    def importable() -> bool:
+        """sounddevice and numpy are here (the exe always has them); says nothing about the device."""
+        import importlib.util
+        return all(importlib.util.find_spec(m) is not None for m in ("sounddevice", "numpy"))
+
+    def close_if_idle(self, looping: bool) -> None:
+        with self._lock:
+            if self._stream is not None and not looping and time.time() - self._used_at > self.IDLE_CLOSE_S:
+                self._close()
 
     def can_play(self) -> bool:
         with self._lock:
@@ -119,6 +133,7 @@ class LocalOut:
 
     def play_sound(self, file: str) -> None:
         from .voiceengine import _read_wav
+        self._used_at = time.time()
         if self._mixer is not None:
             self._mixer.push("callout", "callouts", _read_wav(str(file)), replace=True)
 
@@ -128,6 +143,7 @@ class LocalOut:
 
     def loop_sound(self, file: str | None) -> None:
         from .voiceengine import _read_wav
+        self._used_at = time.time()
         if self._mixer is not None:
             self._mixer.set_loop("warn", "callouts", _read_wav(str(file)) if file else None)
 
@@ -171,7 +187,10 @@ class Player:
 
     @property
     def available(self) -> bool:
-        return self._ws is not None or self._output() is not None
+        """Can anything play here? Asked by the window often, so it opens no sound device."""
+        route = self.route
+        return (self._ws is not None or bool(route and route.can_play())
+                or (self.local is not None and self.local.importable()))
 
     @property
     def can_loop(self) -> bool:
@@ -239,6 +258,8 @@ class Player:
             if item is None:
                 self._wake.wait(1.0)
                 self._wake.clear()
+                if self.local is not None:
+                    self.local.close_if_idle(self._loop_file is not None and self._loop_out is self.local)
                 continue
             priority, _, file, seconds = item
             self._cut.clear()
