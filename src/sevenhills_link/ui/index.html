@@ -846,9 +846,12 @@
 
     <div class="sec" id="secEdge">
       <div class="label" style="margin-bottom:6px">Edge screen</div>
-      <div class="srow"><div class="grow"><div>Edge window</div><div class="dim" style="font-size:12px">Opens www.7hills.space/edge full screen on a wide touch screen beside the game, such as the Corsair Xeneon Edge: Flight, On foot, Crew, Nav, Map and Reach. Game data comes straight from this PC, ten times a second. Sign in once in the window; it stays signed in.</div><div class="dim mono" style="margin-top:6px" id="edgeWhere"></div></div><button class="btn small" id="edgeBtn" onclick="call(S && S.edge && S.edge.open ? 'close_edge' : 'open_edge')">Open</button></div>
+      <div class="srow"><div class="grow"><div>Edge window</div><div class="dim" style="font-size:12px">Opens www.7hills.space/edge full screen on a wide touch screen beside the game, such as the Corsair Xeneon Edge: Flight, On foot, Crew, Chat, Nav, Map, Reach, Mining and AI. Hold a tab to give it a window of its own. Game data comes straight from this PC, ten times a second. Sign in once in the window; it stays signed in.</div><div class="dim mono" style="margin-top:6px" id="edgeWhere"></div></div><button class="btn small" id="edgeBtn" onclick="call(S && S.edge && S.edge.open ? 'close_edge' : 'open_edge')">Open</button></div>
       <div class="srow"><div class="grow"><div>Open when 7Hills Link starts</div></div><button class="switch" id="prefEdge" onclick="togglePref('edge_window')" aria-label="Open the Edge window when 7Hills Link starts"><span></span></button></div>
       <div class="srow"><div class="grow"><div>Ship buttons</div><div class="dim" style="font-size:12px">Gear, VTOL, lights, NAV/SCM, quantum, flight ready, power, ATC and emergency exit on the Flight tab. They need Ship actions on (Stream Deck, above) and a seat that flies the ship. Only these nine, and only for a page on www.7hills.space.</div></div></div>
+      <div class="srow"><div class="grow"><div>Edge key presses</div><div class="dim" style="font-size:12px">Power assignment (weapons, engines, shields: − + MAX, reset) and decoy and noise on the Flight tab press your own keyboard binds, because the game has no action of its own for them. Only these twelve, only into Star Citizen while it is the window in front, one press per tap.</div></div><button class="switch" id="prefEdgeKeys" onclick="togglePref('edge_keys')" aria-label="Edge key presses"><span></span></button></div>
+      <div class="srow"><div class="grow"><div>Keep the game in focus</div><div class="dim" style="font-size:12px">If a tap on the Edge screen still takes the game out of focus, the focus goes straight back to the game.</div></div><button class="switch" id="prefEdgeGuard" onclick="togglePref('edge_focus_guard')" aria-label="Keep the game in focus"><span></span></button></div>
+      <div class="srow"><div class="grow"><div>Hide from screen capture</div><div class="dim" style="font-size:12px">OBS and screen sharing show nothing where the Edge windows are: they show where you are.</div></div><button class="switch" id="prefEdgeCapture" onclick="togglePref('edge_hide_capture')" aria-label="Hide the Edge windows from screen capture"><span></span></button></div>
     </div>
 
     <div class="sec" id="secUpdates">
@@ -1166,6 +1169,9 @@
   function paintEdge(s) {
     const e = s.edge || {}, pr = s.prefs || {}
     setSwitch('prefEdge', !!pr.edge_window)
+    setSwitch('prefEdgeKeys', !!pr.edge_keys)
+    setSwitch('prefEdgeGuard', !!pr.edge_focus_guard)
+    setSwitch('prefEdgeCapture', !!pr.edge_hide_capture)
     $('edgeBtn').textContent = e.open ? 'Close' : 'Open'
     $('edgeWhere').textContent = e.error ? 'Could not open: ' + e.error : e.open ? (e.screen_found ? 'Open, full screen on the wide screen' : 'Open as a normal window: no 32:9 screen found') : ''
   }

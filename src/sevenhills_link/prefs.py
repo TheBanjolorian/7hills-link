@@ -43,6 +43,13 @@ DEFAULTS = {
     # Open www.7hills.space/edge full-screen on the wide touch screen (Corsair Xeneon Edge) when
     # 7Hills Link starts (edgewin.py). Off until the member turns it on.
     "edge_window": False,
+    # Edge v2 (0.33.0, decided 2026-12-14): the Edge page's power and countermeasure buttons press
+    # the player's own keyboard binds into the game (edgewin.KEY_ACTIONS); the Edge windows stay
+    # out of screen capture (they show where the player is); and a tap that took the game's focus
+    # anyway gives it straight back (edgekit.FocusGuard). All on by default.
+    "edge_keys": True,
+    "edge_hide_capture": True,
+    "edge_focus_guard": True,
     # The Game tab (game/manager.py, 0.27.0, moved from 7Bind): back up the game's settings when
     # it closes, and send the backups to 7Net. Both on by default (Costas, 2026-12-10).
     "game_backup": True,

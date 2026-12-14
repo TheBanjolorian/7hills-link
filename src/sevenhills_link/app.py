@@ -163,6 +163,8 @@ class JsApi:
                 self._core.ai.set_sound(bool(value))
             if str(key) == "exact_position":
                 self._core.tracker.share_position = bool(value) and self._core.may("exact_position")
+            if str(key) == "edge_hide_capture" and self._edge:
+                self._edge.apply_capture()
         return self.status()
 
     # ---------------------------------------------------------------- Game tab (game/manager.py)
