@@ -1,6 +1,6 @@
 """Tray icon: a gold "7". Minimizing or closing the window hides it to the tray.
 
-0.31.1: the 7 carries the status lamp in its corner (green in voice, red without voice, red with a
+0.32.1: the 7 carries the status lamp in its corner (green in voice, red without voice, red with a
 white bar on Do not disturb, grey for Hidden and Offline), the hover text says it in words, and
 the menu starts with the status, "Go online" while not Online, and Join or Leave voice.
 
@@ -27,7 +27,7 @@ LOGO = [(65, 91), (446, 91), (256, 421), (214, 349), (325, 157), (103, 157)]
 
 def tray_status(me_status: str | None, me_until: str | None, linked: bool, voice_on: bool,
                 voice_running: bool) -> tuple[str | None, str, bool]:
-    """(lamp, words, not Online) for the tray (0.31.1), by the same rule as the window's lamp."""
+    """(lamp, words, not Online) for the tray (0.32.1), by the same rule as the window's lamp."""
     if not linked:
         return None, "", False
     st = me_status or "auto"
@@ -87,7 +87,7 @@ class Tray:
 
             st = lambda: self._state  # noqa: E731
             items = []
-            # The status and the way back (0.31.1): only once Link knows it (linked).
+            # The status and the way back (0.32.1): only once Link knows it (linked).
             items.append(pystray.MenuItem(lambda _i: st()["label"] or "7Hills Link", None, enabled=False,
                                           visible=lambda _i: bool(st()["linked"] and st()["label"])))
             if on_go_online:

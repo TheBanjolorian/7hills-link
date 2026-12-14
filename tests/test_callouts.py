@@ -255,7 +255,7 @@ def test_no_frame_and_no_config():
     assert r({}) == []
 
 
-# --------------------------------------------------------------- 0.31.0: SC Betty's lessons
+# --------------------------------------------------------------- 0.32.0: SC Betty's lessons
 
 NEW = {**ALL, "missile_loop": {}, "lock_loop": {}, "pull_up_loop": {},
        "pull_up": {"small_s": 1.5, "medium_s": 2, "heavy_s": 2.5, "min_sink": 50, "repeat_s": 1.5},

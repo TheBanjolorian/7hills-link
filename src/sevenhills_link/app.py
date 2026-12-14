@@ -538,7 +538,7 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
         core.callouts.set(on=not core.callouts.on)
 
     def go_online():
-        # From the tray (0.31.1): status back to Online, off the tray's own thread.
+        # From the tray (0.32.1): status back to Online, off the tray's own thread.
         threading.Thread(target=lambda: core.chats.set_presence("auto"), name="tray-go-online", daemon=True).start()
 
     def toggle_voice():
@@ -552,7 +552,7 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
                 on_go_online=go_online, on_voice=toggle_voice)
 
     def tray_lamp():
-        """Keeps the lamp on the tray's 7 and its status items up to date (0.31.1), every 2 seconds."""
+        """Keeps the lamp on the tray's 7 and its status items up to date (0.32.1), every 2 seconds."""
         while not quitting.is_set():
             try:
                 lamp, label, not_online = tray_status(core.chats.me_status, core.chats.me_until, bool(core.token),

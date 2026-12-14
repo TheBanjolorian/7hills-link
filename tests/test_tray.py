@@ -1,4 +1,4 @@
-"""The tray's status lamp and words (0.31.1)."""
+"""The tray's status lamp and words (0.32.1)."""
 
 from sevenhills_link.tray import LAMP_RGB, icon_image, tray_status
 

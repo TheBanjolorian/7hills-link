@@ -191,7 +191,7 @@
   .pbtn { position: relative; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; }
   .pbtn:hover { background: rgba(255,255,255,.06); }
   .pbtn .cdot { width: 14px; height: 14px; }
-  /* You are Offline · Go online (0.31.1): in place of the dot while Hidden, Offline or Do not disturb. */
+  /* You are Offline · Go online (0.32.1): in place of the dot while Hidden, Offline or Do not disturb. */
   .ponl { display: inline-flex; align-items: stretch; border-radius: 999px; overflow: hidden; border: 1px solid rgba(255,255,255,.2); background: #151515; }
   .ponl.dnd { border-color: rgba(242,85,90,.5); }
   .ponl .pw { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: none; border: 0; color: var(--text); font: 14px Barlow, 'Segoe UI', sans-serif; cursor: pointer; white-space: nowrap; }
@@ -1397,7 +1397,7 @@
     if (sig === presenceDrawn) return
     presenceDrawn = sig
     $('cMeDot').className = 'cdot ' + (st === 'hidden' ? 'hid' : st === 'offline' ? 'off' : LAMP_CLASS[lamp])
-    // You are Offline · Go online (0.31.1): the dot gives way to a button while not Online.
+    // You are Offline · Go online (0.32.1): the dot gives way to a button while not Online.
     const notOnline = st === 'hidden' || st === 'offline' || st === 'dnd'
     show('pBtn', !notOnline); show('pOnl', notOnline)
     if (notOnline) {

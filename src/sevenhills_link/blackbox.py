@@ -142,7 +142,7 @@ def sample(frame: dict | None) -> dict | None:
         s.update({
             "veh": vs.get("name") if isinstance(vs.get("name"), str) else None,
             "cls": vs.get("class_name") if isinstance(vs.get("class_name"), str) else None,
-            # From 0.31.0, what the callout rules read, so 7Net can replay a recording through them
+            # From 0.32.0, what the callout rules read, so 7Net can replay a recording through them
             # (/admin/callouts): gear, VTOL, landed, vertical speed, the IFCS settings, air, G, fuel.
             "vtype": _tail(vs.get("type")) or None,
             "gear": _tail(fst.get("gear")) or None,
