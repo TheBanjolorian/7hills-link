@@ -49,6 +49,7 @@ MARK_KEYS = {
     "bingo_chaff", "bingo_flares", "countermeasures_out", "weapon_inop",
     "power_damaged", "thrusters_damaged", "weapons_damaged", "shield_generator_damaged",
     "cooler_damaged", "quantum_damaged", "radar_damaged", "boost_critical", "over_g", "pull_up", "proximity",
+    "sink_rate", "terrain",
 }
 FACE_DEFAULTS = {"front_shield_down": {"face_index": 0}, "rear_shield_down": {"face_index": 1},
                  "port_shield_down": {"face_index": 2}, "starboard_shield_down": {"face_index": 3}}
@@ -131,9 +132,31 @@ def sample(frame: dict | None) -> dict | None:
         ann = vs.get("annunciators") if isinstance(vs.get("annunciators"), dict) else {}
         pw = vs.get("power") if isinstance(vs.get("power"), dict) else {}
         mm = vs.get("master_mode") if isinstance(vs.get("master_mode"), dict) else {}
+        fst = fl.get("state") if isinstance(fl.get("state"), dict) else {}
+        sett = fl.get("settings") if isinstance(fl.get("settings"), dict) else {}
+
+        def ifcs(name: str, part: str) -> int | None:
+            v = sett.get(name)
+            return _bool01(v.get(part)) if isinstance(v, dict) else None
+        qdrv = ann.get("qdrv")
         s.update({
             "veh": vs.get("name") if isinstance(vs.get("name"), str) else None,
             "cls": vs.get("class_name") if isinstance(vs.get("class_name"), str) else None,
+            # From 0.31.0, what the callout rules read, so 7Net can replay a recording through them
+            # (/admin/callouts): gear, VTOL, landed, vertical speed, the IFCS settings, air, G, fuel.
+            "vtype": _tail(vs.get("type")) or None,
+            "gear": _tail(fst.get("gear")) or None,
+            "vtol": _tail(fst.get("vtol")) or None,
+            "land": _bool01(fst.get("is_landed")),
+            "vsi": _r(_num(ins.get("vertical_speed_indicator")), 1),
+            "cpl": ifcs("ifcs_coupled", "enabled"),
+            "gs_e": ifcs("ifcs_g_safe", "enabled"), "gs_a": ifcs("ifcs_g_safe", "active"),
+            "esp_e": ifcs("ifcs_esp", "enabled"), "esp_a": ifcs("ifcs_esp", "active"),
+            "dens": _r(_num(ins.get("atmospheric_density")), 4),
+            "g": _ratio(ins.get("g_meter")),
+            "h2": _r(_num(ins.get("hydrogen_fuel")), 3),
+            # Quantum mode: the QDRV light is lit (even NOMINAL) while it is on, OFF otherwise.
+            "qmode": None if not isinstance(qdrv, str) or not qdrv else int(any(x in qdrv.upper() for x in ("NOMINAL", "MINOR", "MAJOR"))),
             "shield": _r(_num(sh.get("level")), 3),
             "faces": [_r(_num(x), 3) for x in faces[:12]] if isinstance(faces, list) and faces else None,
             "hull": _r(_num(vs.get("health")), 3),

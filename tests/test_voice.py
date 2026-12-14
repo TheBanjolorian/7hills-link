@@ -25,12 +25,21 @@ def wav(seconds=0.2, freq=440, rate=24000) -> bytes:
 
 class FakePlayer:
     available = True
+    can_loop = True
 
     def __init__(self):
         self.said = []
+        self.loops = []
+        self.looping = None
 
     def say(self, file, seconds, priority, now=None):
         self.said.append((file.name, priority))
+
+    def set_loop(self, file, now=None):
+        name = file.name if file else None
+        if name != self.looping:
+            self.loops.append(name)
+        self.looping = name
 
     def clear(self):
         self.said.append(("clear", 0))
@@ -215,3 +224,184 @@ def test_say_key_says_a_published_callout_outside_the_telemetry_rules(tmp_path, 
     c.set(family="missile", family_on=True)
     c.feed(CALM, [], 2.0)
     assert c.feed(MISSILE, [], 2.2) == ["missile"]
+
+
+# --------------------------------------------------------------- 0.31.0: two layers
+
+def loop_net(net):
+    """7Net with the missile and lock tones published as loops, and the ship sizes."""
+    net.sounds.update({"missile_loop": wav(0.1, 1600), "lock_loop": wav(0.7, 850), "weapon_inop": wav(0.3, 300)})
+    net.FAMILY = {**net.FAMILY, "missile_loop": "missile", "lock_loop": "missile", "weapon_inop": "weapons"}
+    net.listed = ["missile", "missile_loop", "lock_loop", "weapon_inop"]
+    real = net.get_callouts
+
+    def listing(token):
+        out = real(token)
+        for c in out["callouts"]:
+            if c["key"].endswith("_loop"):
+                c["kind"] = "tone"
+            c["default_on"] = True
+        out["families"].append({"key": "weapons", "label": "Weapons out of action", "group": "flight"})
+        out["ships"] = {"anvl_lightning_f8c": "small"}
+        return out
+    net.get_callouts = listing
+    import sevenhills_link.api as a
+    a.get_callouts = listing
+
+
+def lit(state, weapons=None):
+    f = {"vehicle": {"state": {"name": "s", "class_name": "S", "annunciators": {"misl": "ANNUNCIATOR_STATE_" + state}}},
+         "actor": {"state": {"locomotion": "ACTOR_LOCOMOTION_STATE_SEATED", "seat_name": "p"}}}
+    if weapons is not None:
+        f["weapons"] = {"weapons": weapons}
+    return f
+
+
+def test_the_missile_tone_loops_under_the_voice_and_stops_when_it_is_over(tmp_path, monkeypatch):
+    net, player, c = make(tmp_path, monkeypatch)
+    loop_net(net)
+    c.sync(force=True)
+    c.set(on=True)
+    assert c.ships == {"anvl_lightning_f8c": "small"} and c.engine.ships == {"anvl_lightning_f8c": "small"}
+    c.feed(lit("NOMINAL"), [], 1.0)
+    c.feed(lit("MAJOR_ON"), [], 1.2)
+    assert player.looping == "missile_loop.wav" and ("missile.wav", 100) in player.said
+    for i in range(10):
+        c.feed(lit("MAJOR_ON"), [], 1.4 + i * 0.2)
+    assert [s for s in player.said if s[0] == "missile.wav"] == [("missile.wav", 100)]   # said once, the tone carries it
+    c.feed(lit("NOMINAL"), [], 4.0)
+    assert player.looping is None
+    c.feed(lit("MAJOR_ON"), [], 4.2)
+    c.feed(None, [], 4.4)                                           # the game stopped sending
+    assert player.looping is None
+    c.feed(lit("MAJOR_ON"), [], 4.6)
+    c.set(on=False)
+    assert ("clear", 0) in player.said
+
+
+def test_without_a_mixer_the_tone_plays_once(tmp_path, monkeypatch):
+    net, player, c = make(tmp_path, monkeypatch)
+    player.can_loop = False
+    loop_net(net)
+    c.sync(force=True)
+    c.set(on=True)
+    c.feed(lit("NOMINAL"), [], 1.0)
+    for i in range(10):
+        c.feed(lit("MAJOR_ON"), [], 1.2 + i * 0.2)
+    assert [s[0] for s in player.said].count("missile_loop.wav") == 1 and player.loops == []
+
+
+def test_tones_have_their_own_volume(tmp_path, monkeypatch):
+    net, player, c = make(tmp_path, monkeypatch)
+    loop_net(net)
+    c.sync(force=True)
+    c.set(volume=1.0, tone_volume=0.25)
+
+    def peak(key):
+        with wave.open(str(tmp_path / "co" / "play" / f"{key}.wav"), "rb") as w:
+            a = struct.unpack("<%dh" % w.getnframes(), w.readframes(w.getnframes()))
+        return max(abs(x) for x in a)
+    assert peak("missile") > 3 * peak("missile_loop")
+    assert voice.Callouts(token=lambda: None, folder=tmp_path / "co", player=FakePlayer()).tone_volume == 0.25
+
+
+def test_a_lost_gun_is_named_with_7nets_sound_for_it(tmp_path, monkeypatch):
+    net, player, c = make(tmp_path, monkeypatch)
+    loop_net(net)
+    asked = []
+
+    def weapon_audio(token, cls, limit):
+        asked.append(cls)
+        if cls != "BEHR_LaserCannon_S4":
+            raise api.ApiError(404, "Not Found")
+        return wav(0.5, 900)
+    monkeypatch.setattr(api, "get_callout_weapon_audio", weapon_audio)
+    c.sync(force=True)
+    c.set(on=True)
+    guns = [{"name": "BEHR_LaserCannon_S4_12057", "is_powered": True, "ready_to_fire": True},
+            {"name": "KLWE_LaserRepeater_S2_88", "is_powered": True, "ready_to_fire": True}]
+    c.feed(lit("NOMINAL", guns), [], 1.0)
+    for _ in range(50):                                             # the background fetch
+        if not c._weapon_busy and asked:
+            break
+        time.sleep(0.02)
+    assert sorted(asked) == ["BEHR_LaserCannon_S4", "KLWE_LaserRepeater_S2"]
+    t = 1.2
+    for _ in range(30):
+        c.feed(lit("NOMINAL", [{**guns[0], "ready_to_fire": False}, guns[1]]), [], t)
+        t += 0.2
+    assert ("weapon_BEHR_LaserCannon_S4.wav", 50) in player.said
+    c.feed(lit("NOMINAL", guns), [], t)
+    assert len(asked) == 2                                          # not asked again within the hour
+
+
+def test_the_mixer_loops_a_sound_under_the_rest():
+    np = pytest.importorskip("numpy")
+    from sevenhills_link.voiceengine import Mixer
+    m = Mixer()
+    tone = np.array([1000, -1000, 500], dtype=np.int16).tobytes()
+    m.set_loop("warn", "callouts", tone)
+    a = m.pull(7)
+    assert list(a) == [1000, -1000, 500, 1000, -1000, 500, 1000]
+    m.set_loop("warn", "callouts", tone)                            # the same tone again: keeps its place
+    assert list(m.pull(2)) == [-1000, 500]
+    m.push("callout", "callouts", np.array([100, 100], dtype=np.int16).tobytes(), replace=True)
+    assert list(m.pull(3)) == [1100, -900, 500]                     # the voice over the tone
+    assert m.busy("warn")
+    m.set_loop("warn", "callouts", None)
+    assert list(m.pull(2)) == [0, 0] and not m.busy("warn")
+
+
+class FakeOut:
+    def __init__(self, ok=True):
+        self.ok, self.calls = ok, []
+
+    def can_play(self):
+        return self.ok
+
+    def play_sound(self, file):
+        self.calls.append(("play", file))
+
+    def stop_sound(self):
+        self.calls.append(("stop",))
+
+    def loop_sound(self, file):
+        self.calls.append(("loop", file))
+
+    def importable(self):
+        return True
+
+    def close_if_idle(self, looping):
+        pass
+
+    def close(self):
+        pass
+
+
+def test_the_loop_moves_to_the_voice_engine_when_voice_comes_on(tmp_path):
+    local, route = FakeOut(), FakeOut(ok=False)
+    p = voice.Player(local=local)
+    p.route = route
+    try:
+        p.set_loop(tmp_path / "missile_loop.wav", now=1.0)
+        assert local.calls == [("loop", str(tmp_path / "missile_loop.wav"))]
+        p.set_loop(tmp_path / "missile_loop.wav", now=1.2)          # same tone, same output: nothing sent
+        assert len(local.calls) == 1
+        route.ok = True                                              # voice comes on
+        p.set_loop(tmp_path / "missile_loop.wav", now=1.4)
+        assert local.calls[-1] == ("loop", None) and route.calls == [("loop", str(tmp_path / "missile_loop.wav"))]
+        p.set_loop(None, now=1.6)
+        assert route.calls[-1] == ("loop", None)
+        assert p.available and p.can_loop
+    finally:
+        p.stop()
+
+
+def test_asking_whether_sound_can_play_opens_no_device():
+    local = FakeOut()
+    p = voice.Player(local=local)
+    try:
+        assert p.available
+        assert local.calls == []
+    finally:
+        p.stop()

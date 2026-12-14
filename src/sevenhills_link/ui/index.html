@@ -455,7 +455,7 @@
         <div class="thead"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg><span class="ttl">Callouts</span><button type="button" class="info" aria-label="About Callouts" aria-expanded="false" onclick="toggleInfo('tCo')">i</button><button class="switch" id="coOn" onclick="call('set_callouts', !(S && S.callouts && S.callouts.on))" aria-label="Voice callouts"><span></span></button></div>
         <div class="tval" id="coVal">—</div>
         <div class="row" style="gap:8px;margin-top:auto"><span class="tsub grow" id="coLine" style="margin:0"></span><button class="btn outline small" onclick="openCallouts()">Choose</button></div>
-        <div class="pop hidden" role="dialog" aria-label="About Callouts"><b>Voice callouts</b>Spoken warnings from your own ship and body while you play, such as "Missile, missile" and "Pull up". The voices and wording come from 7Net; you pick which warnings you want. Nothing is pressed in the game. While voice is on they play on your voice headphones, under the voices.</div>
+        <div class="pop hidden" role="dialog" aria-label="About Callouts"><b>Voice callouts</b>Spoken warnings from your own ship and body while you play, such as "Missile" and "Pull up". A warning that lasts (a missile in the air, a lock on you, pull up) also has a tone that keeps going until it is over, under the voice. The voices, wording and tones come from 7Net; you pick which warnings you want. Nothing is pressed in the game. While voice is on they play on your voice headphones, under the voices.</div>
       </div>
 
       <div class="tile" id="tDeck">
@@ -591,6 +591,7 @@
             <div class="label">Mix</div>
             <div class="mixrow"><label for="vVoices">Voices</label><input type="range" id="vVoices" min="0" max="150" step="1" oninput="$('vVoicesPct').textContent = this.value" onchange="call('voice_option', 'voices', this.value / 100)"><span class="mono" id="vVoicesPct" style="text-align:right"></span></div>
             <div class="mixrow"><label for="coVol">Callouts</label><input type="range" id="coVol" min="0" max="100" step="1" oninput="$('coPct').textContent = this.value" onchange="call('set_callouts', null, this.value / 100)"><span class="mono" id="coPct" style="text-align:right"></span></div>
+            <div class="mixrow"><label for="coTone" title="The warning tones that keep going while the danger lasts: missile, lock, pull up">Tones</label><input type="range" id="coTone" min="0" max="100" step="1" oninput="$('coTonePct').textContent = this.value" onchange="call('set_callouts', null, null, this.value / 100)"><span class="mono" id="coTonePct" style="text-align:right"></span></div>
           </div>
           <div class="ckeys" style="border-top:1px solid var(--line);padding-top:12px">
             <div class="label">Keys</div>
@@ -968,6 +969,7 @@
     $('coShipLine').style.color = sh.state === 'ok' || sh.state === 'own' ? 'var(--ok, #5fd39a)' : ''
     $('coInfo').textContent = none ? 'Nothing published on 7Net yet.' : c.count + ' callouts from 7Net' + (c.synced_ago !== null && c.synced_ago !== undefined ? ' · checked ' + (c.synced_ago < 90 ? 'just now' : Math.round(c.synced_ago / 60) + ' min ago') : '') + (c.error ? ' · 7Net: ' + c.error : '')
     if (document.activeElement !== $('coVol')) { $('coVol').value = Math.round((c.volume ?? 0.7) * 100); $('coPct').textContent = $('coVol').value }
+    if (document.activeElement !== $('coTone')) { $('coTone').value = Math.round((c.tone_volume ?? 0.5) * 100); $('coTonePct').textContent = $('coTone').value }
     $('coTest').disabled = none || !c.can_play
     const sig = JSON.stringify(fams)
     if (sig === coDrawn) return

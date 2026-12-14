@@ -32,6 +32,7 @@ UPDATE_EVERY = 6 * 3600 # look for a new release
 LOC_REFRESH = 60.0      # resend the place now and then even when it did not change
 SHIP_VIEW_EVERY = 1.0   # "Hear the whole ship": how often the ship is read from the party view
 CALLOUT_TICK = 0.2      # how often the voice callouts look at the telemetry (callouts.py)
+FRAME_STALE_S = 2.0     # a frame older than this is no frame: the callouts forget the ship and stop a looping tone
 RUNNING_EVERY = 5.0      # how often the list of processes is read to see whether the game runs
 
 UNLINK_UNCONFIRMED = ("7Net did not confirm the unlink, so this PC is only unlinked here. "
@@ -405,10 +406,14 @@ class Core:
                 if not stream or not stream.connected:
                     if stream:
                         stream.hear()          # do not save up old events for later
+                    if self.callouts.on:
+                        self.callouts.feed(None, [])   # no game: a looping warning tone stops
                 elif not self.callouts.on and not self.blackbox.enabled:
                     stream.hear()
                 else:
                     frame, events = stream.hear()
+                    if frame is not None and stream.frame_age() > FRAME_STALE_S:
+                        frame = None           # the game stopped sending (menu, loading): nothing is true any more
                     if self.blackbox.enabled:
                         try:
                             self.blackbox.feed(frame, events)

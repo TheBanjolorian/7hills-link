@@ -117,6 +117,11 @@ class GameStream:
         with self._lock:
             return self._frame, self._frame_at, []
 
+    def frame_age(self) -> float:
+        """Seconds since the last frame came in (a large number before the first one)."""
+        with self._lock:
+            return time.time() - self._frame_at if self._frame_at else 1e9
+
     def hear(self) -> tuple[dict | None, list[str]]:
         """The latest frame and the game events since the last hear(), for the voice callouts.
         Its own list: the uploader's events (take) are left alone."""

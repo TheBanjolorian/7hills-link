@@ -22,9 +22,9 @@ STALE_S = 10.0     # a ship not heard from for this long says nothing more
 # Callouts that are the pilot's own business: flying the ship, not the state it is in.
 # Crew who hear the whole ship do not get these.
 PILOT_ONLY = frozenset({
-    "pull_up", "pull_up_tone", "too_low_gear", "alt_100", "alt_50", "alt_30", "alt_10",
+    "pull_up", "pull_up_tone", "pull_up_loop", "sink_rate", "terrain", "too_low_gear", "alt_100", "alt_50", "alt_30", "alt_10",
     "gear_down", "gear_up", "scm", "nav", "quantum_ready", "coupled", "decoupled", "proximity",
-    "boost_critical", "over_g",
+    "boost_critical", "boost_ready", "over_g", "vtol_on", "vtol_off", "wings_out", "wings_in", "touchdown", "takeoff",
 })
 
 

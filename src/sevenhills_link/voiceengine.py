@@ -14,7 +14,7 @@ The main process (voicenet.py) decides which nets to be in, with tokens and keys
   * plays every net, the voice callouts and a short radio click on the chosen headphones;
   * reads the talk buttons (pttinput.py) and learns new ones for Settings.
 
-Messages in:  config, join, leave, volume, bindings, learn, ptt, play, stop_sound, stop_ai, deafen, tone, quit
+Messages in:  config, join, leave, volume, bindings, learn, ptt, play, stop_sound, loop, stop_ai, deafen, tone, quit
 Messages out: hello, state (about 5 a second), learned, action, hold, log
 """
 
@@ -50,6 +50,9 @@ class Mixer:
         self._lock = threading.Lock()
         self._bufs: dict[str, bytearray] = {}
         self._group: dict[str, str] = {}
+        # Sounds that repeat until they are taken away (0.31.0: the callouts' warning tones):
+        # sid -> [samples (int16), where the next pull starts], played under everything else.
+        self._loops: dict[str, list] = {}
         self.gains: dict[str, float] = {}   # group -> gain
         self.pans: dict[str, str] = {}      # net id -> "left" | "right" (both ears when missing)
         self.master = 0.85                  # the Voices slider applies to the nets only
@@ -83,7 +86,30 @@ class Mixer:
 
     def busy(self, sid: str) -> bool:
         with self._lock:
-            return bool(self._bufs.get(sid))
+            return bool(self._bufs.get(sid)) or sid in self._loops
+
+    def set_loop(self, sid: str, group: str, pcm: bytes | None) -> None:
+        """Repeat `pcm` (16-bit mono at RATE) until set_loop(sid, group, None). Replacing a loop
+        with the same sound keeps its place, so the tone does not restart."""
+        np = _np()
+        with self._lock:
+            if not pcm:
+                self._loops.pop(sid, None)
+                return
+            a = np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype=np.int16).copy()
+            if len(a) == 0:
+                self._loops.pop(sid, None)
+                return
+            old = self._loops.get(sid)
+            if old is not None and len(old[0]) == len(a) and np.array_equal(old[0], a):
+                return
+            self._loops[sid] = [a, 0]
+            self._group[sid] = group
+
+    def _loop_chunk(self, np, a, pos: int, n: int):
+        """n samples of a looped sound from `pos`, and where the next chunk starts."""
+        idx = (np.arange(n) + pos) % len(a)
+        return a[idx].astype(np.float32), (pos + n) % len(a)
 
     def _pan(self, group: str) -> str:
         # "net:<id>" is the net's voices, "rx:<id>" others starting and stopping there, "fx:<id>"
@@ -103,6 +129,14 @@ class Mixer:
         np = _np()
         out = np.zeros((n, 2) if stereo else n, dtype=np.float32)
         with self._lock:
+            for sid, lp in list(self._loops.items()):
+                chunk, lp[1] = self._loop_chunk(np, lp[0], lp[1], n)
+                gain = self.gains.get(self._group.get(sid, ""), 1.0)
+                if stereo:
+                    out[:, 0] += chunk * gain
+                    out[:, 1] += chunk * gain
+                else:
+                    out += chunk * gain
             for sid, buf in list(self._bufs.items()):
                 if not buf:
                     continue
@@ -731,6 +765,11 @@ class Engine:
                     self.mixer.push("callout", "callouts", pcm, replace=True)
             elif op == "stop_sound":
                 self.mixer.drop("callout")
+            elif op == "loop":
+                # A callout warning tone that repeats until it is taken away (0.31.0), under the
+                # spoken callouts, at the callouts' volume.
+                path = msg.get("path")
+                self.mixer.set_loop("warn", "callouts", _read_wav(str(path)) if path else None)
             elif op == "stop_ai":
                 self.mixer.drop("ai")
             elif op == "deafen":
@@ -761,6 +800,7 @@ class Engine:
             "devices": self._devices,
             "joysticks": self.inputs.devices() if self.inputs else [],
             "callout_playing": self.mixer.busy("callout"),
+            "tone_looping": self.mixer.busy("warn"),
             "ai_playing": self.mixer.busy("ai"),
             "nets": {nid: {
                 "state": n.state, "error": n.error, "people": n.people, "me": n.talk_on, "can_talk": n.can_talk,
