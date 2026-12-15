@@ -1090,7 +1090,7 @@ class Tracker:
             if (self.share_position and sp
                     and (pid == sp["body"] or self.places.within(pid, sp["body"]))):
                 out["pos"] = {"body": sp["body"], "lat": sp["lat"], "lon": sp["lon"], "alt": sp["alt"],
-                              "hdg": None if kept else sp.get("hdg"), "r": sp.get("r")}
+                              "hdg": None if kept else sp.get("hdg"), "r": sp.get("r"), "agl": sp.get("agl")}
                 if kept:
                     out["pos"]["read_at"] = round(sp["at"], 1)
             # Where in the solar system (0.9.0): what places you in open space. Same switch, same freshness.

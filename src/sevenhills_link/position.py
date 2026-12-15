@@ -258,7 +258,12 @@ def body_position(text: str | None, places) -> dict | None:
             if abs(v[axis]) >= others * 0.95:
                 checked.append("side")
         # Five decimals (0.33.1): well under a metre, for a member inside a place's 3D map.
+        # "agl" (0.34.1): the screen's own Altitude, the height above the ground under you. 7Net's
+        # 3D view of a place stands you that high over the place's ground, instead of comparing
+        # distances from the body's middle with the game files' height of the place, which the
+        # live terrain does not always match (members drawn under the ground at Pyro IV outposts).
         return {"body": pid, "lat": round(lat, 5), "lon": round(lon, 5), "alt": round(dist - radius), "radius": radius, "checked": checked,
+                "agl": round(altitude, 1),
                 "exact": (lat, lon)}     # unrounded, for the course between two readings; not sent
     return None
 
