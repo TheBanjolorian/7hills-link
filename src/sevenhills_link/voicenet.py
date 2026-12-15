@@ -1397,6 +1397,27 @@ class VoiceNets:
 
     # ------------------------------------------------------------ for the window and the deck
 
+    def joy_buttons(self) -> list[dict]:
+        """7Hills Link's own stick buttons (talk, AI, comms), for the Game tab's check against the
+        game's bindings (0.34.2): key, a name, the stick's SDL GUID and the button number."""
+        with self._lock:
+            names = dict(ACTIVE_LABELS) | dict(COMMS_LABELS) | {AI_TALK: "Talk to the 7Net AI", EVENT_ALL: "Talk to all squads"}
+            for n in list(self.nets) + self._stand_ins():
+                names[bind_key(n)] = "Talk on " + (n.get("label") or n.get("id") or "a net")
+            for g in self.people.get("groups") or []:
+                names["group:" + str(g.get("id"))] = "Talk to " + (g.get("name") or "a group")
+            out = []
+            for key, b in (self.p.get("bind") or {}).items():
+                if not isinstance(b, dict):
+                    continue
+                parts = b.get("parts") if b.get("kind") == "combo" else [b]
+                for part in parts or []:
+                    if isinstance(part, dict) and part.get("kind") == "joy" and part.get("id") and part.get("button"):
+                        out.append({"key": key, "name": names.get(key) or ("Talk to " + key[len(SEND):] if key.startswith(SEND) else key),
+                                    "guid": str(part["id"]), "button": int(part["button"]), "device": part.get("name") or "",
+                                    "label": b.get("label")})
+            return out
+
     def status(self) -> dict:
         with self._lock:
             eng = self.engine

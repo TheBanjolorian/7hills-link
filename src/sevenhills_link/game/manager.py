@@ -7,18 +7,28 @@ When a channel's game closes (and its files have settled):
      the player is told and offered Restore of the backup taken before the write,
   3. editor changes that waited for the game to close are written (with a backup first).
 Backups are uploaded to 7Net with the PC key (POST /api/bind/backups), once a minute.
+
+The safety layer (0.34.2, after the editor took Pitch off a stick on 2026-12-15):
+- every write of actionmaps.xml goes through guard.py and is logged (game/writes.jsonl, link.log),
+- Last change with Undo, "Keep or undo?" after the first session, Put back for a single binding,
+- the watch: a flight control that lost its stick, sticks the game numbered differently this
+  session (Game.log), bindings that go nowhere, a stick that drops off USB during play, and
+  7Hills Link's own talk buttons that the game also uses.
 """
 
 from __future__ import annotations
 
 import json
+import logging
+import re
 import threading
 import time
+import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .. import detect
-from . import actionmaps, backup, editor, export, gamefiles, joysticks, ops, version, writer
+from . import actionmaps, backup, devwatch, editor, export, gamefiles, guard, joysticks, ops, version, writer
 from .catalogue import Catalogue
 from .paths import sub
 from .store import Store, decode
@@ -28,6 +38,10 @@ SETTLE = 4.0
 SYNC_EVERY = 60.0
 PLAN_TTL = 1800
 PRESS_SHOWN_S = 4.0
+WATCH_BACKUPS = 40          # how far back the watch looks for a flight control's last stick
+_JOY_LINE = re.compile(r"Connected joystick(\d+):\s*(.*?)\s*\{([0-9A-Fa-f-]{8,})\}")
+
+log = logging.getLogger("game")
 
 
 def _same(a, b) -> bool:
@@ -39,7 +53,7 @@ def _same(a, b) -> bool:
 
 class GameSettings:
     def __init__(self, *, token, installs, prefs, on_refused, owner, telemetry_ok, base: str, user_agent: str,
-                 api_module) -> None:
+                 api_module, notify=None, tone=None, link_buttons=None) -> None:
         self._token = token            # () -> device key or None
         self._installs = installs      # () -> list[detect.Install]
         self.prefs = prefs             # Link's Prefs: game_backup, game_cloud
@@ -47,6 +61,9 @@ class GameSettings:
         self._owner = owner            # () -> handle for the bindings sheet
         self._telemetry_ok = telemetry_ok   # (channel) -> bool | None
         self.api = api_module
+        self._notify = notify          # (title, text) -> None: the tray's notification (0.34.2)
+        self._tone = tone              # (name) -> None: a tone through the callout player
+        self._link_buttons = link_buttons   # () -> 7Hills Link's own stick buttons (voice, AI)
         self.lock = threading.RLock()
         self.store = Store()
         self.catalogue = Catalogue(base, user_agent)
@@ -72,6 +89,22 @@ class GameSettings:
             self.known_order = {}
         self._stop = threading.Event()
         actionmaps.LABEL_SOURCE = lambda a: self.catalogue.label(self.view_channel, a)
+        # 0.34.2: the write log, the watch and what the game said about the sticks this session.
+        self.writes = WriteLog(sub("game") / "writes.jsonl")
+        self._watch_path = sub("game") / "watch.json"
+        try:
+            self.dismissed: dict[str, dict] = json.loads(self._watch_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self.dismissed = {}
+        self._watch_cache: dict[str, tuple] = {}
+        self.log_channel: str | None = None          # whose Game.log the follower reads
+        self.session_devices: list[dict] = []        # [{"js", "name", "key"}] from that Game.log
+        self._session_seen = 0.0
+        self._session_told: str | None = None
+        self.lost = devwatch.LostSticks()
+        self.lost_since: dict[tuple, float] = {}
+        self._started_at: dict[str, float] = {}
+        self._start_told: set[str] = set()
 
     # ---------------------------------------------------------------- helpers
 
@@ -104,6 +137,387 @@ class GameSettings:
 
     def game_running(self, channel: str) -> bool:
         return str(channel).upper() in self.running
+
+    # ---------------------------------------------------------------- the safety check (0.34.2)
+
+    def lookup(self, channel: str):
+        ch = str(channel).upper()
+        return lambda name: self.catalogue.action(ch, name)
+
+    def label_of(self, channel: str):
+        ch = str(channel).upper()
+        return lambda am, act: self.catalogue.label(ch, act) or actionmaps.action_label(act)
+
+    def _assess(self, channel: str, old: bytes, new: bytes, changes=None, mode: str = "edit") -> guard.Report:
+        return guard.assess(old, new, lookup=self.lookup(channel), label_of=self.label_of(channel),
+                            changes=changes, mode=mode)
+
+    def _current(self, channel: str) -> bytes:
+        inst = self.install(channel)
+        if not inst:
+            raise ops.OpError("Channel not installed")
+        return (inst.folder / gamefiles.ACTIONMAPS).read_bytes()
+
+    def _log_write(self, channel: str, kind: str, rows, old: bytes | None, new: bytes | None,
+                   backup_id: str | None) -> dict | None:
+        """One entry in game/writes.jsonl and a line in link.log for every write of bindings."""
+        try:
+            ra = guard.rebinds(actionmaps.parse(old)) if old else {}
+            rb = guard.rebinds(actionmaps.parse(new)) if new else {}
+        except ET.ParseError:
+            ra, rb = {}, {}
+        lines = []
+        for r in rows or []:
+            k = (r.actionmap, r.action, r.prefix)
+            if ra.get(k) == rb.get(k):
+                continue
+            lines.append({"actionmap": r.actionmap, "action": r.action, "prefix": r.prefix, "label": r.label,
+                          "flight": r.flight, "before": list(ra[k]) if k in ra else None,
+                          "after": list(rb[k]) if k in rb else None,
+                          "before_label": r.before_label, "after_label": r.after_label})
+        if not lines:
+            return None
+        entry = {"id": uuid.uuid4().hex[:12], "at": time.time(), "channel": channel, "kind": kind,
+                 "backup": backup_id, "lines": lines}
+        self.writes.append(entry)
+        shown = "; ".join(f"{x['label']}: {x['before_label']} -> {x['after_label']}" for x in lines[:12])
+        log.info("bindings written %s (%s, backup %s): %s%s", channel, kind, backup_id, shown,
+                 f" (+{len(lines) - 12} more)" if len(lines) > 12 else "")
+        return entry
+
+    def _write_changes(self, channel: str, changes: list, kind: str) -> tuple[bytes, str | None, dict | None]:
+        """Check, back up, write and log. Raises when the check says no."""
+        inst = self.install(channel)
+        if not inst:
+            raise ops.OpError("Channel not installed")
+        data = (inst.folder / gamefiles.ACTIONMAPS).read_bytes()
+        new = editor.apply(data, changes)
+        rep = self._assess(inst.channel, data, new, changes)
+        gp = guard.approve(rep, {a for c in changes for a in (c.acks or [])})
+        before = backup.backup_channel(self.store, inst.channel, inst.folder, kind="before_restore", force=True)
+        ops._safety_copy(inst.folder, inst.channel)
+        # The player's Save (with LIVE unlocked), Undo or Put back is the consent; the write may come later.
+        permit = writer.unlock_live(True) if writer.is_live(inst.folder) else None
+        writer.write_files(inst.folder, {gamefiles.ACTIONMAPS: new}, permit=permit, guard=gp)
+        bid = (before.get("backup") or {}).get("id")
+        entry = self._log_write(inst.channel, kind, rep.rows, data, new, bid)
+        self._watch_cache.pop(inst.channel, None)
+        return new, bid, entry
+
+    def apply_now(self, channel: str, changes: list, kind: str) -> dict:
+        """Undo and Put back: written now, or when the game closes if it runs."""
+        channel = channel.upper()
+        if not changes:
+            return {"written": False, "waiting": False, "nothing": True}
+        if self.game_running(channel):
+            self.pending.add_waiting(channel, changes)
+            self.log(f"{channel}: {len(changes)} binding(s) to put back, written when the game closes")
+            return {"written": False, "waiting": True}
+        _new, _bid, entry = self._write_changes(channel, changes, kind)
+        self._last_sync = 0
+        self.log(f"{channel}: {kind} · {len(changes)} binding(s) written")
+        return {"written": True, "waiting": False, "write": entry["id"] if entry else None}
+
+    def _changes_for(self, channel: str, actionmap: str, action: str, inp: str, mode=None, multitap=None,
+                     replace: bool = False) -> list:
+        c = editor.Change(actionmap, action, inp, mode or None, int(multitap) if multitap else None,
+                          label=actionmaps.action_label(action))
+        editor.validate(c, self._modes(channel))
+        out = []
+        if replace:
+            for u in self.uses(channel, inp, link=False):
+                if (u["actionmap"], u["action"]) == (actionmap, action):
+                    continue
+                unbound = f"{inp.split('_', 1)[0]}_ "
+                out.append(editor.Change(u["actionmap"], u["action"], unbound, label=u["label"], note="removed"))
+        out.append(c)
+        return out
+
+    def preview(self, channel: str, actionmap: str, action: str, inp: str, mode=None, replace: bool = False) -> dict:
+        """What adding this change would do, checked the way Save will check it."""
+        channel = channel.upper()
+        new_changes = self._changes_for(channel, actionmap, action, inp, mode, None, replace)
+        mine = {(x.actionmap, x.action, x.prefix) for x in new_changes}
+        draft = [x for x in (self.pending.draft.get(channel) or []) if (x.actionmap, x.action, x.prefix) not in mine]
+        allc = self.pending.waiting(channel) + draft + new_changes
+        old = self._current(channel)
+        rep = self._assess(channel, old, editor.apply(old, allc), allc)
+        from dataclasses import asdict
+        issues = [asdict(i) for i in rep.issues if (i.actionmap, i.action, i.prefix) in mine]
+        return {"stops": [i for i in issues if i["level"] == "stop"],
+                "confirms": [i for i in issues if i["level"] == "confirm"],
+                "infos": [t for t in rep.infos],
+                "rows": [asdict(r) for r in rep.rows if (r.actionmap, r.action, r.prefix) in mine]}
+
+    def check(self, channel: str) -> dict:
+        """Check before saving: every waiting and unsaved change against the file as it is now."""
+        channel = channel.upper()
+        allc = self.pending.waiting(channel) + list(self.pending.draft.get(channel) or [])
+        if not allc:
+            return {"rows": [], "issues": [], "infos": [], "stops": 0, "confirms": 0, "missing": []}
+        old = self._current(channel)
+        rep = self._assess(channel, old, editor.apply(old, allc), allc)
+        have = {a for c in allc for a in (c.acks or [])}
+        from dataclasses import asdict
+        return rep.as_dict() | {"missing": [asdict(i) for i in rep.missing(have)]}
+
+    def keep(self, channel: str) -> None:
+        self.pending.keep(channel.upper())
+
+    def undo_write(self, write_id: str, keys: list[str] | None = None) -> dict:
+        e = self.writes.get(str(write_id))
+        if not e:
+            raise ops.OpError("That change is not in the log any more")
+        sel = [x for x in e["lines"] if not keys or f"{x['actionmap']}|{x['action']}|{x['prefix']}" in keys]
+        changes = []
+        for x in sel:
+            b = x.get("before")
+            if b is None:
+                inp = (x.get("after") or [None])[0] or f"{x['prefix']}1_ "
+                changes.append(editor.Change(x["actionmap"], x["action"], inp, remove=True, label=x["label"],
+                                             note="undo", acks=[guard.ALL]))
+            else:
+                changes.append(editor.Change(x["actionmap"], x["action"], b[0], b[1], b[2], label=x["label"],
+                                             note="undo", acks=[guard.ALL]))
+        r = self.apply_now(e["channel"], changes, "undo")
+        if not keys:
+            self.pending.keep(e["channel"])
+        return r
+
+    def put_back(self, channel: str, actionmap: str, action: str, prefix: str, backup_id: str) -> dict:
+        """One binding back from a backup. An input it takes back from another action gets that
+        action's value from the same backup."""
+        channel = channel.upper()
+        files = self.store.files(str(backup_id))
+        if gamefiles.ACTIONMAPS not in files:
+            raise ops.OpError("That backup has no bindings")
+        rb_b = guard.rebinds(actionmaps.parse(files[gamefiles.ACTIONMAPS]))
+        rb_n = guard.rebinds(actionmaps.parse(self._current(channel)))
+        lab = self.label_of(channel)
+        changes: list = []
+
+        def to(k: tuple, val, label: str) -> None:
+            if val is None:
+                if k in rb_n:
+                    changes.append(editor.Change(k[0], k[1], rb_n[k][0], remove=True, label=label, note="putback",
+                                                 acks=[guard.ALL]))
+            elif rb_n.get(k) != tuple(val):
+                changes.append(editor.Change(k[0], k[1], val[0], val[1], val[2], label=label, note="putback",
+                                             acks=[guard.ALL]))
+
+        key = (actionmap, action, prefix)
+        want = rb_b.get(key)
+        to(key, want, guard.FLIGHT.get((actionmap, action), (lab(actionmap, action),))[0])
+        if want and actionmaps.parse_input(want[0] or "")[2]:
+            for k, v in rb_n.items():
+                if k != key and (v[0] or "").lower() == (want[0] or "").lower() and rb_b.get(k) != v:
+                    to(k, rb_b.get(k), lab(k[0], k[1]))
+        return self.apply_now(channel, changes, "putback")
+
+    # ---------------------------------------------------------------- the watch (0.34.2)
+
+    def flight_watch(self, channel: str) -> list[dict]:
+        """Flight controls that had a stick and have none now, with the newest backup that had it."""
+        channel = str(channel).upper()
+        inst = self.install(channel)
+        if not inst:
+            return []
+        try:
+            mt = (inst.folder / gamefiles.ACTIONMAPS).stat().st_mtime
+        except OSError:
+            return []
+        items = self.store.list(channel)
+        sig = (mt, len(items), items[0]["id"] if items else None,
+               json.dumps(self.dismissed.get(channel) or {}, sort_keys=True), self.catalogue.has(channel))
+        cached = self._watch_cache.get(channel)
+        if cached and cached[0] == sig:
+            return cached[1]
+        out: list[dict] = []
+        prof = self.profile(channel)
+        if prof is not None:
+            rb = guard.rebinds(prof)
+            lk = self.lookup(channel)
+            missing = [m for m in guard.FLIGHT if not guard.effective(rb, lk, (m[0], m[1], "js"))]
+            found: dict[tuple, tuple] = {}
+            for meta in items[:WATCH_BACKUPS] if missing else []:
+                if len(found) == len(missing):
+                    break
+                try:
+                    data = self.store.files(meta["id"]).get(gamefiles.ACTIONMAPS)
+                    rbb = guard.rebinds(actionmaps.parse(data)) if data else None
+                except Exception:  # noqa: BLE001 - a broken backup is skipped
+                    rbb = None
+                if not rbb:
+                    continue
+                for m in missing:
+                    if m not in found:
+                        eff = guard.effective(rbb, lk, (m[0], m[1], "js"))
+                        if eff:
+                            found[m] = (meta, eff)
+            dis = self.dismissed.get(channel) or {}
+            for m in missing:
+                if m not in found:
+                    continue
+                meta, eff = found[m]
+                key = f"{m[0]}|{m[1]}|js"
+                if dis.get(key) == eff:
+                    continue
+                out.append({"key": key, "actionmap": m[0], "action": m[1], "prefix": "js",
+                            "label": guard.FLIGHT[m][0], "was": eff, "was_label": guard.label_input(eff),
+                            "backup": meta["id"], "until": meta.get("last_seen_at") or meta.get("created_at")})
+        self._watch_cache[channel] = (sig, out)
+        return out
+
+    def dismiss_watch(self, channel: str, key: str) -> None:
+        channel = channel.upper()
+        w = next((x for x in self.flight_watch(channel) if x["key"] == key), None)
+        if not w:
+            return
+        self.dismissed.setdefault(channel, {})[key] = w["was"]
+        try:
+            self._watch_path.write_text(json.dumps(self.dismissed), encoding="utf-8")
+        except OSError:
+            pass
+        self._watch_cache.pop(channel, None)
+
+    def last_write(self, channel: str) -> dict | None:
+        items = self.writes.list(str(channel).upper())
+        if not items:
+            return None
+        e = items[0]
+        return {"id": e["id"], "at": e["at"], "kind": e["kind"], "n": len(e["lines"]), "backup": e.get("backup"),
+                "lines": e["lines"][:60]}
+
+    def keep_card(self, channel: str) -> dict | None:
+        """'You flew one session with the N bindings saved at …': once, after the first session."""
+        a = self.pending.after.get(str(channel).upper()) or {}
+        if not a.get("checked") or a.get("kept") or a.get("reset") or not a.get("write"):
+            return None
+        e = self.writes.get(a["write"])
+        if not e:
+            return None
+        return {"write": e["id"], "at": e["at"], "n": len(e["lines"])}
+
+    # Game.log: the order the game gave the sticks this session ("Connected joystick0: …").
+
+    def set_log_channel(self, channel: str | None) -> None:
+        with self.lock:
+            channel = channel.upper() if channel else None
+            if channel != self.log_channel:
+                self.log_channel = channel
+                self.session_devices = []
+                self._session_told = None
+
+    def on_new_log(self) -> None:
+        with self.lock:
+            self.session_devices = []
+            self._session_told = None
+
+    def feed_log_line(self, line: str) -> None:
+        if "Connected joystick" not in line:
+            return
+        m = _JOY_LINE.search(line)
+        if not m:
+            return
+        js = int(m.group(1)) + 1
+        with self.lock:
+            self.session_devices = [d for d in self.session_devices if d["js"] != js] + \
+                [{"js": js, "name": m.group(2).strip(), "key": m.group(3).upper()}]
+            self._session_seen = time.time()
+
+    def session_order(self, channel: str | None = None) -> dict | None:
+        with self.lock:
+            devs = list(self.session_devices)
+            ch = self.log_channel
+        if not devs or not ch or (channel and channel.upper() != ch):
+            return None
+        current = {d["key"]: d["js"] for d in devs}
+        locks = {k: v for k, v in self.choices.locks.items() if k in current}
+        known = (self.known_order.get(ch) or {}).get("order") or {}
+        return {
+            "channel": ch,
+            "devices": sorted(devs, key=lambda d: d["js"]),
+            "swaps": joysticks.swap_commands(current, locks),
+            "wrong": [{"name": d["name"], "js": d["js"], "want": locks[d["key"]]} for d in devs
+                      if d["key"] in locks and locks[d["key"]] != d["js"]],
+            "moved": [{"name": d["name"], "js": d["js"], "was": known[d["key"]]} for d in devs
+                      if d["key"] not in locks and d["key"] in known and known[d["key"]] != d["js"]],
+        }
+
+    # Sticks that drop off USB while the game runs.
+
+    def _stick_name(self, vp: tuple[int, int]) -> tuple[str, int | None, list[str]]:
+        prof = self.profile(self.log_channel or self.view_channel)
+        for s in joysticks.game_sticks(prof):
+            if (s["vendor"], s["product"]) == vp:
+                labels = sorted({actionmaps.action_label(b.action) for b in (prof.active if prof else [])
+                                 if b.kind == "joystick" and b.instance == s["js"]})
+                return s["name"], s["js"], labels
+        return f"Controller {vp[0]:04X}:{vp[1]:04X}", None, []
+
+    def lost_list(self) -> list[dict]:
+        out = []
+        for vp, at in sorted(self.lost.lost.items(), key=lambda kv: kv[1]):
+            name, js, labels = self._stick_name(vp)
+            out.append({"name": name, "js": js, "since": at, "bindings": len(labels), "labels": labels[:6]})
+        return out
+
+    def _tell(self, title: str, text: str) -> None:
+        if self._notify:
+            try:
+                self._notify(title, text)
+            except Exception:  # noqa: BLE001
+                pass
+
+    # 7Hills Link's own buttons (voice, AI) against the game's bindings.
+
+    def _link_inputs(self, channel: str) -> list[dict]:
+        if not self._link_buttons:
+            return []
+        try:
+            items = list(self._link_buttons() or [])
+        except Exception:  # noqa: BLE001
+            return []
+        game = joysticks.game_sticks(self.profile(channel))
+        out = []
+        for it in items:
+            ids = joysticks.ids_from_sdl_guid(it.get("guid"))
+            js = None
+            if ids:
+                cands = [g for g in game if (g["vendor"], g["product"]) == ids]
+                if len(cands) > 1:
+                    named = [g for g in cands if (g["name"] or "").strip().lower() == (it.get("device") or "").strip().lower()]
+                    cands = named or cands[:1]
+                js = cands[0]["js"] if cands else None
+            out.append({**it, "js": js, "input": f"js{js}_button{int(it['button'])}" if js and it.get("button") else None})
+        return out
+
+    def link_buttons(self, channel: str) -> list[dict]:
+        out = []
+        for it in self._link_inputs(channel):
+            game_uses = [u["label"] for u in self.uses(channel, it["input"], link=False)] if it["input"] else []
+            out.append({"key": it["key"], "name": it.get("name") or it["key"],
+                        "label_js": f"JS{it['js']} B{int(it['button'])}" if it["js"] else None, "game": game_uses})
+        return out
+
+    def edge_warnings(self) -> list[dict]:
+        """For the Edge window's bar (edgewin.edge_status)."""
+        out = []
+        ch = sorted(self.running)[0] if self.running else self.view_channel
+        for w in self.flight_watch(ch):
+            out.append({"level": "caution", "text": f"{w['label']} is on no stick",
+                        "sub": f"It was on {w['was_label']}. See 7Hills Link › Game."})
+        so = self.session_order(ch) if ch in self.running else None
+        if so and so["swaps"]:
+            out.append({"level": "caution", "text": "Sticks in another order this session",
+                        "sub": ", ".join(f"{d['name']} is JS{d['js']}" for d in so["wrong"]) or None,
+                        "cmd": so["swaps"][0]["command"], "more": len(so["swaps"]) - 1})
+        for x in self.lost_list():
+            more = f" and {x['bindings'] - 3} more" if x["bindings"] > 3 else ""
+            out.append({"level": "warning", "text": f"{x['name']} disconnected",
+                        "sub": (", ".join(x["labels"][:3]) + more + " are on it. " if x["labels"] else "")
+                        + "Plug it back in. If it stays dead, the game may need a restart."})
+        return out
 
     # ---------------------------------------------------------------- backups
 
@@ -144,6 +558,7 @@ class GameSettings:
                 self.log(f"{channel}: {reset['why']}. Restore is ready.")
         self._note_order(channel)
         self._write_waiting(channel)
+        self._watch_cache.pop(channel, None)
 
     def _note_order(self, channel: str) -> None:
         prof = self.profile(channel)
@@ -234,6 +649,7 @@ class GameSettings:
         if not files:
             raise ops.OpError(f"{s.channel} has no settings to copy yet. Start the game once.")
         plan = ops.make_plan("copy", f"{s.channel} (now)", s.channel, files, t, list(self._installs()), groups)
+        plan.lookup = self.lookup(t.channel)
         return self._keep(plan)
 
     def plan_restore(self, backup_id: str, target: str, groups: list[str]) -> dict:
@@ -245,6 +661,7 @@ class GameSettings:
         label = meta.get("name") or {"version_snapshot": "Version snapshot", "before_restore": "Before restore"}.get(meta.get("kind"), "Automatic")
         plan = ops.make_plan("restore", f"{label} · {meta.get('channel')} · {meta.get('created_at', '')[:16].replace('T', ' ')}",
                              meta.get("channel", ""), files, t, list(self._installs()), groups, backup_id)
+        plan.lookup = self.lookup(t.channel)
         return self._keep(plan)
 
     def _keep(self, plan: ops.Plan) -> dict:
@@ -268,6 +685,9 @@ class GameSettings:
         self.busy = True
         try:
             r = ops.execute(plan, self.store, confirmation)
+            self._log_write(plan.target_channel, plan.mode, r.pop("guard_rows", []), r.pop("old_actionmaps", None),
+                            r.pop("new_actionmaps", None), r.get("before_restore"))
+            self._watch_cache.pop(plan.target_channel, None)
         finally:
             self.busy = False
         self.plans.pop(plan_id, None)
@@ -304,30 +724,68 @@ class GameSettings:
         live = self.live.sticks if self.live.want else []
         m = joysticks.match(live, game)
         plugged = set(m.values())
-        last = self.live.last if self.live.want else None
-        pressed_js = None
-        if last and time.time() - last["at"] < PRESS_SHOWN_S:
-            pressed_js = m.get(last["sdl"])
+        # 0.34.2: per stick, the newest button or hat of the last few seconds, else the newest axis,
+        # so a press is not hidden by an axis that moves on another stick (or on the same one).
+        shown: dict[int, dict] = {}
+        if self.live.want:
+            now = time.time()
+            for ev in list(self.live.events):
+                js_n = m.get(ev["sdl"]) if now - ev["at"] < PRESS_SHOWN_S else None
+                if js_n is None:
+                    continue
+                cur = shown.get(js_n)
+                if cur is None or ev["kind"] != "axis" or cur["kind"] == "axis":
+                    shown[js_n] = ev
         known = (self.known_order.get(channel) or {})
         moved = {x["key"]: x["was"] for x in known.get("moved") or []}
+        watching = self.live.want and not self.live.error
+        on_js: dict[int, list[str]] = {}
+        for b in (prof.active if prof else []):
+            if b.kind == "joystick" and b.instance is not None:
+                on_js.setdefault(b.instance, []).append(actionmaps.action_label(b.action))
         out = []
         for s in game:
             key = joysticks.stick_key(s)
+            ev = shown.get(s["js"])
+            pressed = ev["input"] if ev else None
+            kind = ev.get("kind") if ev else None
+            # 0.34.2: what the press does in the game. Axes are only "an axis moved" until Link reads
+            # them the way the game names them (0.35).
+            does = [u["label"] for u in self.uses(channel, f"js{s['js']}_{pressed}")] if pressed and kind in ("button", "hat") else []
+            is_plugged = (s["js"] in plugged) if watching else None
             out.append({**s, "key": key, "nick": self.choices.nicks.get(key, ""), "lock": self.choices.locks.get(key),
-                        "plugged": (s["js"] in plugged) if self.live.want and not self.live.error else None,
-                        "pressed": last["input"] if pressed_js == s["js"] else None,
+                        "plugged": is_plugged, "pressed": pressed, "pressed_kind": kind, "does": does,
+                        "dead": sorted(set(on_js.get(s["js"], [])))[:8] if is_plugged is False else [],
                         "was": moved.get(key)})
-        current = {s["key"]: s["js"] for s in out}
+        # Bindings on a JS number with no device behind it go nowhere.
+        devs = {s["js"] for s in game}
+        for n in sorted(k for k in on_js if k not in devs):
+            labels = sorted(set(on_js[n]))
+            out.append({"js": n, "name": "No device", "guid": None, "vendor": None, "product": None,
+                        "bindings": len(on_js[n]), "virtual": False, "key": f"GHOST{n}", "nick": "", "lock": None,
+                        "plugged": None, "pressed": None, "pressed_kind": None, "does": [], "dead": labels[:8],
+                        "ghost": True, "was": None})
+        current = {s["key"]: s["js"] for s in out if not s.get("ghost")}
         locks = {k: v for k, v in self.choices.locks.items() if k in current}
+        running = channel in self.running
         return {"channel": channel, "sticks": out, "swaps": joysticks.swap_commands(current, locks),
                 "moved": [x for x in out if x["was"]], "live_error": self.live.error,
-                "unmatched": [st for st in live if st["sdl"] not in m]}
+                "unmatched": [st for st in live if st["sdl"] not in m],
+                "session": self.session_order(channel) if running else None,
+                "lost": self.lost_list() if running else []}
 
-    def pressed_input(self, channel: str) -> dict | None:
-        """The last stick input, as the game names it (js4_button14), for the editor."""
-        last = self.live.last
-        if not last or time.time() - last["at"] > 30:
-            return None
+    def pressed_input(self, channel: str, since: float | None = None, kinds: list | None = None) -> dict | None:
+        """The last stick input, as the game names it (js4_button14), for the editor. With `since`
+        (0.34.2, the editor's listening window): the FIRST input after that moment of those kinds."""
+        if since is not None:
+            ev = self.live.first_since(float(since), set(kinds or ("button", "hat")))
+            if not ev:
+                return None
+            last = ev
+        else:
+            last = self.live.last
+            if not last or time.time() - last["at"] > 30:
+                return None
         game = joysticks.game_sticks(self.profile(channel))
         js = joysticks.match(self.live.sticks, game).get(last["sdl"])
         if js is None:
@@ -353,9 +811,9 @@ class GameSettings:
     def _modes(self, channel: str) -> set[str] | None:
         return self.catalogue.mode_names(channel) if self.catalogue.has(channel) else set()
 
-    def uses(self, channel: str, inp: str) -> list[dict]:
+    def uses(self, channel: str, inp: str, link: bool = True) -> list[dict]:
         """What this input does now in the channel: the player's bindings plus the game's defaults
-        the player has not changed."""
+        the player has not changed, and (0.34.2) 7Hills Link's own talk buttons on it."""
         channel = channel.upper()
         prof = self.profile(channel)
         inp_l = (inp or "").lower()
@@ -377,28 +835,43 @@ class GameSettings:
                 continue    # the game's joystick defaults are for js1
             out.append({"actionmap": a["map"], "action": a["name"], "label": a.get("label") or a["name"],
                         "press": a.get("mode") or "", "source": "default"})
+        if link:
+            for it in self._link_inputs(channel):
+                if it.get("input") and it["input"].lower() == inp_l:
+                    out.append({"actionmap": "", "action": "", "label": "7Hills Link · " + (it.get("name") or it["key"]),
+                                "press": "hold", "source": "link"})
         return out
 
     def add_change(self, channel: str, actionmap: str, action: str, inp: str, mode: str | None = None,
-                   multitap: int | None = None, replace: bool = False) -> dict:
+                   multitap: int | None = None, replace: bool = False, acks: list | None = None) -> dict:
+        """Adds the change, and with Replace the removals it brings, after the same check Save makes:
+        a stop is refused, a confirmation needs the player's yes for that line (acks)."""
         channel = channel.upper()
-        c = editor.Change(actionmap, action, inp, mode or None, int(multitap) if multitap else None,
-                          label=actionmaps.action_label(action))
-        editor.validate(c, self._modes(channel))
-        if replace:
-            for u in self.uses(channel, inp):
-                if (u["actionmap"], u["action"]) == (actionmap, action):
-                    continue
-                unbound = f"{inp.split('_', 1)[0]}_ "
-                off = editor.Change(u["actionmap"], u["action"], unbound, label=u["label"], note="removed")
-                self.pending.add(channel, off)
-        self.pending.add(channel, c)
+        pv = self.preview(channel, actionmap, action, inp, mode, replace)
+        if pv["stops"]:
+            raise editor.EditError("Stopped: " + pv["stops"][0]["text"])
+        acks = [str(a) for a in (acks or [])]
+        need = [i for i in pv["confirms"] if i["key"] not in acks and guard.ALL not in acks]
+        if need:
+            raise editor.EditError("Needs your yes first: " + "; ".join(i["text"] for i in need[:3]))
+        for c in self._changes_for(channel, actionmap, action, inp, mode, multitap, replace):
+            c.acks = list(acks)
+            self.pending.add(channel, c)
         return self.editor_status(channel)
 
-    def unbind(self, channel: str, actionmap: str, action: str, prefix_instance: str) -> dict:
+    def unbind(self, channel: str, actionmap: str, action: str, prefix_instance: str, acks: list | None = None) -> dict:
         channel = channel.upper()
-        c = editor.Change(actionmap, action, f"{prefix_instance}_ ", label=actionmaps.action_label(action), note="removed")
+        c = editor.Change(actionmap, action, f"{prefix_instance}_ ", label=actionmaps.action_label(action), note="removed",
+                          acks=[str(a) for a in (acks or [])])
         editor.validate(c, None)
+        mine = (c.actionmap, c.action, c.prefix)
+        draft = [x for x in (self.pending.draft.get(channel) or []) if (x.actionmap, x.action, x.prefix) != mine]
+        allc = self.pending.waiting(channel) + draft + [c]
+        old = self._current(channel)
+        rep = self._assess(channel, old, editor.apply(old, allc), allc)
+        need = [i for i in rep.missing(c.acks) if (i.actionmap, i.action, i.prefix) == mine]
+        if need:
+            raise editor.EditError("Needs your yes first: " + need[0].text)
         self.pending.add(channel, c)
         return self.editor_status(channel)
 
@@ -410,17 +883,27 @@ class GameSettings:
         self.pending.drop_waiting(channel.upper())
         return self.editor_status(channel)
 
-    def save(self, channel: str) -> dict:
+    def save(self, channel: str, acks: list | None = None) -> dict:
         channel = channel.upper()
         inst = self.install(channel)
         if not inst:
             raise ops.OpError("Channel not installed")
         if writer.is_live(inst.folder) and not self.live_unlocked():
             raise writer.Refused("LIVE is locked. Unlock it from the warning first.")
-        # Prove the changes apply cleanly to the file as it is now, before keeping them.
+        # Prove the changes apply cleanly to the file as it is now, and pass the check, before keeping them.
         data = (inst.folder / gamefiles.ACTIONMAPS).read_bytes()
         changes = list(self.pending.draft.get(channel) or [])
-        editor.apply(data, self.pending.waiting(channel) + changes)
+        allc = self.pending.waiting(channel) + changes
+        rep = self._assess(channel, data, editor.apply(data, allc), allc)
+        if rep.stops:
+            raise editor.EditError("Stopped: " + "; ".join(i.text for i in rep.stops[:3]))
+        extra = [str(a) for a in (acks or [])]
+        miss = rep.missing({a for c in allc for a in (c.acks or [])} | set(extra))
+        if miss:
+            raise editor.EditError("Needs your yes first: " + "; ".join(i.text for i in miss[:3]))
+        if extra:
+            for c in changes:     # kept with the changes: the write after the game closes checks again
+                c.acks = sorted(set(c.acks or []) | set(extra))
         self.pending.save(channel)
         if self.game_running(channel):
             self.log(f"{channel}: {len(changes)} change(s) saved, written when the game closes")
@@ -434,20 +917,17 @@ class GameSettings:
         if not changes or not inst or self.game_running(channel):
             return
         try:
-            data = (inst.folder / gamefiles.ACTIONMAPS).read_bytes()
-            new = editor.apply(data, changes)
-            before = backup.backup_channel(self.store, inst.channel, inst.folder, kind="before_restore", force=True)
-            ops._safety_copy(inst.folder, inst.channel)
-            # The player's Save (with LIVE unlocked) is the consent; the write may come later.
-            permit = writer.unlock_live(True) if writer.is_live(inst.folder) else None
-            writer.write_files(inst.folder, {gamefiles.ACTIONMAPS: new}, permit=permit)
+            notes = {c.note for c in changes}
+            kind = "putback" if notes == {"putback"} else "undo" if notes <= {"undo", "putback"} else "editor"
+            new, bid, entry = self._write_changes(channel, changes, kind)
             n = len(actionmaps.parse(new).active)
-            self.pending.written(channel, changes, n, (before.get("backup") or {}).get("id"))
+            self.pending.written(channel, changes, n, bid, (entry or {}).get("id") if kind == "editor" else None)
             self.pending.edit_error = None
             self.log(f"{channel}: {len(changes)} binding change(s) written")
             self._last_sync = 0
         except (editor.EditError, writer.Refused, OSError, ET.ParseError) as e:
             self.log(f"{channel}: changes not written ({str(e)[:100]})")
+            log.warning("bindings not written %s: %s", channel, e)
             self.pending.edit_error = str(e)[:200]
 
     def editor_status(self, channel: str | None = None) -> dict:
@@ -524,19 +1004,59 @@ class GameSettings:
     def _watch(self) -> None:
         now_running = {f.name.upper() for f in detect.running_game_folders()}
         due = []
+        now = time.time()
         with self.lock:
             for ch in self.running - now_running:
-                self.closed_at[ch] = self._due[ch] = time.time()
+                self.closed_at[ch] = self._due[ch] = now
+                self._started_at.pop(ch, None)
                 self.log(f"Star Citizen {ch} closed")
             for ch in now_running - self.running:
                 self._due.pop(ch, None)
+                self._started_at[ch] = now
+                self._start_told.discard(ch)
             self.running = now_running
             for ch, t in list(self._due.items()):
-                if time.time() - t >= SETTLE:
+                if now - t >= SETTLE:
                     due.append(ch)
                     self._due.pop(ch, None)
         for ch in due:
             self._on_closed(ch)
+        self._watch_play(now)
+
+    def _watch_play(self, now: float) -> None:
+        """While the game runs (0.34.2): tell once at the start what the watch found, and watch for
+        a stick that drops off USB."""
+        if not self.running:
+            self.lost.reset()
+            return
+        for ch in sorted(self.running):
+            if ch in self._start_told or now - self._started_at.get(ch, now) < 20:
+                continue
+            self._start_told.add(ch)
+            for w in self.flight_watch(ch):
+                self._tell(f"{w['label']} has no stick in {ch}",
+                           f"It was on {w['was_label']}. To fly with it now, bind it in the game under "
+                           f"Keybindings › Flight – Movement, or Put back in 7Hills Link › Game after the game closes.")
+            so = self.session_order(ch)
+            if so and so["swaps"]:
+                self._tell("Your sticks came up in another order",
+                           "In the game's console (~) paste: " + " , then ".join(c["command"] for c in so["swaps"]))
+        gone, back = self.lost.feed(devwatch.present(), now)
+        for vp in gone:
+            name, _js, labels = self._stick_name(vp)
+            log.warning("stick lost during play: %s (%04X:%04X)", name, vp[0], vp[1])
+            self.log(f"{name} disconnected")
+            if self._tone:
+                try:
+                    self._tone("lost")
+                except Exception:  # noqa: BLE001
+                    pass
+            self._tell(f"{name} disconnected", (", ".join(labels[:3]) + " are on it. " if labels else "")
+                       + "Plug it back in. If it stays dead, the game may need a restart.")
+        for vp in back:
+            name, _js, _labels = self._stick_name(vp)
+            log.info("stick back: %s", name)
+            self.log(f"{name} is back")
 
     def run(self) -> None:
         try:
@@ -608,4 +1128,49 @@ class GameSettings:
                 "conflicts": actionmaps.conflicts(prof) if prof else [],
                 "joysticks": self.sticks(self.view_channel),
                 "editor": self.editor_status(self.view_channel),
+                # 0.34.2: the safety layer.
+                "watch": self.flight_watch(self.view_channel),
+                "last_write": self.last_write(self.view_channel),
+                "keep": self.keep_card(self.view_channel),
+                "link_buttons": self.link_buttons(self.view_channel),
             }
+
+
+class WriteLog:
+    """Every write of bindings Link made (0.34.2): one JSON object per line in game/writes.jsonl,
+    oldest first, the last 200 kept. Read for Last change, Undo and Keep or undo."""
+
+    KEEP = 200
+
+    def __init__(self, path: Path) -> None:
+        self.path = Path(path)
+        self.lock = threading.Lock()
+
+    def _read(self) -> list[dict]:
+        try:
+            lines = self.path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return []
+        out = []
+        for line in lines:
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
+        return out
+
+    def append(self, entry: dict) -> None:
+        with self.lock:
+            items = self._read() + [entry]
+            items = items[-self.KEEP:]
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text("".join(json.dumps(x) + "\n" for x in items), encoding="utf-8")
+            tmp.replace(self.path)
+
+    def list(self, channel: str | None = None) -> list[dict]:
+        with self.lock:
+            items = self._read()
+        return [x for x in reversed(items) if channel is None or x.get("channel") == channel]
+
+    def get(self, write_id: str) -> dict | None:
+        return next((x for x in self.list() if x.get("id") == write_id), None)

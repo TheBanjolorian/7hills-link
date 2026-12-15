@@ -41,6 +41,18 @@ def ids_from_guid(guid: str | None) -> tuple[int, int] | None:
     return v & 0xFFFF, (v >> 16) & 0xFFFF
 
 
+def ids_from_sdl_guid(guid: str | None) -> tuple[int, int] | None:
+    """(vendor, product) from an SDL joystick GUID as 7Hills Link keeps it for talk buttons
+    ("0300026144330000cc80000000000000", optionally "/serial"): little-endian 16-bit fields,
+    vendor in bytes 4-5, product in bytes 8-9."""
+    h = (guid or "").split("/", 1)[0].strip().lower()
+    if len(h) != 32 or any(c not in "0123456789abcdef" for c in h):
+        return None
+    vendor = int(h[10:12] + h[8:10], 16)
+    product = int(h[18:20] + h[16:18], 16)
+    return (vendor, product) if vendor else None
+
+
 def game_sticks(profile: actionmaps.Profile | None) -> list[dict]:
     if not profile:
         return []
@@ -125,8 +137,18 @@ class LiveSticks:
         self.thread: threading.Thread | None = None
         self.sticks: list[dict] = []          # attached: {sdl, name, vendor, product, buttons, axes, hats}
         self.last: dict | None = None         # {"sdl": i, "input": "button14", "at": t, "kind": "button"|"axis"|"hat"}
+        self.events: list[dict] = []          # the last 64 of those, oldest first (0.34.2: first press wins)
         self.error: str | None = None
         self.learn_since = 0.0
+
+    def _event(self, ev: dict) -> None:
+        self.last = ev
+        self.events.append(ev)
+        del self.events[:-64]
+
+    def first_since(self, since: float, kinds: set[str]) -> dict | None:
+        """The first input after `since` of these kinds (the editor's listening window)."""
+        return next((e for e in list(self.events) if e["at"] > since and e["kind"] in kinds), None)
 
     def watch(self, on: bool) -> None:
         with self.lock:
@@ -187,16 +209,16 @@ class LiveSticks:
                     if old is not None:
                         for b, (was, now_on) in enumerate(zip(old[0], buttons)):
                             if now_on and not was:
-                                self.last = {"sdl": iid, "kind": "button", "input": f"button{b + 1}", "at": time.time()}
+                                self._event({"sdl": iid, "kind": "button", "input": f"button{b + 1}", "at": time.time()})
                         for h, (was, val) in enumerate(zip(old[1], hats)):
                             if val and val != was and val in HAT_DIRS:
-                                self.last = {"sdl": iid, "kind": "hat", "input": f"hat{h + 1}_{HAT_DIRS[val]}", "at": time.time()}
+                                self._event({"sdl": iid, "kind": "hat", "input": f"hat{h + 1}_{HAT_DIRS[val]}", "at": time.time()})
                     if iid not in rest:
                         rest[iid] = axes
                     else:
                         for a, v in enumerate(axes):
                             if a < len(rest[iid]) and abs(v - rest[iid][a]) > AXIS_MOVE and a < len(SDL_AXES):
-                                self.last = {"sdl": iid, "kind": "axis", "input": SDL_AXES[a], "at": time.time()}
+                                self._event({"sdl": iid, "kind": "axis", "input": SDL_AXES[a], "at": time.time()})
                                 rest[iid][a] = v
                     prev[iid] = (buttons, hats)
                 time.sleep(0.02)

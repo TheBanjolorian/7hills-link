@@ -10,6 +10,8 @@ Rules (Costas, 2026-11-22, widened 2026-12-10):
   Copy, automatic backups, anything else: refused.
 - Every path must stay inside the channel folder and be a file the Game tab manages.
 - Writes are atomic: a .7hl.tmp file next to the target, then a rename, then a read-back.
+- actionmaps.xml is written only with a GuardPass from guard.approve() for exactly those bytes
+  (0.34.2): every write of bindings has been through the safety check.
 """
 
 from __future__ import annotations
@@ -85,10 +87,14 @@ def is_live(folder: Path) -> bool:
 
 
 def write_files(folder: Path, files: dict[str, bytes], *, confirmation: Confirmation | None = None,
-                permit: EditPermit | None = None) -> list[str]:
+                permit: EditPermit | None = None, guard=None) -> list[str]:
     """Write files (relative paths) into a channel folder. Returns the paths written."""
     folder = Path(folder)
     channel = folder.name.upper()
+    if ACTIONMAPS in files:
+        from .guard import GuardPass
+        if not isinstance(guard, GuardPass):
+            raise Refused("Link checks every change to your bindings before it writes them: nothing written")
     if permit is not None:
         if not isinstance(permit, EditPermit) or not permit.valid:
             raise Refused("LIVE is locked again. Unlock it to save.")
@@ -110,6 +116,8 @@ def write_files(folder: Path, files: dict[str, bytes], *, confirmation: Confirma
         if base not in p.parents:
             raise Refused(f"Outside the game folder: {rel}")
         targets.append((p, data, rel))
+    if ACTIONMAPS in files:
+        guard.spend(files[ACTIONMAPS])
     written = []
     for p, data, rel in targets:
         p.parent.mkdir(parents=True, exist_ok=True)

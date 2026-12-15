@@ -3,7 +3,7 @@ import difflib
 import pytest
 
 from sevenhills_link import detect
-from sevenhills_link.game import actionmaps, editor, gamefiles, joysticks, writer
+from sevenhills_link.game import actionmaps, editor, gamefiles, guard, joysticks, writer
 from sevenhills_link.game.catalogue import Catalogue
 from gamefix import fixture_bytes, game, home  # noqa: F401 - fixtures
 
@@ -94,10 +94,21 @@ def test_writer_live_needs_permit_and_only_actionmaps(game):
     permit = writer.unlock_live(True)
     with pytest.raises(writer.Refused):
         writer.write_files(game["LIVE"], {gamefiles.USER_CFG: b"x"}, permit=permit)
-    writer.write_files(game["LIVE"], {AM: b"<ActionMaps/>\n"}, permit=permit)
-    permit.revoke()
+    data = b"<ActionMaps/>\n"
+    # 0.34.2: actionmaps.xml needs a pass from the safety check for exactly these bytes.
     with pytest.raises(writer.Refused):
-        writer.write_files(game["LIVE"], {AM: b"<ActionMaps/>\n"}, permit=permit)
+        writer.write_files(game["LIVE"], {AM: data}, permit=permit)
+    gp = guard.approve(guard.assess(b"", data, lookup=None, mode="file"), [])
+    with pytest.raises(writer.Refused):
+        writer.write_files(game["LIVE"], {AM: data + b" "}, permit=permit, guard=gp)   # other bytes
+    gp = guard.approve(guard.assess(b"", data, lookup=None, mode="file"), [])
+    writer.write_files(game["LIVE"], {AM: data}, permit=permit, guard=gp)
+    with pytest.raises(writer.Refused):
+        writer.write_files(game["LIVE"], {AM: data}, permit=permit, guard=gp)      # used once
+    permit.revoke()
+    gp = guard.approve(guard.assess(b"", data, lookup=None, mode="file"), [])
+    with pytest.raises(writer.Refused):
+        writer.write_files(game["LIVE"], {AM: data}, permit=permit, guard=gp)
 
 
 def test_reset_check():
