@@ -10,12 +10,18 @@ A binding is a small dict, kept in voice.json:
   {"kind": "joy", "dev": 0, "button": 14, "label": "Joy1 B14", "name": "VPC Stick MT-50CM3"}
   {"kind": "combo", "parts": [<key or joy>, ...], "label": "LCtrl+F9"}   (2-3 parts, 0.16.1)
 
-Keys and mouse buttons: GetAsyncKeyState. Joysticks: SDL2 (0.16.2), every device Windows
-sees (DirectInput, RawInput, XInput) with all its buttons, read in the background while the
-game has focus. A joystick binding is kept by the device's GUID and serial, not its order:
+Keys and mouse buttons: GetAsyncKeyState. Joysticks (0.35.0): DirectInput, read shared
+(game/dinput.py), the same API and the same order the game uses, and nothing taken
+exclusively. SDL2 (0.16.2 to 0.34) is the fallback: when DirectInput cannot be used, or with
+the setting "sticks_sdl" (Settings → Voice). A joystick binding is kept by the device, not its
+order:
 
-  {"kind": "joy", "id": "<guid>/<serial>", "button": 47, "label": "Joy2 B47", "name": "VPC Throttle"}
+  {"kind": "joy", "id": "di:{<instance GUID>}", "button": 47, "label": "Joy2 B47", "name": "VPC Throttle",
+   "vid": 13124, "pid": 404}
+  {"kind": "joy", "id": "<SDL guid>/<serial>", ...}          (0.16.2 to 0.34; SDL's GUID)
 
+Either kind of id is found by either reader: through the USB vendor and product id (in SDL's
+GUID, in DirectInput's product GUID, or "vid"/"pid"), and the device's name when two match.
 Bindings from 0.16.0/0.16.1 ("dev": winmm number, first 32 buttons) still work through winmm.
 Elsewhere than Windows nothing is held; the Stream Deck still works.
 """
@@ -23,6 +29,7 @@ Elsewhere than Windows nothing is held; the Stream Deck still works.
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import sys
 import time
@@ -81,6 +88,114 @@ class _JOYCAPSW(ctypes.Structure):
 
 JOY_RETURNBUTTONS = 0x80
 MAX_JOY = 16
+
+
+def prefer_sdl() -> bool:
+    """Settings → Voice, "Read sticks the old way (SDL)" (0.35.0): for a stick that misbehaves
+    with DirectInput. Read from app.json, so the voice engine's process sees it too."""
+    try:
+        from .paths import data_dir
+        return bool(json.loads((data_dir() / "app.json").read_text(encoding="utf-8")).get("sticks_sdl"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _ids_of_key(key: str) -> tuple[int, int] | None:
+    """(vendor, product) from a binding's device id, SDL's or DirectInput's."""
+    if key.startswith("di:"):
+        return None
+    h = key.split("/", 1)[0].split("#", 1)[0].strip().lower()
+    if len(h) != 32 or any(c not in "0123456789abcdef" for c in h):
+        return None
+    vendor = int(h[10:12] + h[8:10], 16)
+    product = int(h[18:20] + h[16:18], 16)
+    return (vendor, product) if vendor else None
+
+
+class _Dinput:
+    """Joysticks through DirectInput, shared (0.35.0). The same interface as _Sdl. All calls from
+    one thread (the engine's button loop)."""
+
+    RESCAN_S = 2.0
+
+    def __init__(self) -> None:
+        from .game import dinput
+        self.r = dinput.Reader()
+        self.open: dict[int, tuple] = {}     # DirectInput order -> (device, key, name, buttons)
+        self.by_key: dict[str, tuple] = {}
+        self.states: dict[str, list[bool]] = {}
+        self._alias: dict[str, str | None] = {}
+        self._scan_at = 0.0
+        self.scan()
+
+    def scan(self) -> None:
+        order = self.r.scan()
+        self.open = {i: (self.r.devices[k], "di:" + k, self.r.devices[k].name, self.r.devices[k].buttons)
+                     for i, k in enumerate(order)}
+        self.by_key = {v[1]: v for v in self.open.values()}
+        self._alias = {}
+        self._scan_at = time.monotonic()
+
+    def tick(self) -> None:
+        if time.monotonic() - self._scan_at > self.RESCAN_S:
+            self.scan()
+        self.r.pump()
+        states = {}
+        for dev, key, _name, _n in self.open.values():
+            st = dev.read()
+            if st is not None:
+                states[key] = st[2]
+        self.states = states
+
+    def close(self) -> None:
+        try:
+            self.r.close()
+        except Exception:  # noqa: BLE001
+            pass
+        self.open, self.by_key, self.states = {}, {}, {}
+
+    def resolve(self, key: str, name: str = "", ids: tuple | None = None) -> str | None:
+        """A binding's device id -> this reader's key. SDL ids (0.16.2 to 0.34) go by the USB ids
+        in them; "#2" picks the second of two such sticks."""
+        key = str(key)
+        if key in self.by_key:
+            return key
+        if key in self._alias:
+            return self._alias[key]
+        ids = ids or _ids_of_key(key)
+        nth = int(key.rsplit("#", 1)[1]) if "#" in key and key.rsplit("#", 1)[1].isdigit() else 1
+        cands = [v for _, v in sorted(self.open.items()) if ids and (v[0].vendor, v[0].product) == tuple(ids)]
+        if len(cands) > 1 and name:
+            named = [v for v in cands if v[2].strip().lower() == name.strip().lower()]
+            cands = named or cands
+        pick = cands[nth - 1][1] if len(cands) >= nth else None
+        self._alias[key] = pick
+        return pick
+
+    def ids(self, key: str) -> tuple[int | None, int | None]:
+        v = self.by_key.get(key)
+        return (v[0].vendor, v[0].product) if v else (None, None)
+
+    def order(self, key: str) -> int:
+        keys = [v[1] for _, v in sorted(self.open.items())]
+        k = self.resolve(key)
+        return keys.index(k) + 1 if k in keys else 0
+
+    def button(self, key: str, button: int, name: str = "", ids: tuple | None = None) -> bool:
+        k = self.resolve(key, name, ids)
+        st = self.states.get(k) if k else None
+        return bool(st and 1 <= button <= len(st) and st[button - 1])
+
+    def masks(self) -> dict[str, int]:
+        out = {}
+        for key, st in self.states.items():
+            m = 0
+            for i, b in enumerate(st):
+                if b:
+                    m |= 1 << i
+            if m:
+                out[key] = m
+        return out
 
 
 class _Sdl:
@@ -180,17 +295,25 @@ class Inputs:
     def __init__(self) -> None:
         self._user32 = ctypes.windll.user32 if IS_WINDOWS else None
         self._winmm = None
-        self.sdl: _Sdl | None = None
+        self.sdl = None                  # the joystick reader: _Dinput (0.35.0) or _Sdl
         self.sdl_error: str | None = None
+        self.dinput_error: str | None = None
+        self.via: str | None = None
         if IS_WINDOWS:
             try:
                 self._winmm = ctypes.windll.winmm
             except OSError:
                 self._winmm = None
-            try:
-                self.sdl = _Sdl()
-            except Exception as e:  # noqa: BLE001 - winmm is still there for the first 32 buttons
-                self.sdl, self.sdl_error = None, f"{type(e).__name__}: {e}"
+            if not prefer_sdl():
+                try:
+                    self.sdl, self.via = _Dinput(), "DirectInput"
+                except Exception as e:  # noqa: BLE001 - SDL below
+                    self.dinput_error = f"{type(e).__name__}: {e}"
+            if self.sdl is None:
+                try:
+                    self.sdl, self.via = _Sdl(), "SDL"
+                except Exception as e:  # noqa: BLE001 - winmm is still there for the first 32 buttons
+                    self.sdl, self.sdl_error = None, f"{type(e).__name__}: {e}"
         self._dead_joys: set[int] = set()
         self._names: dict[int, str] = {}
 
@@ -200,6 +323,17 @@ class Inputs:
             try:
                 self.sdl.tick()
             except Exception as e:  # noqa: BLE001
+                if isinstance(self.sdl, _Dinput):   # DirectInput broke: SDL from here on
+                    self.dinput_error = f"{type(e).__name__}: {e}"
+                    try:
+                        self.sdl.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    try:
+                        self.sdl, self.via = _Sdl(), "SDL"
+                        return
+                    except Exception as e2:  # noqa: BLE001
+                        e = e2
                 self.sdl, self.sdl_error = None, f"{type(e).__name__}: {e}"
 
     def close(self) -> None:
@@ -226,6 +360,12 @@ class Inputs:
         info.dwSize = ctypes.sizeof(_JOYINFOEX)
         info.dwFlags = JOY_RETURNBUTTONS
         return self._winmm.joyGetPosEx(int(dev), ctypes.byref(info)) == 0
+
+    def joy_ids(self, dev) -> tuple[int | None, int | None]:
+        """USB vendor and product of a stick, for a new binding (0.35.0)."""
+        if isinstance(dev, str) and isinstance(self.sdl, _Dinput):
+            return self.sdl.ids(dev)
+        return None, None
 
     def joy_label(self, dev) -> str:
         n = self.sdl.order(dev) if isinstance(dev, str) and self.sdl else (int(dev) + 1 if not isinstance(dev, str) else 0)
@@ -269,7 +409,12 @@ class Inputs:
                 return self.key_down(int(binding["vk"]))
             if binding.get("kind") == "joy":
                 if "id" in binding:
-                    return bool(self.sdl and self.sdl.button(str(binding["id"]), int(binding["button"])))
+                    if not self.sdl:
+                        return False
+                    if isinstance(self.sdl, _Dinput):
+                        ids = (binding.get("vid"), binding.get("pid")) if binding.get("vid") else None
+                        return self.sdl.button(str(binding["id"]), int(binding["button"]), binding.get("name") or "", ids)
+                    return self.sdl.button(_sdl_key(self.sdl, binding), int(binding["button"]))
                 return bool(self.joy_buttons(int(binding["dev"])) & (1 << (int(binding["button"]) - 1)))
             if binding.get("kind") == "combo":
                 ps = parts(binding)
@@ -295,6 +440,18 @@ class Inputs:
             if b:
                 joys[dev] = b
         return keys, joys
+
+
+def _sdl_key(sdl: "_Sdl", binding: dict) -> str:
+    """A binding learned with DirectInput (0.35.0), read by SDL: the SDL stick with the same USB ids."""
+    key = str(binding.get("id") or "")
+    if not key.startswith("di:") or not binding.get("vid"):
+        return key
+    for _iid, (_j, k, name, _n) in sorted(sdl.open.items()):
+        ids = _ids_of_key(k)
+        if ids == (binding.get("vid"), binding.get("pid")):
+            return k
+    return key
 
 
 # Modifiers come first in a combo's label: "LCtrl+F9", not "F9+LCtrl".
@@ -350,10 +507,14 @@ class Learner:
         self.pressed: list[dict] = []
 
     def _joy(self, dev, button: int) -> dict:
-        if isinstance(dev, str):            # SDL: kept by the device, not its order
+        if isinstance(dev, str):            # SDL or DirectInput: kept by the device, not its order
             label = getattr(self.inputs, "joy_label", lambda d: "Joy?")(dev)
-            return {"kind": "joy", "id": dev, "button": button, "label": f"{label} B{button}",
-                    "name": self.inputs.joy_name(dev)}
+            out = {"kind": "joy", "id": dev, "button": button, "label": f"{label} B{button}",
+                   "name": self.inputs.joy_name(dev)}
+            vid, pid = getattr(self.inputs, "joy_ids", lambda d: (None, None))(dev)
+            if vid:
+                out["vid"], out["pid"] = int(vid), int(pid)
+            return out
         return {"kind": "joy", "dev": dev, "button": button, "label": f"Joy{dev + 1} B{button}",
                 "name": self.inputs.joy_name(dev)}
 

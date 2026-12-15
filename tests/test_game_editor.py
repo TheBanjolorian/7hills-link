@@ -135,8 +135,8 @@ def test_joystick_ids_and_swaps():
     # A three-way shuffle needs two swaps.
     cmds = joysticks.swap_commands({"A": 2, "B": 3, "C": 1}, {"A": 1, "B": 2, "C": 3})
     assert len(cmds) == 2
-    live = [{"sdl": 7, "name": "RIGHT VPC Stick WarBRD", "vendor": 0x3344, "product": 0x40CC},
-            {"sdl": 9, "name": "Unknown", "vendor": 1, "product": 2}]
+    live = [{"dev": 7, "name": "RIGHT VPC Stick WarBRD", "vendor": 0x3344, "product": 0x40CC},
+            {"dev": 9, "name": "Unknown", "vendor": 1, "product": 2}]
     assert joysticks.match(live, sticks) == {7: 4}
 
 

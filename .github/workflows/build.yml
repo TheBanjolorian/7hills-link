@@ -75,6 +75,22 @@ jobs:
           Write-Host "exit code $($p.ExitCode): $text"
           if (-not $text) { throw 'the exe wrote no voice-test.json' }
           if ($p.ExitCode -ne 0) { throw 'voice does not work in the exe' }
+      # 0.35.0: the sticks are read through DirectInput (game/dinput.py), with ctypes calls into COM.
+      # The runner has no sticks, but DirectInput must be created, the window for its cooperative
+      # level made and the game controllers listed, inside the exe.
+      - name: Sticks test
+        shell: pwsh
+        run: |
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'stickstest'
+          New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+          $p = Start-Process dist/7HillsLink.exe -ArgumentList '--sticks-test' -PassThru
+          $null = $p.Handle
+          $p | Wait-Process -Timeout 60 -ErrorAction SilentlyContinue
+          if (-not $p.HasExited) { $p | Stop-Process -Force; throw 'the sticks test did not finish in a minute' }
+          $text = Get-Content "$env:LOCALAPPDATA\7HillsLink\sticks-test.json" -Raw -ErrorAction SilentlyContinue
+          Write-Host "exit code $($p.ExitCode): $text"
+          if (-not $text) { throw 'the exe wrote no sticks-test.json' }
+          if ($p.ExitCode -ne 0) { throw 'DirectInput does not work in the exe' }
       # The screen reading (screen.py) can only be tried on Windows, so the build does it: the exe
       # just made reads a drawn stand-in for a game screenshot with Windows' own text
       # recognition, in the client's own way and in every other way the corner could be

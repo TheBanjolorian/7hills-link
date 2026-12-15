@@ -14,6 +14,11 @@ The safety layer (0.34.2, after the editor took Pitch off a stick on 2026-12-15)
 - the watch: a flight control that lost its stick, sticks the game numbered differently this
   session (Game.log), bindings that go nowhere, a stick that drops off USB during play, and
   7Hills Link's own talk buttons that the game also uses.
+
+0.35.0: the sticks are read through DirectInput, shared, with the game's own axis names
+(joysticks.py, dinput.py); the flight check and the limiter check (flight.py); Put back from any
+backup, Known good and patch day (putback.py); Joystick Gremlin's state on the vJoy card
+(gremlin.py).
 """
 
 from __future__ import annotations
@@ -28,7 +33,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .. import detect
-from . import actionmaps, backup, devwatch, editor, export, gamefiles, guard, joysticks, ops, version, writer
+from . import actionmaps, backup, devwatch, editor, export, flight, gamefiles, gremlin, guard, joysticks, ops, putback, version, writer
 from .catalogue import Catalogue
 from .paths import sub
 from .store import Store, decode
@@ -53,7 +58,7 @@ def _same(a, b) -> bool:
 
 class GameSettings:
     def __init__(self, *, token, installs, prefs, on_refused, owner, telemetry_ok, base: str, user_agent: str,
-                 api_module, notify=None, tone=None, link_buttons=None) -> None:
+                 api_module, notify=None, tone=None, link_buttons=None, seated=None) -> None:
         self._token = token            # () -> device key or None
         self._installs = installs      # () -> list[detect.Install]
         self.prefs = prefs             # Link's Prefs: game_backup, game_cloud
@@ -64,6 +69,7 @@ class GameSettings:
         self._notify = notify          # (title, text) -> None: the tray's notification (0.34.2)
         self._tone = tone              # (name) -> None: a tone through the callout player
         self._link_buttons = link_buttons   # () -> 7Hills Link's own stick buttons (voice, AI)
+        self._seated = seated          # () -> True when the player sits in a ship's own seat (0.35.0)
         self.lock = threading.RLock()
         self.store = Store()
         self.catalogue = Catalogue(base, user_agent)
@@ -105,6 +111,10 @@ class GameSettings:
         self.lost_since: dict[tuple, float] = {}
         self._started_at: dict[str, float] = {}
         self._start_told: set[str] = set()
+        # 0.35.0
+        self.pins = putback.Pins()
+        self.gremlin = gremlin.Status()
+        self._known_cache: dict[str, tuple] = {}
 
     # ---------------------------------------------------------------- helpers
 
@@ -327,7 +337,10 @@ class GameSettings:
         except OSError:
             return []
         items = self.store.list(channel)
-        sig = (mt, len(items), items[0]["id"] if items else None,
+        good = self.pins.good.get(channel)
+        if good:                                  # 0.35.0: Known good is the one to compare with
+            items = [b for b in items if b["id"] == good] or items
+        sig = (mt, len(items), items[0]["id"] if items else None, good,
                json.dumps(self.dismissed.get(channel) or {}, sort_keys=True), self.catalogue.has(channel))
         cached = self._watch_cache.get(channel)
         if cached and cached[0] == sig:
@@ -481,7 +494,7 @@ class GameSettings:
         game = joysticks.game_sticks(self.profile(channel))
         out = []
         for it in items:
-            ids = joysticks.ids_from_sdl_guid(it.get("guid"))
+            ids = (int(it["vid"]), int(it["pid"])) if it.get("vid") else joysticks.ids_from_sdl_guid(it.get("guid"))
             js = None
             if ids:
                 cands = [g for g in game if (g["vendor"], g["product"]) == ids]
@@ -512,6 +525,10 @@ class GameSettings:
             out.append({"level": "caution", "text": "Sticks in another order this session",
                         "sub": ", ".join(f"{d['name']} is JS{d['js']}" for d in so["wrong"]) or None,
                         "cmd": so["swaps"][0]["command"], "more": len(so["swaps"]) - 1})
+        if self.live.active() and self.live.via == "dinput" and self._seated_now():
+            for lim in flight.limiters(self, ch):
+                out.append({"level": "caution", "text": f"{lim['label']} at {lim['pct']} %",
+                            "sub": f"{lim['input']} · {lim['why']}"})
         for x in self.lost_list():
             more = f" and {x['bindings'] - 3} more" if x["bindings"] > 3 else ""
             out.append({"level": "warning", "text": f"{x['name']} disconnected",
@@ -730,7 +747,7 @@ class GameSettings:
         if self.live.want:
             now = time.time()
             for ev in list(self.live.events):
-                js_n = m.get(ev["sdl"]) if now - ev["at"] < PRESS_SHOWN_S else None
+                js_n = m.get(ev["dev"]) if now - ev["at"] < PRESS_SHOWN_S else None
                 if js_n is None:
                     continue
                 cur = shown.get(js_n)
@@ -739,24 +756,55 @@ class GameSettings:
         known = (self.known_order.get(channel) or {})
         moved = {x["key"]: x["was"] for x in known.get("moved") or []}
         watching = self.live.want and not self.live.error
+        named_axes = self.live.via == "dinput"        # 0.35.0: the game's own axis names
+        lk = self.lookup(channel) if self.catalogue.has(channel) else None
+        lab = self.label_of(channel)
         on_js: dict[int, list[str]] = {}
+        axes_on: dict[int, list[str]] = {}
+        wrong: dict[int, list[dict]] = {}
         for b in (prof.active if prof else []):
             if b.kind == "joystick" and b.instance is not None:
                 on_js.setdefault(b.instance, []).append(actionmaps.action_label(b.action))
+                if guard.is_axis(b.input):
+                    axes_on.setdefault(b.instance, []).append(lab(b.actionmap, b.action))
+                    entry = lk(b.action) if lk else None
+                    if entry is not None and guard.takes_axis(entry) is False:
+                        wrong.setdefault(b.instance, []).append(
+                            {"input": guard.label_input(b.input), "label": lab(b.actionmap, b.action)})
+        dev_of = {js: dev for dev, js in m.items()}
+        talk: dict[int, list[int]] = {}
+        for it in self._link_inputs(channel):
+            if it.get("js") and it.get("button"):
+                talk.setdefault(it["js"], []).append(int(it["button"]))
+        grem = self.gremlin_status() if any(g.get("virtual") for g in game) else None
         out = []
         for s in game:
             key = joysticks.stick_key(s)
             ev = shown.get(s["js"])
             pressed = ev["input"] if ev else None
             kind = ev.get("kind") if ev else None
-            # 0.34.2: what the press does in the game. Axes are only "an axis moved" until Link reads
-            # them the way the game names them (0.35).
-            does = [u["label"] for u in self.uses(channel, f"js{s['js']}_{pressed}")] if pressed and kind in ("button", "hat") else []
+            # What the press does in the game. 0.35.0: axes too, when DirectInput gives their names.
+            does = [u["label"] for u in self.uses(channel, f"js{s['js']}_{pressed}")] \
+                if pressed and (kind in ("button", "hat") or (kind == "axis" and named_axes)) else []
+            value = None
+            if pressed and kind == "axis" and named_axes:
+                v = (self.live.axes.get(dev_of.get(s["js"])) or {}).get(pressed)
+                value = None if v is None else int(round((v + 1) / 2 * 100))
             is_plugged = (s["js"] in plugged) if watching else None
-            out.append({**s, "key": key, "nick": self.choices.nicks.get(key, ""), "lock": self.choices.locks.get(key),
-                        "plugged": is_plugged, "pressed": pressed, "pressed_kind": kind, "does": does,
-                        "dead": sorted(set(on_js.get(s["js"], [])))[:8] if is_plugged is False else [],
-                        "was": moved.get(key)})
+            row = {**s, "key": key, "nick": self.choices.nicks.get(key, ""), "lock": self.choices.locks.get(key),
+                   "plugged": is_plugged, "pressed": pressed, "pressed_kind": kind, "does": does,
+                   "named_axes": named_axes, "value": value,
+                   "dead": sorted(set(on_js.get(s["js"], [])))[:8] if is_plugged is False else [],
+                   "was": moved.get(key), "axes_bound": sorted(set(axes_on.get(s["js"], [])))[:6],
+                   "wrong_axis": wrong.get(s["js"], [])[:3], "talk": _ranges(sorted(set(talk.get(s["js"], []))))}
+            if s.get("virtual"):
+                row["feeds"] = sorted(set(on_js.get(s["js"], [])))[:4]
+                if grem:
+                    me = (dev_of.get(s["js"]) or "")
+                    row["gremlin"] = {"running": grem.get("running"), "errors": grem.get("errors"),
+                                      "vjoy_missing": grem.get("vjoy_missing"),
+                                      "this_vjoy": me if isinstance(me, str) and me.startswith("{") else None}
+            out.append(row)
         # Bindings on a JS number with no device behind it go nowhere.
         devs = {s["js"] for s in game}
         for n in sorted(k for k in on_js if k not in devs):
@@ -770,11 +818,18 @@ class GameSettings:
         running = channel in self.running
         return {"channel": channel, "sticks": out, "swaps": joysticks.swap_commands(current, locks),
                 "moved": [x for x in out if x["was"]], "live_error": self.live.error,
-                "unmatched": [st for st in live if st["sdl"] not in m],
+                "unmatched": [st for st in live if st["dev"] not in m],
                 "session": self.session_order(channel) if running else None,
                 "lost": self.lost_list() if running else []}
 
     def pressed_input(self, channel: str, since: float | None = None, kinds: list | None = None) -> dict | None:
+        """(0.35.0: kinds may include "axis" when DirectInput reads the sticks: the editor listens
+        for an axis when the action takes one.)"""
+        if kinds and "axis" in kinds and self.live.via != "dinput":
+            kinds = [k for k in kinds if k != "axis"]
+        return self._pressed_input(channel, since, kinds)
+
+    def _pressed_input(self, channel: str, since: float | None = None, kinds: list | None = None) -> dict | None:
         """The last stick input, as the game names it (js4_button14), for the editor. With `since`
         (0.34.2, the editor's listening window): the FIRST input after that moment of those kinds."""
         if since is not None:
@@ -787,7 +842,7 @@ class GameSettings:
             if not last or time.time() - last["at"] > 30:
                 return None
         game = joysticks.game_sticks(self.profile(channel))
-        js = joysticks.match(self.live.sticks, game).get(last["sdl"])
+        js = joysticks.match(self.live.sticks, game).get(last["dev"])
         if js is None:
             return {"unknown": True, "at": last["at"]}
         g = next((s for s in game if s["js"] == js), {})
@@ -1025,10 +1080,16 @@ class GameSettings:
 
     def _watch_play(self, now: float) -> None:
         """While the game runs (0.34.2): tell once at the start what the watch found, and watch for
-        a stick that drops off USB."""
+        a stick that drops off USB. 0.35.0: read the limiter levers a few times a second."""
         if not self.running:
             self.lost.reset()
+            if self.live.slow:
+                self.live.watch_slow(False)
             return
+        ch = sorted(self.running)[0]
+        want_slow = flight.has_limiter_lever(self, ch)
+        if want_slow != self.live.slow:
+            self.live.watch_slow(want_slow)
         for ch in sorted(self.running):
             if ch in self._start_told or now - self._started_at.get(ch, now) < 20:
                 continue
@@ -1110,6 +1171,142 @@ class GameSettings:
                         "telemetry_ok": self._telemetry_ok(ch)})
         return out
 
+    # ---------------------------------------------------------------- 0.35.0: flight check, Put back, Gremlin
+
+    def _seated_now(self) -> bool:
+        if not self._seated:
+            return False
+        try:
+            return bool(self._seated())
+        except Exception:  # noqa: BLE001
+            return False
+
+
+    def gremlin_status(self) -> dict | None:
+        return self.gremlin.get()
+
+
+    def flight_check(self, channel: str) -> dict:
+        return {"channel": channel.upper(), "rows": flight.rows(self, channel),
+                "reading": self.live.active() and not self.live.error, "via": self.live.via}
+
+
+    def _rebinds_of(self, data: bytes | None) -> dict:
+        try:
+            return guard.rebinds(actionmaps.parse(data)) if data else {}
+        except ET.ParseError:
+            return {}
+
+
+    def backup_diff(self, channel: str, backup_id: str) -> dict:
+        """The Put back page: the lines that differ between a backup and the channel now."""
+        channel = channel.upper()
+        meta = self.store.get(str(backup_id))
+        if not meta:
+            raise ops.OpError("That backup is not on this PC")
+        files = self.store.files(meta["id"])
+        if gamefiles.ACTIONMAPS not in files:
+            raise ops.OpError("That backup has no bindings")
+        back = self._rebinds_of(files[gamefiles.ACTIONMAPS])
+        now = self._rebinds_of(self._current(channel))
+        rows = putback.diff(now, back, self.label_of(channel), self.lookup(channel) if self.catalogue.has(channel) else None)
+        return {"channel": channel, "backup": dict(meta, what=backup.describe(meta)), "rows": rows,
+                "known_good": self.pins.good.get(channel) == meta["id"], "game_running": self.game_running(channel)}
+
+
+    def put_back_lines(self, channel: str, backup_id: str, keys: list[str]) -> dict:
+        """Writes the ticked lines back as the backup had them (and what goes with them)."""
+        channel = channel.upper()
+        d = self.backup_diff(channel, backup_id)
+        back = self._rebinds_of(self.store.files(d["backup"]["id"]).get(gamefiles.ACTIONMAPS))
+        changes = putback.changes(d["rows"], [str(k) for k in keys], back)
+        if not changes:
+            return {"written": False, "waiting": False, "nothing": True}
+        return self.apply_now(channel, changes, "putback")
+
+
+    def set_known_good(self, channel: str, backup_id: str | None) -> dict:
+        channel = channel.upper()
+        if backup_id and not self.store.get(str(backup_id)):
+            raise ops.OpError("That backup is not on this PC")
+        self.pins.set_good(channel, backup_id)
+        self._watch_cache.pop(channel, None)
+        self._known_cache.pop(channel, None)
+        self.log(f"{channel}: Known good {'set' if backup_id else 'taken away'}")
+        return {"known_good": self.known_good(channel)}
+
+
+    def known_good(self, channel: str) -> dict | None:
+        """The pinned backup and how many bindings differ from it now."""
+        channel = channel.upper()
+        bid = self.pins.good.get(channel)
+        meta = self.store.get(bid) if bid else None
+        if not meta:
+            return None
+        inst = self.install(channel)
+        try:
+            mt = (inst.folder / gamefiles.ACTIONMAPS).stat().st_mtime if inst else None
+        except OSError:
+            mt = None
+        sig = (bid, mt, self.catalogue.has(channel))
+        cached = self._known_cache.get(channel)
+        if cached and cached[0] == sig:
+            return cached[1]
+        try:
+            n = len(self.backup_diff(channel, bid)["rows"])
+        except Exception:  # noqa: BLE001
+            n = None
+        val = {"backup": bid, "at": meta.get("created_at"), "game_version": meta.get("game_version"),
+               "what": backup.describe(meta), "n": n}
+        self._known_cache[channel] = (sig, val)
+        return val
+
+
+    def patch_day(self, channel: str) -> dict | None:
+        """After a new game build: what the patch took away, compared with the last session on the old
+        build. Once per build, until looked at or dismissed. Only actions the new build still has."""
+        channel = channel.upper()
+        inst = self.install(channel)
+        if not inst:
+            return None
+        build = version.game_build(inst.folder).get("build")
+        if not build or self.pins.patch_seen.get(channel) == build:
+            return None
+        items = self.store.list(channel)
+        prev = next((b for b in items if b.get("game_build") and b.get("game_build") != build), None)
+        if not prev or not any(b.get("game_build") == build for b in items):
+            return None
+        try:
+            d = self.backup_diff(channel, prev["id"])
+        except Exception:  # noqa: BLE001
+            return None
+        cat = self.catalogue.info(channel) or {}
+        cat_ok = bool(cat) and (cat.get("build") or "") == build
+        rows = [r for r in d["rows"] if r["status"] == "back" and (not cat_ok or r.get("exists") is not False)]
+        if not rows:
+            return None
+        return {"backup": prev["id"], "from_version": prev.get("game_version"), "to_version": version.short(build),
+                "build": build, "n": len(rows), "catalogue_current": cat_ok}
+
+
+    def dismiss_patch_day(self, channel: str) -> None:
+        channel = channel.upper()
+        inst = self.install(channel)
+        build = version.game_build(inst.folder).get("build") if inst else None
+        if build:
+            self.pins.seen_patch(channel, build)
+
+
+    def lock_all(self, channel: str) -> int:
+        """Locks every stick that is not locked to the number it has now."""
+        n = 0
+        for st in self.sticks(channel)["sticks"]:
+            if st.get("ghost") or st.get("lock") or not st.get("guid"):
+                continue
+            self.choices.set_lock(st["key"], st["js"])
+            n += 1
+        return n
+
     def status(self) -> dict:
         with self.lock:
             backups = self.store.list()
@@ -1133,7 +1330,26 @@ class GameSettings:
                 "last_write": self.last_write(self.view_channel),
                 "keep": self.keep_card(self.view_channel),
                 "link_buttons": self.link_buttons(self.view_channel),
+                # 0.35.0
+                "known_good": self.known_good(self.view_channel),
+                "patch_day": self.patch_day(self.view_channel),
+                "reader": {"via": self.live.via, "dinput_error": self.live.dinput_error},
             }
+
+
+def _ranges(nums: list[int]) -> list[str]:
+    """[40, 42, 53, 54, 55] -> ["B40", "B42", "B53–B55"]"""
+    out: list[str] = []
+    i = 0
+    while i < len(nums):
+        j = i
+        while j + 1 < len(nums) and nums[j + 1] == nums[j] + 1:
+            j += 1
+        out.append(f"B{nums[i]}" if j - i < 2 else f"B{nums[i]}–B{nums[j]}")
+        if 0 < j - i < 2:
+            out.extend(f"B{n}" for n in nums[i + 1:j + 1])
+        i = j + 1
+    return out
 
 
 class WriteLog:

@@ -218,17 +218,17 @@ def test_link_buttons_against_the_game(home, game, monkeypatch):
 def test_cards_say_what_a_press_does(home, game, monkeypatch):
     m = _m(game, monkeypatch)
     m.live.want = True
-    m.live.sticks = [{"sdl": 3, "name": "LEFT VPC Stick WarBRD", "vendor": 0x3344, "product": 0x80CC}]
-    m.live._event({"sdl": 3, "kind": "button", "input": "button12", "at": __import__("time").time()})
+    m.live.sticks = [{"dev": 3, "name": "LEFT VPC Stick WarBRD", "vendor": 0x3344, "product": 0x80CC}]
+    m.live._event({"dev": 3, "kind": "button", "input": "button12", "at": __import__("time").time()})
     st = {s["js"]: s for s in m.sticks("LIVE")["sticks"]}
     assert st[2]["pressed"] == "button12" and st[2]["does"] == ["Spacebrake"]
-    m.live._event({"sdl": 3, "kind": "axis", "input": "y", "at": __import__("time").time()})
+    m.live._event({"dev": 3, "kind": "axis", "input": "y", "at": __import__("time").time()})
     st = {s["js"]: s for s in m.sticks("LIVE")["sticks"]}
     assert st[2]["pressed"] == "button12"                    # an axis that moves after it does not hide the press
     assert st[4]["plugged"] is False and len(st[4]["dead"]) == 8     # what goes nowhere while it is out
     # The editor's listening window: the first press after the moment it opened.
     t0 = __import__("time").time() - 1
-    m.live._event({"sdl": 3, "kind": "axis", "input": "y", "at": t0 + 0.5})
+    m.live._event({"dev": 3, "kind": "axis", "input": "y", "at": t0 + 0.5})
     got = m.pressed_input("LIVE", since=t0, kinds=["button", "hat"])
     assert got["input"] == "js2_button12"
 

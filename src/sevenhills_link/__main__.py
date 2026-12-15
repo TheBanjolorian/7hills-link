@@ -22,6 +22,10 @@
                        panel in a saved screenshot, as the Edge Mining tab reads the screen, and print
                        what it found as JSON. Signatures (e.g. 4270) make only real RS numbers count.
                        Exit code 0 read, 2 no picture, 3 no Windows text recognition.
+  --sticks-test        (0.35.0) open the game controllers through DirectInput, shared, as the Game
+                       tab and the talk buttons read them, list them with their axes in the game's
+                       names, and for 8 seconds print every button, hat and axis moved. Written to
+                       sticks-test.json in the data folder. Exit code 0 read, 1 DirectInput failed.
   --version
 """
 
@@ -90,6 +94,11 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         from .miningread import check_picture
         return check_picture(rest[0], [int(x) for x in rest[1:] if x.isdigit()])
+
+    if "--sticks-test" in argv:
+        from .game import dinput
+        from .paths import data_dir
+        return dinput.selftest(data_dir() / "sticks-test.json")
 
     if "--voice-selftest" in argv:
         # For the build: LiveKit and the sound library load inside the exe (voice-test.json).

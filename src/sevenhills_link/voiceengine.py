@@ -629,6 +629,8 @@ class Engine:
         inputs = self.inputs = Inputs()
         if inputs.sdl_error:
             self.send({"op": "log", "text": "joysticks through winmm only (first 32 buttons): " + inputs.sdl_error})
+        elif inputs.dinput_error:
+            self.send({"op": "log", "text": "joysticks through SDL, DirectInput did not open: " + inputs.dinput_error})
         np = _np()
         while True:
             now = time.monotonic()
@@ -638,7 +640,7 @@ class Engine:
                     self.learning = Learner(inputs)
                     seen = inputs.devices()
                     self.send({"op": "log", "text": f"learning a talk button: {len(seen)} stick(s) seen"
-                               + (" through SDL" if inputs.sdl else " through winmm")
+                               + (" through " + (inputs.via or "winmm"))
                                + ("; " + ", ".join(f"{d['name']} ({d['buttons']})" for d in seen) if seen else "")})
                 got = self.learning.poll()
                 if got is not None:
@@ -868,6 +870,8 @@ def selftest(out_path) -> int:
                 raise RuntimeError("SDL2: " + ins.sdl_error)
             ins.tick()
             result["joysticks"] = len(ins.devices())
+            result["sticks_via"] = ins.via             # 0.35.0: DirectInput, SDL only as the fallback
+            result["dinput_error"] = ins.dinput_error
         try:
             import sounddevice as sd
             result["portaudio"] = sd.get_portaudio_version()[1]

@@ -7,10 +7,12 @@ reboot or a USB change. Link cannot choose the order; the game itself can swap t
 with the console command `pp_resortdevices joystick A B`. A locked stick that came up with
 another number gets that command, ready to copy.
 
-Live presses come from SDL (the same library the voice talk buttons use) while the Game tab is
-open. A stick is matched to the game's number by its USB vendor and product id, which both the
-game's GUID ("{80CC3344-0000-...}" = product 0x80CC, vendor 0x3344) and SDL give; by name when
-the ids do not tell two sticks apart. SDL counts buttons from 0, the game from 1.
+Live presses (0.35.0) come from DirectInput, read shared (dinput.py), the same API the game
+reads: its product GUID is the one in actionmaps.xml and its axes have the game's names. A stick
+is matched to the game's number by that GUID, in DirectInput's order when two sticks share it.
+Elsewhere than Windows, or when DirectInput fails, SDL reads them as before 0.35 (matched by the
+USB vendor and product id in the GUID, "{80CC3344-0000-...}" = product 0x80CC, vendor 0x3344;
+SDL names the axes in its own order, which is not always the game's).
 """
 
 from __future__ import annotations
@@ -25,8 +27,9 @@ from pathlib import Path
 from . import actionmaps
 from .paths import sub
 
-# SDL axis index -> the game's axis name, in DirectInput order. Checked against real sticks
-# before the editor trusts it for axes (Virpil: to test on Costas's PC).
+# SDL axis index -> an axis name. SDL counts only the axes a device has, so this is the game's
+# name only when the device has all of them in this order (a panel's two sliders come out as x
+# and y). Used only when DirectInput cannot be (dinput.py has the game's names).
 SDL_AXES = ["x", "y", "z", "rotx", "roty", "rotz", "slider1", "slider2"]
 HAT_DIRS = {1: "up", 2: "right", 4: "down", 8: "left"}
 AXIS_MOVE = 16000          # of 32767: a deliberate move, not noise
@@ -128,17 +131,24 @@ def stick_key(s: dict) -> str:
 
 
 class LiveSticks:
-    """Reads the sticks through SDL while the Game tab is open. One thread; nothing runs when
-    the tab is closed, so the voice engine has the sticks to itself."""
+    """Reads the sticks while the Game tab is open, and (0.35.0) a few times a second while the
+    game runs when a limiter lever is bound, for the limiter check. DirectInput, shared; SDL only
+    while the tab is open and DirectInput cannot be used, as SDL takes each stick exclusively.
+    One thread."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
-        self.want = False
+        self.want = False                     # the Game tab is open: every 20 ms
+        self.slow = False                     # the game runs and a limiter needs watching: 4 a second
         self.thread: threading.Thread | None = None
-        self.sticks: list[dict] = []          # attached: {sdl, name, vendor, product, buttons, axes, hats}
-        self.last: dict | None = None         # {"sdl": i, "input": "button14", "at": t, "kind": "button"|"axis"|"hat"}
+        self.sticks: list[dict] = []          # {dev, name, guid, vendor, product, buttons, axes, hats, via}
+        self.axes: dict = {}                  # dev -> {axis name: -1.0 .. 1.0} now
+        self.held: dict = {}                  # dev -> inputs held now ("button14", "hat1_up")
+        self.last: dict | None = None         # {"dev": d, "input": "button14", "at": t, "kind": "button"|"axis"|"hat"}
         self.events: list[dict] = []          # the last 64 of those, oldest first (0.34.2: first press wins)
         self.error: str | None = None
+        self.via: str | None = None           # "dinput" or "sdl"
+        self.dinput_error: str | None = None
         self.learn_since = 0.0
 
     def _event(self, ev: dict) -> None:
@@ -150,14 +160,75 @@ class LiveSticks:
         """The first input after `since` of these kinds (the editor's listening window)."""
         return next((e for e in list(self.events) if e["at"] > since and e["kind"] in kinds), None)
 
+    def active(self) -> bool:
+        return self.want or self.slow
+
     def watch(self, on: bool) -> None:
         with self.lock:
             self.want = bool(on)
-            if on and (self.thread is None or not self.thread.is_alive()):
-                self.thread = threading.Thread(target=self._run, name="game-sticks", daemon=True)
-                self.thread.start()
+            self._ensure()
+
+    def watch_slow(self, on: bool) -> None:
+        with self.lock:
+            self.slow = bool(on)
+            self._ensure()
+
+    def _ensure(self) -> None:
+        if (self.want or self.slow) and (self.thread is None or not self.thread.is_alive()):
+            self.thread = threading.Thread(target=self._run, name="game-sticks", daemon=True)
+            self.thread.start()
 
     def _run(self) -> None:
+        from ..pttinput import prefer_sdl
+        reader = None
+        if prefer_sdl():
+            self.dinput_error = "SDL chosen in Settings"
+        else:
+            try:
+                from . import dinput
+                reader = dinput.Reader()
+            except Exception as e:  # noqa: BLE001 - not Windows, or no DirectInput: SDL while the tab is open
+                self.dinput_error = f"{type(e).__name__}: {e}"[:160]
+        if reader is not None:
+            self.via, self.error, self.dinput_error = "dinput", None, None
+            try:
+                self._run_dinput(reader)
+            except Exception as e:  # noqa: BLE001
+                self.error = f"Sticks cannot be read ({type(e).__name__})"
+            finally:
+                reader.close()
+            return
+        if self.want:
+            self.via = "sdl"
+            self._run_sdl()
+
+    def _run_dinput(self, reader) -> None:
+        from . import dinput
+        scan_at = 0.0
+        while self.want or self.slow:
+            now = time.monotonic()
+            if now - scan_at > 2:
+                scan_at = now
+                reader.scan()
+                self.sticks = [dinput.describe(reader.devices[k]) for k in reader.order if not reader.devices[k].xinput]
+            reader.pump()
+            axes, held = {}, {}
+            for k in list(reader.order):
+                d = reader.devices.get(k)
+                if d is None or d.xinput:
+                    continue
+                st = d.read()
+                if st is None:
+                    continue
+                for kind, inp in d.tracker.feed(*st):
+                    self._event({"dev": k, "kind": kind, "input": inp, "at": time.time()})
+                axes[k] = {a: v for a, v in zip(dinput.AXES, st[0]) if v is not None}
+                held[k] = [f"button{i + 1}" for i, b in enumerate(st[2]) if b] + \
+                          [f"hat{i + 1}_{h}" for i, h in enumerate(st[1]) if h]
+            self.axes, self.held = axes, held
+            time.sleep(0.02 if self.want else 0.25)
+
+    def _run_sdl(self) -> None:
         try:
             import sdl2dll  # type: ignore
             os.environ["PYSDL2_DLL_PATH"] = sdl2dll.get_dllpath()
@@ -194,33 +265,38 @@ class LiveSticks:
                                 opened[iid] = j
                     sticks = []
                     for iid, j in sorted(opened.items()):
-                        sticks.append({"sdl": iid, "name": (s.SDL_JoystickName(j) or b"").decode(errors="replace"),
-                                       "vendor": s.SDL_JoystickGetVendor(j), "product": s.SDL_JoystickGetProduct(j),
-                                       "buttons": s.SDL_JoystickNumButtons(j), "axes": s.SDL_JoystickNumAxes(j),
-                                       "hats": s.SDL_JoystickNumHats(j)})
+                        sticks.append({"dev": iid, "name": (s.SDL_JoystickName(j) or b"").decode(errors="replace"),
+                                       "guid": None, "vendor": s.SDL_JoystickGetVendor(j),
+                                       "product": s.SDL_JoystickGetProduct(j),
+                                       "buttons": s.SDL_JoystickNumButtons(j), "hats": s.SDL_JoystickNumHats(j),
+                                       "axes": SDL_AXES[:max(0, min(len(SDL_AXES), s.SDL_JoystickNumAxes(j)))],
+                                       "via": "sdl"})
                     self.sticks = sticks
                 s.SDL_JoystickUpdate()
+                axes_now = {}
                 for iid, j in opened.items():
                     nb, na, nh = s.SDL_JoystickNumButtons(j), s.SDL_JoystickNumAxes(j), s.SDL_JoystickNumHats(j)
                     buttons = tuple(s.SDL_JoystickGetButton(j, b) for b in range(nb))
                     hats = tuple(s.SDL_JoystickGetHat(j, h) for h in range(nh))
                     axes = [s.SDL_JoystickGetAxis(j, a) for a in range(na)]
+                    axes_now[iid] = {SDL_AXES[a]: max(-1.0, min(1.0, v / 32767)) for a, v in enumerate(axes) if a < len(SDL_AXES)}
                     old = prev.get(iid)
                     if old is not None:
                         for b, (was, now_on) in enumerate(zip(old[0], buttons)):
                             if now_on and not was:
-                                self._event({"sdl": iid, "kind": "button", "input": f"button{b + 1}", "at": time.time()})
+                                self._event({"dev": iid, "kind": "button", "input": f"button{b + 1}", "at": time.time()})
                         for h, (was, val) in enumerate(zip(old[1], hats)):
                             if val and val != was and val in HAT_DIRS:
-                                self._event({"sdl": iid, "kind": "hat", "input": f"hat{h + 1}_{HAT_DIRS[val]}", "at": time.time()})
+                                self._event({"dev": iid, "kind": "hat", "input": f"hat{h + 1}_{HAT_DIRS[val]}", "at": time.time()})
                     if iid not in rest:
                         rest[iid] = axes
                     else:
                         for a, v in enumerate(axes):
                             if a < len(rest[iid]) and abs(v - rest[iid][a]) > AXIS_MOVE and a < len(SDL_AXES):
-                                self._event({"sdl": iid, "kind": "axis", "input": SDL_AXES[a], "at": time.time()})
+                                self._event({"dev": iid, "kind": "axis", "input": SDL_AXES[a], "at": time.time()})
                                 rest[iid][a] = v
                     prev[iid] = (buttons, hats)
+                self.axes = axes_now
                 time.sleep(0.02)
         finally:
             for j in opened.values():
@@ -231,13 +307,17 @@ class LiveSticks:
             s.SDL_QuitSubSystem(s.SDL_INIT_JOYSTICK)
 
 
-def match(live: list[dict], game: list[dict]) -> dict[int, int]:
-    """SDL instance id -> game js number."""
-    out: dict[int, int] = {}
+def match(live: list[dict], game: list[dict]) -> dict:
+    """Device id -> game js number. DirectInput gives the game's own product GUID; two sticks with
+    the same GUID go by DirectInput's order, which is the order the game numbers them in."""
+    out: dict = {}
     used: set[int] = set()
     for st in live:
-        cands = [g for g in game if g["vendor"] == st.get("vendor") and g["product"] == st.get("product")
-                 and g["vendor"] is not None and g["js"] not in used]
+        g_id = (st.get("guid") or "").strip("{}").upper()
+        cands = [g for g in game if g_id and (g.get("guid") or "").strip("{}").upper() == g_id and g["js"] not in used]
+        if not cands:
+            cands = [g for g in game if g["vendor"] == st.get("vendor") and g["product"] == st.get("product")
+                     and g["vendor"] is not None and g["js"] not in used]
         if len(cands) > 1:
             named = [g for g in cands if (g["name"] or "").strip().lower() == (st.get("name") or "").strip().lower()]
             cands = named or cands[:1]
@@ -245,6 +325,6 @@ def match(live: list[dict], game: list[dict]) -> dict[int, int]:
             cands = [g for g in game if (g["name"] or "").strip().lower() == (st.get("name") or "").strip().lower()
                      and g["js"] not in used]
         if cands:
-            out[st["sdl"]] = cands[0]["js"]
+            out[st["dev"]] = cands[0]["js"]
             used.add(cands[0]["js"])
     return out

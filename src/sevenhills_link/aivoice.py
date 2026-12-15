@@ -338,7 +338,7 @@ class AiVoice:
                     inputs = Inputs()
                     seen = inputs.devices()
                     log.info("ai voice: reading the talk key here (Voice is off): %d stick(s) through %s%s",
-                             len(seen), "SDL" if inputs.sdl else "winmm",
+                             len(seen), inputs.via or "winmm",
                              "; SDL: " + inputs.sdl_error if inputs.sdl_error else "")
                 inputs.tick()
                 if learning:
