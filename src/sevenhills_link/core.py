@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, aivoice, api, blackbox, blueprints, chat, commsrelay, deckfeed, detect, gamecfg, gamelog, location, protoset, screen, shipview, situation, tones, updater, voice, voicenet
+from . import __version__, aivoice, api, blackbox, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, location, miningread, protoset, screen, shipview, situation, tones, updater, voice, voicenet
 from .log import log
 from .paths import data_dir
 from .pills import pills as pills_of
@@ -231,6 +231,10 @@ class Core:
         # The game's location numbers: the shipped list plus what this PC's own log has shown.
         self.tracker = location.Tracker(location.Places.load(), location.LocationTable.load())
         self.gamelog: location.GameLogFollower | None = None
+        # The player's contracts from Game.log, sent with the place for the contract card (0.34.0).
+        self.contracts = contracts.Contracts()
+        # The RS number and the scan panel, read off the screen while Edge's Mining tab asks (0.34.0).
+        self.mining = miningread.MiningReader(self)
         # The location numbers every member's client learnt, merged by 7Net (see _sync_locations).
         self._locations_at = 0.0
         self._locations_busy = False
@@ -505,7 +509,7 @@ class Core:
         secret = self._own_passphrase()
         for inst in self.installs:
             try:
-                if gamecfg.apply(inst.user_cfg, passphrase=secret):
+                if gamecfg.apply(inst.user_cfg, passphrase=secret, debug_info=bool(self.prefs.get("edge_window"))):
                     result["changed"].append(inst.channel)
             except gamecfg.NeedsAdmin:
                 if gamecfg.apply_elevated(inst.user_cfg):
@@ -628,8 +632,9 @@ class Core:
             self.gamelog.stop()
             self.gamelog = None
         self.tracker.reset()
+        self.contracts.reset()
         if path:
-            self.gamelog = location.GameLogFollower(path, self.tracker, listeners=[self.blackbox.feed_log_line])
+            self.gamelog = location.GameLogFollower(path, self.tracker, listeners=[self.blackbox.feed_log_line, self.contracts.feed])
             self.gamelog.start()
 
     def _restart_stream(self) -> None:
@@ -984,6 +989,8 @@ class Core:
             state = self.steady.feed(situation.state_of(self._peek_frame()), now) if connected else None
             if loc:
                 loc["state"] = state
+                # The contract card (0.34.0): only the member sees it on 7Net.
+                loc["contract"] = self.contracts.snapshot()
             loc_json = json.dumps(loc, sort_keys=True) if loc else ""
             loc_due = (connected or place_only) and (loc_json != last_loc_json or (bool(loc) and now - last_loc_sent >= LOC_REFRESH))
             if not (new_frame or has_events or heartbeat or loc_due):
@@ -1044,6 +1051,7 @@ class Core:
         self.blueprints.stop()
         self.logevents.stop()
         self.blackbox.stop()
+        self.mining.stop()
         self.deck.stop()
         self.callouts.stop()
         self.voice.stop()

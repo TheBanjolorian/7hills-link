@@ -29,6 +29,10 @@ WANTED = {
 # its own here so the member never has to copy it (passphrase.py). Not part of WANTED: a user.cfg
 # without it is still "switched on", and older builds ignore the line.
 PASS_KEY = "server.game.telemetry.passphrase"
+# The game's own FPS, ping and server numbers in the telemetry frame (GameFrame.debug, 5.0), for
+# the Edge window's bottom bar (0.34.0). Optional like the passphrase: written only for members
+# who use the Edge window, and a user.cfg without it still counts as switched on.
+DEBUG_KEY = "server.game.telemetry.debug.displayinfo"
 ENV_NAME = "GRPC_CLIENT_SERVER_ENABLED"
 ENV_HOWTO = (
     f"Add {ENV_NAME}=true to the game's launch environment: "
@@ -133,12 +137,15 @@ def set_passphrase(path: Path, value: str) -> bool:
     return True
 
 
-def apply(path: Path, passphrase: str | None = None) -> bool:
-    """Write the missing settings, and the passphrase line if the file has none.
-    True if the file changed. Raises NeedsAdmin when not allowed."""
+def apply(path: Path, passphrase: str | None = None, debug_info: bool = False) -> bool:
+    """Write the missing settings, the passphrase line if the file has none, and (debug_info) the
+    optional FPS and ping line if the file has none. True if the file changed. Raises NeedsAdmin
+    when not allowed."""
     changes = missing(path)
     if passphrase and not passphrase_in(path):
         changes[PASS_KEY] = passphrase
+    if debug_info and DEBUG_KEY not in read_cfg(path):
+        changes[DEBUG_KEY] = "1"
     if not changes:
         return False
     old = path.read_text(encoding="utf-8", errors="ignore") if path.exists() else ""

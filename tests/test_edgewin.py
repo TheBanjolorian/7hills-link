@@ -61,13 +61,14 @@ def test_frame_keeps_the_balance_on_the_pc():
     assert 0 <= r["age"] < 1
 
 
-def test_only_the_nine_buttons():
+def test_only_the_edge_buttons():
     a, core = api()
     assert a.edge_action("v_self_destruct")["status"] == "REFUSED"
     assert a.edge_action("v_eject")["status"] == "REFUSED"
     assert a.edge_action("v_toggle_landing_system")["ok"] is True
     assert core.stream.sent == [("v_toggle_landing_system", 0)]
-    assert len(edgewin.ALLOWED_ACTIONS) == 9
+    # The nine of Edge v1 and the 22 of Edge v3 (0.34.0); never self-destruct or eject.
+    assert len(edgewin.ALLOWED_ACTIONS) == 31
 
 
 def test_needs_ship_actions_rank_and_seat():

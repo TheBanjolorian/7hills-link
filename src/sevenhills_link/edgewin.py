@@ -50,10 +50,21 @@ log = logging.getLogger(__name__)
 SITE = "https://www.7hills.space"
 PATH = "/edge"
 
-# The nine buttons on /edge's Flight tab (7Net lib/edge-bridge.ts, SHIP_ACTIONS). Nothing else is sent.
+# The buttons on /edge's Flight tab (7Net lib/edge-bridge.ts, SHIP_ACTIONS and, from 0.34.0,
+# FLIGHT_GROUPS). Nothing else is sent. All were answered OK by the game in testing (docs/TELEMETRY.md).
 ALLOWED_ACTIONS = frozenset({
     "v_toggle_landing_system", "v_vtol_toggle", "v_lights", "v_master_mode_cycle",
     "v_toggle_qdrive_engagement", "v_flightready", "v_power_toggle", "v_atc_request", "v_emergency_exit",
+    # Edge v3 (0.34.0): IFCS
+    "v_ifcs_vector_decoupling_toggle", "v_ifcs_toggle_gforce_safety", "v_ifcs_toggle_esp",
+    "v_ifcs_proximity_assist_toggle", "v_flight_advanced_hud_toggle", "v_light_amplification_toggle",
+    "v_invoke_ping",
+    # Power per system
+    "v_power_toggle_weapons", "v_power_toggle_shields", "v_power_toggle_thrusters",
+    # Operator modes, turrets, hail, docking
+    "v_set_flight_mode", "v_set_guns_mode", "v_set_scan_mode", "v_set_mining_mode", "v_set_salvage_mode",
+    "v_set_quantum_mode", "v_set_refuel_mode", "v_enter_remote_turret_1", "v_enter_remote_turret_2",
+    "v_enter_remote_turret_3", "v_target_hail", "v_toggle_docking_request",
 })
 # A press repeated faster than this is a double tap, not two presses.
 MIN_GAP_S = 0.25
@@ -68,6 +79,17 @@ KEY_ACTIONS = frozenset({
 })
 MIN_KEY_GAP_S = 0.12
 
+# Edge v3 (0.34.0): key buttons for controls the game's own actions lack. The action's name is
+# looked up in the game's list of binds (the Game tab's catalogue): the first name it has, else
+# the action whose label is the game's own words below. Pressed like KEY_ACTIONS, by button id.
+KEY_BUTTONS = {
+    "speed_limiter": (("v_ifcs_speed_limiter_toggle",), ("speed limiter on/off", "ifcs - speed limiter - toggle")),
+    "grav_comp": (("v_ifcs_toggle_gravity_compensation",), ("ifcs - gravity compensation - toggle",)),
+    "gimbal": (("v_weapon_gimbal_mode_cycle_fixed_auto", "v_weapon_gimbals_state_toggle"),
+               ("cycle fixed / auto gimbal modes", "gimbal state - toggle locked / unlocked")),
+    "fire_mode": (("v_weapon_change_fire_mode", "v_weapon_cycle_fire_mode"),
+                  ("cycle fire mode (staggered / combined)",)),
+}
 # The tabs a window of their own may show (7Net app/edge/EdgeClient.tsx TABS).
 TAB_IDS = frozenset({"flight", "foot", "crew", "chat", "nav", "map", "reach", "mining", "ai"})
 
@@ -139,6 +161,8 @@ def where_to(url: str | None) -> str | None:
 TITLE = "7Hills Link Edge"
 GWL_EXSTYLE = -20
 WS_EX_NOACTIVATE = 0x08000000
+WS_EX_TOOLWINDOW = 0x00000080     # not in Alt+Tab or on the taskbar (0.34.0)
+WS_EX_APPWINDOW = 0x00040000
 
 
 def no_activate_style(style: int) -> int:
@@ -160,7 +184,8 @@ def keep_game_in_front(title: str = TITLE, tries: int = 20) -> bool:
     for _ in range(tries):
         hwnd = u.FindWindowW(None, title)
         if hwnd:
-            put(hwnd, GWL_EXSTYLE, no_activate_style(get(hwnd, GWL_EXSTYLE)))
+            # 0.34.0: also a tool window, so it is left out of Alt+Tab (decided 2026-12-14).
+            put(hwnd, GWL_EXSTYLE, (no_activate_style(get(hwnd, GWL_EXSTYLE)) | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW & 0xFFFFFFFF)
             # 0.33.0: WebView2's own child windows too, as it makes them (the first ten seconds,
             # then every half minute while the window is open): a tap on one of those took the game
             # out of focus.
@@ -249,7 +274,35 @@ class EdgeApi:
             # Edge v2 (0.33.0): the tabs open in windows of their own, and whether capture is hidden.
             "popouts": self._owner.popouts() if self._owner else [],
             "hide_capture": bool(self._core.prefs.get("edge_hide_capture")),
+            # Edge v3 (0.34.0): the bottom bar's server and session time.
+            "session": self._session(),
         }
+
+    def _session(self) -> dict | None:
+        try:
+            s = self._core.contracts.session()
+            s["shard"] = getattr(self._core.tracker, "shard", None)
+            return s
+        except Exception:  # noqa: BLE001
+            return None
+
+    # ---------------------------------------------------------------- Edge v3 (0.34.0)
+
+    def edge_contract(self):
+        """The contract card: the contract you work on, from Game.log (contracts.py)."""
+        if not self._ok_page():
+            return None
+        try:
+            return {"contract": self._core.contracts.snapshot()}
+        except Exception:  # noqa: BLE001
+            return {"contract": None}
+
+    def edge_mining(self, signatures=None):
+        """The RS number and the scan panel off the screen (miningread.py), while the Mining tab
+        asks. `signatures`: the rock signatures the page knows, so only real ones count."""
+        if not self._ok_page():
+            return None
+        return self._core.mining.ask(signatures if isinstance(signatures, list) else None)
 
     def edge_frame(self):
         if not self._ok_page():
@@ -339,6 +392,25 @@ class EdgeApi:
             return None, "The game's own list of binds is not loaded yet"
         return edgekit.keyboard_bind(binds, default)
 
+    def _button_action(self, bid: str) -> str | None:
+        """The game's action name for a KEY_BUTTONS id, as this game's list of binds has it."""
+        names, labels = KEY_BUTTONS.get(bid, ((), ()))
+        game = getattr(self._core, "game", None)
+        channel = getattr(self._core, "channel", None) or "LIVE"
+        cat = getattr(game, "catalogue", None) if game else None
+        try:
+            if cat is not None and cat.has(channel):
+                for n in names:
+                    if cat.action(channel, n):
+                        return n
+                for hit in cat.search(channel, labels[0] if labels else bid, limit=20, ui_only=False) if labels else []:
+                    if (hit.get("label") or "").strip().lower() in labels and str(hit.get("name", "")).startswith("v_"):
+                        return hit["name"]
+                return None
+        except Exception as e:  # noqa: BLE001
+            log.debug("edge button %s: %s", bid, e)
+        return names[0] if names else None
+
     def edge_keys(self):
         if not self._ok_page():
             return None
@@ -347,16 +419,26 @@ class EdgeApi:
         for a in sorted(KEY_ACTIONS):
             k, _why = self._key_of(a)
             keys[a] = k if k and edgekit.key_inputs(k) else None
+        # Edge v3 (0.34.0): the key buttons by id, with the key each presses (None: no key bound).
+        buttons = {}
+        for bid in KEY_BUTTONS:
+            a = self._button_action(bid)
+            k = self._key_of(a)[0] if a else None
+            buttons[bid] = k if k and edgekit.key_inputs(k) else None
         reason = None if on else "Edge key presses are off in 7Hills Link (Settings)"
         if on and not edgekit.IS_WINDOWS:
             on, reason = False, "Key presses work on Windows only"
-        return {"on": on, "reason": reason, "keys": keys}
+        return {"on": on, "reason": reason, "keys": keys, "buttons": buttons}
 
     def edge_key(self, action):
         if not self._ok_page():
             return {"ok": False, "error": "Only www.7hills.space may press keys"}
         a = str(action or "")
-        if a not in KEY_ACTIONS:
+        if a.startswith("btn:") and a[4:] in KEY_BUTTONS:
+            a = self._button_action(a[4:]) or ""
+            if not a:
+                return {"ok": False, "error": "The game has no such control in this build"}
+        elif a not in KEY_ACTIONS:
             return {"ok": False, "error": "Not one of the Edge key buttons"}
         if not self._core.prefs.get("edge_keys"):
             return {"ok": False, "error": "Edge key presses are off in 7Hills Link"}
