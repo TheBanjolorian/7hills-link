@@ -281,6 +281,8 @@ class EdgeApi:
             # 0.34.2: the Game tab's watch, for a strip above the bottom bar: a flight control without
             # its stick, sticks in another order this session (with the console command), a lost stick.
             "warnings": self._warnings(),
+            # 0.35.1: the demo plays only when it is on in Settings → Edge screen (off by default).
+            "demo": bool(self._core.prefs.get("edge_demo")),
         }
 
     def _warnings(self) -> list:
