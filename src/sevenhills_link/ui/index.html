@@ -938,6 +938,7 @@
       <div class="srow"><div class="grow"><div>Keep the game in focus</div><div class="dim" style="font-size:12px">If a tap on the Edge screen still takes the game out of focus, the focus goes straight back to the game.</div></div><button class="switch" id="prefEdgeGuard" onclick="togglePref('edge_focus_guard')" aria-label="Keep the game in focus"><span></span></button></div>
       <div class="srow"><div class="grow"><div>Read the mining scanner</div><div class="dim" style="font-size:12px">While Edge's Mining tab is open, the RS number and the scan panel are read off the screen on this PC. Nothing is sent anywhere.</div></div><button class="switch" id="prefMiningRead" onclick="togglePref('mining_read')" aria-label="Read the mining scanner"><span></span></button></div>
       <div class="srow"><div class="grow"><div>Hide from screen capture</div><div class="dim" style="font-size:12px">OBS and screen sharing show nothing where the Edge windows are: they show where you are.</div></div><button class="switch" id="prefEdgeCapture" onclick="togglePref('edge_hide_capture')" aria-label="Hide the Edge windows from screen capture"><span></span></button></div>
+      <div class="srow"><div class="grow"><div>Demo</div><div class="dim" style="font-size:12px">While the game sends nothing, the Edge page plays a made-up flight with a DEMO mark, so you can look around. Nothing is sent to the game or to 7Net.</div></div><button class="switch" id="prefEdgeDemo" onclick="togglePref('edge_demo')" aria-label="Edge demo"><span></span></button></div>
     </div>
 
     <div class="sec" id="secUpdates">
@@ -1263,6 +1264,7 @@
     setSwitch('prefEdgeGuard', !!pr.edge_focus_guard)
     setSwitch('prefMiningRead', !!pr.mining_read)
     setSwitch('prefEdgeCapture', !!pr.edge_hide_capture)
+    setSwitch('prefEdgeDemo', !!pr.edge_demo)
     $('edgeBtn').textContent = e.open ? 'Close' : 'Open'
     $('edgeWhere').textContent = e.error ? 'Could not open: ' + e.error : e.open ? (e.screen_found ? 'Open, full screen on the wide screen' : 'Open as a normal window: no 32:9 screen found') : ''
   }

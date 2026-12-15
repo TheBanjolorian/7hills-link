@@ -61,6 +61,10 @@ DEFAULTS = {
     # buttons and the Game tab. On: read them the old way, through SDL, for a stick that
     # misbehaves (Settings → Voice). Off by default.
     "sticks_sdl": False,
+    # 0.35.1: the Edge page's demo (a made-up flight while the game sends nothing) plays only when
+    # this is on (Settings → Edge screen). Off by default (Costas, 2026-12-16); 7Net reads it from
+    # edge_status()["demo"].
+    "edge_demo": False,
 }
 
 

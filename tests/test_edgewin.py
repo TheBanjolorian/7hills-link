@@ -79,6 +79,16 @@ def test_needs_ship_actions_rank_and_seat():
         assert a.edge_status()["seat_ok"] is False
 
 
+def test_demo_is_off_until_turned_on():
+    # 0.35.1 (Costas, 2026-12-16): the Edge page's demo follows Settings → Edge screen → Demo.
+    a, core = api()
+    assert a.edge_status()["demo"] is False
+    core.prefs = SimpleNamespace(get=lambda k: {"ship_actions": True, "edge_demo": True}.get(k, False))
+    assert a.edge_status()["demo"] is True
+    from sevenhills_link.prefs import DEFAULTS
+    assert DEFAULTS["edge_demo"] is False
+
+
 def test_double_tap_is_one_press():
     a, core = api()
     a.edge_action("v_lights")
