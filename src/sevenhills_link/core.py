@@ -308,7 +308,9 @@ class Core:
                                  on_refused=self._lost_key, owner=self._handle, telemetry_ok=self._cfg_ok,
                                  base=api.BASE, user_agent=api.UA, api_module=api,
                                  # 0.34.2: a tone when a stick drops off USB, and Link's own talk buttons.
-                                 tone=lambda name: self._tone(name, 90), link_buttons=self.voice.joy_buttons)
+                                 tone=lambda name: self._tone(name, 90), link_buttons=self.voice.joy_buttons,
+                                 # 0.35.0: the limiter check only while the player sits in a ship's own seat.
+                                 seated=self._seated_own_seat)
 
         # Going live (0.31.0, Settings → Going live): done once per start, after the status is read.
         self._live_done = False
@@ -868,6 +870,11 @@ class Core:
             if isinstance(v, dict) and v.get("engineer") is True:
                 return True
         return False
+
+    def _seated_own_seat(self) -> bool:
+        """Sitting in a seat the game gives the ship's data for, and not as gunner or crew."""
+        frame = self._peek_frame()
+        return shipview.own_seat_has_ship(frame) and not shipview.seat_needs_engineer(frame)
 
     def ship_actions_ok(self) -> bool:
         """May the Stream Deck's ship actions be used right now? From the pilot's seat (or on

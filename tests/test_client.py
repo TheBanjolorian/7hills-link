@@ -127,14 +127,15 @@ def test_prefs_survive_restart(tmp_path, monkeypatch):
                                   "blackbox": True, "gamelog": True, "edge_window": False,   # the black box is on; the Edge window only once asked
                                   "game_backup": True, "game_cloud": True,          # the Game tab backs up and sends to 7Net (0.27.0)
                                   "edge_keys": True, "edge_hide_capture": True, "edge_focus_guard": True,
-                                  "mining_read": True}   # Edge v2 (0.33.0)
+                                  "mining_read": True,   # Edge v2 (0.33.0)
+                                  "sticks_sdl": False}   # 0.35.0: DirectInput unless the member picks SDL
     c.prefs.set("start_with_windows", False)          # no registry outside the packaged exe
     c2 = core_mod.Core()
     assert c2.prefs.as_dict() == {"start_with_windows": False, "tray": True, "online_on_start": True, "install_declined": False,
                                   "exact_position": True, "chat_tone": True, "ai_sound": True, "blueprints": False, "deck_feed": True, "ship_actions": False, "blackbox": True, "gamelog": True,
                                   "edge_window": False, "game_backup": True, "game_cloud": True,
                                   "edge_keys": True, "edge_hide_capture": True, "edge_focus_guard": True,
-                                  "mining_read": True}
+                                  "mining_read": True, "sticks_sdl": False}
 
 
 def test_chosen_game_path_wins(tmp_path, monkeypatch):

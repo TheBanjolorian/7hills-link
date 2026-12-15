@@ -290,6 +290,13 @@
   .gtable td.wrap, .gtable th.wrap { white-space: normal; }
   .gtable tbody th { font-size: 13.5px; letter-spacing: 0; text-transform: none; color: #EDEDED; border-top: 1px solid var(--line); }
   .gtable tr.ckstop td, .gtable tr.ckstop th { background: rgba(226,75,74,.07); }
+  .fbar { position: relative; height: 8px; border-radius: 4px; background: #262626; overflow: hidden; min-width: 120px; }
+  .fbar > i { position: absolute; top: 0; bottom: 0; background: var(--gold); }
+  .fbar.mid::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: #555; }
+  .gtable td.num { font-family: 'JetBrains Mono', monospace; text-align: right; }
+  .pbside { display: flex; flex-direction: column; gap: 8px; min-width: 260px; }
+  .pbitem { border: 1px solid #222; border-radius: 10px; padding: 10px 12px; display: flex; align-items: center; gap: 10px; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+  .pbitem.on { border-color: rgba(240,180,67,.6); background: rgba(240,180,67,.05); }
   .jchip { display: inline-flex; align-items: center; border: 1px solid rgba(240,180,67,.45); border-radius: 999px; padding: 2px 9px; font: 500 12px Barlow, sans-serif; color: var(--gold); background: none; cursor: pointer; }
   .overlay { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; padding: 24px; }
   .modal { width: min(560px, 100%); max-height: 90vh; overflow: auto; background: #1A1A1A; border: 1px solid #3A3A3A; border-radius: 12px; padding: 20px 22px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 12px 28px rgba(0,0,0,.55); }
@@ -651,6 +658,9 @@
     <!-- 0.34.2: the watch (flight controls without their stick), Keep or undo, Last change -->
     <div id="gWatch" class="hidden" style="display:flex;flex-direction:column;gap:10px"></div>
     <div id="gKeep" class="hidden"></div>
+    <!-- 0.35.0: patch day and Known good -->
+    <div id="gPatch" class="hidden"></div>
+    <div id="gKnown" class="hidden"></div>
     <div id="gLast" class="hidden" style="display:flex;flex-direction:column;gap:10px"></div>
     <div class="notice red hidden" id="gReset" role="alert" style="margin-top:0;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <span class="grow" style="font-size:13px"><b>Your bindings may have been reset.</b> <span id="gResetWhy"></span> The backup from just before Link wrote is ready to put back.</span>
@@ -661,11 +671,13 @@
         <h2 id="gJoyH">Joysticks</h2>
         <label class="glab" for="gCh">Channel</label><select id="gCh" class="gsel" onchange="gSetChannel(this.value)"></select>
         <button class="btn outline small" onclick="gSheet()">Bindings sheet</button>
+        <button class="btn outline small" onclick="gSub('flight')">Flight check</button>
         <button class="btn small" onclick="gOpenEditor()">Edit bindings</button>
       </div>
       <p class="dim" style="margin:-4px 0 0;font-size:12.5px">Numbered as Star Citizen numbers them (js1, js2 …), read from the game when it last closed. Press any button on a stick and its card says what it does in the game.</p>
       <div class="notice hidden" id="gMoved" role="alert" style="margin-top:0"></div>
       <div class="notice red hidden" id="gLost" role="alert" style="margin-top:0"></div>
+      <div class="notice hidden" id="gLockAll" style="margin-top:0"></div>
       <div class="jgrid" id="gSticks"></div>
       <p class="dim hidden" id="gNoSticks" style="margin:0;font-size:13px">No sticks in this channel's settings yet. Start the game once with your sticks plugged in, then close it.</p>
       <p class="dim" style="margin:0;font-size:12px">The lock keeps a stick on its number: when Windows numbers it differently, Link shows the game's console command that swaps it back. <span id="gLiveNote"></span></p>
@@ -679,6 +691,7 @@
       <div class="ghead" style="padding:14px 16px 10px">
         <h2 id="gBkH">Backup</h2>
         <button class="btn outline small" onclick="gOpenCopy()">Copy between channels…</button>
+        <button class="btn outline small" onclick="gOpenPutBack()">Put back…</button>
         <button class="btn outline small" onclick="gOpenRestore()">Restore…</button>
         <button class="btn small" onclick="gOpenName()">Back up now</button>
       </div>
@@ -736,6 +749,37 @@
       </div>
       <p class="err" id="eErr"></p>
     </section>
+   </div>
+
+   <!-- 0.35.0: the flight check: what each flight control gets from the sticks now -->
+   <div class="page hidden" id="gFlight">
+    <div class="ghead"><button class="link" style="font-size:13px" onclick="gSub('main')">← Game</button><h2>Flight check</h2><span class="pill" id="fcCh"></span><span class="grow"></span></div>
+    <section class="gcard" style="gap:8px">
+      <div style="font-weight:600;font-size:15px">Move each control all the way</div>
+      <p class="dim" style="margin:0;font-size:12.5px" id="fcIntro"></p>
+      <div style="overflow-x:auto"><table class="gtable"><thead><tr><th scope="col">Control</th><th scope="col">Input</th><th scope="col">Now</th><th scope="col" style="width:22%"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Position</span></th><th scope="col">Status</th></tr></thead><tbody id="fcRows"></tbody></table></div>
+    </section>
+   </div>
+
+   <!-- 0.35.0: put back bindings from any backup; Known good -->
+   <div class="page hidden" id="gPutBack">
+    <div class="ghead"><button class="link" style="font-size:13px" onclick="gSub('main')">← Game</button><h2>Put back bindings</h2><span class="grow"></span></div>
+    <div id="pbPatch" class="hidden"></div>
+    <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">
+     <section class="gcard grow" style="padding:0;gap:0;min-width:520px">
+      <div style="display:flex;align-items:center;gap:10px;padding:12px 16px;flex-wrap:wrap"><span class="glab">From</span><span id="pbFrom" style="font-weight:600"></span><span class="glab" style="margin-left:10px">Into</span><span id="pbInto" style="font-weight:600"></span></div>
+      <div style="overflow-x:auto"><table class="gtable"><thead><tr><th scope="col"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Put back</span></th><th scope="col">Binding</th><th scope="col">In the backup</th><th scope="col">Now</th><th scope="col">Status</th></tr></thead><tbody id="pbRows"></tbody></table></div>
+      <div style="display:flex;align-items:center;gap:14px;border-top:1px solid var(--line);padding:12px 16px">
+        <p class="dim grow" style="margin:0;font-size:12.5px">Link writes only the ticked lines, with a backup first, and waits if the game is running. The save check runs on them too.</p>
+        <button class="btn" id="pbGo" onclick="gPutBackGo()">Put back</button>
+      </div>
+     </section>
+     <aside class="pbside">
+      <span class="glab" id="pbListH">Backups</span>
+      <div id="pbList" style="display:flex;flex-direction:column;gap:8px;max-height:520px;overflow-y:auto"></div>
+      <p class="dim" style="margin:0;font-size:12px">The watch compares with Known good when one is pinned, and with your last sessions when none is.</p>
+     </aside>
+    </div>
    </div>
 
    <!-- 0.34.2: check before saving; the same check runs again inside Link's writer -->
@@ -854,6 +898,7 @@
 
     <div class="sec" id="secGame">
       <div class="label">Game</div>
+      <div class="srow" style="margin-top:6px"><div class="grow"><div>Read sticks the old way (SDL)</div><div class="dim" style="font-size:12px">Off: Link reads your sticks through DirectInput, the way Star Citizen does, and never takes them from the game or other programs. On: through SDL as before 0.35, for a stick that misbehaves. Takes effect when Link starts again.</div></div><button class="switch" id="prefSticksSdl" onclick="togglePref('sticks_sdl')" aria-label="Read sticks the old way (SDL)"><span></span></button></div>
       <p class="dim" style="font-size:12px;margin:6px 0 4px">Your installs (LIVE, PTU…) and which one Link reads from are on the <button class="link" style="font-size:12px" onclick="showView('game')">Game tab</button>.</p>
       <div class="srow" style="margin-top:10px"><div class="grow"><div>Place from the screen</div><div class="dim" style="font-size:12px">While you share Full and the game window is in front, the debug text in the top-right corner (<span class="mono">r_displayinfo 3</span> in the game console) is read on this PC. Only the place goes to 7Net.</div></div><button class="btn outline small" id="scrBtn" onclick="toggleScreenTest()">Test screen reading</button></div>
       <div class="mono hidden" id="scrReport" style="font-size:12px;line-height:1.6;margin-top:8px;padding:10px 12px;border:1px solid #2a2a2a;border-radius:6px;white-space:pre-wrap;word-break:break-word"></div>
@@ -2051,6 +2096,7 @@
     if (VIEW === 'game') paintGame(s)
     const pr = s.prefs || {}
     setSwitch('prefStart', pr.start_with_windows); setSwitch('prefTray', pr.tray); setSwitch('prefPos', pr.exact_position)
+    setSwitch('prefSticksSdl', pr.sticks_sdl)
     setSwitch('prefOnlineStart', pr.online_on_start !== false)
     setSwitch('vStartSw', !!(s.voice && s.voice.on_start)); setSwitch('vGameSw', !!(s.voice && s.voice.with_game))
     $('prefStart').disabled = !s.can_autostart
@@ -2099,6 +2145,7 @@
     return r ? r.ok : null
   }
   function gWhen(iso) { if (!iso) return '—'; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) }
+  function gLabelText(b) { return b.name || ({ version_snapshot: 'First on a new version', before_restore: 'Before Link wrote', manual: 'Manual', auto: 'Automatic' }[b.kind] || 'Backup') }
   function gLabel(b) { return b.name ? '<b>' + esc(b.name) + '</b> <span class="gbadge">named</span>' : ({ version_snapshot: 'Auto <span class="gbadge">version snapshot</span>', before_restore: 'Before restore <span class="gbadge">safety</span>', manual: 'Manual', auto: 'Auto' }[b.kind] || 'Backup') }
   function gInputLabel(inp) {
     const m = /^(js|kb|mo|gp)(\d+)_(.*)$/.exec(inp || '')
@@ -2119,8 +2166,11 @@
   function gTag(inp) { const m = /^(js|kb|mo|gp)(\d+)_/.exec(inp || ''); return m ? (m[1] === 'js' ? 'JS' + m[2] : m[1].toUpperCase()) : '' }
   function gSub(v) {
     G.sub = v
-    for (const [id, k] of [['gMain', 'main'], ['gEdit', 'edit'], ['gCopy', 'copy'], ['gRestore', 'restore'], ['gSaveCheck', 'savecheck']]) show(id, v === k)
+    for (const [id, k] of [['gMain', 'main'], ['gEdit', 'edit'], ['gCopy', 'copy'], ['gRestore', 'restore'], ['gSaveCheck', 'savecheck'],
+                           ['gFlight', 'flight'], ['gPutBack', 'putback']]) show(id, v === k)
     if (v !== 'edit') gStopListen()
+    clearInterval(G.flightT); G.flightT = null
+    if (v === 'flight') { gFlightPoll(); G.flightT = setInterval(gFlightPoll, 250) }
     if (S) paintGame(S)
   }
   function gSetChannel(ch) { gStopListen(); G.ch = ch; G.input = null; G.uses = []; G.pick = null; G.pv = null; G.pvR = null; call('game_view', ch, true) }
@@ -2147,6 +2197,7 @@
     show('gReset', !!rs)
     if (rs) $('gResetWhy').textContent = rs.why + '.'
     paintWatch(g)
+    paintPatchKnown(g)
     paintSticks(g)
     // backups
     G.bk = g.backups || []
@@ -2176,9 +2227,18 @@
       const off = st.plugged === false, lit = !!st.pressed
       const locked = !!st.lock, wrong = locked && st.lock !== st.js
       const cls = 'jcard' + (lit ? ' lit' : wrong || st.was || off ? ' warn' : '') + (off ? ' off' : '')
-      // 0.34.2: what the press does in the game; an axis is "an axis moved" until Link reads axes the game's way (0.35).
-      const state = lit ? (st.pressed_kind === 'axis' ? 'An axis moved' : gInputLabel('js' + st.js + '_' + st.pressed) + ' pressed') : st.plugged === null ? (st.virtual ? 'Virtual stick' : '') : off ? 'Not plugged in' : 'Plugged in'
-      const does = lit && st.pressed_kind !== 'axis' ? '<div style="font-size:13px">→ ' + (st.does && st.does.length ? esc(st.does.join(', ')) : '<span class="dim">nothing in the game</span>') + '</div>' : ''
+      // What the press or move does in the game. 0.35.0: axes by the game's own names (DirectInput);
+      // through SDL an axis is only "an axis moved".
+      const axisLit = lit && st.pressed_kind === 'axis'
+      const state = lit ? (axisLit ? (st.named_axes ? gInputLabel('js' + st.js + '_' + st.pressed) + ' moved' : 'An axis moved') : gInputLabel('js' + st.js + '_' + st.pressed) + ' pressed')
+        : st.plugged === null ? (st.virtual ? 'Virtual stick' : '') : off ? 'Not plugged in' : 'Plugged in'
+      const does = lit && (!axisLit || st.named_axes) ? '<div style="font-size:13px;display:flex;align-items:center;gap:8px"><span class="grow">→ ' + (st.does && st.does.length ? esc(st.does.join(', ')) : '<span class="dim">nothing in the game</span>') + '</span>' +
+        (axisLit && st.value !== null && st.value !== undefined ? '<span class="mono gold">' + st.value + ' %</span>' : '') + '</div>' : ''
+      // 0.35.0: what else the card knows
+      const extra = (!lit && st.axes_bound && st.axes_bound.length ? '<div class="dim" style="font-size:12px">Axes: ' + esc(st.axes_bound.join(', ')) + '</div>' : '') +
+        (st.wrong_axis || []).map(w => '<div style="font-size:12px;color:var(--warn)">' + esc(w.input.replace(/^JS\d+ /, '')) + ' is on ' + esc(w.label) + ', which takes no axis</div>').join('') +
+        (st.talk && st.talk.length ? '<div class="dim" style="font-size:12px">Also read by 7Hills Link: talk button' + (st.talk.length === 1 ? ' ' : 's ') + esc(st.talk.join(', ')) + '</div>' : '') +
+        (st.virtual ? gGremlinLine(st) : '')
       const dot = lit ? 'var(--gold)' : off ? '#444' : st.plugged ? 'var(--ok)' : 'transparent'
       const lockPath = locked ? 'M8 11V7a4 4 0 0 1 8 0v4' : 'M8 11V7a4 4 0 0 1 7.6-1.8'
       const dead = off && st.dead && st.dead.length ? '<div style="font-size:12px;color:var(--warn)">' + st.bindings + (st.bindings === 1 ? ' binding goes' : ' bindings go') + ' nowhere: ' + esc(st.dead.join(', ')) + (st.bindings > st.dead.length ? ' …' : '') + '</div>' : ''
@@ -2186,11 +2246,16 @@
       return '<div class="' + cls + '"><div style="display:flex;align-items:center;gap:10px"><span class="jtag">JS' + st.js + '</span>' +
         '<div style="flex:1;min-width:0"><div class="jname" title="' + esc(st.name) + '">' + esc(st.name) + '</div><div class="dim" style="font-size:12px">' + (st.virtual ? 'Virtual · Joystick Gremlin' : st.bindings + ' binding' + (st.bindings === 1 ? '' : 's')) + '</div></div>' +
         '<button class="icon' + (locked ? ' on' : '') + '" style="align-self:flex-start" title="' + (locked ? 'Locked to js' + st.lock + '. Click to unlock' : 'Lock to js' + st.js) + '" aria-label="' + (locked ? 'Unlock' : 'Lock to js' + st.js) + '" onclick="gLock(' + i + ')">' + lock(lockPath) + '</button></div>' +
-        '<div style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:' + (lit ? 'var(--gold)' : '#C9C9C9') + '"><span style="width:8px;height:8px;border-radius:50%;background:' + dot + '"></span>' + esc(state) + '</div>' + does + dead +
+        '<div style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:' + (lit ? 'var(--gold)' : '#C9C9C9') + '"><span style="width:8px;height:8px;border-radius:50%;background:' + dot + '"></span>' + esc(state) + '</div>' + does + dead + extra +
         (wrong ? '<div style="font-size:12px;color:var(--warn)">Locked to js' + st.lock + ' · came up as js' + st.js + '</div>' : st.was ? '<div style="font-size:12px;color:var(--warn)">Was js' + st.was + ' before</div>' : '') +
         '<div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px">' + left +
         '<button class="link" style="font-size:12px" onclick="gOpenNick(' + i + ')">' + (st.nick ? 'Rename' : 'Name it') + '</button></div></div>'
     }).join('')
+    // 0.35.0: sticks that are not locked to their numbers yet
+    const open = list.filter(st => !st.ghost && !st.lock && st.plugged !== false)
+    show('gLockAll', open.length >= 2)
+    if (open.length >= 2) $('gLockAll').innerHTML = '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="grow">' + open.length + ' sticks are not locked to their numbers (' + open.map(st => 'JS' + st.js).join(', ') +
+      '). Locked, Link tells you when the game numbers them differently.</span><button class="btn outline small" onclick="gLockAll()">Lock all</button></div>'
     // This session (0.34.2): the order the game gave the sticks when it started (Game.log), while it runs.
     const ses = j.session || {}, ssw = ses.swaps || []
     const sw = ssw.length ? ssw : (j.swaps || []), moved = ssw.length ? [] : (j.moved || [])
@@ -2215,6 +2280,133 @@
       (l.labels && l.labels.length ? esc(l.labels.slice(0, 3).join(', ')) + (l.bindings > 3 ? ' and ' + (l.bindings - 3) + ' more' : '') + ' are on it. ' : '') + 'Plug it back in. If it stays dead, the game may need a restart.</div>').join('')
   }
   function gLockHere(i) { const st = G.rows[i]; if (st && !st.lock) call('game_lock', st.key, st.js) }
+  async function gLockAll() { const n = await gCall('game_lock_all', G.ch); if (n) gToast(n + ' stick' + (n === 1 ? '' : 's') + ' locked to the numbers they have now.') }
+  function gGremlinLine(st) {
+    const g = st.gremlin, feeds = st.feeds && st.feeds.length ? '<div class="dim" style="font-size:12px">' + esc(st.feeds.join(', ')) + ' come from here</div>' : ''
+    if (!g) return feeds
+    const miss = g.vjoy_missing || []
+    const t = miss.length ? (g.running ? 'Gremlin runs, but its log says it cannot find this vJoy device' : 'Gremlin is not running, and its log says it could not find this vJoy device')
+      : g.running === false ? 'Gremlin is not running' : g.running ? 'Gremlin runs' : ''
+    const detail = miss.length && g.this_vjoy && !miss.includes(String(g.this_vjoy).toUpperCase())
+      ? '<div class="dim" style="font-size:11.5px">Its profile looks for ' + esc(miss[0]) + '; this PC\'s vJoy is ' + esc(g.this_vjoy) + '. Pick the vJoy device again in those mappings in Gremlin.</div>' : ''
+    return (t ? '<div style="font-size:12px;color:' + (miss.length || g.running === false ? 'var(--warn)' : '#C9C9C9') + '">' + t + '</div>' : '') + detail + feeds
+  }
+
+  // ---- patch day and Known good (0.35.0)
+  function paintPatchKnown(g) {
+    const pd = g.patch_day, kg = g.known_good
+    show('gPatch', !!pd)
+    if (pd) $('gPatch').innerHTML = '<div class="notice gold" style="margin-top:0;display:flex;align-items:center;gap:14px;flex-wrap:wrap"><div class="grow" style="min-width:240px">' +
+      '<div style="font-weight:600;font-size:15px">Star Citizen ' + esc(pd.to_version || 'the new version') + ' took away ' + pd.n + ' binding' + (pd.n === 1 ? '' : 's') + '</div>' +
+      '<div class="mute" style="font-size:13px">Compared with your last ' + esc(pd.from_version || 'old version') + ' session. ' + (pd.catalogue_current ? 'Actions the new version no longer has are left out.' : 'The list of actions for the new version is not on 7Net yet, so all are shown.') + '</div></div>' +
+      '<button class="btn small" onclick="gOpenPutBack(\'' + esc(pd.backup) + '\')">Review</button><button class="btn outline small grey" onclick="call(\'game_dismiss_patch_day\', G.ch)">It is fine</button></div>'
+    show('gKnown', !!(kg && kg.n))
+    if (kg && kg.n) $('gKnown').innerHTML = '<div class="gcard" style="flex-direction:row;align-items:center;gap:14px;padding:11px 16px;flex-wrap:wrap"><span class="glab">Known good</span>' +
+      '<span class="grow" style="font-size:13.5px">' + kg.n + ' binding' + (kg.n === 1 ? ' differs' : 's differ') + ' from ' + esc(kg.what || 'the pinned backup') + (kg.at ? ' · ' + esc(gWhen(kg.at)) : '') + '</span>' +
+      '<button class="btn outline small" onclick="gOpenPutBack(\'' + esc(kg.backup) + '\')">Review</button></div>'
+  }
+
+  // ---- the flight check (0.35.0)
+  async function gFlightPoll() {
+    if (G.sub !== 'flight' || VIEW !== 'game') return
+    const r = await api('game_flight_check', G.ch)
+    if (r && r.ok) paintFlight(r.ok)
+  }
+  const F_STATUS = { ok: ['OK', 'var(--ok)'], none: ['No stick or key', 'var(--crit)'], keys: ['Keyboard or mouse only', '#C9C9C9'],
+                     unplugged: ['Stick not plugged in', 'var(--warn)'], virtual: ['', 'var(--warn)'], low: ['', 'var(--warn)'] }
+  function paintFlight(f) {
+    G.flight = f
+    $('fcCh').textContent = f.channel
+    $('fcIntro').textContent = 'What each flight control gets from your sticks right now, through your ' + f.channel + ' bindings. Link only reads: nothing is sent to the game, and it works with the game closed.' +
+      (f.reading ? '' : ' Your sticks are not being read right now.') + (f.via === 'sdl' ? ' Read through SDL (Settings → Game): axis names may not match the game.' : '')
+    $('fcRows').innerHTML = f.rows.map((r, i) => {
+      const st = F_STATUS[r.status] || ['', '#C9C9C9']
+      const text = r.status === 'low' ? 'Low: ' + r.why : r.status === 'virtual' ? (r.notes || []).join(', ') : st[0]
+      const input = r.inputs.length ? r.inputs.join(' · ') : r.watch ? 'None · was ' + r.watch.was_label : r.keys.length ? r.keys.join(' · ') : 'None'
+      const now = r.limiter ? (r.pct === null ? '—' : r.pct + ' %') : (r.value === null ? '—' : (r.value > 0 ? '' : '') + r.value.toFixed(2))
+      let bar = ''
+      if (r.value !== null) {
+        if (r.limiter) bar = '<div class="fbar"><i style="left:0;width:' + r.pct + '%;background:' + (r.status === 'low' ? 'var(--warn)' : 'var(--gold)') + '"></i></div>'
+        else { const v = Math.max(-1, Math.min(1, r.value)), w = Math.abs(v) * 50; bar = '<div class="fbar mid"><i style="left:' + (v < 0 ? 50 - w : 50) + '%;width:' + w + '%"></i></div>' }
+      }
+      return '<tr' + (r.status === 'none' ? ' class="ckstop"' : '') + '><th scope="row" class="wrap">' + esc(r.label) + '</th><td class="mono wrap" style="font-size:12.5px">' + esc(input) + '</td>' +
+        '<td class="num">' + esc(now) + '</td><td>' + bar + '</td><td class="wrap"><span style="color:' + st[1] + '">' + esc(text) + '</span>' +
+        (r.watch ? ' <button class="btn small" style="margin-left:6px" onclick="gFlightPutBack(' + i + ')">Put back</button>' : '') + '</td></tr>'
+    }).join('')
+  }
+  async function gFlightPutBack(i) {
+    const w = ((G.flight || {}).rows || [])[i]; if (!w || !w.watch) return
+    const x = w.watch
+    const r = await gCall('game_put_back', G.ch, x.actionmap, x.action, x.prefix, x.backup)
+    if (r) gToast(r.waiting ? x.label + ' goes back when the game closes.' : x.label + ' is back on ' + x.was_label + '.')
+  }
+
+  // ---- put back from any backup (0.35.0)
+  async function gOpenPutBack(id) {
+    const g = (S && S.game) || {}
+    const mine = (g.backups || []).filter(b => b.channel === G.ch)
+    id = id || ((g.known_good || {}).backup) || (mine[0] || {}).id
+    if (!id) return gToast('No backup of ' + G.ch + ' on this PC yet.', true)
+    G.pb = { id, rows: [], ticks: {} }
+    gSub('putback')
+    await gPbLoad(id)
+  }
+  async function gPbLoad(id) {
+    const r = await api('game_backup_diff', G.ch, id)
+    if (!r) return
+    if (r.error) { gToast(r.error, true); return }
+    const d = r.ok
+    G.pb = { id, rows: d.rows, ticks: {}, d }
+    for (const x of d.rows) if (x.status === 'back') G.pb.ticks[x.key] = true
+    paintPutBack()
+  }
+  function gPbTicked() {
+    const t = G.pb.ticks, out = new Set(Object.keys(t).filter(k => t[k]))
+    for (const x of G.pb.rows) if (x.goes_with && out.has(x.goes_with)) out.add(x.key)
+    return out
+  }
+  function paintPutBack() {
+    const g = (S && S.game) || {}, pb = G.pb, d = pb.d || {}, bk = d.backup || {}
+    const kg = (g.known_good || {}).backup
+    $('pbFrom').textContent = (kg === bk.id ? 'Known good · ' : '') + G.ch + ' ' + (bk.game_version || '') + ' · ' + gWhen(bk.created_at) + (bk.what ? ' · ' + bk.what : '')
+    $('pbInto').textContent = G.ch + (d.game_running ? ' · the game runs: written when it closes' : '')
+    const pd = g.patch_day
+    show('pbPatch', !!(pd && pd.backup === bk.id))
+    if (pd && pd.backup === bk.id) $('pbPatch').innerHTML = '<div class="notice gold" style="margin-top:0">Patch day: compared with your last ' + esc(pd.from_version || '') + ' session. ' +
+      (pd.catalogue_current ? 'Actions ' + esc(pd.to_version || 'the new version') + ' no longer has are left out.' : 'The list of actions for ' + esc(pd.to_version || 'the new version') + ' is not on 7Net yet: check each line.') + '</div>'
+    const on = gPbTicked()
+    $('pbRows').innerHTML = pb.rows.map(x => {
+      const auto = x.goes_with && on.has(x.goes_with)
+      const gone = pd && pd.backup === bk.id && pd.catalogue_current && x.exists === false
+      const status = auto ? 'Goes with ' + esc(x.goes_with_label) + ': frees the ' + esc(x.frees || '') : gone ? 'Not in ' + esc(pd.to_version || 'the new version') : x.status === 'back' ? 'Can put back' : 'Added since · kept unless ticked'
+      return '<tr><td><input type="checkbox" ' + (on.has(x.key) ? 'checked ' : '') + (auto || gone ? 'disabled ' : '') + 'onchange="G.pb.ticks[\'' + esc(x.key) + '\'] = this.checked; paintPutBack()" aria-label="Put back ' + esc(x.label) + '" style="accent-color:#F0B443"></td>' +
+        '<th scope="row" class="wrap">' + esc(x.label) + (x.flight ? ' <span class="chip" style="font-size:10.5px">flight control</span>' : '') + '</th>' +
+        '<td class="mono">' + esc(x.backup_label) + '</td><td class="mono">' + esc(x.now_label) + '</td><td class="wrap" style="color:' + (auto ? 'var(--gold)' : x.status === 'back' ? '#C9C9C9' : '#8A8A8A') + '">' + status + '</td></tr>'
+    }).join('') || '<tr><td colspan="5" class="dim">Your bindings now are the same as in this backup.</td></tr>'
+    const n = on.size
+    $('pbGo').textContent = 'Put back ' + n
+    $('pbGo').disabled = !n
+    // the backups of this channel, with Known good
+    const mine = (g.backups || []).filter(b => b.channel === G.ch).slice(0, 30)
+    $('pbListH').textContent = 'Backups · ' + G.ch
+    $('pbList').innerHTML = mine.map(b => '<div class="pbitem' + (b.id === bk.id ? ' on' : '') + '">' +
+      '<button type="button" class="link grow" style="min-width:0;text-align:left;color:inherit" onclick="gPbLoad(\'' + esc(b.id) + '\')" aria-current="' + (b.id === bk.id) + '"><div style="font-weight:600;font-size:13px">' +
+      (b.id === kg ? '<span class="gold">Known good</span>' : esc(gLabelText(b))) + '</div>' +
+      '<div class="dim" style="font-size:12px">' + esc((b.game_version || '') + ' · ' + gWhen(b.created_at)) + '</div></button>' +
+      '<button class="btn outline small' + (b.id === kg ? ' grey' : '') + '" onclick="gPin(\'' + esc(b.id) + '\', ' + (b.id === kg ? 'false' : 'true') + ')">' + (b.id === kg ? 'Unpin' : 'Pin') + '</button></div>').join('')
+  }
+  async function gPin(id, on) {
+    const r = await gCall('game_set_known_good', G.ch, on ? id : null)
+    if (r) { await tick(); paintPutBack(); gToast(on ? 'Pinned as Known good. The watch compares with it from now on.' : 'Known good taken away.') }
+  }
+  async function gPutBackGo() {
+    const keys = [...gPbTicked()]
+    if (!keys.length) return
+    const r = await gCall('game_put_back_lines', G.ch, G.pb.id, keys)
+    if (!r) return
+    gToast(r.waiting ? 'Put back when the game closes.' : r.nothing ? 'Nothing to put back.' : 'Put back. Undo is on the Game page.')
+    await gPbLoad(G.pb.id)
+  }
 
   // ---- the watch, Keep or undo, Last change (0.34.2)
   function gAgo(t) { const d = new Date(t * 1000), today = new Date().toDateString() === d.toDateString(); return (today ? 'today ' : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) + ' ') + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) }
@@ -2228,6 +2420,7 @@
       '<div class="grow" style="min-width:240px"><div style="font-weight:600;font-size:15px">' + esc(w.label) + ' has no stick in ' + esc(G.ch) + '</div>' +
       '<div class="mute" style="font-size:13px">It was on ' + esc(w.was_label) + (w.until ? ' until ' + esc(gIsoAgo(w.until)) : '') + '. Put back writes that one line again, with a backup first' + (running ? ', when the game closes. To fly with it now, bind it in the game' : '') + '.</div></div>' +
       '<button class="btn small" onclick="gPutBack(' + i + ')">Put back ' + esc(w.label) + '</button>' +
+      '<button class="btn outline small" onclick="gOpenPutBack(\'' + esc(w.backup) + '\')">What changed</button>' +
       '<button class="btn outline small grey" onclick="gDismissWatch(' + i + ')">It is on purpose</button></div>').join('')
     const k = g.keep
     show('gKeep', !!k)
@@ -2324,11 +2517,15 @@
   // button, hat or key pressed in that window. A stick that moves on its own can no longer swap the input.
   const LISTEN_S = 5
   function gAxisOnly(p) { return !!(p && p.axis && !(p.defaults && p.defaults.kb)) }
+  // 0.35.0: with DirectInput Link has the game's axis names, so an axis action listens for an axis.
+  function gNamedAxes() { return ((S && S.game && S.game.reader) || {}).via === 'dinput' }
+  function gListenKinds(p) { return p && p.axis && gNamedAxes() ? (gAxisOnly(p) ? ['axis'] : ['button', 'hat', 'axis']) : ['button', 'hat'] }
+  function gNeedsGame(p) { return gAxisOnly(p) && !gNamedAxes() }
   function gOthers() { return G.input && G.pick ? G.uses.filter(u => u.source !== 'link' && !(u.action === G.pick.action && u.actionmap === G.pick.actionmap)) : [] }
   function gListenToggle() { if (G.listening) { gStopListen(); paintEditor(S) } else gListen() }
   function gListen() {
     if (!G.pick) return gToast('Pick what it should do first.', true)
-    if (gAxisOnly(G.pick)) return paintEditor(S)
+    if (gNeedsGame(G.pick)) return paintEditor(S)
     gStopListen()
     G.input = null; G.uses = []; G.pv = null; G.pvR = null; G.mods = []
     G.listening = true; G.listenAt = Date.now() / 1000
@@ -2342,7 +2539,7 @@
     if (G.sub !== 'edit' || VIEW !== 'game') { gStopListen(); return }
     const left = G.listenAt + LISTEN_S - Date.now() / 1000
     if (left <= 0) { gStopListen(); paintEditor(S); return }
-    const r = await api('game_pressed', G.ch, G.listenAt, ['button', 'hat'])
+    const r = await api('game_pressed', G.ch, G.listenAt, gListenKinds(G.pick))
     if (!G.listening) return
     if (r && r.at) {
       gStopListen()
@@ -2355,14 +2552,18 @@
     const p = G.pick
     let h = ''
     if (!p) h = '<div class="dim" style="font-size:13px">Pick what it should do first. Then Link listens for ' + LISTEN_S + ' seconds and takes the first button or key you press.</div>'
-    else if (gAxisOnly(p)) h = '<div class="notice" style="margin:0;font-size:13px"><b>' + esc(p.label) + ' takes an axis.</b> Bind axes in the game for now: Options › Keybindings. Link reads axes the way the game names them from version 0.35.</div>'
+    else if (gNeedsGame(p)) h = '<div class="notice" style="margin:0;font-size:13px"><b>' + esc(p.label) + ' takes an axis.</b> Link reads your sticks through SDL here (Settings → Game), which does not name axes the way the game does: bind axes in the game, Options › Keybindings.</div>'
     else if (G.listening) {
       const left = Math.max(0, Math.ceil(G.listenAt + LISTEN_S - Date.now() / 1000))
-      h = '<div class="notice gold" style="margin:0;font-size:13px" role="status"><b>Listening · ' + left + ' s</b><br>Press the button or key for <b>' + esc(p.label) + '</b>' + (G.mods && G.mods.length ? ' (' + esc(G.mods.join(' + ')) + ' + …)' : '') + '. Only the first press counts. Axes are ignored. Esc stops.</div>'
-    } else if (!G.input) h = '<div class="dim" style="font-size:13px">Nothing pressed in time. Click Listen and press the button or key for ' + esc(p.label) + '.</div>'
+      const k = gListenKinds(p)
+      h = '<div class="notice gold" style="margin:0;font-size:13px" role="status"><b>Listening · ' + left + ' s</b><br>' +
+        (k.length === 1 ? 'Move the axis for <b>' + esc(p.label) + '</b> all the way. The first axis that moves counts.'
+          : 'Press the button or key for <b>' + esc(p.label) + '</b>' + (G.mods && G.mods.length ? ' (' + esc(G.mods.join(' + ')) + ' + …)' : '') +
+            (k.includes('axis') ? ', or move an axis all the way' : '') + '. Only the first counts.' + (k.includes('axis') ? '' : ' Axes are ignored.')) + ' Esc stops.</div>'
+    } else if (!G.input) h = '<div class="dim" style="font-size:13px">Nothing in time. Click Listen and ' + (gListenKinds(p).length === 1 ? 'move the axis' : 'press the button or key') + ' for ' + esc(p.label) + '.</div>'
     $('eListen').innerHTML = h
     $('eListenBtn').textContent = G.listening ? 'Stop' : G.input ? 'Listen again' : 'Listen'
-    $('eListenBtn').disabled = !p || gAxisOnly(p)
+    $('eListenBtn').disabled = !p || gNeedsGame(p)
   }
   async function gSetInput(inp) {
     G.input = inp; G.inputSetAt = Date.now(); G.uses = []; G.pv = null; G.pvR = null
@@ -2392,6 +2593,7 @@
     if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return
     e.preventDefault(); e.stopPropagation()
     if (e.code === 'Escape') { gStopListen(); paintEditor(S); return }
+    if (gListenKinds(G.pick).length === 1) { gToast(G.pick.label + ' takes an axis: move it on the stick.', true); return }
     if (G_MODS[e.code]) { if (!G.mods.includes(G_MODS[e.code])) G.mods.push(G_MODS[e.code]); paintListen(); return }
     let k = null, m
     if ((m = /^Key([A-Z])$/.exec(e.code))) k = m[1].toLowerCase()
@@ -2415,7 +2617,7 @@
   function gPick(i) {
     G.pick = G.results[i]; $('eMode').value = ''
     G.input = null; G.uses = []; G.pv = null; G.pvR = null
-    if (gAxisOnly(G.pick)) { gStopListen(); paintEditor(S); return }
+    if (gNeedsGame(G.pick)) { gStopListen(); paintEditor(S); return }
     gListen()
   }
   function paintEditor(s) {

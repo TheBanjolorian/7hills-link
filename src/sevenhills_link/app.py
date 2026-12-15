@@ -290,6 +290,26 @@ class JsApi:
         self._core.game.dismiss_watch(str(channel), str(key))
         return self.status()
 
+    # 0.35.0: the flight check, Put back from any backup, Known good, patch day, lock all.
+    def game_flight_check(self, channel):
+        return self._game(self._core.game.flight_check, str(channel))
+
+    def game_backup_diff(self, channel, backup_id):
+        return self._game(self._core.game.backup_diff, str(channel), str(backup_id))
+
+    def game_put_back_lines(self, channel, backup_id, keys):
+        return self._game(self._core.game.put_back_lines, str(channel), str(backup_id), [str(k) for k in (keys or [])])
+
+    def game_set_known_good(self, channel, backup_id=None):
+        return self._game(self._core.game.set_known_good, str(channel), str(backup_id) if backup_id else None)
+
+    def game_dismiss_patch_day(self, channel):
+        self._core.game.dismiss_patch_day(str(channel))
+        return self.status()
+
+    def game_lock_all(self, channel):
+        return self._game(self._core.game.lock_all, str(channel))
+
     def game_link_buttons(self, channel=None):
         return self._game(self._core.game.link_buttons, str(channel or self._core.game.view_channel))
 

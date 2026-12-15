@@ -57,6 +57,10 @@ DEFAULTS = {
     # it closes, and send the backups to 7Net. Both on by default (Costas, 2026-12-10).
     "game_backup": True,
     "game_cloud": True,
+    # 0.35.0: the sticks are read through DirectInput, shared (game/dinput.py), for the talk
+    # buttons and the Game tab. On: read them the old way, through SDL, for a stick that
+    # misbehaves (Settings → Voice). Off by default.
+    "sticks_sdl": False,
 }
 
 

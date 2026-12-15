@@ -1415,7 +1415,7 @@ class VoiceNets:
                     if isinstance(part, dict) and part.get("kind") == "joy" and part.get("id") and part.get("button"):
                         out.append({"key": key, "name": names.get(key) or ("Talk to " + key[len(SEND):] if key.startswith(SEND) else key),
                                     "guid": str(part["id"]), "button": int(part["button"]), "device": part.get("name") or "",
-                                    "label": b.get("label")})
+                                    "label": b.get("label"), "vid": part.get("vid"), "pid": part.get("pid")})
             return out
 
     def status(self) -> dict:
