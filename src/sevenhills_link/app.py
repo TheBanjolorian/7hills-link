@@ -116,6 +116,11 @@ class JsApi:
         self._core.updates.install()
         return self.status()
 
+    def update_after_game(self):
+        """0.34.2: install when Star Citizen has closed."""
+        self._core.updates.after_game = True
+        return self.status()
+
     def check_updates(self):
         self._core.updates.check_now()
         return self.status()
@@ -245,8 +250,9 @@ class JsApi:
         self._core.game.lock_live()
         return self.status()
 
-    def game_pressed(self, channel):
-        return self._core.game.pressed_input(str(channel))
+    def game_pressed(self, channel, since=None, kinds=None):
+        return self._core.game.pressed_input(str(channel), float(since) if since is not None else None,
+                                             list(kinds) if kinds else None)
 
     def game_uses(self, channel, inp):
         return self._game(self._core.game.uses, str(channel), str(inp))
@@ -254,18 +260,44 @@ class JsApi:
     def game_search(self, channel, query):
         return self._game(self._core.game.search, str(channel), str(query or ""))
 
-    def game_add(self, channel, actionmap, action, inp, mode=None, multitap=None, replace=False):
+    def game_add(self, channel, actionmap, action, inp, mode=None, multitap=None, replace=False, acks=None):
         return self._game(self._core.game.add_change, str(channel), str(actionmap), str(action), str(inp),
-                          mode or None, multitap, bool(replace))
+                          mode or None, multitap, bool(replace), [str(a) for a in (acks or [])])
 
-    def game_unbind(self, channel, actionmap, action, prefix_instance):
-        return self._game(self._core.game.unbind, str(channel), str(actionmap), str(action), str(prefix_instance))
+    def game_unbind(self, channel, actionmap, action, prefix_instance, acks=None):
+        return self._game(self._core.game.unbind, str(channel), str(actionmap), str(action), str(prefix_instance),
+                          [str(a) for a in (acks or [])])
+
+    # 0.34.2: the safety layer (game/guard.py, manager.py).
+    def game_preview(self, channel, actionmap, action, inp, mode=None, replace=False):
+        return self._game(self._core.game.preview, str(channel), str(actionmap), str(action), str(inp), mode or None,
+                          bool(replace))
+
+    def game_check(self, channel):
+        return self._game(self._core.game.check, str(channel))
+
+    def game_undo_write(self, write_id, keys=None):
+        return self._game(self._core.game.undo_write, str(write_id), [str(k) for k in keys] if keys else None)
+
+    def game_keep(self, channel):
+        self._core.game.keep(str(channel))
+        return self.status()
+
+    def game_put_back(self, channel, actionmap, action, prefix, backup_id):
+        return self._game(self._core.game.put_back, str(channel), str(actionmap), str(action), str(prefix), str(backup_id))
+
+    def game_dismiss_watch(self, channel, key):
+        self._core.game.dismiss_watch(str(channel), str(key))
+        return self.status()
+
+    def game_link_buttons(self, channel=None):
+        return self._game(self._core.game.link_buttons, str(channel or self._core.game.view_channel))
 
     def game_undo(self, channel, change_id=None):
         return self._game(self._core.game.undo, str(channel), change_id)
 
-    def game_save(self, channel):
-        return self._game(self._core.game.save, str(channel))
+    def game_save(self, channel, acks=None):
+        return self._game(self._core.game.save, str(channel), [str(a) for a in (acks or [])])
 
     def game_drop_waiting(self, channel):
         return self._game(self._core.game.drop_waiting, str(channel))
@@ -552,6 +584,9 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
                         lambda: core.callouts.whole_ship),
                        ("Edge window", lambda: edge.close() if edge.is_open else edge.open(), lambda: edge.is_open)],
                 on_go_online=go_online, on_voice=toggle_voice)
+    # 0.34.2: the Game tab's watch tells through the tray (a flight control without its stick,
+    # sticks in another order this session, a stick that dropped off USB).
+    core.game._notify = tray.notify
 
     def tray_lamp():
         """Keeps the lamp on the tray's 7 and its status items up to date (0.32.1), every 2 seconds."""

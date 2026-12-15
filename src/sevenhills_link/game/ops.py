@@ -5,7 +5,9 @@ Both go plan -> (player checks) -> execute. Execute always:
 2. keeps the target's current files (a before_restore backup + a raw copy in safety\\),
 3. moves joystick bindings to the right devices,
 4. merges user.cfg so 7Hills Link's lines stay,
-5. writes through writer.write_files (which guards LIVE).
+5. checks the bindings it puts in place (guard.py, 0.34.2): the plan lists the flight controls and
+   axes that change, and typing RESTORE (or pressing Copy) is the yes to them,
+6. writes through writer.write_files (which guards LIVE).
 Copy never targets LIVE. Restore needs the player to type RESTORE, for any channel.
 """
 
@@ -19,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import detect
-from . import actionmaps, backup, gamefiles, remap, usercfg, writer
+from . import actionmaps, backup, gamefiles, guard, remap, usercfg, writer
 from .paths import sub
 from .store import Store
 
@@ -46,6 +48,7 @@ class Plan:
     devices_known: bool = True
     overrides: dict[int, int | None] = field(default_factory=dict)
     created: float = field(default_factory=time.time)
+    lookup: object = None             # action name -> the game's catalogue entry (guard.py)
 
     def mapping(self) -> dict[int, int | None]:
         if not self.devices_known:
@@ -79,6 +82,7 @@ class Plan:
             "target_custom_bindings": len(tgt.active) if tgt else 0,
             "target_has_files": bool(tgt_files),
             "game_running": game_running(self.target_folder),
+            "guard": _guard_lines(self, tgt_files.get(gamefiles.ACTIONMAPS)),
         }
 
 
@@ -170,6 +174,25 @@ def build_files(plan: Plan) -> tuple[dict[str, bytes], dict]:
     return chosen, stats
 
 
+def guard_report(plan: Plan, files: dict[str, bytes], current: bytes | None) -> guard.Report | None:
+    new = files.get(gamefiles.ACTIONMAPS)
+    if new is None:
+        return None
+    return guard.assess(current or b"", new, lookup=plan.lookup, mode="file")
+
+
+def _guard_lines(plan: Plan, current: bytes | None) -> list[dict]:
+    """What the safety check says about the bindings this plan puts in place, for the plan's page."""
+    try:
+        files, _ = build_files(plan)
+        rep = guard_report(plan, files, current)
+    except Exception:  # noqa: BLE001 - the page still shows the rest of the plan
+        return []
+    if not rep:
+        return []
+    return [{"level": i.level, "text": i.text} for i in rep.issues][:12]
+
+
 def execute(plan: Plan, store: Store, confirmation: writer.Confirmation | None = None) -> dict:
     if plan.mode == "copy" and plan.target_channel == "LIVE":
         raise OpError("LIVE is the template. Copy never writes to it.")
@@ -180,10 +203,16 @@ def execute(plan: Plan, store: Store, confirmation: writer.Confirmation | None =
     files, stats = build_files(plan)
     if not files:
         raise OpError("Nothing to write: the source has none of the chosen files.")
+    current = gamefiles.read_channel(plan.target_folder).get(gamefiles.ACTIONMAPS)
+    rep = guard_report(plan, files, current)
+    # The plan listed what the check found; typing RESTORE (or pressing Copy) is the yes to it.
+    gp = guard.approve(rep, [guard.ALL]) if rep else None
     before = backup.backup_channel(store, plan.target_channel, plan.target_folder, kind="before_restore", force=True)
     safety = _safety_copy(plan.target_folder, plan.target_channel)
-    written = writer.write_files(plan.target_folder, files, confirmation=confirmation)
+    written = writer.write_files(plan.target_folder, files, confirmation=confirmation, guard=gp)
     prune_safety()
     return {"written": written, "stats": stats,
             "before_restore": (before.get("backup") or {}).get("id"),
-            "safety_folder": str(safety) if safety else None}
+            "safety_folder": str(safety) if safety else None,
+            "old_actionmaps": current, "new_actionmaps": files.get(gamefiles.ACTIONMAPS),
+            "guard_rows": [r for r in (rep.rows if rep else [])]}

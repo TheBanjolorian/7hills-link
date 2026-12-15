@@ -29,6 +29,8 @@ page check (edgekit.py has the parts):
 - edge_capture(hidden): keep the Edge windows out of screen capture (on by default: it shows where
   the player is).
 - edge_typing(on): a text box on the page has focus, so the focus guard leaves the window be.
+- edge_status()["warnings"] / edge_copy(text) (0.34.2): the Game tab's watch on the page, and the
+  console command for sticks in another order put on the clipboard.
 
 Focus (0.33.0): WS_EX_NOACTIVATE on the window alone was not enough, as WebView2 draws into child
 windows of its own process and a tap on those activated them. Now every child window gets the
@@ -276,7 +278,23 @@ class EdgeApi:
             "hide_capture": bool(self._core.prefs.get("edge_hide_capture")),
             # Edge v3 (0.34.0): the bottom bar's server and session time.
             "session": self._session(),
+            # 0.34.2: the Game tab's watch, for a strip above the bottom bar: a flight control without
+            # its stick, sticks in another order this session (with the console command), a lost stick.
+            "warnings": self._warnings(),
         }
+
+    def _warnings(self) -> list:
+        try:
+            return self._core.game.edge_warnings()
+        except Exception:  # noqa: BLE001
+            return []
+
+    def edge_copy(self, text):
+        """Puts a console command on the clipboard (0.34.2: the stick swap from the Edge strip)."""
+        if not self._ok_page():
+            return None
+        from . import passphrase
+        return {"ok": bool(passphrase.write_clipboard(str(text or "")[:200]))}
 
     def _session(self) -> dict | None:
         try:

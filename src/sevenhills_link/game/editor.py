@@ -13,7 +13,12 @@ What it promises the player (Costas, 2026-12-10: "binda en ny knapp utan att det
 A change sets the input one device type has for one action. The game keeps one rebind per
 device type and action: a new joystick input for an action replaces that action's joystick
 input, whichever stick it was on. An input of "<prefix><n>_ " (with the space) is how the game
-writes "unbound" when the default had an input there.
+writes "unbound" when the default had an input there. A change with remove=True (0.34.2, for
+Undo and Put back) takes the player's rebind for that device type away, so the game's default
+counts again.
+
+Every write also goes through the safety check in guard.py (0.34.2); a change carries the
+confirmations the player gave for it in `acks`.
 """
 
 from __future__ import annotations
@@ -50,6 +55,8 @@ class Change:
     label: str = ""                  # for the list in the window
     note: str = ""
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
+    remove: bool = False             # take the rebind away: the game's default counts again (0.34.2)
+    acks: list = field(default_factory=list)   # guard.py confirmations the player gave (0.34.2)
 
     @property
     def prefix(self) -> str:
@@ -112,7 +119,48 @@ def _unit(text: str) -> str:
     return m.group(1) if m else " "
 
 
+def _cut_lines(text: str, start: int, end: int) -> str:
+    """Remove text[start:end] and, when nothing else stands on those lines, the lines themselves."""
+    ls = text.rfind("\n", 0, start) + 1
+    le = text.find("\n", end)
+    le = len(text) if le < 0 else le + 1
+    if text[ls:start].strip() == "" and text[end:le].strip() == "":
+        return text[:ls] + text[le:]
+    return text[:start] + text[end:]
+
+
+def _remove_rebind(text: str, c: Change) -> str:
+    """Take the rebind of c's device type off c's action. Empty action and action map blocks go too,
+    as the game writes no empty ones. Nothing to take away: the text stays as it is."""
+    prof = re.search(r"<ActionProfiles\b[^>]*>", text)
+    prof_end = text.rfind("</ActionProfiles>")
+    if not prof or prof_end < 0:
+        return text
+    am = _block(text, "actionmap", c.actionmap, prof.end(), prof_end)
+    if am is None or am[2]:
+        return text
+    act = _block(text, "action", c.action, am[0], am[1])
+    if act is None or act[2]:
+        return text
+    s, e, _ = act
+    rb = re.compile(r'<rebind\b[^>]*\binput="' + re.escape(c.prefix) + r'[0-9]+_[^"]*"[^>]*/>', re.IGNORECASE)
+    m = rb.search(text, s, e)
+    if not m:
+        return text
+    text = _cut_lines(text, m.start(), m.end())
+    am = _block(text, "actionmap", c.actionmap, prof.end(), text.rfind("</ActionProfiles>"))
+    act = _block(text, "action", c.action, am[0], am[1])
+    if act and not act[2] and "<rebind" not in text[act[0]:act[1]]:
+        text = _cut_lines(text, act[0], act[1])
+        am = _block(text, "actionmap", c.actionmap, prof.end(), text.rfind("</ActionProfiles>"))
+        if am and not am[2] and "<action" not in text[am[0]:am[1]][1:]:
+            text = _cut_lines(text, am[0], am[1])
+    return text
+
+
 def edit_text(text: str, c: Change) -> str:
+    if c.remove:
+        return _remove_rebind(text, c)
     unit = _unit(text)
     tag = rebind_tag(c)
     prof = re.search(r"<ActionProfiles\b[^>]*>", text)
@@ -188,7 +236,8 @@ def check(old: str, new: str, changes: list[Change]) -> None:
     for c in changes:
         last[(c.actionmap, c.action, c.prefix)] = c
     for k, c in last.items():
-        if bb.get(k) != (c.input, c.mode, c.multitap):
+        want = None if c.remove else (c.input, c.mode, c.multitap)
+        if bb.get(k) != want:
             raise EditError(f"{c.action} did not come out as asked: nothing written")
     if [(d.kind, d.instance, d.product) for d in a.devices] != [(d.kind, d.instance, d.product) for d in b.devices]:
         raise EditError("The edit would have changed the devices: nothing written")
@@ -270,12 +319,31 @@ class Pending:
     def waiting(self, channel: str) -> list[Change]:
         return list((self.saved.get(channel) or {}).get("changes") or [])
 
-    def written(self, channel: str, changes: list[Change], bindings: int, before_id: str | None) -> None:
+    def written(self, channel: str, changes: list[Change], bindings: int, before_id: str | None,
+                write_id: str | None = None) -> None:
         with self.lock:
             self.saved.pop(channel, None)
             self.after[channel] = {"at": time.time(), "bindings": bindings, "before": before_id,
-                                   "expect": [[c.actionmap, c.action, c.input] for c in changes], "checked": False}
+                                   "expect": [[c.actionmap, c.action, c.input] for c in changes if not c.remove],
+                                   "checked": False, "write": write_id}
             self._write()
+
+    def add_waiting(self, channel: str, changes: list[Change]) -> None:
+        """Undo and Put back while the game runs (0.34.2): written with the rest when it closes."""
+        with self.lock:
+            prev = (self.saved.get(channel) or {}).get("changes") or []
+            keys = {(c.actionmap, c.action, c.prefix) for c in changes}
+            self.saved[channel] = {"changes": [c for c in prev if (c.actionmap, c.action, c.prefix) not in keys] + list(changes),
+                                   "saved_at": time.time()}
+            self._write()
+
+    def keep(self, channel: str) -> None:
+        """The player answered Keep (or Undo) to "Keep or undo?" (0.34.2)."""
+        with self.lock:
+            a = self.after.get(channel)
+            if a:
+                a["kept"] = True
+                self._write()
 
     def drop_waiting(self, channel: str) -> None:
         with self.lock:

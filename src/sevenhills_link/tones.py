@@ -21,6 +21,8 @@ TONES = {
     # The AI talk key was pressed with no questions left in the 24 hours: two low notes, falling.
     "empty": [(440.0, 0.09, 0.05), (330.0, 0.16, 0.0)],
     "dispatch": [(700.0, 0.12, 0.05), (900.0, 0.12, 0.05), (1200.0, 0.2, 0.0)],
+    # A stick dropped off USB during play (game/devwatch.py, 0.34.2): three notes, falling.
+    "lost": [(880.0, 0.12, 0.06), (660.0, 0.12, 0.06), (440.0, 0.3, 0.0)],
 }
 LEVEL = 0.32
 

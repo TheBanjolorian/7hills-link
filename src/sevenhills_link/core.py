@@ -138,6 +138,8 @@ class Updates:
         self.error: str | None = None
         self.checked_at = 0.0
         self.install_hook = None   # set by the window: (Path) -> None, exits the app on success
+        # 0.34.2: the player chose "Install when the game closes" while Star Citizen ran.
+        self.after_game = False
 
     def set_auto(self, on: bool) -> None:
         self.auto = bool(on)
@@ -168,10 +170,17 @@ class Updates:
         if time.time() - self.checked_at >= UPDATE_EVERY or (self.state == "error" and time.time() - self.checked_at >= 3600):
             threading.Thread(target=self.check_now, name="update-check", daemon=True).start()
             self.checked_at = time.time()
-        # Install by itself only between play sessions.
-        playing = bool(self.core.stream and self.core.stream.connected)
-        if self.state == "ready" and self.auto and not playing and self.core.link is None and updater.can_install():
+        # Install by itself only between play sessions: not while the game streams telemetry, and
+        # (0.34.2) not while Star Citizen runs at all, since a restart opens the sticks again.
+        playing = bool(self.core.stream and self.core.stream.connected) or self.game_running()
+        if self.state == "ready" and (self.auto or self.after_game) and not playing and self.core.link is None \
+                and updater.can_install():
+            self.after_game = False
             self.install()
+
+    def game_running(self) -> bool:
+        g = getattr(self.core, "game", None)
+        return bool(g and g.running)
 
     def install(self) -> None:
         if self.state != "ready" or not self.file or not self.install_hook:
@@ -184,7 +193,8 @@ class Updates:
 
     def status(self) -> dict:
         return {"state": self.state, "latest": self.latest, "error": self.error, "auto": self.auto,
-                "can_install": updater.can_install()}
+                "can_install": updater.can_install(), "game_running": self.game_running(),
+                "after_game": self.after_game}
 
 
 class Core:
@@ -296,7 +306,9 @@ class Core:
         from .game.manager import GameSettings
         self.game = GameSettings(token=lambda: self.token, installs=lambda: list(self.installs), prefs=self.prefs,
                                  on_refused=self._lost_key, owner=self._handle, telemetry_ok=self._cfg_ok,
-                                 base=api.BASE, user_agent=api.UA, api_module=api)
+                                 base=api.BASE, user_agent=api.UA, api_module=api,
+                                 # 0.34.2: a tone when a stick drops off USB, and Link's own talk buttons.
+                                 tone=lambda name: self._tone(name, 90), link_buttons=self.voice.joy_buttons)
 
         # Going live (0.31.0, Settings → Going live): done once per start, after the status is read.
         self._live_done = False
@@ -633,8 +645,11 @@ class Core:
             self.gamelog = None
         self.tracker.reset()
         self.contracts.reset()
+        # 0.34.2: the Game tab reads the order the game gave the sticks ("Connected joystick0: …").
+        self.game.set_log_channel(inst.channel if inst else None)
         if path:
-            self.gamelog = location.GameLogFollower(path, self.tracker, listeners=[self.blackbox.feed_log_line, self.contracts.feed])
+            self.gamelog = location.GameLogFollower(path, self.tracker, listeners=[self.blackbox.feed_log_line, self.contracts.feed,
+                                                                                    self.game.feed_log_line])
             self.gamelog.start()
 
     def _restart_stream(self) -> None:

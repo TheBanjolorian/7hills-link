@@ -1,9 +1,14 @@
 import pytest
 
-from sevenhills_link.game import usercfg, writer
+from sevenhills_link.game import guard, usercfg, writer
 from gamefix import fixture_bytes, game, home  # noqa: F401 - fixtures
 
 AM = "user/client/0/Profiles/default/actionmaps.xml"
+
+
+def _pass(data: bytes) -> guard.GuardPass:
+    """What Restore and Copy get from the safety check (0.34.2) for a whole file."""
+    return guard.approve(guard.assess(b"", data, lookup=None, mode="file"), [guard.ALL])
 
 
 def test_live_refuses_without_restore(game):
@@ -26,10 +31,10 @@ def test_live_needs_exact_word_and_channel(game):
 
 def test_live_restore_with_confirmation_is_single_use(game):
     c = writer.confirm("RESTORE", "LIVE")
-    writer.write_files(game["LIVE"], {AM: b"<ActionMaps/>\n"}, confirmation=c)
+    writer.write_files(game["LIVE"], {AM: b"<ActionMaps/>\n"}, confirmation=c, guard=_pass(b"<ActionMaps/>\n"))
     assert (game["LIVE"] / AM).read_bytes() == b"<ActionMaps/>\n"
     with pytest.raises(writer.Refused):
-        writer.write_files(game["LIVE"], {AM: b"x"}, confirmation=c)
+        writer.write_files(game["LIVE"], {AM: b"<ActionMaps/>\n"}, confirmation=c, guard=_pass(b"<ActionMaps/>\n"))
 
 
 def test_only_managed_paths(game):
@@ -40,7 +45,9 @@ def test_only_managed_paths(game):
 
 
 def test_copy_target_ptu_needs_no_word(game):
-    writer.write_files(game["PTU"], {AM: b"<ActionMaps/>\n"})
+    with pytest.raises(writer.Refused):
+        writer.write_files(game["PTU"], {AM: b"<ActionMaps/>\n"})        # but never without the check
+    writer.write_files(game["PTU"], {AM: b"<ActionMaps/>\n"}, guard=_pass(b"<ActionMaps/>\n"))
     assert (game["PTU"] / AM).read_bytes() == b"<ActionMaps/>\n"
 
 

@@ -160,6 +160,16 @@ class Tray:
             except Exception:
                 self.icon = None
 
+    def notify(self, title: str, text: str) -> None:
+        """A Windows notification from the tray icon (0.34.2: the Game tab's watch). Quietly nothing
+        when the tray or the backend cannot show one."""
+        if not self.icon:
+            return
+        try:
+            self.icon.notify(str(text)[:250], str(title)[:60])
+        except Exception:  # noqa: BLE001
+            pass
+
     def set_title(self, text: str) -> None:
         if self.icon:
             try:
