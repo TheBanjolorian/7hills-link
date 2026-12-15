@@ -132,8 +132,8 @@ def test_a_position_counts_after_two_readings_and_is_sent_only_when_shared():
     snap = t.snapshot()
     assert snap["place_id"] == "stanton/crusader/cellin"
     assert snap["pos"] == {"body": "stanton/crusader/cellin", "lat": pytest.approx(-61.296, abs=0.002), "lon": pytest.approx(-144.617, abs=0.002), "alt": pytest.approx(750, abs=3),
-                           "hdg": None, "r": 260}
-    assert set(snap["pos"]) == {"body", "lat", "lon", "alt", "hdg", "r"}     # nothing else leaves the PC
+                           "hdg": None, "r": 260, "agl": 1.7}
+    assert set(snap["pos"]) == {"body", "lat", "lon", "alt", "hdg", "r", "agl"}     # nothing else leaves the PC
     assert r.last["position"]["checked"] == ["distance", "side"]
 
     r2, t2 = reader(False)
@@ -558,3 +558,12 @@ def test_a_position_must_be_reachable_from_the_last_one_that_counted():
         assert t.screen_space["y"] == -3382681.3
     finally:
         screen_mod.time.time = real
+
+
+def test_height_above_the_ground():
+    """0.34.1: the screen's Altitude goes with the position as "agl", for 7Net's 3D view of a place."""
+    p = position.body_position(ON_FOOT, PLACES)
+    assert p["agl"] == 1.7
+    r, t = reader(True)
+    r.look(ON_FOOT); r.look(ON_FOOT)
+    assert r.position["agl"] == 1.7
