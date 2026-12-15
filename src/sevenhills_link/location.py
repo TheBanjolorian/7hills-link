@@ -1203,6 +1203,14 @@ class GameLogFollower:
                 # A new game start writes a new Game.log.
                 if ident is not None:
                     self.tracker.reset()
+                    # Listeners that keep a session of their own (contracts.py) start over too.
+                    for listen in self.listeners:
+                        restart = getattr(getattr(listen, "__self__", None), "on_new_log", None)
+                        if callable(restart):
+                            try:
+                                restart()
+                            except Exception:  # noqa: BLE001
+                                pass
                 ident, pos, buf = now_ident, 0, b""
             if st.st_size > pos:
                 try:

@@ -18,6 +18,10 @@
                        the way the running client reads the screen, and print what it found as
                        JSON (also written to screen-test.json in the data folder). Exit code 0
                        read, 3 no Windows text recognition on this PC. Nothing is sent anywhere.
+  --rs-test <picture> [signature ...]   (0.34.0) read the mining scanner's RS number and the scan
+                       panel in a saved screenshot, as the Edge Mining tab reads the screen, and print
+                       what it found as JSON. Signatures (e.g. 4270) make only real RS numbers count.
+                       Exit code 0 read, 2 no picture, 3 no Windows text recognition.
   --version
 """
 
@@ -77,6 +81,15 @@ def main(argv: list[str] | None = None) -> int:
     if "--version" in argv:
         print(__version__)
         return 0
+
+    if "--rs-test" in argv:
+        i = argv.index("--rs-test")
+        rest = argv[i + 1:]
+        if not rest:
+            print("--rs-test needs a picture")
+            return 2
+        from .miningread import check_picture
+        return check_picture(rest[0], [int(x) for x in rest[1:] if x.isdigit()])
 
     if "--voice-selftest" in argv:
         # For the build: LiveKit and the sound library load inside the exe (voice-test.json).

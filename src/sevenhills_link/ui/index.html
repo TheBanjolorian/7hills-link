@@ -851,6 +851,7 @@
       <div class="srow"><div class="grow"><div>Ship buttons</div><div class="dim" style="font-size:12px">Gear, VTOL, lights, NAV/SCM, quantum, flight ready, power, ATC and emergency exit on the Flight tab. They need Ship actions on (Stream Deck, above) and a seat that flies the ship. Only these nine, and only for a page on www.7hills.space.</div></div></div>
       <div class="srow"><div class="grow"><div>Edge key presses</div><div class="dim" style="font-size:12px">Power assignment (weapons, engines, shields: − + MAX, reset) and decoy and noise on the Flight tab press your own keyboard binds, because the game has no action of its own for them. Only these twelve, only into Star Citizen while it is the window in front, one press per tap.</div></div><button class="switch" id="prefEdgeKeys" onclick="togglePref('edge_keys')" aria-label="Edge key presses"><span></span></button></div>
       <div class="srow"><div class="grow"><div>Keep the game in focus</div><div class="dim" style="font-size:12px">If a tap on the Edge screen still takes the game out of focus, the focus goes straight back to the game.</div></div><button class="switch" id="prefEdgeGuard" onclick="togglePref('edge_focus_guard')" aria-label="Keep the game in focus"><span></span></button></div>
+      <div class="srow"><div class="grow"><div>Read the mining scanner</div><div class="dim" style="font-size:12px">While Edge's Mining tab is open, the RS number and the scan panel are read off the screen on this PC. Nothing is sent anywhere.</div></div><button class="switch" id="prefMiningRead" onclick="togglePref('mining_read')" aria-label="Read the mining scanner"><span></span></button></div>
       <div class="srow"><div class="grow"><div>Hide from screen capture</div><div class="dim" style="font-size:12px">OBS and screen sharing show nothing where the Edge windows are: they show where you are.</div></div><button class="switch" id="prefEdgeCapture" onclick="togglePref('edge_hide_capture')" aria-label="Hide the Edge windows from screen capture"><span></span></button></div>
     </div>
 
@@ -1173,6 +1174,7 @@
     setSwitch('prefEdge', !!pr.edge_window)
     setSwitch('prefEdgeKeys', !!pr.edge_keys)
     setSwitch('prefEdgeGuard', !!pr.edge_focus_guard)
+    setSwitch('prefMiningRead', !!pr.mining_read)
     setSwitch('prefEdgeCapture', !!pr.edge_hide_capture)
     $('edgeBtn').textContent = e.open ? 'Close' : 'Open'
     $('edgeWhere').textContent = e.error ? 'Could not open: ' + e.error : e.open ? (e.screen_found ? 'Open, full screen on the wide screen' : 'Open as a normal window: no 32:9 screen found') : ''
