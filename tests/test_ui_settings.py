@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 HTML = (Path(__file__).parent.parent / "src" / "sevenhills_link" / "ui" / "index.html").read_text(encoding="utf-8")
-SECTIONS = ["Startup", "Game", "Callouts", "Deck", "Edge", "App"]
+SECTIONS = ["Startup", "Voice", "Game", "Callouts", "Deck", "Edge", "App"]
 
 
 def _ids():
@@ -41,3 +41,23 @@ def test_no_setting_was_lost_in_the_move():
 def test_the_passphrase_never_shows_unless_asked():
     field = re.search(r'<input[^>]*id="ppInput2"[^>]*>', HTML).group(0)
     assert 'type="password"' in field and 'autocomplete="off"' in field
+
+
+def test_voice_tab_controls_moved_to_settings_are_all_there_once():
+    """0.36.0: microphone, headphones, volumes, keys and sounds left the Voice tab for Settings → Voice."""
+    ids = _ids()
+    for i in ["vMic", "vLevel", "vHear", "vMicErr", "vOut", "coTest", "vOutErr", "vVoices", "vVoicesPct", "coVol", "coPct", "coTone",
+              "coTonePct", "vCommsKeys", "vCommsNote", "vActive", "vNoise", "vClick", "vRxClick", "vJoys", "vRelease", "vReleasePct"]:
+        assert ids.count(i) == 1, i
+    pane = HTML[HTML.index('id="spVoice"'):HTML.index('id="spGame"')]
+    tab = HTML[HTML.index('id="voiceView"'):HTML.index('id="gameView"')]
+    assert 'id="vMic"' in pane and 'id="vActive"' in pane and 'id="vCommsKeys"' in pane
+    # What you use while playing stays on the tab.
+    for i in ["vOn", "vDeafen2", "vList", "vPeople", "vDnd", "vGroups", "vBar"]:
+        assert 'id="%s"' % i in tab, i
+
+
+def test_every_control_in_a_channel_row_is_still_drawn():
+    row = HTML[HTML.index("function netRow(n, v) {"):HTML.index("// ------------------------------------------------------------ chats and Dispatch asks")]
+    for act in ["learn", "unbind", "toggle", "more", "vol", "pan", "pin", "pinreset", "active"]:
+        assert 'data-act="%s"' % act in row, act

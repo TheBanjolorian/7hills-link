@@ -152,17 +152,6 @@
   .ear button:disabled { opacity: .4; cursor: default; }
   .badge2 { font: 500 10px Barlow, sans-serif; background: rgba(240,180,67,.14); color: var(--gold); border-radius: 4px; padding: 1px 6px; }
   .badge2.new { background: rgba(93,202,165,.14); color: var(--ok); }
-  /* Beside the People and Audio column the list is narrow: what is happening goes under the name. */
-  @container nets (max-width: 620px) {
-    .vrow { grid-template-columns: 30px minmax(0, 1fr) auto 64px auto 40px; row-gap: 0; }
-    .vrow > :nth-child(1) { grid-row: 1 / 3; }
-    .vrow > :nth-child(2) { grid-column: 2; grid-row: 1; }
-    .vrow > :nth-child(3) { grid-column: 2; grid-row: 2; font-size: 11.5px; }
-    .vrow > :nth-child(n+4) { grid-row: 1 / 3; }
-    .vrow > :nth-child(4) { grid-column: 3; } .vrow > :nth-child(5) { grid-column: 4; }
-    .vrow > :nth-child(6) { grid-column: 5; } .vrow > :nth-child(7) { grid-column: 6; }
-    .vrow input[type=range] { width: 64px; }
-  }
   .vside { flex: 0 1 300px; min-width: 260px; display: flex; flex-direction: column; gap: 16px; }
   .vside .apanel { flex: none; min-width: 0; }
   .ppanel { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
@@ -338,6 +327,30 @@
   .pps > div { border: 1px solid var(--line2); border-radius: 8px; background: var(--bg); padding: 10px 12px; font-size: 13px; }
   .pps b { display: block; font: 700 13px "Barlow Condensed", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin-bottom: 4px; }
   .ppin { flex: 1; min-width: 0; background: var(--bg); border: 1px solid #333; color: inherit; font: inherit; font-size: 13px; padding: 7px 10px; border-radius: 6px; }
+  /* 0.36.0: the Voice tab. A status bar, and rows with four things each; the rest behind the row's ⋯. */
+  .vbar { display: flex; align-items: center; gap: 14px; border: 1px solid var(--line2); border-radius: 10px; background: #111; padding: 10px 16px; }
+  .vbar.on { border-color: rgba(93,202,165,.4); background: rgba(93,202,165,.05); }
+  .vbar.muted { border-color: rgba(226,75,74,.55); background: rgba(226,75,74,.07); }
+  .vgroup { font: 600 12px "Barlow Condensed", sans-serif; letter-spacing: .14em; color: var(--gold); padding: 8px 2px 0; }
+  .vrow { display: block; padding: 0; }
+  .vmain { display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(0, 124px) minmax(0, 186px) 44px 34px; gap: 10px; align-items: center; padding: 7px 10px 7px 12px; min-height: 50px; }
+  .vrow .key { max-width: 134px; font: 500 12px Barlow, sans-serif; }
+  .klabel { font-size: 12px; color: var(--mute); margin-right: 4px; }
+  .vmorebtn { width: 34px; height: 30px; border: 1px solid #2A2A2A; border-radius: 6px; background: transparent; color: var(--text); font-size: 16px; line-height: 1; cursor: pointer; padding: 0; }
+  .vmorebtn:hover, .vrow.open .vmorebtn { border-color: rgba(240,180,67,.5); background: rgba(240,180,67,.12); }
+  .vmore { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 8px 12px 10px 52px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--mute); }
+  .vmore label, .vmi { display: inline-flex; align-items: center; gap: 8px; }
+  .vrow .vmore input[type=range] { width: 120px; }
+  .ear.wide button { width: auto; padding: 5px 10px; font: 600 12px Barlow, sans-serif; }
+  span.actbtn { display: inline-block; line-height: 16px; }
+  @container nets (max-width: 560px) {
+    .vmain { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 150px) 44px 34px; }
+    .vmain > :nth-child(3) { display: none; }
+  }
+  .spane select { width: 100%; background: #141414; color: var(--text); border: 1px solid #2A2A2A; border-radius: 6px; padding: 7px 10px; font: 13px Barlow, sans-serif; }
+  #spVoice .vactive { background: #111; }
+  #spVoice .vactive > div:first-child { flex: 1 1 100% !important; }
+  #spVoice .vactive .vsub { white-space: normal; }
 </style>
 </head>
 <body>
@@ -601,35 +614,37 @@
           <button type="submit" class="btn small" id="aSendBtn">Send</button>
         </form>
         <div class="err" id="aErr" style="margin:0"></div>
-        <div class="mute" style="font-size:11.5px">Hold the talk key in the game, ask, and let go. The answer is short and is read in your headphones. 7Net already knows your ship and seat, so "my ship" needs no name. Nothing is recorded while the key is up. The microphone and headphones are the ones picked on the Voice tab; Voice does not have to be on.</div>
+        <div class="mute" style="font-size:11.5px">Hold the talk key in the game, ask, and let go. The answer is short and is read in your headphones. 7Net already knows your ship and seat, so "my ship" needs no name. Nothing is recorded while the key is up. The microphone and headphones are the ones picked under Settings → Voice; Voice does not have to be on.</div>
       </section>
     </div>
   </div>
 
+  <!-- Voice tab (0.36.0): what you use while playing. A status bar, the channels with four things each (the rest behind ⋯), and People. Microphone, volumes, keys and sounds are in Settings → Voice (mockup "Voice tab · simplified"). -->
   <div class="view hidden" id="voiceView">
     <div class="page">
+      <div class="vbar" id="vBar">
+        <span class="bub big" id="vBarBub"></span>
+        <div class="grow"><div class="display" id="vBarTitle" style="font-size:19px">Voice</div><div class="sd" id="vBarSub"></div></div>
+        <button type="button" class="btn outline small" id="vDeafen2" onclick="voiceDeafen()">Mute comms</button>
+        <span style="font-size:13px">Voice</span>
+        <button class="switch" id="vOn" onclick="call('voice_on', !(S && S.voice && S.voice.on))" aria-label="Voice on"><span></span></button>
+      </div>
       <div class="vgrid">
         <section class="vnets" aria-labelledby="vNetsH">
-          <div class="row" style="gap:10px;margin-bottom:2px">
-            <h1 class="display" id="vNetsH" style="font-size:20px">Nets</h1>
-            <button type="button" class="info" aria-label="About nets" onclick="toggleInfoEl('vNetsPop', this)" aria-expanded="false">i</button>
-            <span class="grow"></span>
-            <span class="mute" style="font-size:12px;display:inline-flex;align-items:center;gap:5px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5DCAA5" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Encrypted</span>
-            <button type="button" class="btn outline small" id="vDeafen2" onclick="voiceDeafen()">Mute comms</button>
+          <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:2px">
+            <h1 class="display" id="vNetsH" style="font-size:20px">Channels</h1>
+            <span class="sd" style="flex:1;min-width:200px">Hold a channel's talk button to speak in it. You hear every channel that is on.</span>
+            <button type="button" class="info" aria-label="About channels" onclick="toggleInfoEl('vNetsPop', this)" aria-expanded="false">i</button>
           </div>
-          <div class="notice gold hidden" id="vNetsPop" style="margin:0 0 4px;font-size:12px">Push to talk only. 7Net puts you in the nets your party, event, squadrons and rank give you. Nothing is sent unless you hold a talk button; the button keeps working in the game. Click a button chip to change it (Esc cancels). Org, Squadron Leads and squadrons can be switched off here; party and event nets end when you leave.</div>
-          <div class="notice hidden" id="vNote" style="margin:0"></div>
-          <div class="vactive hidden" id="vActive" aria-label="Active channel"></div>
+          <div class="notice gold hidden" id="vNetsPop" style="margin:0 0 4px;font-size:12px">Push to talk only. 7Net puts you in the channels your party, event, squadrons and rank give you. Nothing is sent unless you hold a talk button; the button keeps working in the game. Click a talk button to change it (Esc cancels). Org, Squadron Leads and squadrons can be switched off here; party and event channels end when you leave. Volume, which ear, the PIN and Make active are behind ⋯ on each row.</div>
           <div id="vList" style="display:flex;flex-direction:column;gap:6px"></div>
           <div class="err" id="vErr"></div>
         </section>
 
-        <div class="vside">
-        <aside class="card ppanel" aria-labelledby="vPeopleH">
-          <div class="row" style="gap:8px">
-            <h2 class="display" id="vPeopleH" style="font-size:18px;flex:1">People</h2>
-            <span class="mute" style="font-size:12px">Do not disturb</span>
-            <button class="switch" id="vDnd" onclick="voiceDnd()" aria-label="Do not disturb"><span></span></button>
+        <aside class="card ppanel" style="flex:0 1 300px;min-width:260px" aria-labelledby="vPeopleH">
+          <div class="row" style="gap:8px;align-items:baseline">
+            <h2 class="display" id="vPeopleH" style="font-size:18px">People</h2>
+            <span class="sd">Talk straight to someone.</span>
           </div>
           <input id="vSearch" type="search" placeholder="Search members" aria-label="Search members" oninput="paintPeople(true)">
           <div id="vPeople" class="plist" role="list" aria-label="Members with 7Hills Link"></div>
@@ -640,47 +655,15 @@
             <button type="button" class="btn outline small grey" onclick="call('voice_tick_only', [])">Clear</button>
           </div>
           <div class="err" id="vPeopleErr" style="margin:0"></div>
-          <div class="label" id="vGroupsH">Your bindings</div>
+          <div class="label" id="vGroupsH">Your talk buttons and groups</div>
           <div id="vGroups" class="plist" style="max-height:none"></div>
-          <div class="mute" style="font-size:11.5px">Tick people, then <b>Send to them</b>: one talk button that sends to each of them, heard in their Direct. Or <b>Make group</b> (two or more): a net for everyone in it, where all can talk. Only the people in a group see it. Right-click a name to block.</div>
+          <details class="smore"><summary>How it works</summary>Tick people, then <b>Send to them</b>: one talk button that sends to each of them, heard in their Direct. Or <b>Make group</b> (two or more): a channel for everyone in it, where all can talk. Only the people in a group see it. Right-click a name to block.</details>
+          <div class="row" style="gap:10px;border-top:1px solid var(--line);padding-top:10px">
+            <div class="grow"><div style="font-size:13px">Do not disturb</div><div class="sd">Nobody can talk straight to you.</div></div>
+            <button class="switch" id="vDnd" onclick="voiceDnd()" aria-label="Do not disturb"><span></span></button>
+          </div>
+          <div class="sd">Microphone, headphones, volumes and keys: <button type="button" class="link" style="font-size:12px" onclick="toggleSettings('voice')">Settings → Voice</button></div>
         </aside>
-        <aside class="card apanel" aria-labelledby="vAudioH">
-          <div class="row" style="gap:8px">
-            <h2 class="display" id="vAudioH" style="font-size:18px;flex:1">Audio</h2>
-            <span class="mute" style="font-size:12px">Voice</span>
-            <button class="switch" id="vOn" onclick="call('voice_on', !(S && S.voice && S.voice.on))" aria-label="Voice on"><span></span></button>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:8px">
-            <div class="label">Mix</div>
-            <div class="mixrow"><label for="vVoices">Voices</label><input type="range" id="vVoices" min="0" max="150" step="1" oninput="$('vVoicesPct').textContent = this.value" onchange="call('voice_option', 'voices', this.value / 100)"><span class="mono" id="vVoicesPct" style="text-align:right"></span></div>
-            <div class="mixrow"><label for="coVol">Callouts</label><input type="range" id="coVol" min="0" max="100" step="1" oninput="$('coPct').textContent = this.value" onchange="call('set_callouts', null, this.value / 100)"><span class="mono" id="coPct" style="text-align:right"></span></div>
-            <div class="mixrow"><label for="coTone" title="The warning tones that keep going while the danger lasts: missile, lock, pull up">Tones</label><input type="range" id="coTone" min="0" max="100" step="1" oninput="$('coTonePct').textContent = this.value" onchange="call('set_callouts', null, null, this.value / 100)"><span class="mono" id="coTonePct" style="text-align:right"></span></div>
-          </div>
-          <div class="ckeys" style="border-top:1px solid var(--line);padding-top:12px">
-            <div class="label">Keys</div>
-            <div id="vCommsKeys" class="ckeys"></div>
-            <div class="mute" style="font-size:11.5px" id="vCommsNote">Comms - and + move Voices 10 at a time. Mute comms is silence both ways: nothing is sent, nothing others say is heard. Callouts and the AI keep working.</div>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:12px">
-            <label class="label" for="vMic">Microphone</label>
-            <select id="vMic" onchange="call('voice_option', 'input', this.value)"></select>
-            <div class="row" style="gap:8px"><div class="meter" aria-hidden="true"><div id="vLevel"></div></div><button type="button" class="link" style="font-size:12px" id="vHear" onclick="call('voice_option', 'hear_self', !(S && S.voice && S.voice.hear_self))">Hear yourself</button></div>
-            <div class="err" id="vMicErr" style="margin:0"></div>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:6px">
-            <label class="label" for="vOut">Headphones</label>
-            <div class="row" style="gap:8px"><select id="vOut" style="flex:1;min-width:0" onchange="call('voice_option', 'output', this.value)"></select><button type="button" class="btn outline small" id="coTest" onclick="testCallout()">Test</button></div>
-            <div class="err" id="vOutErr" style="margin:0"></div>
-          </div>
-          <div style="display:flex;flex-direction:column">
-            <div class="arow"><span class="grow">Noise suppression</span><button class="switch" id="vNoise" onclick="call('voice_option', 'noise', !(S && S.voice && S.voice.noise))" aria-label="Noise suppression"><span></span></button></div>
-            <div class="arow"><span class="grow">My blips <span class="mute" style="font-size:11px">when you start and stop sending</span></span><button class="switch" id="vClick" onclick="call('voice_option', 'click', !(S && S.voice && S.voice.click))" aria-label="My blips"><span></span></button></div>
-            <div class="arow"><span class="grow">Others' clicks <span class="mute" style="font-size:11px">when someone else starts and stops</span></span><button class="switch" id="vRxClick" onclick="call('voice_option', 'rx_click', !(S && S.voice && S.voice.rx_click))" aria-label="Others' clicks"><span></span></button></div>
-            <div class="arow" style="align-items:flex-start"><span class="grow">Joysticks <span class="mute" style="font-size:11px;display:block" id="vJoys">—</span></span></div>
-            <div class="arow"><label class="grow" for="vRelease">Release delay</label><input type="range" id="vRelease" min="0" max="500" step="10" style="width:90px" oninput="$('vReleasePct').textContent = this.value + ' ms'" onchange="call('voice_option', 'release_ms', this.value)"><span class="mono" id="vReleasePct" style="min-width:46px;text-align:right"></span></div>
-          </div>
-        </aside>
-        </div>
       </div>
       <div class="mono" id="vFoot" style="display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding-top:10px"></div>
     </div>
@@ -915,6 +898,7 @@
         <div class="row" style="gap:10px;padding:0 4px 8px"><button class="ghost" onclick="toggleSettings()">← Back</button><span class="display" style="font-size:19px">Settings</span></div>
         <input type="search" class="ssearch" id="sSearch" placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false" oninput="sFilter(this.value)">
         <button type="button" class="sn" id="snStartup" onclick="sShow('startup')"><span class="snn">Startup</span><span class="sns" id="snsStartup"><i></i><span></span></span></button>
+        <button type="button" class="sn" id="snVoice" onclick="sShow('voice')"><span class="snn">Voice</span><span class="sns" id="snsVoice"><i></i><span></span></span></button>
         <button type="button" class="sn" id="snGame" onclick="sShow('game')"><span class="snn">Game</span><span class="sns" id="snsGame"><i></i><span></span></span></button>
         <button type="button" class="sn" id="snCallouts" onclick="sShow('callouts')"><span class="snn">Callouts</span><span class="sns" id="snsCallouts"><i></i><span></span></span></button>
         <button type="button" class="sn" id="snDeck" onclick="sShow('deck')"><span class="snn">Stream Deck</span><span class="sns" id="snsDeck"><i></i><span></span></span></button>
@@ -942,6 +926,38 @@
             <div class="srow"><div class="grow"><div>Open the Edge window when Link starts</div><div class="sd">Full screen on your wide touch screen.</div></div><button class="switch" id="prefEdge" onclick="togglePref('edge_window')" aria-label="Open the Edge window when 7Hills Link starts"><span></span></button></div>
           </div></div>
           <div class="notice red" style="margin-top:0;padding:10px 12px;display:flex;gap:10px;align-items:center"><span class="cdot dnd" aria-hidden="true" style="width:12px;height:12px"></span><span style="font-size:12.5px"><b>Do not disturb:</b> none of these switch anything on. Your status stays Do not disturb, and voice stays as it is.</span></div>
+        </section>
+
+        <section class="spane hidden" id="spVoice">
+          <div class="shead"><h2>Voice</h2><span>Set once. Channels and people are on the <button class="link" onclick="showView('voice')">Voice tab</button>.</span></div>
+          <div class="sg"><div class="sgl">Microphone and headphones</div><div class="scard">
+            <div class="srow"><label for="vMic" style="width:100px;flex:none">Microphone</label><div class="grow"><select id="vMic" onchange="call('voice_option', 'input', this.value)"></select><div class="err" id="vMicErr" style="margin:0"></div></div><div class="meter" style="flex:0 0 110px" aria-hidden="true"><div id="vLevel"></div></div><button type="button" class="btn outline small" style="width:150px" id="vHear" onclick="call('voice_option', 'hear_self', !(S && S.voice && S.voice.hear_self))">Hear yourself</button></div>
+            <div class="srow"><label for="vOut" style="width:100px;flex:none">Headphones</label><div class="grow"><select id="vOut" onchange="call('voice_option', 'output', this.value)"></select><div class="err" id="vOutErr" style="margin:0"></div></div><button type="button" class="btn outline small" style="width:150px" id="coTest" onclick="testCallout()">Test sound</button></div>
+          </div></div>
+          <div class="sg"><div class="sgl">Volume</div><div class="scard">
+            <div class="srow"><div class="grow"><label for="vVoices">Voices</label><div class="sd">Other people talking.</div></div><input type="range" id="vVoices" style="width:220px" min="0" max="150" step="1" oninput="$('vVoicesPct').textContent = this.value" onchange="call('voice_option', 'voices', this.value / 100)"><span class="mono" id="vVoicesPct" style="width:30px;text-align:right"></span></div>
+            <div class="srow"><div class="grow"><label for="coVol">Callouts</label><div class="sd">Spoken warnings from the ship.</div></div><input type="range" id="coVol" style="width:220px" min="0" max="100" step="1" oninput="$('coPct').textContent = this.value" onchange="call('set_callouts', null, this.value / 100)"><span class="mono" id="coPct" style="width:30px;text-align:right"></span></div>
+            <div class="srow"><div class="grow"><label for="coTone">Tones</label><div class="sd">The warning tones that keep going while the danger lasts: missile, lock, pull up.</div></div><input type="range" id="coTone" style="width:220px" min="0" max="100" step="1" oninput="$('coTonePct').textContent = this.value" onchange="call('set_callouts', null, null, this.value / 100)"><span class="mono" id="coTonePct" style="width:30px;text-align:right"></span></div>
+          </div></div>
+          <div class="sg"><div class="sgl">Keys</div><div class="scard" style="padding-top:12px;padding-bottom:12px">
+            <div id="vCommsKeys" class="ckeys"></div>
+            <div class="sd" id="vCommsNote" style="margin-top:6px">Comms - and + move Voices 10 at a time. Mute comms is silence both ways: nothing is sent, nothing others say is heard. Callouts and the AI keep working.</div>
+            <p class="err" id="vErr2" style="margin:6px 0 0"></p>
+          </div></div>
+          <div class="sg"><div class="sgl">Active channel</div>
+            <div class="vactive hidden" id="vActive" aria-label="Active channel"></div>
+            <div class="scard sd" id="vActiveNote" style="padding:12px 16px">One talk button for whichever channel is active, and two to step between channels. Shown here when voice is on and you have a channel.</div>
+          </div>
+          <div class="sg"><div class="sgl">Sounds</div><div class="scard">
+            <div class="srow"><div class="grow"><div>My blips</div><div class="sd">A short sound when you start and stop sending.</div></div><button class="switch" id="vClick" onclick="call('voice_option', 'click', !(S && S.voice && S.voice.click))" aria-label="My blips"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>Others' clicks</div><div class="sd">A short sound when someone else starts and stops.</div></div><button class="switch" id="vRxClick" onclick="call('voice_option', 'rx_click', !(S && S.voice && S.voice.rx_click))" aria-label="Others' clicks"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>Noise suppression</div><div class="sd">Takes keyboard and fan noise out of your microphone.</div></div><button class="switch" id="vNoise" onclick="call('voice_option', 'noise', !(S && S.voice && S.voice.noise))" aria-label="Noise suppression"><span></span></button></div>
+          </div></div>
+          <div class="sg"><div class="sgl">Advanced</div><div class="scard">
+            <div class="srow"><div class="grow"><label for="vRelease">Release delay</label><div class="sd">How long you keep sending after you let go of a talk button.</div></div><input type="range" id="vRelease" min="0" max="500" step="10" style="width:160px" oninput="$('vReleasePct').textContent = this.value + ' ms'" onchange="call('voice_option', 'release_ms', this.value)"><span class="mono" id="vReleasePct" style="min-width:46px;text-align:right"></span></div>
+            <div class="srow"><div class="grow"><div>Joysticks</div><div class="sd" id="vJoys">—</div></div></div>
+            <div class="srow"><div class="grow"><div>Joining voice by itself</div><div class="sd">When Link starts and when Star Citizen starts.</div></div><button class="btn outline small" onclick="sShow('startup')">Open Startup</button></div>
+          </div></div>
         </section>
 
         <section class="spane hidden" id="spGame">
@@ -984,7 +1000,7 @@
           <p class="err" id="coErr" style="margin:0 0 10px"></p>
           <div class="sg hidden" id="coFamGroup"><div class="sgl">Which callouts</div><div class="scard" id="coFamilies"></div></div>
           <div class="sg"><div class="sgl">Sound</div><div class="scard">
-            <div class="srow"><div class="grow"><div>Volume and sound device</div><div class="sd">On the Voice tab, under Audio.</div><details class="smore"><summary>More</summary>While voice is on, callouts play on your voice headphones; otherwise on Windows' default sound device.</details></div><button class="btn outline small" onclick="showView('voice')">Open Voice</button></div>
+            <div class="srow"><div class="grow"><div>Volume and sound device</div><div class="sd">Under Settings → Voice.</div><details class="smore"><summary>More</summary>While voice is on, callouts play on your voice headphones; otherwise on Windows' default sound device.</details></div><button class="btn outline small" onclick="sShow('voice')">Open Voice settings</button></div>
           </div></div>
         </section>
 
@@ -1105,7 +1121,7 @@
     if (S) paintSettings(S)
   }
   // Settings (0.36.0): one section at a time from the side menu; the names from before 0.36 still open the right one.
-  const S_SECS = ['startup', 'game', 'callouts', 'deck', 'edge', 'app']
+  const S_SECS = ['startup', 'voice', 'game', 'callouts', 'deck', 'edge', 'app']
   const S_OLD = { secGeneral: 'startup', secLive: 'startup', secGame: 'game', secBlueprints: 'game', secCallouts: 'callouts', secDeck: 'deck', secEdge: 'edge', secUpdates: 'app', secAccount: 'app' }
   const sId = (p, k) => p + k[0].toUpperCase() + k.slice(1)
   let S_SEC = 'startup', PP_OPEN = false
@@ -1124,8 +1140,10 @@
       const pane = $(sId('sp', k))
       let inPane = false
       pane.querySelectorAll('.sg').forEach(g => {
-        let inGroup = false
-        g.querySelectorAll('.srow, .ppc').forEach(r => {
+        // A group without rows of its own (the keys, the active channel) is matched as a whole.
+        const rows = g.querySelectorAll('.srow, .ppc')
+        let inGroup = !rows.length && (!q || g.textContent.toLowerCase().includes(q))
+        rows.forEach(r => {
           const hit = !q || r.textContent.toLowerCase().includes(q)
           r.classList.toggle('shide', !hit)
           if (hit) inGroup = true
@@ -1151,6 +1169,8 @@
     const pr = s.prefs || {}, v = s.voice || {}, pp = s.passphrase || {}, c = s.callouts || {}, d = s.deck || {}, e = s.edge || {}, u = s.update || {}, a = s.access || {}
     const starts = [pr.start_with_windows, pr.tray, pr.online_on_start !== false, v.on_start, v.with_game, pr.edge_window].filter(Boolean).length
     sStat('startup', starts + ' of 6 on', starts ? '' : 'off')
+    sStat('voice', !v.available ? 'Not in this build' : v.on ? (v.deaf ? 'On \u00b7 comms muted' : 'On') : 'Off', !v.available || !v.on ? 'off' : v.deaf ? 'warn' : '')
+    if (!$('settingsView').classList.contains('hidden')) paintVoiceAudio(s)
     const need = !!pp.state && !s.game_connected
     sStat('game', need ? 'Passphrase needed' : s.game_connected ? 'Telemetry connected' : s.game_found ? (s.channel || 'Game found') : 'Game not found', need || !s.game_found ? 'warn' : s.game_connected ? '' : 'off')
     sStat('callouts', a.callouts_own === false ? 'Not for your rank' : c.on ? 'On' + (c.count ? ' \u00b7 ' + c.count + ' published' : '') : 'Off', c.on && a.callouts_own !== false ? '' : 'off')
@@ -1521,7 +1541,7 @@
     // Mute comms (0.30.0): you hear nobody here; who talks is still shown, greyed.
     if (S && S.voice && S.voice.deaf && n.state === 'connected') return '<span style="color:var(--crit)">Muted</span>' + ((n.talking || []).length ? ' <span class="mute">· ' + esc(n.talking.join(', ')) + '</span>' : '')
     if ((n.talking || []).length) return '<span style="color:var(--ok);display:inline-flex;align-items:center;gap:5px">' + BARS + esc(n.talking.join(', ')) + '</span>'
-    const st = { off: 'Off', idle: 'Only when aboard with others', waiting: '—', connecting: 'Connecting…', reconnecting: 'Reconnecting…', disconnected: 'Reconnecting…', failed: 'Could not connect', leaving: '—' }[n.state]
+    const st = { off: 'Off', idle: '<span title="Opens when you are aboard a ship with others">Not aboard yet</span>', waiting: '—', connecting: 'Connecting…', reconnecting: 'Reconnecting…', disconnected: 'Reconnecting…', failed: 'Could not connect', leaving: '—' }[n.state]
     if (st) return '<span' + (n.state === 'failed' ? ' style="color:var(--warn)" title="' + esc(n.error || '') + '"' : '') + '>' + st + '</span>'
     return n.can_talk ? 'Quiet' : 'Listening'
   }
@@ -1531,42 +1551,51 @@
     const learning = v.learning === a.key
     const sub = [a.sub, a.squads + (a.squads === 1 ? ' squad' : ' squads'), 'they hear you, you hear nothing here'].join(' · ')
     const state = a.me ? '<span style="color:var(--gold);font-weight:600">● You</span>' : a.error ? '<span style="color:var(--warn)" title="' + esc(a.error) + '">' + esc(a.error) + '</span>' : a.binding ? 'Ready' : 'Set a button'
-    return '<div class="vrow' + (a.me ? ' me' : '') + '" data-net="' + esc(a.key) + '">' +
+    return '<div class="vrow' + (a.me ? ' me' : '') + '" data-net="' + esc(a.key) + '"><div class="vmain">' +
       '<span class="tag2" style="width:30px;height:30px;background:rgba(240,180,67,.14)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#F0B443" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6"/><path d="M18 6a8 8 0 0 1 0 12"/></svg></span>' +
       '<div style="min-width:0"><div class="vname"' + (a.me ? ' style="color:var(--gold)"' : '') + '>' + esc(a.label) + (a.role ? ' <span class="badge2">' + esc(a.role) + '</span>' : '') + '</div><div class="vsub">' + esc(sub) + '</div></div>' +
       '<div class="vstate">' + state + '</div>' +
-      '<span class="keycell"><button type="button" class="key' + (learning ? ' learn' : a.binding ? '' : ' unset') + '" data-act="learn" data-key="' + esc(a.key) + '" aria-label="All squads talk button: ' + esc(a.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(a.binding || 'Set')) + '</button>' +
+      '<span class="keycell"><span class="klabel">Talk</span><button type="button" class="key' + (learning ? ' learn' : a.binding ? '' : ' unset') + '" data-act="learn" data-key="' + esc(a.key) + '" aria-label="All squads talk button: ' + esc(a.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(a.binding || 'Set')) + '</button>' +
       (a.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(a.key) + '" aria-label="Remove All squads talk button" title="Remove talk button">✕</button>' : '') + '</span>' +
-      '<span></span><span></span><span></span></div>'
+      '<span></span><span></span></div></div>'
   }
+  // A channel row (0.36.0): what it is, who talks, its talk button and on/off. Volume, which ear, the PIN
+  // and Make active are behind ⋯ (V_OPEN: the rows that are open).
+  const V_OPEN = new Set()
+  let V_SECT = false
   function netRow(n, v) {
-    const learning = v.learning === n.bind_key
+    const learning = v.learning === n.bind_key, open = V_OPEN.has(n.id)
     // "co-lead, Bravo": the badge says co-lead, the squad goes in the line under the name.
     const [roleWord, roleOf] = String(n.role || '').split(', ')
     const badges = (roleWord ? ' <span class="badge2">' + esc(roleWord) + '</span>' : '') +
       (n.home ? ' <svg width="13" height="13" viewBox="0 0 24 24" fill="#F0B443" role="img" aria-label="Home squadron"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21.1l1.4-7L2 9.3l7-.8z"/></svg>' : '') +
       (n.muted ? ' <span class="badge2" style="background:rgba(226,75,74,.14);color:var(--crit)">muted</span>' : '') +
-      // The active channel (0.22.0): the one "Talk on active channel" talks in. A click makes this row it.
-      (n.active ? ' <button type="button" class="actbtn on" aria-pressed="true" title="The active talk button talks here" disabled>Active</button>'
-        : n.can_active ? ' <button type="button" class="actbtn" data-act="active" aria-pressed="false" title="Make this the channel the active talk button talks in">Make active</button>' : '')
+      // The active channel (0.22.0): the one "Talk on active channel" talks in.
+      (n.active ? ' <span class="actbtn on" title="The active talk button talks here">Active</span>' : '') +
+      (n.pin && n.pin !== '00000' ? ' <span class="badge2" title="Only those on the same PIN hear each other">PIN</span>' : '')
     const sub = [n.type === 'event_squad' ? 'Event squad · ' + n.sub : n.type === 'squadron_leads' && roleOf ? 'You lead ' + roleOf : n.sub, n.type === 'command' && roleOf ? roleOf : '',
       n.type === 'direct' ? '' : n.state === 'connected' ? n.people + ' in voice' + (n.members ? ' of ' + n.members : '') : (n.members ? n.members + ' members' : '')].filter(Boolean).join(' · ')
-    const key = n.type === 'direct' ? '<span class="vstate" title="Sends to you. To send, use Send to them or a group in People">Incoming</span>'
+    const key = n.type === 'direct' ? '<span class="vstate" title="Sends to you. To send, use Send to them or a group in People">No talk button needed</span>'
       : !n.can_talk ? '<span class="vstate" title="Your rank listens only here">Listen only</span>'
-      : '<span class="keycell"><button type="button" class="key' + (learning ? ' learn' : n.binding ? '' : ' unset') + '" data-act="learn" data-key="' + esc(n.bind_key) + '" aria-label="' + esc(n.label) + ' talk button: ' + esc(n.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(n.binding || 'Set')) + '</button>' +
+      : '<span class="keycell"><span class="klabel">Talk</span><button type="button" class="key' + (learning ? ' learn' : n.binding ? '' : ' unset') + '" data-act="learn" data-key="' + esc(n.bind_key) + '" aria-label="' + esc(n.label) + ' talk button: ' + esc(n.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(n.binding || 'Set')) + '</button>' +
         (n.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(n.bind_key) + '" aria-label="Remove ' + esc(n.label) + ' talk button" title="Remove talk button">✕</button>' : '') + '</span>'
-    return '<div class="vrow' + (n.me ? ' me' : '') + (n.active ? ' act' : '') + (n.on ? '' : ' off') + '" data-net="' + esc(n.id) + '">' + netIcon(n) +
-      '<div style="min-width:0"><div class="vname"' + (n.me ? ' style="color:var(--gold)"' : '') + '>' + esc(n.label) + badges + '</div><div class="vsub">' + esc(sub) + '</div>' +
-      // 0.29.0: a five-digit PIN on this net (the ship's sections, event squads). Only those on the same PIN
+    const more = !open ? '' : '<div class="vmore">' +
+      '<label>Volume <input type="range" min="0" max="150" step="1" value="' + Math.round((n.volume ?? 1) * 100) + '" data-act="vol" aria-label="' + esc(n.label) + ' volume"' + (n.on ? '' : ' disabled') + '></label>' +
+      // Which earcup: left, both or right. Your own talk blips on this channel follow it too.
+      '<span class="vmi">Heard in <span class="ear wide" role="radiogroup" aria-label="' + esc(n.label) + ' in which ear">' + [['left', 'Left'], ['both', 'Both'], ['right', 'Right']].map(([k, t]) =>
+        '<button type="button" role="radio" data-act="pan" data-pan="' + k + '" class="' + ((n.pan || 'both') === k ? 'on' : '') + '" aria-checked="' + ((n.pan || 'both') === k) + '"' + (n.on ? '' : ' disabled') + '>' + t + '</button>').join('') + '</span></span>' +
+      // 0.29.0: a five-digit PIN on this channel (the ship's sections, event squads). Only those on the same PIN
       // hear each other; it is mixed into the key here and never leaves this PC. 00000 is no PIN.
-      (n.pin ? '<div class="pinrow"><label for="pin-' + esc(n.id) + '">PIN</label><input id="pin-' + esc(n.id) + '" type="text" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" autocomplete="off" spellcheck="false" data-act="pin" value="' + esc(n.pin) + '" class="' + (n.pin !== '00000' ? 'set' : '') +
-        '" title="Five digits. Only those on the same PIN hear each other. It stays on this PC."><button type="button" data-act="pinreset" title="Back to 00000: no PIN"' + (n.pin === '00000' ? ' disabled' : '') + '>Reset</button><span>' + (n.pin === '00000' ? 'No PIN: everyone here hears you' : 'Only those on this PIN hear you') + '</span></div>' : '') + '</div>' +
+      (n.pin ? '<div class="pinrow" style="margin:0"><label for="pin-' + esc(n.id) + '">PIN</label><input id="pin-' + esc(n.id) + '" type="text" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" autocomplete="off" spellcheck="false" data-act="pin" value="' + esc(n.pin) + '" class="' + (n.pin !== '00000' ? 'set' : '') +
+        '" title="Five digits. Only those on the same PIN hear each other. It stays on this PC."><button type="button" data-act="pinreset" title="Back to 00000: no PIN"' + (n.pin === '00000' ? ' disabled' : '') + '>Reset</button><span>' + (n.pin === '00000' ? 'No PIN: everyone here hears you' : 'Only those on this PIN hear you') + '</span></div>' : '') +
+      '<span class="grow"></span>' +
+      (n.can_active && !n.active ? '<button type="button" class="btn outline small" data-act="active" title="Make this the channel the active talk button talks in">Make active</button>' : '') + '</div>'
+    return '<div class="vrow' + (n.me ? ' me' : '') + (n.active ? ' act' : '') + (n.on ? '' : ' off') + (open ? ' open' : '') + '" data-net="' + esc(n.id) + '"><div class="vmain">' + netIcon(n) +
+      '<div style="min-width:0"><div class="vname"' + (n.me ? ' style="color:var(--gold)"' : '') + '>' + esc(n.label) + badges + '</div><div class="vsub">' + esc(sub) + '</div></div>' +
       '<div class="vstate">' + netState(n) + '</div>' + key +
-      '<input type="range" min="0" max="150" step="1" value="' + Math.round((n.volume ?? 1) * 100) + '" data-act="vol" aria-label="' + esc(n.label) + ' volume"' + (n.on ? '' : ' disabled') + '>' +
-      // Which earcup: left, both or right. Your own talk blips on this net follow it too.
-      '<span class="ear" role="radiogroup" aria-label="' + esc(n.label) + ' in which ear">' + [['left', 'L', 'Left ear'], ['both', 'LR', 'Both ears'], ['right', 'R', 'Right ear']].map(([k, t, l]) =>
-        '<button type="button" role="radio" data-act="pan" data-pan="' + k + '" class="' + ((n.pan || 'both') === k ? 'on' : '') + '" aria-checked="' + ((n.pan || 'both') === k) + '" title="' + l + '"' + (n.on ? '' : ' disabled') + '>' + t + '</button>').join('') + '</span>' +
-      (n.optional ? '<button class="switch' + (n.on ? ' on' : '') + '" data-act="toggle" aria-label="' + esc(n.label) + ' net ' + (n.on ? 'on' : 'off') + '"><span></span></button>' : '<span></span>') + '</div>'
+      (n.optional ? '<button class="switch' + (n.on ? ' on' : '') + '" data-act="toggle" aria-label="' + esc(n.label) + ' channel ' + (n.on ? 'on' : 'off') + '"><span></span></button>' : '<span></span>') +
+      '<button type="button" class="vmorebtn" data-act="more" aria-expanded="' + open + '" aria-label="More for ' + esc(n.label) + ': volume, which ear' + (n.pin ? ', PIN' : '') + '" title="Volume, which ear' + (n.pin ? ', PIN' : '') + ', Make active">⋯</button>' +
+      '</div>' + more + '</div>'
   }
   // ------------------------------------------------------------ chats and Dispatch asks (chat.py)
   let cListDrawn = '', cMsgsDrawn = '', cOpenKey = null, dDrawn = ''
@@ -1891,7 +1920,7 @@
     const meDnd = ((s.chats || {}).me_status) === 'dnd'
     const offNote = 'Off' + (meDnd ? ' · Do not disturb' : v.with_game ? ' · joins when Star Citizen starts' : '')
     show('vJoin', !!v.available && !!s.linked && !v.on)
-    const note = !v.available ? 'Not in this build' : !s.linked ? 'Link this PC first' : !v.on ? offNote : !(v.server || {}).enabled ? ((v.server || {}).reason === 'not_configured' ? 'Not set up on 7Net yet' : 'Off on 7Net') : !nets.length ? 'No nets right now' : ''
+    const note = !v.available ? 'Not in this build' : !s.linked ? 'Link this PC first' : !v.on ? offNote : !(v.server || {}).enabled ? ((v.server || {}).reason === 'not_configured' ? 'Not set up on 7Net yet' : 'Off on 7Net') : !nets.length ? 'No channels right now' : ''
     const chipHtml = note ? '<span class="mute" style="font-size:12px">' + esc(note) + '</span>' : chips.slice(0, 5).join('') + (chips.length > 5 ? '<span class="mute" style="font-size:12px">+' + (chips.length - 5) + '</span>' : '')
     // Only when it changed: a chip rewritten under the mouse swallows the click on its key.
     if ($('vChips').dataset.sig !== chipHtml) { $('vChips').innerHTML = chipHtml; $('vChips').dataset.sig = chipHtml }
@@ -1918,7 +1947,51 @@
     }
     // Everything below is the Voice tab: painted while it is showing (0.23.0). showView() paints it with force.
     if (VIEW !== 'voice' && !force) return
-    // Voice tab: the active channel. One talk button for whichever net is active, and two to step.
+    $('vDeafen2').textContent = v.deaf ? 'Unmute comms' : 'Mute comms'
+    $('vDeafen2').classList.toggle('red', !!v.deaf)
+    setSwitch('vOn', v.on)
+    const big = !v.available ? 'Voice is not in this build of 7Hills Link.' : !s.linked ? 'Link this PC to 7Net first.' : !v.on ? 'Switch it on to hear your channels and talk.'
+      : !(v.server || {}).enabled ? ((v.server || {}).reason === 'not_configured' ? 'Voice is not set up on 7Net yet.' : (v.server || {}).reason === 'off' ? 'Voice is switched off on 7Net.' : 'Waiting for 7Net…')
+      : !nets.length ? 'No channels right now. Org, your party, your event and your squadrons show up here.' : ''
+    // The bar: whether voice is on, in plain words. Red while comms are muted.
+    const ready = !!v.on && !!v.available && !!s.linked, live = ready && !big, mutedNow = ready && !!v.deaf
+    const onCount = nets.filter(n => n.on && !n.placeholder && n.type !== 'direct').length
+    $('vBar').className = 'vbar' + (mutedNow ? ' muted' : live ? ' on' : '')
+    $('vBarBub').className = 'bub big ' + (mutedNow ? 'r' : live ? 'g' : 'x')
+    $('vBarTitle').textContent = !ready ? 'Voice is off' : mutedNow ? 'Comms muted: you hear nobody and nobody hears you' : 'Voice is on'
+    $('vBarSub').textContent = big || (mutedNow ? 'Nothing is sent either. Callouts and the AI keep working.' : 'Encrypted \u00b7 ' + onCount + (onCount === 1 ? ' channel on' : ' channels on'))
+    paintPeople(false)
+    $('vErr').textContent = v.learn_error || v.error || ''
+    $('vFoot').innerHTML = '<span class="bub ' + (v.running ? 'g' : 'x') + '"></span><span>' + esc((v.server || {}).url ? String(v.server.url).replace(/^wss?:\/\//, '') : 'voice') + '</span><span class="grow"></span><span>' +
+      (v.learning ? 'Press a key, a combo (e.g. Ctrl+F9) or a joystick button, then let go · Esc cancels' : 'Hold a talk button to talk. Nothing is sent otherwise.') + '</span>'
+    // The rows: drawn again only when something in them changed, and never under a slider being dragged.
+    const sig = JSON.stringify([nets.map(n => [n.id, n.label, n.sub, n.role, n.home, n.muted, n.on, n.binding, n.can_talk, n.state, n.people, n.talking, n.me, n.members, n.volume, n.pan, n.pin, n.active, n.can_active]), v.learning, v.event_all, [...V_OPEN], V_SECT])
+    // ... nor under a PIN being typed.
+    const dragging = document.activeElement && $('vList').contains(document.activeElement) && (document.activeElement.type === 'range' || document.activeElement.dataset.act === 'pin')
+    if ((sig === vDrawn && !force) || dragging) return
+    vDrawn = sig
+    const NOW = ['party', 'event_squad', 'command']
+    const now = nets.filter(n => NOW.includes(n.type)), groups = nets.filter(n => n.type === 'group')
+    const ship = nets.filter(n => n.type === 'ship' && !n.section), sections = nets.filter(n => n.type === 'ship' && n.section)
+    const direct = nets.filter(n => n.type === 'direct')
+    const always = nets.filter(n => !NOW.includes(n.type) && !['group', 'ship', 'direct'].includes(n.type))
+    const all = v.event_all && v.running ? allRow(v.event_all, v) : ''
+    // The ship's sections take a row each: shown when asked for, or while one of them is on or has a PIN.
+    const secShown = V_SECT || sections.some(n => n.on || (n.pin && n.pin !== '00000'))
+    const secLine = !sections.length ? '' : '<button type="button" class="link" data-act="sections" aria-expanded="' + secShown + '" style="font-size:13px;align-self:flex-start;padding:4px 2px">' +
+      (secShown ? (V_SECT ? 'Hide the ship sections' : '') : 'Show ' + sections.length + ' ship sections: ' + esc(sections.map(n => n.label).join(', '))) + '</button>'
+    const part = (title, html) => html ? '<div class="vgroup">' + title + '</div>' + html : ''
+    $('vList').innerHTML = part('Right now', now.map(n => netRow(n, v)).join('') + all) +
+      part('Your groups', groups.map(n => netRow(n, v)).join('')) +
+      part('Always on', always.map(n => netRow(n, v)).join('')) +
+      part('Your ship', ship.concat(secShown ? sections : []).map(n => netRow(n, v)).join('') + secLine) +
+      part('To you', direct.map(n => netRow(n, v)).join(''))
+  }
+  // Settings → Voice (0.36.0): the active channel's keys, the comms keys, microphone, headphones, volumes and sounds.
+  // Painted while Settings is showing.
+  function paintVoiceAudio(s) {
+    const v = s.voice || {}, nets = v.nets || []
+    // The active channel. One talk button for whichever net is active, and two to step.
     const act = v.active || { keys: [] }
     const actHtml = !(act.keys || []).length || !nets.length ? '' :
       '<div style="flex:1 1 220px;min-width:0"><div class="vname">Active channel · <span style="color:var(--gold)">' + esc(act.on === false ? 'off' : act.label || 'none') + '</span></div>' +
@@ -1935,9 +2008,9 @@
       '<button class="switch' + (act.on !== false ? ' on' : '') + '" data-act="acton" aria-label="Active channel: ' + (act.on !== false ? 'on' : 'off') + '" title="Active channel on or off"><span></span></button>'
     if ($('vActive').dataset.sig !== actHtml) { $('vActive').innerHTML = actHtml; $('vActive').dataset.sig = actHtml }
     show('vActive', !!actHtml)
-    $('vDeafen2').textContent = v.deaf ? 'Unmute comms' : 'Mute comms'
-    $('vDeafen2').classList.toggle('red', !!v.deaf)
-    // Audio › Keys (0.30.0): Comms -, Comms + and Mute comms. Read by the voice engine, so set with voice on.
+    show('vActiveNote', !actHtml)
+    $('vErr2').textContent = v.learn_error || ''
+    // Keys (0.30.0): Comms -, Comms + and Mute comms. Read by the voice engine, so set with voice on.
     const canSet = !!v.running
     const ckHtml = (v.comms_keys || []).map(k => {
       const name = esc(k.name.replace('Comms -', 'Comms \u2212'))
@@ -1950,8 +2023,8 @@
     if ($('vCommsKeys').dataset.sig !== ckHtml) { $('vCommsKeys').innerHTML = ckHtml; $('vCommsKeys').dataset.sig = ckHtml }
     $('vCommsNote').textContent = canSet ? 'Comms \u2212 and + move Voices 10 at a time. Mute comms is silence both ways: nothing is sent, nothing others say is heard. Callouts and the AI keep working.'
       : 'Turn voice on to set these keys.'
-    // Voice tab: Audio
-    setSwitch('vOn', v.on); setSwitch('vNoise', v.noise); setSwitch('vClick', v.click); setSwitch('vRxClick', v.rx_click !== false)
+    // Microphone, headphones, volumes, sounds
+    setSwitch('vNoise', v.noise); setSwitch('vClick', v.click); setSwitch('vRxClick', v.rx_click !== false)
     if (document.activeElement !== $('vVoices')) { $('vVoices').value = Math.round((v.voices ?? 0.85) * 100); $('vVoicesPct').textContent = $('vVoices').value }
     if (document.activeElement !== $('vRelease')) { $('vRelease').value = v.release_ms ?? 150; $('vReleasePct').textContent = (v.release_ms ?? 150) + ' ms' }
     $('vLevel').style.width = Math.round((v.level || 0) * 100) + '%'
@@ -1967,26 +2040,6 @@
     $('vMicErr').textContent = v.mic_error || ''; $('vOutErr').textContent = v.out_error || ''
     const joys = v.joysticks || []
     $('vJoys').textContent = !v.running ? 'Shown when voice is running' : joys.length ? joys.map(j => 'Joy' + j.n + ' ' + j.name + ' (' + j.buttons + ' buttons)').join(' · ') : 'None found. Plug it in, or check it shows in Windows "Set up USB game controllers".'
-    const big = !v.available ? 'Voice is not in this build of 7Hills Link.' : !s.linked ? 'Link this PC to 7Net first.' : !v.on ? 'Voice is off. Switch it on under Audio.'
-      : !(v.server || {}).enabled ? ((v.server || {}).reason === 'not_configured' ? 'Voice is not set up on 7Net yet.' : (v.server || {}).reason === 'off' ? 'Voice is switched off on 7Net.' : 'Waiting for 7Net…')
-      : !nets.length ? 'No nets right now. Org, your party, your event and your squadrons show up here.' : ''
-    $('vNote').textContent = big; show('vNote', !!big)
-    paintPeople(false)
-    $('vErr').textContent = v.learn_error || v.error || ''
-    $('vFoot').innerHTML = '<span class="bub ' + (v.running ? 'g' : 'x') + '"></span><span>' + esc((v.server || {}).url ? String(v.server.url).replace(/^wss?:\/\//, '') : 'voice') + '</span><span class="grow"></span><span>' +
-      (v.learning ? 'Press a key, a combo (e.g. Ctrl+F9) or a joystick button, then let go · Esc cancels' : 'Hold a talk button to talk. Nothing is sent otherwise.') + '</span>'
-    // The rows: drawn again only when something in them changed, and never under a slider being dragged.
-    const sig = JSON.stringify([nets.map(n => [n.id, n.label, n.sub, n.role, n.home, n.muted, n.on, n.binding, n.can_talk, n.state, n.people, n.talking, n.me, n.members, n.volume, n.pan, n.pin]), v.learning, v.event_all])
-    // ... nor under a PIN being typed.
-    const dragging = document.activeElement && $('vList').contains(document.activeElement) && (document.activeElement.type === 'range' || document.activeElement.dataset.act === 'pin')
-    if ((sig === vDrawn && !force) || dragging) return
-    vDrawn = sig
-    const NOW = ['party', 'event_squad', 'command', 'direct']
-    const now = nets.filter(n => NOW.includes(n.type)), groups = nets.filter(n => n.type === 'group'), always = nets.filter(n => !NOW.includes(n.type) && n.type !== 'group')
-    const all = v.event_all && v.running ? allRow(v.event_all, v) : ''
-    $('vList').innerHTML = (now.length || all ? '<div class="vgroup">Now</div>' + now.map(n => netRow(n, v)).join('') + all : '') +
-      (groups.length ? '<div class="vgroup">Groups</div>' + groups.map(n => netRow(n, v)).join('') : '') +
-      (always.length ? '<div class="vgroup">Always</div>' + always.map(n => netRow(n, v)).join('') : '')
   }
   // Remove a talk button; stops learning first if that net was waiting for one.
   function unbind(key) {
@@ -2095,6 +2148,8 @@
     else if (el.dataset.act === 'toggle' && id) call('voice_net', id, !el.classList.contains('on'), null)
     else if (el.dataset.act === 'pan' && id) call('voice_net', id, null, null, el.dataset.pan)
     else if (el.dataset.act === 'pinreset' && id) setPin(id, '00000')
+    else if (el.dataset.act === 'more' && id) { if (V_OPEN.has(id)) V_OPEN.delete(id); else V_OPEN.add(id); if (S) paintVoice(S, true) }
+    else if (el.dataset.act === 'sections') { V_SECT = !V_SECT; if (S) paintVoice(S, true) }
   })
   // A PIN is kept when the field is left or Enter is pressed. Anything but five digits is refused and the old PIN stays.
   async function setPin(id, pin) {

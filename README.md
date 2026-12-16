@@ -237,9 +237,18 @@ The dot in the window's header, on every view, is your status; press it for the 
 
 ## Settings (0.36.0)
 
-Settings has a side menu with six sections, each with its status under the name: **Startup** (Windows, going live, opening the Edge window), **Game** (telemetry passphrase, place from the screen, old blueprint logs, sticks), **Callouts**, **Stream Deck**, **Edge screen** and **App and account** (updates, unlink, quit, uninstall). Every row has one line of explanation; the rest is behind *More*. The search box shows the matching rows from all sections.
+Settings has a side menu with seven sections, each with its status under the name: **Startup** (Windows, going live, opening the Edge window), **Voice** (microphone, headphones, volumes, keys, the active channel, sounds), **Game** (telemetry passphrase, place from the screen, old blueprint logs, sticks), **Callouts**, **Stream Deck**, **Edge screen** and **App and account** (updates, unlink, quit, uninstall). Every row has one line of explanation; the rest is behind *More*. The search box shows the matching rows from all sections.
 
 The **Game Telemetry Passphrase** box in Game is a task only while the game asks for one: Game gets a yellow mark in the menu and the box shows three steps (select the passphrase in the game's menu to copy it, press *Paste from clipboard*, Link tries it against the game at once). *Type it instead* opens a hidden field with *Show*. Once the game accepts it the box turns green; *Replace* opens the steps again. As before, the passphrase stays on this PC and is never shown or sent to 7Net.
+
+## Voice tab (0.36.0)
+
+The Voice tab holds what you use while playing; what you set once moved to **Settings → Voice**. The nets are called **channels** in the window.
+
+- **Status bar.** Whether voice is on, in words, with *Mute comms* and the Voice switch. It turns red while comms are muted.
+- **Channels.** One row each with four things: what it is, who is talking, its talk button and on/off. Volume, which ear (Left, Both, Right), the PIN and *Make active* are behind the row's ⋯. Rows are grouped by what they are: Right now (party, event), Your groups, Always on (Org, squadrons), Your ship, To you (Direct). The ship's sections are behind one line until one of them is on or has a PIN.
+- **People.** As before, with Do not disturb at the bottom of the card.
+- **Settings → Voice.** Microphone and headphones, the three volumes (Voices, Callouts, Tones), the comms keys, the active channel (Talk, Next, Previous, ear, Say name), My blips, Others' clicks, Noise suppression, Release delay and the joystick list. Where older parts of this README say "Voice tab, under Audio", they are here now.
 
 ## Updates
 
