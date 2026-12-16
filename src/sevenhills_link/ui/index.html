@@ -304,6 +304,40 @@
   .modal.danger { border-color: rgba(226,75,74,.55); }
   .gtoast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 70; background: #1A1A1A; border: 1px solid #3A3A3A; border-radius: 8px; padding: 9px 14px; font-size: 13px; max-width: 80vw; }
   .gtoast.err { border-color: rgba(226,75,74,.6); color: #FF9B94; }
+  /* 0.36.0: Settings with a side menu (mockup "7Hills Link – Settings mockup", A). */
+  #settingsView { overflow: hidden; }
+  .set { display: grid; grid-template-columns: 218px minmax(0, 1fr); height: 100%; }
+  .snav { display: flex; flex-direction: column; gap: 3px; padding: 14px 10px; border-right: 1px solid var(--line); background: #0A0A0A; overflow: auto; }
+  .ssearch { background: #111; border: 1px solid var(--line2); color: inherit; font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 6px; width: 100%; margin-bottom: 8px; }
+  .sn { display: flex; flex-direction: column; gap: 1px; text-align: left; background: none; border: 0; border-left: 3px solid transparent; border-radius: 6px; padding: 7px 11px; color: var(--text); cursor: pointer; font: inherit; }
+  .sn:hover { background: rgba(255,255,255,.03); }
+  .sn.on { background: rgba(240,180,67,.09); border-left-color: var(--gold); }
+  .sn.on .snn { color: var(--gold); }
+  .snn { font: 600 15px "Barlow Condensed", sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+  .sns { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--mute); }
+  .sns i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .sns.warn { color: var(--warn); } .sns.warn i { background: var(--warn); }
+  .sns.off i { background: var(--faint); }
+  .spanes { overflow: auto; padding: 18px 26px 26px; }
+  .spane { margin-bottom: 8px; }
+  .shead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .shead h2 { margin: 0; font: 600 25px "Barlow Condensed", sans-serif; letter-spacing: .05em; text-transform: uppercase; }
+  .shead span { font-size: 13px; color: var(--mute); }
+  .sg { margin-bottom: 14px; }
+  .sgl { font: 600 12px "Barlow Condensed", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); margin: 0 0 6px 2px; }
+  .scard { border: 1px solid #222; border-radius: 10px; background: #111; padding: 0 16px; }
+  .sd { font-size: 12px; color: var(--mute); }
+  .smore { font-size: 12px; color: var(--mute); margin-top: 3px; line-height: 1.5; }
+  .smore summary { cursor: pointer; color: var(--dim); width: fit-content; }
+  .smore summary:hover, .smore[open] summary { color: var(--gold); }
+  .shide { display: none !important; }
+  .ppc { border: 1px solid #222; border-radius: 10px; background: #111; padding: 14px 16px; }
+  .ppc.need { border-color: rgba(240,180,67,.55); background: rgba(240,180,67,.05); }
+  .ppc.ok { border-color: rgba(93,202,165,.4); background: rgba(93,202,165,.05); }
+  .pps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  .pps > div { border: 1px solid var(--line2); border-radius: 8px; background: var(--bg); padding: 10px 12px; font-size: 13px; }
+  .pps b { display: block; font: 700 13px "Barlow Condensed", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin-bottom: 4px; }
+  .ppin { flex: 1; min-width: 0; background: var(--bg); border: 1px solid #333; color: inherit; font: inherit; font-size: 13px; padding: 7px 10px; border-radius: 6px; }
 </style>
 </head>
 <body>
@@ -366,7 +400,7 @@
       <label class="row" style="gap:10px;margin-bottom:8px;cursor:pointer"><input type="checkbox" id="instStart" checked style="accent-color:var(--gold)"> Start menu shortcut</label>
       <label class="row" style="gap:10px;margin-bottom:8px;cursor:pointer"><input type="checkbox" id="instDesk" checked style="accent-color:var(--gold)"> Desktop shortcut</label>
       <label class="row" style="gap:10px;margin-bottom:8px;cursor:pointer"><input type="checkbox" id="instRemove" checked style="accent-color:var(--gold)"> Remove this copy</label>
-      <p class="dim" style="font-size:12px;margin:14px 0 22px">No admin rights needed. You stay linked. Uninstall from Settings → Account.</p>
+      <p class="dim" style="font-size:12px;margin:14px 0 22px">No admin rights needed. You stay linked. Uninstall from Settings → App and account.</p>
       <p class="err" id="instErr"></p>
       <div class="row"><button class="ghost" onclick="call('decline_install')">Run without installing</button><span class="grow"></span><button class="btn" id="instBtn" onclick="doInstall()">Install</button></div>
     </div>
@@ -874,84 +908,131 @@
    <div class="gtoast hidden" id="gToast" role="status"></div>
   </div>
 
+  <!-- Settings (0.36.0): sections in a side menu with their status, rows in small groups, long texts behind "More" (mockup "7Hills Link – Settings mockup", A). -->
   <div class="view hidden" id="settingsView" tabindex="-1" style="outline:none">
-    <div class="sec row" style="padding-top:18px;padding-bottom:12px">
-      <button class="ghost" onclick="toggleSettings()">← Back</button>
-      <span class="grow"></span>
-      <span class="display" style="font-size:20px">Settings</span>
-      <span class="grow"></span><span style="width:40px"></span>
-    </div>
+    <div class="set">
+      <nav class="snav" aria-label="Settings sections">
+        <div class="row" style="gap:10px;padding:0 4px 8px"><button class="ghost" onclick="toggleSettings()">← Back</button><span class="display" style="font-size:19px">Settings</span></div>
+        <input type="search" class="ssearch" id="sSearch" placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false" oninput="sFilter(this.value)">
+        <button type="button" class="sn" id="snStartup" onclick="sShow('startup')"><span class="snn">Startup</span><span class="sns" id="snsStartup"><i></i><span></span></span></button>
+        <button type="button" class="sn" id="snGame" onclick="sShow('game')"><span class="snn">Game</span><span class="sns" id="snsGame"><i></i><span></span></span></button>
+        <button type="button" class="sn" id="snCallouts" onclick="sShow('callouts')"><span class="snn">Callouts</span><span class="sns" id="snsCallouts"><i></i><span></span></span></button>
+        <button type="button" class="sn" id="snDeck" onclick="sShow('deck')"><span class="snn">Stream Deck</span><span class="sns" id="snsDeck"><i></i><span></span></span></button>
+        <button type="button" class="sn" id="snEdge" onclick="sShow('edge')"><span class="snn">Edge screen</span><span class="sns" id="snsEdge"><i></i><span></span></span></button>
+        <button type="button" class="sn" id="snApp" onclick="sShow('app')"><span class="snn">App and account</span><span class="sns" id="snsApp"><i></i><span></span></span></button>
+        <span class="grow"></span>
+        <div class="dim" style="font-size:12px;padding:0 12px" id="sVer"></div>
+      </nav>
 
-    <div class="sec" id="secGeneral">
-      <div class="label" style="margin-bottom:6px">General</div>
-      <div class="srow"><div class="grow"><div id="startLabel">Start with Windows</div><div class="dim" style="font-size:12px" id="startHint">Opens minimized in the tray</div></div><button class="switch" id="prefStart" onclick="togglePref('start_with_windows')" aria-label="Start with Windows"><span></span></button></div>
-      <div class="srow"><div class="grow"><div>Minimize to tray</div><div class="dim" style="font-size:12px">Keeps running when the window is minimized or closed. Quit from the gold 7 in the tray.</div></div><button class="switch" id="prefTray" onclick="togglePref('tray')" aria-label="Minimize to tray"><span></span></button></div>
-    </div>
+      <div class="spanes" id="sPanes">
+        <p class="mute hidden" id="sNone" style="font-size:13px;margin:6px 2px">No setting matches.</p>
 
-    <div class="sec" id="secLive">
-      <div class="label" style="margin-bottom:6px">Going live</div>
-      <div class="srow"><div class="grow"><div>Go online when Link starts</div><div class="dim" style="font-size:12px">Hidden or Offline goes back to Online: others see you red while Link runs, green once you are in voice.</div></div><button class="switch" id="prefOnlineStart" onclick="togglePref('online_on_start')" aria-label="Go online when Link starts"><span></span></button></div>
-      <div class="srow"><div class="grow"><div>Join voice when Link starts</div><div class="dim" style="font-size:12px">Voice comes on as soon as Link starts, also when it starts with Windows. Off: voice starts off.</div></div><button class="switch" id="vStartSw" onclick="call('voice_option', 'on_start', !(S && S.voice && S.voice.on_start))" aria-label="Join voice when Link starts"><span></span></button></div>
-      <div class="srow"><div class="grow"><div>Join voice when Star Citizen starts</div><div class="dim" style="font-size:12px">If voice is off when the game starts, it comes on. Turn it off during play and it stays off until the next start. It stays on when the game closes.</div></div><button class="switch" id="vGameSw" onclick="call('voice_option', 'with_game', !(S && S.voice && S.voice.with_game))" aria-label="Join voice when Star Citizen starts"><span></span></button></div>
-      <div class="notice red" style="margin-top:8px;padding:10px 12px;display:flex;gap:10px;align-items:center"><span class="cdot dnd" aria-hidden="true" style="width:12px;height:12px"></span><span style="font-size:12.5px"><b>Do not disturb:</b> none of these switch anything on. Your status stays Do not disturb, and voice stays as it is.</span></div>
-    </div>
+        <section class="spane" id="spStartup">
+          <div class="shead"><h2>Startup</h2><span>What happens when Windows, Link and the game start.</span></div>
+          <div class="sg"><div class="sgl">Windows</div><div class="scard">
+            <div class="srow"><div class="grow"><div id="startLabel">Start with Windows</div><div class="sd" id="startHint">Opens minimized in the tray</div></div><button class="switch" id="prefStart" onclick="togglePref('start_with_windows')" aria-label="Start with Windows"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>Minimize to tray</div><div class="sd">Keeps running when the window is minimized or closed. Quit from the gold 7 in the tray.</div></div><button class="switch" id="prefTray" onclick="togglePref('tray')" aria-label="Minimize to tray"><span></span></button></div>
+          </div></div>
+          <div class="sg"><div class="sgl">Going live</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Go online when Link starts</div><div class="sd">Hidden or Offline goes back to Online.</div><details class="smore"><summary>More</summary>Others see you red while Link runs, green once you are in voice.</details></div><button class="switch" id="prefOnlineStart" onclick="togglePref('online_on_start')" aria-label="Go online when Link starts"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>Join voice when Link starts</div><div class="sd">Also when Link starts with Windows. Off: voice starts off.</div></div><button class="switch" id="vStartSw" onclick="call('voice_option', 'on_start', !(S && S.voice && S.voice.on_start))" aria-label="Join voice when Link starts"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>Join voice when Star Citizen starts</div><div class="sd">If voice is off when the game starts, it comes on.</div><details class="smore"><summary>More</summary>Turn it off during play and it stays off until the next start. It stays on when the game closes.</details></div><button class="switch" id="vGameSw" onclick="call('voice_option', 'with_game', !(S && S.voice && S.voice.with_game))" aria-label="Join voice when Star Citizen starts"><span></span></button></div>
+          </div></div>
+          <div class="sg"><div class="sgl">Edge screen</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Open the Edge window when Link starts</div><div class="sd">Full screen on your wide touch screen.</div></div><button class="switch" id="prefEdge" onclick="togglePref('edge_window')" aria-label="Open the Edge window when 7Hills Link starts"><span></span></button></div>
+          </div></div>
+          <div class="notice red" style="margin-top:0;padding:10px 12px;display:flex;gap:10px;align-items:center"><span class="cdot dnd" aria-hidden="true" style="width:12px;height:12px"></span><span style="font-size:12.5px"><b>Do not disturb:</b> none of these switch anything on. Your status stays Do not disturb, and voice stays as it is.</span></div>
+        </section>
 
-    <div class="sec" id="secGame">
-      <div class="label">Game</div>
-      <div class="srow" style="margin-top:6px"><div class="grow"><div>Read sticks the old way (SDL)</div><div class="dim" style="font-size:12px">Off: Link reads your sticks through DirectInput, the way Star Citizen does, and never takes them from the game or other programs. On: through SDL as before 0.35, for a stick that misbehaves. Takes effect when Link starts again.</div></div><button class="switch" id="prefSticksSdl" onclick="togglePref('sticks_sdl')" aria-label="Read sticks the old way (SDL)"><span></span></button></div>
-      <p class="dim" style="font-size:12px;margin:6px 0 4px">Your installs (LIVE, PTU…) and which one Link reads from are on the <button class="link" style="font-size:12px" onclick="showView('game')">Game tab</button>.</p>
-      <div class="srow" style="margin-top:10px"><div class="grow"><div>Place from the screen</div><div class="dim" style="font-size:12px">While you share Full and the game window is in front, the debug text in the top-right corner (<span class="mono">r_displayinfo 3</span> in the game console) is read on this PC. Only the place goes to 7Net.</div></div><button class="btn outline small" id="scrBtn" onclick="toggleScreenTest()">Test screen reading</button></div>
-      <div class="mono hidden" id="scrReport" style="font-size:12px;line-height:1.6;margin-top:8px;padding:10px 12px;border:1px solid #2a2a2a;border-radius:6px;white-space:pre-wrap;word-break:break-word"></div>
-      <div id="scrCopyRow" style="margin-top:8px;display:none;gap:10px;align-items:center"><button class="btn outline small" id="scrCopy" onclick="copyScreenTest()">Copy text</button><span class="dim" style="font-size:12px" id="scrCopied"></span></div>
-      <div class="srow" style="margin-top:10px"><div class="grow"><div>Game Telemetry Passphrase</div><div class="dim" style="font-size:12px">7Hills Link sets one for you in each install's <span class="mono">user.cfg</span> (<span class="mono">server.game.telemetry.passphrase</span>), so there is nothing to copy. Made a new one in the game's menu? Select it there to copy it, then press Paste. Kept on this PC only, never sent to 7Net.</div><div class="dim" style="font-size:12px;margin-top:4px" id="ppLine"></div><p class="err" id="ppErr2"></p></div><button class="btn outline small" onclick="pastePassphrase()">Paste</button></div>
-    </div>
+        <section class="spane hidden" id="spGame">
+          <div class="shead"><h2>Game</h2><span>Your installs (LIVE, PTU…) and backups are on the <button class="link" onclick="showView('game')">Game tab</button>.</span></div>
+          <div class="sg"><div class="sgl">Telemetry</div>
+            <div class="ppc" id="ppBox">
+              <div class="row"><span class="bub" id="ppBub"></span><div class="grow"><div id="ppHead" style="font-size:15px;font-weight:600">Game Telemetry Passphrase</div><div class="sd" id="ppLine"></div></div><button class="btn outline small" id="ppReplace" onclick="ppOpen()">Replace</button></div>
+              <div id="ppSteps" class="hidden">
+                <div class="pps">
+                  <div><b>1 · In the game</b>Open the menu, find <i>Game Telemetry Passphrase</i> and select the passphrase. That copies it.</div>
+                  <div><b>2 · Here</b>Press Paste. No need to see or type the passphrase.</div>
+                  <div><b>3 · Checked</b>Link tries it against the game at once. It is also saved in <span class="mono">user.cfg</span>, so the game keeps it after a restart.</div>
+                </div>
+                <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" onclick="pastePassphrase()">Paste from clipboard</button><button class="link" style="font-size:13px" onclick="show('ppManual2', true); $('ppInput2').focus()">Type it instead</button><span class="grow"></span><span class="sd">Kept on this PC only. Never sent to 7Net.</span></div>
+                <div class="row hidden" id="ppManual2" style="margin-top:10px;gap:8px"><input type="password" class="ppin" id="ppInput2" autocomplete="off" spellcheck="false" placeholder="Passphrase" aria-label="Passphrase" onkeydown="if(event.key==='Enter') savePassphrase('ppInput2')"><button class="btn outline small" id="ppShow" onclick="ppReveal()">Show</button><button class="btn outline small" onclick="savePassphrase('ppInput2')">Save and test</button></div>
+              </div>
+              <p class="err" id="ppErr2"></p>
+              <details class="smore"><summary>More</summary>7Hills Link sets a passphrase for you in each install's <span class="mono">user.cfg</span> (<span class="mono">server.game.telemetry.passphrase</span>), so normally there is nothing to copy. Made a new one in the game's menu? Select it there to copy it, then press Paste here.</details>
+            </div>
+          </div>
+          <div class="sg"><div class="sgl">Position</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Place from the screen</div><div class="sd">Reads the debug text in the top-right corner on this PC. Only the place goes to 7Net.</div><details class="smore"><summary>More</summary>While you share Full and the game window is in front, the debug text in the top-right corner (<span class="mono">r_displayinfo 3</span> in the game console) is read on this PC.</details></div><button class="btn outline small" id="scrBtn" onclick="toggleScreenTest()">Test screen reading</button></div>
+            <div class="mono hidden" id="scrReport" style="font-size:12px;line-height:1.6;margin:0 0 10px;padding:10px 12px;border:1px solid #2a2a2a;border-radius:6px;white-space:pre-wrap;word-break:break-word"></div>
+            <div id="scrCopyRow" style="margin:0 0 12px;display:none;gap:10px;align-items:center"><button class="btn outline small" id="scrCopy" onclick="copyScreenTest()">Copy text</button><span class="dim" style="font-size:12px" id="scrCopied"></span></div>
+          </div></div>
+          <div class="sg" id="secBlueprints"><div class="sgl">Blueprints</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Read all old logs</div><div class="sd" id="bpOldHint">Reads every file in LIVE's <span class="mono">logbackups</span> folder again and adds the blueprints 7Net does not have. No Discord DM for these.</div></div><button class="btn outline small" id="bpOldBtn" onclick="readOldBlueprints()">Read all old logs</button></div>
+          </div></div>
+          <div class="sg"><div class="sgl">Sticks</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Read sticks the old way (SDL)</div><div class="sd">Only for a stick that misbehaves. Takes effect when Link starts again.</div><details class="smore"><summary>More</summary>Off: Link reads your sticks through DirectInput, the way Star Citizen does, and never takes them from the game or other programs. On: through SDL as before 0.35.</details></div><button class="switch" id="prefSticksSdl" onclick="togglePref('sticks_sdl')" aria-label="Read sticks the old way (SDL)"><span></span></button></div>
+          </div></div>
+        </section>
 
-    <div class="sec" id="secBlueprints">
-      <div class="label" style="margin-bottom:6px">Blueprints</div>
-      <div class="srow"><div class="grow"><div>Read all old logs</div><div class="dim" style="font-size:12px" id="bpOldHint">Reads every file in LIVE's <span class="mono">logbackups</span> folder again and adds the blueprints 7Net does not have. No Discord DM for these.</div></div><button class="btn outline small" id="bpOldBtn" onclick="readOldBlueprints()">Read all old logs</button></div>
-    </div>
+        <section class="spane hidden" id="spCallouts">
+          <div class="shead"><h2>Callouts</h2><span>Spoken warnings from the game.</span></div>
+          <div class="sg"><div class="sgl">Main</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Voice callouts</div><div class="sd" id="coInfo"></div></div><button class="btn outline small" onclick="call('callouts_sync')">Check 7Net now</button><button class="switch" id="coOn2" onclick="call('set_callouts', !(S && S.callouts && S.callouts.on))" aria-label="Voice callouts"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>Ship warnings</div><div class="sd">Hear the whole ship's warnings, not only your own seat's.</div><div class="sd" id="coShipLine"></div><details class="smore"><summary>More</summary>When you are aboard a ship with others, you hear its warnings too: shields, hull, hits, missiles, damage. They come from a seated crewmate's client by way of 7Net, a second or two later. Flying callouts such as "Pull up" stay with the pilot.</details></div><button class="switch" id="coShip" onclick="call('set_whole_ship', !(S && S.callouts && S.callouts.whole_ship))" aria-label="Ship warnings"><span></span></button></div>
+          </div></div>
+          <p class="err" id="coErr" style="margin:0 0 10px"></p>
+          <div class="sg hidden" id="coFamGroup"><div class="sgl">Which callouts</div><div class="scard" id="coFamilies"></div></div>
+          <div class="sg"><div class="sgl">Sound</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Volume and sound device</div><div class="sd">On the Voice tab, under Audio.</div><details class="smore"><summary>More</summary>While voice is on, callouts play on your voice headphones; otherwise on Windows' default sound device.</details></div><button class="btn outline small" onclick="showView('voice')">Open Voice</button></div>
+          </div></div>
+        </section>
 
-    <div class="sec" id="secCallouts">
-      <div class="label" style="margin-bottom:6px">Voice callouts</div>
-      <div class="srow"><div class="grow"><div>Callouts</div><div class="dim" style="font-size:12px" id="coInfo"></div></div><button class="btn outline small" onclick="call('callouts_sync')">Check 7Net now</button><button class="switch" id="coOn2" onclick="call('set_callouts', !(S && S.callouts && S.callouts.on))" aria-label="Voice callouts"><span></span></button></div>
-      <div class="srow"><div class="grow"><div>Ship warnings</div><div class="dim" style="font-size:12px">When you are aboard a ship with others, you hear its warnings too, not only your own seat's: shields, hull, hits, missiles, damage. They come from a seated crewmate's client by way of 7Net, a second or two later. Flying callouts such as "Pull up" stay with the pilot.</div><div class="dim" style="font-size:12px;margin-top:4px" id="coShipLine"></div></div><button class="switch" id="coShip" onclick="call('set_whole_ship', !(S && S.callouts && S.callouts.whole_ship))" aria-label="Ship warnings"><span></span></button></div>
-      <div class="srow"><div class="grow"><div>Volume and sound device</div><div class="dim" style="font-size:12px">On the Voice tab, under Audio. While voice is on, callouts play on your voice headphones; otherwise on Windows' default sound device.</div></div><button class="btn outline small" onclick="showView('voice')">Open Voice</button></div>
-      <p class="err" id="coErr"></p>
-      <div id="coFamilies"></div>
-    </div>
+        <section class="spane hidden" id="spDeck">
+          <div class="shead"><h2>Stream Deck</h2><span>The 7Hills Deck plugin.</span></div>
+          <div class="sg"><div class="sgl">Plugin</div><div class="scard">
+            <div class="srow"><div class="grow"><div>7Hills Deck plugin</div><div class="sd">Install it in the Stream Deck app (7.1 or later). It finds this app by itself.</div></div><button class="btn small" onclick="api('open_link','deck_plugin')">Get the plugin</button></div>
+            <div class="srow"><div class="grow"><div>Connected now</div><div class="sd" id="deckClients">None</div><details class="smore"><summary>More</summary>Ship view: while you are in a party, the ship you sit in (or walk around in) is fetched from 7Net once a second: the same crew and ship your party sees on 7hills.space. Not in a party: your own data only.</details></div></div>
+          </div></div>
+          <div class="sg"><div class="sgl">Control</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Ship actions (5.0)</div><div class="sd">Keys set gear, power, shields, NAV/SCM and the like. Restart the game once. Off: keys only show.</div><details class="smore"><summary>More</summary>Adds one line to each install's <span class="mono">user.cfg</span>: <span class="mono">server.game.telemetry.trigger.actions.enabled = 1</span>.</details><p class="err" id="actErr"></p></div><button class="switch" id="prefActions" onclick="setShipActions()" aria-label="Ship actions"><span></span></button></div>
+          </div></div>
+          <div class="sg"><div class="sgl">Security</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Connection on this PC</div><div class="sd">Only programs on this PC that hold the key can read it.</div><div class="mono" style="margin-top:4px" id="deckWhere"></div><details class="smore"><summary>More</summary>Never another computer or a web page. A new key cuts off the plugin until it reads the new one (a few seconds).</details></div><button class="btn outline small" id="deckKeyBtn" onclick="call('deck_new_key')">New key</button></div>
+          </div></div>
+        </section>
 
-    <div class="sec" id="secDeck">
-      <div class="label" style="margin-bottom:6px">Stream Deck</div>
-      <div class="srow"><div class="grow"><div>7Hills Deck plugin</div><div class="dim" style="font-size:12px">Install it in the Stream Deck app (7.1 or later). It finds this app by itself.</div></div><button class="btn small" onclick="api('open_link','deck_plugin')">Get the plugin</button></div>
-      <div class="srow"><div class="grow"><div>Ship actions (5.0)</div><div class="dim" style="font-size:12px">Lets keys set gear, power, shields, NAV/SCM and the like. Adds one line to each install's <span class="mono">user.cfg</span>: <span class="mono">server.game.telemetry.trigger.actions.enabled = 1</span>. Restart the game once. Off: keys only show.</div><p class="err" id="actErr"></p></div><button class="switch" id="prefActions" onclick="setShipActions()" aria-label="Ship actions"><span></span></button></div>
-      <div class="srow"><div class="grow"><div>Connection on this PC</div><div class="dim" style="font-size:12px">Only programs on this PC that hold the key can read it, never another computer or a web page. A new key cuts off the plugin until it reads the new one (a few seconds).</div><div class="mono" style="margin-top:6px" id="deckWhere"></div></div><button class="btn outline small" id="deckKeyBtn" onclick="call('deck_new_key')">New key</button></div>
-      <div class="srow"><div class="grow"><div>Connected now</div><div class="dim" style="font-size:12px" id="deckClients">None</div></div></div>
-      <div class="srow"><div class="grow"><div>Ship view</div><div class="dim" style="font-size:12px">While you are in a party, the ship you sit in (or walk around in) is fetched from 7Net once a second: the same crew and ship your party sees on 7hills.space. Not in a party: your own data only.</div></div></div>
-    </div>
+        <section class="spane hidden" id="spEdge">
+          <div class="shead"><h2>Edge screen</h2><span>www.7hills.space/edge on a wide touch screen beside the game.</span></div>
+          <div class="sg"><div class="sgl">Window</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Edge window</div><div class="sd">Full screen on a wide touch screen such as the Corsair Xeneon Edge. Sign in once in the window.</div><div class="mono" style="margin-top:4px" id="edgeWhere"></div><details class="smore"><summary>More</summary>Flight, On foot, Crew, Chat, Nav, Map, Reach, Mining and AI. Hold a tab to give it a window of its own. Game data comes straight from this PC, ten times a second. Ship buttons (gear, VTOL, lights, NAV/SCM, quantum, flight ready, power, ATC and emergency exit on the Flight tab) need Ship actions on (Settings → Stream Deck) and a seat that flies the ship. Only these nine, and only for a page on www.7hills.space.</details></div><button class="btn small" id="edgeBtn" onclick="call(S && S.edge && S.edge.open ? 'close_edge' : 'open_edge')">Open</button></div>
+            <div class="srow"><div class="grow"><div>Keep the game in focus</div><div class="sd">If a tap on the Edge screen still takes the game out of focus, the focus goes straight back to the game.</div></div><button class="switch" id="prefEdgeGuard" onclick="togglePref('edge_focus_guard')" aria-label="Keep the game in focus"><span></span></button></div>
+          </div></div>
+          <div class="sg"><div class="sgl">What it may do</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Edge key presses</div><div class="sd">Power, decoy and noise on the Flight tab press your own keyboard binds.</div><details class="smore"><summary>More</summary>Power assignment (weapons, engines, shields: − + MAX, reset) and decoy and noise, because the game has no action of its own for them. Only these twelve, only into Star Citizen while it is the window in front, one press per tap.</details></div><button class="switch" id="prefEdgeKeys" onclick="togglePref('edge_keys')" aria-label="Edge key presses"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>Read the mining scanner</div><div class="sd">While Edge's Mining tab is open, the RS number and the scan panel are read off the screen on this PC. Nothing is sent anywhere.</div></div><button class="switch" id="prefMiningRead" onclick="togglePref('mining_read')" aria-label="Read the mining scanner"><span></span></button></div>
+          </div></div>
+          <div class="sg"><div class="sgl">Privacy and testing</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Hide from screen capture</div><div class="sd">OBS and screen sharing show nothing where the Edge windows are: they show where you are.</div></div><button class="switch" id="prefEdgeCapture" onclick="togglePref('edge_hide_capture')" aria-label="Hide the Edge windows from screen capture"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>Demo</div><div class="sd">While the game sends nothing, the Edge page plays a made-up flight with a DEMO mark.</div><details class="smore"><summary>More</summary>So you can look around. Nothing is sent to the game or to 7Net.</details></div><button class="switch" id="prefEdgeDemo" onclick="togglePref('edge_demo')" aria-label="Edge demo"><span></span></button></div>
+          </div></div>
+        </section>
 
-    <div class="sec" id="secEdge">
-      <div class="label" style="margin-bottom:6px">Edge screen</div>
-      <div class="srow"><div class="grow"><div>Edge window</div><div class="dim" style="font-size:12px">Opens www.7hills.space/edge full screen on a wide touch screen beside the game, such as the Corsair Xeneon Edge: Flight, On foot, Crew, Chat, Nav, Map, Reach, Mining and AI. Hold a tab to give it a window of its own. Game data comes straight from this PC, ten times a second. Sign in once in the window; it stays signed in.</div><div class="dim mono" style="margin-top:6px" id="edgeWhere"></div></div><button class="btn small" id="edgeBtn" onclick="call(S && S.edge && S.edge.open ? 'close_edge' : 'open_edge')">Open</button></div>
-      <div class="srow"><div class="grow"><div>Open when 7Hills Link starts</div></div><button class="switch" id="prefEdge" onclick="togglePref('edge_window')" aria-label="Open the Edge window when 7Hills Link starts"><span></span></button></div>
-      <div class="srow"><div class="grow"><div>Ship buttons</div><div class="dim" style="font-size:12px">Gear, VTOL, lights, NAV/SCM, quantum, flight ready, power, ATC and emergency exit on the Flight tab. They need Ship actions on (Stream Deck, above) and a seat that flies the ship. Only these nine, and only for a page on www.7hills.space.</div></div></div>
-      <div class="srow"><div class="grow"><div>Edge key presses</div><div class="dim" style="font-size:12px">Power assignment (weapons, engines, shields: − + MAX, reset) and decoy and noise on the Flight tab press your own keyboard binds, because the game has no action of its own for them. Only these twelve, only into Star Citizen while it is the window in front, one press per tap.</div></div><button class="switch" id="prefEdgeKeys" onclick="togglePref('edge_keys')" aria-label="Edge key presses"><span></span></button></div>
-      <div class="srow"><div class="grow"><div>Keep the game in focus</div><div class="dim" style="font-size:12px">If a tap on the Edge screen still takes the game out of focus, the focus goes straight back to the game.</div></div><button class="switch" id="prefEdgeGuard" onclick="togglePref('edge_focus_guard')" aria-label="Keep the game in focus"><span></span></button></div>
-      <div class="srow"><div class="grow"><div>Read the mining scanner</div><div class="dim" style="font-size:12px">While Edge's Mining tab is open, the RS number and the scan panel are read off the screen on this PC. Nothing is sent anywhere.</div></div><button class="switch" id="prefMiningRead" onclick="togglePref('mining_read')" aria-label="Read the mining scanner"><span></span></button></div>
-      <div class="srow"><div class="grow"><div>Hide from screen capture</div><div class="dim" style="font-size:12px">OBS and screen sharing show nothing where the Edge windows are: they show where you are.</div></div><button class="switch" id="prefEdgeCapture" onclick="togglePref('edge_hide_capture')" aria-label="Hide the Edge windows from screen capture"><span></span></button></div>
-      <div class="srow"><div class="grow"><div>Demo</div><div class="dim" style="font-size:12px">While the game sends nothing, the Edge page plays a made-up flight with a DEMO mark, so you can look around. Nothing is sent to the game or to 7Net.</div></div><button class="switch" id="prefEdgeDemo" onclick="togglePref('edge_demo')" aria-label="Edge demo"><span></span></button></div>
-    </div>
-
-    <div class="sec" id="secUpdates">
-      <div class="label" style="margin-bottom:6px">Updates</div>
-      <div class="srow"><div class="grow"><div>Install automatically</div><div class="dim" style="font-size:12px">Only when the game is not running</div></div><button class="switch" id="prefAuto" onclick="call('set_auto_update', !(S && S.update && S.update.auto))" aria-label="Install updates automatically"><span></span></button></div>
-      <div class="srow"><div class="grow dim" style="font-size:13px" id="updInfo"></div><button class="btn small hidden" id="updBtn2" onclick="updAction()"></button><button class="btn outline small" id="checkBtn" onclick="checkNow()">Check now</button></div>
-    </div>
-
-    <div class="sec" id="secAccount">
-      <div class="label" style="margin-bottom:6px">Account</div>
-      <div class="srow"><div class="grow"><div>Quit 7Hills Link</div><div class="dim" style="font-size:12px">Stops it completely. Closing the window only hides it in the tray.</div></div><button class="btn outline small" onclick="api('quit')">Quit</button></div>
-      <div class="srow hidden" id="uninstRow"><div class="grow"><div>Uninstall</div><div class="dim" style="font-size:12px">Removes the shortcuts and Start with Windows, quits, and opens the folder so you can delete it.</div></div><button class="btn outline small" style="color:var(--crit);border-color:rgba(226,75,74,.4)" onclick="if(confirm('Uninstall 7Hills Link from this PC?')) api('uninstall_app')">Uninstall</button></div>
-      <div class="srow"><div class="grow" id="acctText">Not linked</div><button class="btn outline small hidden" id="unlinkBtn" style="color:var(--crit);border-color:rgba(226,75,74,.4)" onclick="if(confirm('Unlink this PC from 7Net?')) call('unlink')">Unlink this PC</button></div>
+        <section class="spane hidden" id="spApp">
+          <div class="shead"><h2>App and account</h2><span>Updates, this PC and quitting.</span></div>
+          <div class="sg"><div class="sgl">Updates</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Install automatically</div><div class="sd">Only when the game is not running</div></div><button class="switch" id="prefAuto" onclick="call('set_auto_update', !(S && S.update && S.update.auto))" aria-label="Install updates automatically"><span></span></button></div>
+            <div class="srow"><div class="grow dim" style="font-size:13px" id="updInfo"></div><button class="btn small hidden" id="updBtn2" onclick="updAction()"></button><button class="btn outline small" id="checkBtn" onclick="checkNow()">Check now</button></div>
+          </div></div>
+          <div class="sg"><div class="sgl">Account</div><div class="scard">
+            <div class="srow"><div class="grow" id="acctText">Not linked</div><button class="btn outline small hidden" id="unlinkBtn" style="color:var(--crit);border-color:rgba(226,75,74,.4)" onclick="if(confirm('Unlink this PC from 7Net?')) call('unlink')">Unlink this PC</button></div>
+          </div></div>
+          <div class="sg"><div class="sgl">App</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Quit 7Hills Link</div><div class="sd">Stops it completely. Closing the window only hides it in the tray.</div></div><button class="btn outline small" onclick="api('quit')">Quit</button></div>
+            <div class="srow hidden" id="uninstRow"><div class="grow"><div>Uninstall</div><div class="sd">Removes the shortcuts and Start with Windows, quits, and opens the folder so you can delete it.</div></div><button class="btn outline small" style="color:var(--crit);border-color:rgba(226,75,74,.4)" onclick="if(confirm('Uninstall 7Hills Link from this PC?')) api('uninstall_app')">Uninstall</button></div>
+          </div></div>
+        </section>
+      </div>
     </div>
   </div>
 </div>
@@ -1020,8 +1101,78 @@
     show('settingsView', true); show('mainView', false); show('voiceView', false); show('chatView', false)
     $('gearBtn').classList.add('on')
     $('gearBtn').blur(); $('settingsView').focus({ preventScroll: true })
-    if (typeof section === 'string') $(section).scrollIntoView({ block: 'start' })
+    sShow(typeof section === 'string' ? (S_OLD[section] || section) : S_SEC)
+    if (S) paintSettings(S)
   }
+  // Settings (0.36.0): one section at a time from the side menu; the names from before 0.36 still open the right one.
+  const S_SECS = ['startup', 'game', 'callouts', 'deck', 'edge', 'app']
+  const S_OLD = { secGeneral: 'startup', secLive: 'startup', secGame: 'game', secBlueprints: 'game', secCallouts: 'callouts', secDeck: 'deck', secEdge: 'edge', secUpdates: 'app', secAccount: 'app' }
+  const sId = (p, k) => p + k[0].toUpperCase() + k.slice(1)
+  let S_SEC = 'startup', PP_OPEN = false
+  function sShow(key) {
+    if (!S_SECS.includes(key)) key = 'startup'
+    S_SEC = key
+    $('sSearch').value = ''
+    sFilter('')
+    $('sPanes').scrollTop = 0
+  }
+  // The search box: every section's rows that hold the words, or the chosen section when it is empty.
+  function sFilter(q) {
+    q = String(q || '').trim().toLowerCase()
+    let any = false
+    for (const k of S_SECS) {
+      const pane = $(sId('sp', k))
+      let inPane = false
+      pane.querySelectorAll('.sg').forEach(g => {
+        let inGroup = false
+        g.querySelectorAll('.srow, .ppc').forEach(r => {
+          const hit = !q || r.textContent.toLowerCase().includes(q)
+          r.classList.toggle('shide', !hit)
+          if (hit) inGroup = true
+        })
+        g.classList.toggle('shide', !inGroup)
+        if (inGroup) inPane = true
+      })
+      pane.classList.toggle('hidden', q ? !inPane : k !== S_SEC)
+      if (inPane) any = true
+      const b = $(sId('sn', k)), on = !q && k === S_SEC
+      b.classList.toggle('on', on)
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current')
+    }
+    show('sNone', !!q && !any)
+  }
+  // The status under each section's name, and the passphrase box.
+  function sStat(key, text, kind) {
+    const el = $(sId('sns', key))
+    el.className = 'sns' + (kind ? ' ' + kind : '')
+    el.lastElementChild.textContent = text
+  }
+  function paintSettings(s) {
+    const pr = s.prefs || {}, v = s.voice || {}, pp = s.passphrase || {}, c = s.callouts || {}, d = s.deck || {}, e = s.edge || {}, u = s.update || {}, a = s.access || {}
+    const starts = [pr.start_with_windows, pr.tray, pr.online_on_start !== false, v.on_start, v.with_game, pr.edge_window].filter(Boolean).length
+    sStat('startup', starts + ' of 6 on', starts ? '' : 'off')
+    const need = !!pp.state && !s.game_connected
+    sStat('game', need ? 'Passphrase needed' : s.game_connected ? 'Telemetry connected' : s.game_found ? (s.channel || 'Game found') : 'Game not found', need || !s.game_found ? 'warn' : s.game_connected ? '' : 'off')
+    sStat('callouts', a.callouts_own === false ? 'Not for your rank' : c.on ? 'On' + (c.count ? ' \u00b7 ' + c.count + ' published' : '') : 'Off', c.on && a.callouts_own !== false ? '' : 'off')
+    const clients = (d.clients || []).length
+    sStat('deck', clients ? clients + ' connected' : 'Not connected', clients ? '' : 'off')
+    sStat('edge', e.error ? 'Could not open' : e.open ? 'Open' : 'Closed', e.error ? 'warn' : e.open ? '' : 'off')
+    const upd = u.state === 'ready' || u.state === 'installing'
+    sStat('app', upd ? 'Update ready' : u.state === 'up_to_date' ? 'Up to date' : s.linked ? 'Linked' : 'Not linked', upd || !s.linked ? 'warn' : '')
+    $('sVer').textContent = 'v' + s.version
+    show('coFamGroup', $('coFamilies').children.length > 0)
+    // The passphrase: a task with three steps only while the game asks for it (or Replace is open).
+    const ok = !!(s.game_connected && pp.set), restartFirst = pp.state === 'rejected' && pp.in_cfg
+    $('ppBox').className = 'ppc' + (need ? ' need' : ok ? ' ok' : '')
+    $('ppBub').className = 'bub ' + (need ? 'y' : ok ? 'g' : 'x')
+    $('ppHead').textContent = need ? (restartFirst ? 'Restart Star Citizen once, or paste the passphrase' : pp.state === 'rejected' ? 'The game has a new passphrase' : 'The game asks for its telemetry passphrase')
+      : ok ? 'Game Telemetry Passphrase: accepted by the game' : 'Game Telemetry Passphrase'
+    show('ppSteps', need || PP_OPEN)
+    show('ppReplace', !need)
+    $('ppReplace').textContent = PP_OPEN ? 'Close' : 'Replace'
+  }
+  function ppOpen() { PP_OPEN = !PP_OPEN; ppError(''); if (S) paintSettings(S) }
+  function ppReveal() { const i = $('ppInput2'), on = i.type === 'password'; i.type = on ? 'text' : 'password'; $('ppShow').textContent = on ? 'Hide' : 'Show' }
   // What the member's rank may use (7Net /admin/link): the rest is greyed out. 7Net refuses it
   // too; this only says so before the member tries.
   const RANK_LOCKS = { coOn: 'callouts_own', coOn2: 'callouts_own', prefPos: 'exact_position', prefBp: 'blueprints', prefDeck: 'deck_own', prefActions: 'ship_actions' }
@@ -1289,16 +1440,18 @@
     if (r && r.error === 'clipboard') {
       let text = null
       try { text = await navigator.clipboard.readText() } catch (e) { text = null }
-      if (!text) { render(r.status); show('ppManual', true); ppError('Could not read the clipboard. Type or paste it in the box.'); return }
+      if (!text) { render(r.status); show('ppManual', true); show('ppManual2', true); ppError('Could not read the clipboard. Type or paste it in the box.'); return }
       r = await api('set_passphrase', text)
     }
-    if (r) { render(r.status); ppError(r.error) }
+    if (r) { if (!r.error) ppDone(); render(r.status); ppError(r.error) }
   }
-  async function savePassphrase() {
+  async function savePassphrase(id) {
     ppError('')
-    const r = await api('set_passphrase', $('ppInput').value)
-    if (r) { render(r.status); ppError(r.error); if (!r.error) { $('ppInput').value = ''; show('ppManual', false) } }
+    const el = $(id || 'ppInput')
+    const r = await api('set_passphrase', el.value)
+    if (r) { if (!r.error) { el.value = ''; ppDone() } render(r.status); ppError(r.error) }
   }
+  function ppDone() { PP_OPEN = false; show('ppManual', false); show('ppManual2', false); const i = $('ppInput2'); i.value = ''; i.type = 'password'; $('ppShow').textContent = 'Show' }
   function share(patch) { call('set_share', patch) }
   function modeOf(st) { return st ? (st.share_mode || (st.share_org ? 'full' : 'online')) : 'online' }
   function setMode(m) { if (modeOf(S && S.settings) !== m) share({ share_mode: m }) }
@@ -2124,6 +2277,7 @@
     }).join('')
     $('pathErr').textContent = s.path_error || ''
     $('acctText').textContent = s.linked ? 'Linked as ' + (name || 'this PC') : 'Not linked'
+    paintSettings(s)
     show('unlinkBtn', s.linked)
   }
 
@@ -2191,7 +2345,7 @@
     $('gAuto').classList.toggle('on', !!(s.prefs && s.prefs.game_backup))
     $('gCloud').classList.toggle('on', !!(s.prefs && s.prefs.game_cloud))
     const cl = g.cloud || {}
-    $('gCloudLine').textContent = !s.linked ? 'Link this PC to 7Net first (Settings → Account). Until then backups stay on this PC.'
+    $('gCloudLine').textContent = !s.linked ? 'Link this PC to 7Net first (Settings → App and account). Until then backups stay on this PC.'
       : cl.state === 'ok' ? (cl.pending ? cl.pending + ' waiting to be sent.' : 'All sent. Only you see them, under Profile → Game settings.')
       : cl.error || 'Needed to restore on another PC or after a reinstall. Only you see them, under Profile → Game settings.'
     // reset warning
