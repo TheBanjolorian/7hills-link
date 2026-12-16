@@ -546,6 +546,9 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
     window = webview.create_window("7Hills Link", url=page, js_api=js_api, width=980, height=720,
                                    min_size=(760, 560), background_color="#0D0D0D", hidden=autostart)
 
+    # Is the window in the tray right now? An update that installs then starts the new version there too (0.35.2).
+    in_tray = {"on": bool(autostart)}
+
     js_api._window = window
     edge = EdgeWindow(core)
     js_api._edge = edge
@@ -573,6 +576,7 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
             window.restore()
         except Exception:
             pass
+        in_tray["on"] = False
         ui_hidden(False)
 
     def quit_app():
@@ -631,14 +635,17 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
         ui_hidden(True)
         if to_tray():
             window.hide()
+            in_tray["on"] = True
 
     def on_restored(*_):
+        in_tray["on"] = False
         ui_hidden(False)
 
     def on_closing(*_):
         # With "Minimize to tray" on, the close button hides the window; Quit is in the tray menu.
         if to_tray():
             window.hide()
+            in_tray["on"] = True
             ui_hidden(True)
             return False
         return True
@@ -652,7 +659,7 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
 
     def install(new_exe):
         # Hands the swap to a script and exits; the script starts the new version.
-        if updater.install(new_exe):
+        if updater.install(new_exe, hidden=in_tray["on"] and tray.can_hide):
             quitting.set()
             tray.stop()
             core.stop()

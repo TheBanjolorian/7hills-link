@@ -10,7 +10,7 @@
                        Same as SEVENHILLS_SC_PORT.
   --updated <version>  (used by the updater) started by the previous version after an update
   --autostart          (used by the Windows Run entry) start hidden in the tray
-  --install-to <exe> --wait <pids> --from-version <v>   (used by the updater) put this exe in place of <exe>
+  --install-to <exe> --wait <pids> --from-version <v> [--hidden]   (used by the updater) put this exe in place of <exe>
   --installed          (used by the installer) first start of the installed copy
   --remove-old <exe>   (used by the installer) delete the copy it was installed from
   --screen-test [picture]   read the debug text in a saved screenshot of the game window (or,
@@ -128,7 +128,7 @@ def main(argv: list[str] | None = None) -> int:
             i = argv.index(flag) if flag in argv else -1
             return argv[i + 1] if 0 <= i < len(argv) - 1 else default
         pids = [int(p) for p in arg("--wait").split(",") if p.strip().isdigit()]
-        return updater.install_to(Path(arg("--install-to")), pids, arg("--from-version", "?"))
+        return updater.install_to(Path(arg("--install-to")), pids, arg("--from-version", "?"), hidden="--hidden" in argv)
 
     if "--write-cfg" in argv:
         from . import gamecfg

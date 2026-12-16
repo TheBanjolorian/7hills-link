@@ -71,7 +71,7 @@ def test_source_build_never_installs():
         updater.install(updater.update_dir() / "x.exe")
 
 
-def _fake_install(tmp_path, monkeypatch, new_starts: bool):
+def _fake_install(tmp_path, monkeypatch, new_starts: bool, hidden: bool = False):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "lad"))
     target = tmp_path / "app" / "7HillsLink.exe"
     target.parent.mkdir()
@@ -93,7 +93,7 @@ def _fake_install(tmp_path, monkeypatch, new_starts: bool):
     monkeypatch.setattr(updater, "_start", fake_start)
     monkeypatch.setattr(updater, "_pid_alive", lambda pid: False)
     monkeypatch.setattr(updater.time, "sleep", lambda s: None)
-    rc = updater.install_to(target, [1, 2], "0.4.3")
+    rc = updater.install_to(target, [1, 2], "0.4.3", hidden=hidden) if hidden else updater.install_to(target, [1, 2], "0.4.3")
     log = (updater.update_dir() / "update.log").read_text()
     return rc, target, started, log
 
@@ -104,6 +104,17 @@ def test_install_to_swaps_and_starts_new(tmp_path, monkeypatch):
     assert target.with_name("7HillsLink.old.exe").read_bytes() == b"old"
     assert started == [(b"new", ("--updated", "0.4.3"))]
     assert "kept the old version as 7HillsLink.old.exe" in log and "new version ready after" in log and log.strip().endswith("updated")
+
+
+def test_install_to_keeps_a_hidden_window_hidden(tmp_path, monkeypatch):
+    # 0.35.2: updating while in the tray starts the new version in the tray too.
+    rc, target, started, _ = _fake_install(tmp_path, monkeypatch, new_starts=True, hidden=True)
+    assert rc == 0 and started == [(b"new", ("--updated", "0.4.3", "--autostart"))]
+
+
+def test_install_to_rolls_back_hidden(tmp_path, monkeypatch):
+    rc, target, started, _ = _fake_install(tmp_path, monkeypatch, new_starts=False, hidden=True)
+    assert rc == 2 and started[-1] == (b"old", ("--autostart",))
 
 
 def test_install_to_rolls_back(tmp_path, monkeypatch):

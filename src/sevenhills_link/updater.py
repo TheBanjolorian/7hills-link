@@ -7,7 +7,7 @@
 3. install(): only in the packaged exe. Starts the downloaded exe with
    --install-to and exits; that process (install_to) waits for this one to
    close, copies itself over the old exe (kept as 7HillsLink.old.exe), starts it
-   with --updated and waits for its "ready" marker; if the new process exits
+   with --updated (and --autostart when the old window was hidden in the tray) and waits for its "ready" marker; if the new process exits
    without one, or none appears within 2 minutes, it puts the old exe back. Steps go to update\\update.log.
 4. cleanup(): the new process removes 7HillsLink.old.exe at startup.
 
@@ -187,19 +187,22 @@ def _start(exe: Path, *args: str):
 READY_WAIT_TICKS = 240     # x 0.5 s = 2 minutes
 
 
-def install_to(target: Path, wait_pids: list[int], from_version: str) -> int:
+def install_to(target: Path, wait_pids: list[int], from_version: str, hidden: bool = False) -> int:
     """Run by the NEW exe (from the update folder): put itself in place of the old one.
 
     Waits for the old 7Hills Link to exit, keeps it as 7HillsLink.old.exe, copies
     this exe over it, starts it with --updated and waits for its "ready" marker.
     If the new process exits without one, or none comes within 2 minutes, the old exe
-    is put back and started. (Up to 0.16.2 the wait was 20 s, too short since voice made
+    is put back and started. With hidden (0.35.2: the old window was in the tray when the
+    update installed) the new one, or the old one put back, starts with --autostart, so it
+    stays in the tray instead of popping up. (Up to 0.16.2 the wait was 20 s, too short since voice made
     the exe 60+ MB: unpacking it, and Defender scanning a new unsigned exe, can take
     longer, so updates from 0.13 rolled back.)
     """
     me = Path(sys.executable).resolve()
     target = Path(target)
     backup = target.with_name(target.stem + ".old.exe")
+    quiet = ("--autostart",) if hidden else ()
     _log(f"installing {__version__} over {from_version} at {target}")
     deadline = time.time() + 30
     while time.time() < deadline and any(_pid_alive(p) for p in wait_pids):
@@ -207,18 +210,18 @@ def install_to(target: Path, wait_pids: list[int], from_version: str) -> int:
     time.sleep(0.5)
     if not _copy_retry(target, backup, tries=10):
         _log("could not keep a backup; leaving the old version in place")
-        _start(target)
+        _start(target, *quiet)
         return 1
     _log(f"kept the old version as {backup.name}")       # the new version removes it once it runs (cleanup)
     if not _copy_retry(me, target):
         _log("could not replace the exe; starting the old one")
-        _start(target)
+        _start(target, *quiet)
         return 1
     try:
         _ready_marker().unlink()
     except OSError:
         pass
-    proc = _start(target, "--updated", from_version)
+    proc = _start(target, "--updated", from_version, *quiet)
     started = time.monotonic()
     exited_at = None
     for _ in range(READY_WAIT_TICKS):
@@ -242,16 +245,17 @@ def install_to(target: Path, wait_pids: list[int], from_version: str) -> int:
         pass
     time.sleep(0.8)
     _copy_retry(backup, target)
-    _start(target)
+    _start(target, *quiet)
     return 2
 
 
-def install(new_exe: Path) -> bool:
+def install(new_exe: Path, hidden: bool = False) -> bool:
     """Start the downloaded exe as the installer and let this app exit.
 
     A running exe (and PyInstaller's open archive) cannot be replaced, so the
     new exe does the swap once this one has closed (see install_to). No script
-    engine is involved. Returns True: the caller should exit now.
+    engine is involved. hidden: this window is in the tray right now, so the new version
+    should start there too. Returns True: the caller should exit now.
     """
     if not can_install():
         raise UpdateError("Updates install only in the packaged 7HillsLink.exe")
@@ -265,7 +269,8 @@ def install(new_exe: Path) -> bool:
         pass
     _log(f"{__version__}: handing over to {Path(new_exe).name}")
     try:
-        _start(Path(new_exe), "--install-to", str(current), "--wait", ",".join(map(str, pids)), "--from-version", __version__)
+        _start(Path(new_exe), "--install-to", str(current), "--wait", ",".join(map(str, pids)), "--from-version", __version__,
+               *(("--hidden",) if hidden else ()))
     except OSError as e:
         _log(f"could not start the installer: {e}")
         raise UpdateError(f"Could not start the installer: {e}") from e
