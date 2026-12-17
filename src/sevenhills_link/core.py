@@ -382,7 +382,7 @@ class Core:
             return
         self._game_checked = now
         try:
-            up = bool(detect.running_game_folders())
+            up = bool(detect.recent_game_folders())
         except Exception:  # noqa: BLE001
             return
         was, self._game_up = self._game_up, up
@@ -1092,7 +1092,7 @@ class Core:
             self._running_at = now
             try:
                 inst = self.current()
-                self._running = bool(inst) and any(_same_folder(f, inst.folder) for f in detect.running_game_folders())
+                self._running = bool(inst) and any(_same_folder(f, inst.folder) for f in detect.recent_game_folders())
             except Exception:  # noqa: BLE001
                 self._running = False
         return self._running

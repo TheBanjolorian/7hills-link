@@ -116,8 +116,6 @@ class _Dinput:
     """Joysticks through DirectInput, shared (0.35.0). The same interface as _Sdl. All calls from
     one thread (the engine's button loop)."""
 
-    RESCAN_S = 2.0
-
     def __init__(self) -> None:
         from .game import dinput
         self.r = dinput.Reader()
@@ -125,7 +123,8 @@ class _Dinput:
         self.by_key: dict[str, tuple] = {}
         self.states: dict[str, list[bool]] = {}
         self._alias: dict[str, str | None] = {}
-        self._scan_at = 0.0
+        self.rescan = getattr(self.r, "rescan", None) or dinput.Rescan(dinput.hid_signature)
+        self.rescan.due()                     # the first look counts as this one
         self.scan()
 
     def scan(self) -> None:
@@ -134,10 +133,10 @@ class _Dinput:
                      for i, k in enumerate(order)}
         self.by_key = {v[1]: v for v in self.open.values()}
         self._alias = {}
-        self._scan_at = time.monotonic()
 
     def tick(self) -> None:
-        if time.monotonic() - self._scan_at > self.RESCAN_S:
+        # Only when the list of devices can have changed (0.36.1, dinput.Rescan), not every 2 s.
+        if self.rescan.due():
             self.scan()
         self.r.pump()
         states = {}
@@ -145,6 +144,8 @@ class _Dinput:
             st = dev.read()
             if st is not None:
                 states[key] = st[2]
+            else:
+                self.rescan.lost()
         self.states = states
 
     def close(self) -> None:

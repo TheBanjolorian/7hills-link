@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import platform
+import socket
+import ssl
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -35,19 +40,172 @@ class ApiError(Exception):
         self.reason = reason
 
 
+# ------------------------------------------------------------------ transport (0.36.1)
+# Until 0.36.0 every call went through urllib.request.urlopen: a new TLS context (on Windows
+# that reads the system's certificate store), a new TCP connection and a new handshake, up
+# to five times a second while flying. Now a few connections to 7Net are kept open and
+# shared by all threads, with one TLS context for the whole run. Behind a proxy, and for a
+# redirect, a call still goes the old way.
+
+POOL_MAX = 4           # idle connections kept; more threads than this at once open their own
+IDLE_MAX_S = 20.0      # an idle connection older than this is not trusted: the far end may have closed it
+_STALE = (http.client.RemoteDisconnected, http.client.CannotSendRequest, ConnectionResetError,
+          ConnectionAbortedError, BrokenPipeError)
+
+_pool_lock = threading.Lock()
+_pool: list[tuple[str, http.client.HTTPConnection, float]] = []    # (origin, connection, idle since)
+_ctx: ssl.SSLContext | None = None
+_opener: urllib.request.OpenerDirector | None = None
+
+
+def _context() -> ssl.SSLContext:
+    global _ctx
+    if _ctx is None:
+        _ctx = ssl.create_default_context()
+    return _ctx
+
+
+def _take(origin: str) -> http.client.HTTPConnection | None:
+    """An idle connection to `origin` that is still fresh; stale ones are closed on the way."""
+    now = time.monotonic()
+    found = None
+    with _pool_lock:
+        keep = []
+        for o, conn, since in _pool:
+            if now - since > IDLE_MAX_S or o != origin:
+                _close(conn)
+            elif found is None:
+                found = conn
+            else:
+                keep.append((o, conn, since))
+        _pool[:] = keep
+    return found
+
+
+def _give(origin: str, conn: http.client.HTTPConnection) -> None:
+    with _pool_lock:
+        if len(_pool) < POOL_MAX:
+            _pool.append((origin, conn, time.monotonic()))
+            return
+    _close(conn)
+
+
+def _close(conn) -> None:
+    try:
+        conn.close()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def close_connections() -> None:
+    """Drops every kept connection (the client stops, or BASE changed in a test)."""
+    with _pool_lock:
+        for _o, conn, _since in _pool:
+            _close(conn)
+        _pool.clear()
+
+
+def _connect(u: urllib.parse.SplitResult, timeout: float) -> http.client.HTTPConnection:
+    if u.scheme == "https":
+        conn = http.client.HTTPSConnection(u.hostname, u.port, timeout=timeout, context=_context())
+    else:
+        conn = http.client.HTTPConnection(u.hostname, u.port, timeout=timeout)
+    conn.connect()
+    # http.client sends the headers and the body as two writes. On a kept connection the
+    # second then waits for the far end's delayed acknowledgement of the first (about 40 ms
+    # measured) unless the socket sends small writes at once.
+    try:
+        conn.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    except OSError:
+        pass
+    return conn
+
+
+def _by_urllib(method: str, url: str, data: bytes | None, headers: dict, timeout: float, limit: int | None):
+    """The old way, for a proxy or a redirect. One opener, so the TLS context is still made once."""
+    global _opener
+    if _opener is None:
+        _opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=_context()))
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with _opener.open(req, timeout=timeout) as r:
+            return r.status, r.reason, (r.read(limit) if limit else r.read())
+    except urllib.error.HTTPError as e:
+        try:
+            raw = e.read()
+        except Exception:  # noqa: BLE001
+            raw = b""
+        return e.code, e.reason, raw
+
+
+def _send(method: str, path: str, data: bytes | None, headers: dict, timeout: float, limit: int | None = None):
+    """One request to 7Net -> (status, reason, body). Raises OSError (http.client's errors
+    included) when 7Net cannot be reached."""
+    url = BASE + path
+    u = urllib.parse.urlsplit(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise OSError(f"bad address: {BASE}")
+    if urllib.request.getproxies().get(u.scheme) and not urllib.request.proxy_bypass(u.hostname):
+        return _by_urllib(method, url, data, headers, timeout, limit)
+    origin = f"{u.scheme}://{u.netloc}"
+    target = (u.path or "/") + ("?" + u.query if u.query else "")
+    for attempt in (0, 1):
+        conn = _take(origin) if attempt == 0 else None
+        reused = conn is not None
+        if conn is None:
+            conn = _connect(u, timeout)
+        try:
+            conn.timeout = timeout
+            if conn.sock is not None:
+                conn.sock.settimeout(timeout)
+            conn.request(method, target, body=data, headers=headers)
+            r = conn.getresponse()
+            raw = r.read()
+        except _STALE:
+            # A kept connection the far end had already closed: nothing was answered, so the
+            # same request goes once more on a new one. On a new connection it is an error.
+            _close(conn)
+            if reused:
+                continue
+            raise
+        except BaseException:
+            _close(conn)
+            raise
+        if r.will_close:
+            _close(conn)
+        else:
+            _give(origin, conn)
+        if r.status in (301, 302, 303, 307, 308):
+            return _by_urllib(method, url, data, headers, timeout, limit)
+        return r.status, r.reason, (raw[:limit] if limit else raw)
+    raise OSError("7Net closed the connection")       # not reached: the second attempt returns or raises
+
+
+def _refused(status: int, reason: str, raw: bytes) -> "ApiError":
+    code = why = None
+    try:
+        j = json.loads(raw or b"{}")
+        msg = j.get("error", reason)
+        code, why = j.get("code"), j.get("reason")
+    except Exception:  # noqa: BLE001
+        msg = str(reason)
+    return ApiError(status, str(msg), code if isinstance(code, str) else None, why if isinstance(why, str) else None)
+
+
 def _call(method: str, path: str, body: dict | None = None, token: str | None = None, timeout: float = 10) -> dict:
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(BASE + path, data=data, method=method)
-    req.add_header("User-Agent", UA)
+    headers = {"User-Agent": UA}
     if data is not None:
-        req.add_header("Content-Type", "application/json")
+        headers["Content-Type"] = "application/json"
     if token:
-        req.add_header("Authorization", "Bearer " + token)
+        headers["Authorization"] = "Bearer " + token
     traffic["out"] += len(data or b"") + 300   # body plus roughly the request headers
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            raw = r.read() or b"{}"
-            traffic["in"] += len(raw) + 200
+        status, reason, raw = _send(method, path, data, headers, timeout)
+        if status >= 400:
+            raise _refused(status, reason, raw)
+        raw = raw or b"{}"
+        traffic["in"] += len(raw) + 200
         # A 200 that is not 7Net's JSON (a hotel wifi sign-in page, a block page from a
         # filter) is a network problem, not an answer: report it like one instead of
         # letting the decode error end the thread that called.
@@ -58,16 +216,7 @@ def _call(method: str, path: str, body: dict | None = None, token: str | None = 
         if not isinstance(answer, dict):
             raise ApiError(0, "Unexpected answer from 7Net.")
         return answer
-    except urllib.error.HTTPError as e:
-        code = reason = None
-        try:
-            j = json.loads(e.read() or b"{}")
-            msg = j.get("error", e.reason)
-            code, reason = j.get("code"), j.get("reason")
-        except Exception:
-            msg = str(e.reason)
-        raise ApiError(e.code, str(msg), code if isinstance(code, str) else None, reason if isinstance(reason, str) else None) from None
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as e:
         raise ApiError(0, str(e)) from None
 
 
@@ -418,27 +567,17 @@ def dispatch_answer(token: str, sos_id: str, answer: str) -> dict:
 
 def _raw(method: str, path: str, data: bytes | None, token: str, content_type: str = "application/gzip",
          timeout: float = 60) -> bytes:
-    req = urllib.request.Request(BASE + path, data=data, method=method)
-    req.add_header("User-Agent", UA)
+    headers = {"User-Agent": UA, "Authorization": "Bearer " + token}
     if data is not None:
-        req.add_header("Content-Type", content_type)
-    req.add_header("Authorization", "Bearer " + token)
+        headers["Content-Type"] = content_type
     traffic["out"] += len(data or b"") + 300
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            body = r.read(8_000_000) or b""
-            traffic["in"] += len(body) + 200
-            return body
-    except urllib.error.HTTPError as e:
-        code = reason = None
-        try:
-            j = json.loads(e.read() or b"{}")
-            msg = j.get("error", e.reason)
-            code, reason = j.get("code"), j.get("reason")
-        except Exception:
-            msg = str(e.reason)
-        raise ApiError(e.code, str(msg), code if isinstance(code, str) else None, reason if isinstance(reason, str) else None) from None
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        status, reason, body = _send(method, path, data, headers, timeout, limit=8_000_000)
+        if status >= 400:
+            raise _refused(status, reason, body)
+        traffic["in"] += len(body) + 200
+        return body
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as e:
         raise ApiError(0, str(e)) from None
 
 

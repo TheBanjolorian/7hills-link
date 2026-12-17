@@ -1057,7 +1057,7 @@ class GameSettings:
     # ---------------------------------------------------------------- loop
 
     def _watch(self) -> None:
-        now_running = {f.name.upper() for f in detect.running_game_folders()}
+        now_running = {f.name.upper() for f in detect.recent_game_folders()}
         due = []
         now = time.time()
         with self.lock:

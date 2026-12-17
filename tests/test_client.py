@@ -301,12 +301,9 @@ def test_refused_key_says_why(tmp_path, monkeypatch):
 
 
 def test_api_error_carries_code_and_reason(monkeypatch):
-    import io, urllib.error
     from sevenhills_link import api
     body = b'{"error": "This PC was unlinked from 7Net. Link it again.", "code": "unlinked", "reason": "admin"}'
-    def boom(req, timeout=10):
-        raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {}, io.BytesIO(body))
-    monkeypatch.setattr(api.urllib.request, "urlopen", boom)
+    monkeypatch.setattr(api, "_send", lambda method, path, data, headers, timeout, limit=None: (401, "Unauthorized", body))
     try:
         api.get_settings("7hl_test")
     except api.ApiError as e:
@@ -317,11 +314,8 @@ def test_api_error_carries_code_and_reason(monkeypatch):
 
 def test_a_web_page_instead_of_json_is_a_network_error(monkeypatch):
     from sevenhills_link import api
-    class Page:
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
-        def read(self): return b"<html><body>Sign in to the hotel wifi</body></html>"
-    monkeypatch.setattr(api.urllib.request, "urlopen", lambda req, timeout=10: Page())
+    page = b"<html><body>Sign in to the hotel wifi</body></html>"
+    monkeypatch.setattr(api, "_send", lambda method, path, data, headers, timeout, limit=None: (200, "OK", page))
     try:
         api._call("GET", "/api/telemetry/device/settings", token="7hl_test")
         assert False, "should raise"
@@ -331,11 +325,7 @@ def test_a_web_page_instead_of_json_is_a_network_error(monkeypatch):
 
 def test_a_json_list_is_not_an_answer(monkeypatch):
     from sevenhills_link import api
-    class Odd:
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
-        def read(self): return b"[1, 2]"
-    monkeypatch.setattr(api.urllib.request, "urlopen", lambda req, timeout=10: Odd())
+    monkeypatch.setattr(api, "_send", lambda method, path, data, headers, timeout, limit=None: (200, "OK", b"[1, 2]"))
     try:
         api._call("GET", "/x")
         assert False, "should raise"
@@ -542,6 +532,7 @@ def test_only_the_step_to_running_counts_as_a_game_start(tmp_path, monkeypatch):
     c._game_started = lambda: starts.append(1)
     running = []
     monkeypatch.setattr(detect, "running_game_folders", lambda: list(running))
+    monkeypatch.setattr(detect, "RECENT_S", 0.0)        # the test's clock is not the wall clock
     c._watch_game(100.0)                                # not live yet: not looked at
     c._live_done = True
     c._watch_game(200.0)                                # not running
