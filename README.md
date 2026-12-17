@@ -258,6 +258,11 @@ Nothing new to see; three things Link did more often than it needed to.
 - **7Net**: calls share a few connections that stay open. Before, every call (up to five a second while flying) made a new encrypted connection.
 - **Is the game running?**: the three loops that watch for Star Citizen starting and closing share one look at the process list, and on Windows that look reads names only. Anything that decides whether a file may be written still looks for itself.
 
+## Who talks, and the footer (0.37.0)
+
+- **Who talks now** is in the window's top row, on every tab: up to three pills, each a channel's tag and a name. A pill stays three seconds after the talk ended, greyed, so you can still read who it was. A narrow window shows fewer pills and the rest as `+2`, or `3 talking` when not even one fits. Only who talks, never who listens (`talkers.py`).
+- **A footer** along the bottom holds what used to sit in the top row and in Home's status card: the status pills (Game, 7Net, Telemetry, Stream Deck, Voice), the delay to 7Net and the traffic, the version, *Dashboard ↗* and a clock. A narrow window drops the numbers first.
+
 ## Updates
 
 From v0.4.0 the client checks this repository's latest release at start and every 6 hours, downloads a newer `7HillsLink.exe` and checks its SHA-256 against the release. It installs by itself when the game is not running (you can switch that off under Settings and press *Restart now* instead). The client starts the downloaded exe as the installer and closes; the new exe copies itself over the old one (kept as `7HillsLink.old.exe`), starts, and puts the old one back if it does not start within 20 seconds. The steps are logged in `%LOCALAPPDATA%\7HillsLink\update\update.log`. From v0.35.2 an update that installs while the window is hidden in the tray starts the new version in the tray too, instead of opening the window (asked for by TheBohemian); this holds from the next update after 0.35.2, because the version being replaced is the one that says whether it was hidden. The Edge window is not affected. v0.4.0 to v0.4.3 may not update themselves; install v0.4.4 or later by hand once. Keep the exe in a folder you can write to, such as Downloads or Desktop.
