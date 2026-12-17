@@ -89,6 +89,103 @@ class Tracker:
         return out
 
 
+class Rescan:
+    """When to ask DirectInput for the list of devices again (0.36.1).
+
+    Until 0.36.0 the readers enumerated every 2 seconds. IDirectInput8::EnumDevices asks
+    every attached device over USB, takes longer the more devices there are, and is a known
+    source of hitches in a running game. Now the list is asked again only when it can have
+    changed:
+      - Windows' own list of input devices is not what it was (a stick came or went),
+      - an open device stopped answering (then after RETRY_S, and twice as long each time
+        it still does not answer),
+      - or SAFETY_S have passed, for whatever the two above miss.
+    When Windows' list cannot be read (signature None) it is every RETRY_S, as before.
+
+    `signature` is a callable giving something comparable, or None. Plain logic, no Windows."""
+
+    RETRY_S = 2.0
+    CHECK_S = 1.0
+    SAFETY_S = 60.0
+
+    def __init__(self, signature=None) -> None:
+        self._signature = signature or (lambda: None)
+        self._sig = None
+        self._scan_at: float | None = None
+        self._check_at = 0.0
+        self._lost = False
+        self._streak = 0               # looks in a row made for a device that did not answer
+        self.scans = 0
+
+    def lost(self) -> None:
+        """An open device did not answer."""
+        self._lost = True
+
+    def due(self, now: float | None = None) -> bool:
+        """True when the caller should enumerate now; it is then counted as done."""
+        now = time.monotonic() if now is None else now
+        if self._scan_at is None:
+            return self._done(now, self._read())
+        since = now - self._scan_at
+        if now - self._check_at >= self.CHECK_S:
+            self._check_at = now
+            sig = self._read()
+            if sig is None:
+                if since >= self.RETRY_S:
+                    return self._done(now, None)
+            elif sig != self._sig:
+                return self._done(now, sig)
+        if self._lost and since >= min(self.RETRY_S * 2 ** self._streak, self.SAFETY_S):
+            return self._done(now, self._read(), for_lost=True)
+        if since >= self.SAFETY_S:
+            return self._done(now, self._read())
+        return False
+
+    def _read(self):
+        try:
+            return self._signature()
+        except Exception:  # noqa: BLE001 - not knowing is an answer: the old timer then
+            return None
+
+    def _done(self, now: float, sig, for_lost: bool = False) -> bool:
+        self._scan_at = self._check_at = now
+        self._sig = sig
+        self._lost = False
+        self._streak = self._streak + 1 if for_lost else 0
+        self.scans += 1
+        return True
+
+
+def hid_signature():
+    """Windows' list of input devices as something to compare, None when it cannot be read.
+    GetRawInputDeviceList reads a list the system already keeps: no device is asked anything."""
+    if not IS_WINDOWS:
+        return None
+    try:  # pragma: no cover - needs Windows
+        from ctypes import wintypes
+
+        class RAWINPUTDEVICELIST(ctypes.Structure):
+            _fields_ = [("hDevice", wintypes.HANDLE), ("dwType", wintypes.DWORD)]
+
+        fn = ctypes.windll.user32.GetRawInputDeviceList
+        fn.restype = wintypes.UINT
+        fn.argtypes = (ctypes.c_void_p, ctypes.POINTER(wintypes.UINT), wintypes.UINT)
+        size = ctypes.sizeof(RAWINPUTDEVICELIST)
+        n = wintypes.UINT(0)
+        if fn(None, ctypes.byref(n), size) == 0xFFFFFFFF:
+            return None
+        if n.value == 0:
+            return ()
+        n.value += 8                          # room for one that arrives between the two calls
+        arr = (RAWINPUTDEVICELIST * n.value)()
+        got = fn(arr, ctypes.byref(n), size)
+        if got == 0xFFFFFFFF:
+            return None
+        return tuple(sorted((int(arr[i].hDevice or 0), int(arr[i].dwType)) for i in range(got)))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def product_ids(product_guid: str) -> tuple[int, int] | None:
     """(vendor, product) from a DirectInput product GUID: {PPPPVVVV-0000-0000-0000-504944564944}."""
     s = (product_guid or "").strip("{}")
@@ -347,6 +444,7 @@ if IS_WINDOWS:  # pragma: no cover - needs Windows and DirectInput
             self.fmt, self._fmt_keep = _format()
             self.devices: dict[str, Device] = {}
             self.errors: dict[str, str] = {}
+            self.rescan = Rescan(hid_signature)
 
         def enumerate(self) -> list[DIDEVICEINSTANCEW]:
             found: list[DIDEVICEINSTANCEW] = []

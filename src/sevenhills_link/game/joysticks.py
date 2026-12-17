@@ -204,11 +204,10 @@ class LiveSticks:
 
     def _run_dinput(self, reader) -> None:
         from . import dinput
-        scan_at = 0.0
+        rescan = getattr(reader, "rescan", None) or dinput.Rescan(dinput.hid_signature)
         while self.want or self.slow:
-            now = time.monotonic()
-            if now - scan_at > 2:
-                scan_at = now
+            # Only when the list of devices can have changed (0.36.1, dinput.Rescan), not every 2 s.
+            if rescan.due():
                 reader.scan()
                 self.sticks = [dinput.describe(reader.devices[k]) for k in reader.order if not reader.devices[k].xinput]
             reader.pump()
@@ -219,6 +218,7 @@ class LiveSticks:
                     continue
                 st = d.read()
                 if st is None:
+                    rescan.lost()
                     continue
                 for kind, inp in d.tracker.feed(*st):
                     self._event({"dev": k, "kind": kind, "input": inp, "at": time.time()})

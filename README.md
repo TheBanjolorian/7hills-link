@@ -250,6 +250,14 @@ The Voice tab holds what you use while playing; what you set once moved to **Set
 - **People.** As before, with Do not disturb at the bottom of the card.
 - **Settings → Voice.** Microphone and headphones, the three volumes (Voices, Callouts, Tones), the comms keys, the active channel (Talk, Next, Previous, ear, Say name), My blips, Others' clicks, Noise suppression, Release delay and the joystick list. Where older parts of this README say "Voice tab, under Audio", they are here now.
 
+## Lighter on the PC (0.36.1)
+
+Nothing new to see; three things Link did more often than it needed to.
+
+- **Joysticks**: the list of game controllers is asked of Windows again only when a device came or went, when an open stick stops answering, or once a minute. Before, the talk-button reader and the Game tab asked every 2 seconds, and that question (DirectInput's device enumeration) asks every attached USB device and can make a running game hitch.
+- **7Net**: calls share a few connections that stay open. Before, every call (up to five a second while flying) made a new encrypted connection.
+- **Is the game running?**: the three loops that watch for Star Citizen starting and closing share one look at the process list, and on Windows that look reads names only. Anything that decides whether a file may be written still looks for itself.
+
 ## Updates
 
 From v0.4.0 the client checks this repository's latest release at start and every 6 hours, downloads a newer `7HillsLink.exe` and checks its SHA-256 against the release. It installs by itself when the game is not running (you can switch that off under Settings and press *Restart now* instead). The client starts the downloaded exe as the installer and closes; the new exe copies itself over the old one (kept as `7HillsLink.old.exe`), starts, and puts the old one back if it does not start within 20 seconds. The steps are logged in `%LOCALAPPDATA%\7HillsLink\update\update.log`. From v0.35.2 an update that installs while the window is hidden in the tray starts the new version in the tray too, instead of opening the window (asked for by TheBohemian); this holds from the next update after 0.35.2, because the version being replaced is the one that says whether it was hidden. The Edge window is not affected. v0.4.0 to v0.4.3 may not update themselves; install v0.4.4 or later by hand once. Keep the exe in a folder you can write to, such as Downloads or Desktop.

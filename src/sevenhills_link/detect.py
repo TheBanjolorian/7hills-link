@@ -69,11 +69,25 @@ def _game_processes():
     except Exception:
         return []
     out = []
+    if IS_WINDOWS:
+        # Names only (0.36.1): the command line of every process is the slow part of a pass
+        # on Windows and is only needed under Wine. The exe path is asked of the game alone.
+        for p in psutil.process_iter(["name"]):
+            try:
+                if (p.info.get("name") or "").lower() == "starcitizen.exe":
+                    try:
+                        p.info["exe"] = p.exe()
+                    except Exception:
+                        p.info["exe"] = None
+                    out.append(p)
+            except Exception:
+                continue
+        return out
     for p in psutil.process_iter(["name", "exe", "cmdline"]):
         try:
             name = (p.info.get("name") or "").lower()
             cmd = p.info.get("cmdline") or []
-            if name == "starcitizen.exe" or (not IS_WINDOWS and any(str(a).lower().endswith("starcitizen.exe") for a in cmd[:2])):
+            if name == "starcitizen.exe" or any(str(a).lower().endswith("starcitizen.exe") for a in cmd[:2]):
                 out.append(p)
         except Exception:
             continue
@@ -122,6 +136,29 @@ def running_game_folders() -> list[Path]:
                 out.append(d)
         except Exception:
             continue
+    return out
+
+
+RECENT_S = 2.0
+_recent: tuple | None = None      # (the function asked, when, its answer)
+
+
+def recent_game_folders(max_age: float | None = None) -> list[Path]:
+    """running_game_folders(), or its answer from the last `max_age` seconds (0.36.1).
+
+    For the loops that only watch for the game starting and closing: three of them asked
+    the process list on their own, every 2 to 5 seconds each. Anything that decides whether
+    a file may be written asks running_game_folders() itself, never this."""
+    global _recent
+    import time
+    fn = running_game_folders
+    now = time.monotonic()
+    max_age = RECENT_S if max_age is None else max_age
+    got = _recent
+    if got is not None and got[0] is fn and now - got[1] < max_age:
+        return list(got[2])
+    out = fn()
+    _recent = (fn, now, list(out))
     return out
 
 
