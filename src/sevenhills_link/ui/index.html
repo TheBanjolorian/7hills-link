@@ -11,7 +11,23 @@
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 Barlow, "Segoe UI", sans-serif; overflow: hidden; }
   h1, .display { font-family: "Barlow Condensed", "Segoe UI", sans-serif; letter-spacing: .02em; margin: 0; font-weight: 600; }
   .mono { font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; color: var(--dim); }
-  .app { position: relative; display: grid; grid-template-rows: 52px 1fr; height: 100%; }
+  .app { position: relative; display: grid; grid-template-rows: 52px 1fr; height: 100%; padding-bottom: 34px; }
+  /* The footer (0.37.0): the status pills, the delay to 7Net, the version, the dashboard link and the clock, on every view. */
+  .foot { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; z-index: 10; display: flex; align-items: center; gap: 10px; padding: 0 22px; border-top: 1px solid var(--line); background: var(--bg); font-size: 12px; white-space: nowrap; overflow: hidden; }
+  .foot .steps { flex-wrap: nowrap; gap: 6px; }
+  .foot .clock { font-family: "JetBrains Mono", Consolas, monospace; color: var(--text); }
+  /* A narrow window keeps the pills, the dashboard link and the clock; the numbers go first. */
+  @media (max-width: 940px) { #traffic, #ver { display: none; } }
+  @media (max-width: 840px) { #delay { display: none; } }
+  /* Who talks now (0.37.0): pills in the header, as many as fit beside the tabs. */
+  .talkrow { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; overflow: hidden; }
+  .talkrow > :first-child { margin-left: auto; }   /* to the right; when it overflows it does so to the right, so it can be measured */
+  .tpill { display: inline-flex; align-items: center; gap: 6px; flex: none; border: 1px solid rgba(93,202,165,.5); border-radius: 999px; padding: 3px 9px; font-size: 12px; white-space: nowrap; }
+  .tpill b { font-weight: 600; }
+  .tpill .tg { font: 700 11px "Barlow Condensed", sans-serif; letter-spacing: .06em; color: var(--mute); text-transform: uppercase; }
+  .tpill.was { border-color: var(--line2); color: var(--mute); }
+  .tpill.was b { font-weight: 400; }
+  .tmore { flex: none; font-size: 12px; color: var(--mute); }
   .wm { position: absolute; left: 50%; top: 54%; width: 380px; height: 380px; transform: translate(-50%, -50%); opacity: .06; pointer-events: none; z-index: 0; }
   header { position: relative; z-index: 10; display: flex; align-items: center; gap: 10px; padding: 0 22px; border-bottom: 1px solid var(--line); }
   header .name { font: 600 17px "Barlow Condensed", sans-serif; }
@@ -364,7 +380,7 @@
   </div></div>
   <header>
     <svg width="20" height="20" viewBox="0 0 512 512" aria-hidden="true"><polygon fill="#F0B443" points="65,91 446,91 256,421 214,349 325,157 103,157"/></svg>
-    <span class="name">7Hills Link</span><span class="dim" style="font-size:12px" id="ver"></span>
+    <span class="name">7Hills Link</span>
     <nav class="tabs" aria-label="Views" id="tabs">
       <button type="button" id="tabHome" class="on" aria-current="page" onclick="showView('home')">Home</button>
       <button type="button" id="tabVoice" onclick="showView('voice')">Voice<span class="tdot hidden" id="vTabDot"></span></button>
@@ -372,7 +388,8 @@
       <button type="button" id="tabAi" class="hidden" onclick="showView('ai')">AI</button>
       <button type="button" id="tabGame" onclick="showView('game')">Game<span class="tdot hidden" id="gTabDot" style="background:var(--warn)"></span></button>
     </nav>
-    <span class="grow"></span>
+    <!-- Who talks now (0.37.0): up to three, and each stays a few seconds after its talk ended. -->
+    <div class="talkrow" id="talkRow" role="status" aria-label="Talking now"></div>
     <button type="button" class="cmpill hidden" id="cmPill" onclick="voiceDeafen()" title="Comms are muted: nothing is sent and nothing others say is heard. Click to unmute">COMMS MUTED</button>
     <!-- Own status (0.28.0, 7Net migration 235): the dot on every view; the same choices as the account menu on 7Net. -->
     <div style="position:relative" id="pWrap">
@@ -394,10 +411,17 @@
         <div class="err" id="pErr" style="margin:0 10px 6px;font-size:12px"></div>
       </div>
     </div>
-    <button class="ghost" onclick="api('open_dashboard')">Dashboard ↗</button>
     <button class="icon" id="gearBtn" onclick="toggleSettings()" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>
     <button class="icon" onclick="api('quit')" aria-label="Quit 7Hills Link" title="Quit 7Hills Link"><svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg></button>
   </header>
+  <footer class="foot" aria-label="Status">
+    <div class="steps" id="steps"></div>
+    <span class="mono" style="display:flex;gap:10px;margin-left:6px"><span id="delay" title=""></span><span id="traffic"></span></span>
+    <span class="grow"></span>
+    <span class="dim" id="ver"></span>
+    <button class="ghost" onclick="api('open_dashboard')">Dashboard ↗</button>
+    <span class="clock" id="clock" aria-label="Time"></span>
+  </footer>
   <div class="notice red hidden" id="clashBar" role="alertdialog" aria-labelledby="clashText" style="margin:10px 16px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <span id="clashText" style="flex:1 1 260px;font-size:13px"></span>
     <button type="button" class="btn small" id="clashMove" onclick="call('voice_clash', true)"></button>
@@ -433,10 +457,6 @@
         <div class="grow" style="flex:1 1 220px">
           <div class="row" style="gap:9px"><span class="bub big" id="headBub"></span><h1 class="display" style="font-size:22px" id="headline">Starting…</h1></div>
           <div class="mute" style="font-size:12px;margin-top:2px" id="subline"></div>
-        </div>
-        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
-          <div class="steps" style="gap:6px" id="steps"></div>
-          <div class="mono" style="display:flex;gap:10px"><span id="delay" title=""></span><span id="traffic"></span></div>
         </div>
       </div>
       <div class="mute hidden" style="font-size:12px;margin-top:8px" id="screenLine"></div>
@@ -2181,12 +2201,34 @@
     if (row) call('voice_net', row.dataset.net, null, el.value / 100)
   })
 
+  // Who talks now (0.37.0), in the header: up to three pills, fewer when the window is narrow, the
+  // rest as "+2". No pill fits: the number alone. A greyed pill is someone who stopped a moment ago.
+  const T_MAX = 3
+  let tDrawn = ''
+  function paintTalkers(list) {
+    const row = $('talkRow'), sig = JSON.stringify(list.map(t => [t.net, t.name, t.tag, t.talking])) + '|' + row.clientWidth
+    if (sig === tDrawn) return
+    tDrawn = sig
+    const pill = t => '<span class="tpill' + (t.talking ? '' : ' was') + '" title="' + esc(t.label + (t.talking ? '' : ' · stopped just now')) + '">' + (t.talking ? BARS : '') +
+      '<span class="tg"' + (t.talking && okColor(t.color) ? ' style="color:' + okColor(t.color) + '"' : '') + '>' + esc(t.tag) + '</span><b>' + esc(t.name) + '</b></span>'
+    // "+2" counts only those talking now that got no pill; someone who just stopped is not counted.
+    const draw = n => { const more = list.slice(n).filter(t => t.talking).length
+      row.innerHTML = list.slice(0, n).map(pill).join('') + (more ? '<span class="tmore">' + (n ? '+' + more : more + ' talking') + '</span>' : '') }
+    let n = Math.min(T_MAX, list.length)
+    draw(n)
+    while (n > 0 && row.scrollWidth > row.clientWidth) draw(--n)
+  }
+  window.addEventListener('resize', () => { if (S) paintTalkers(S.talkers || []) })
+
   function render(s) {
     S = s
     // Hidden in the tray or minimized: nothing is painted.
     if (uiQuiet()) return
     // The lamp in the header is on every view (0.31.0: what others see).
     paintPresence(s.chats || {}, s)
+    paintTalkers(s.talkers || [])
+    const now = new Date(), hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0')
+    if ($('clock').textContent !== hm) $('clock').textContent = hm
 
     const u = s.update || {}
     const upText = { checking: ' · checking', downloading: ' · downloading v' + u.latest, ready: ' · v' + u.latest + ' ready', installing: ' · updating…', error: ' · update check failed' }[u.state] || ''

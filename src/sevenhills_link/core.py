@@ -18,6 +18,7 @@ from . import __version__, aivoice, api, blackbox, blueprints, chat, commsrelay,
 from .log import log
 from .paths import data_dir
 from .pills import pills as pills_of
+from .talkers import Talkers
 from .prefs import Prefs, can_autostart
 from . import passphrase as pp
 from .stream import GameStream
@@ -1174,6 +1175,10 @@ class Core:
             }
             # The pills are worked out here once, for the main window and the Edge page alike.
             st["pills"] = self._pills = pills_of(st)
+            # Who talks now, for the top row of the main window (0.37.0).
+            if not hasattr(self, "_talkers"):
+                self._talkers = Talkers()
+            st["talkers"] = self._talkers.update(st.get("voice") or {}, time.time())
             self._pills_at = time.time()
             return st
 
