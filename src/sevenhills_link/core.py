@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, aivoice, api, blackbox, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, location, miningread, protoset, screen, shipview, situation, tones, updater, voice, voicenet
+from . import __version__, aivoice, api, assist, blackbox, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, location, miningread, protoset, screen, shipview, situation, tones, updater, voice, voicenet
 from .log import log
 from .paths import data_dir
 from .pills import pills as pills_of
@@ -274,6 +274,8 @@ class Core:
         # Voice callouts: what 7Net published, the member's choices, and the player (voice.py).
         # Off until the member turns them on.
         self.callouts = voice.Callouts(token=lambda: self.token)
+        # Assist (0.38.0): the helmet button, pressed once when the oxygen is gone (assist.py).
+        self.assist = assist.Assist(self.prefs, lambda: self.stream, on_press=self.callouts.engine.note_helmet)
         # The black box (blackbox.py): the last minutes of telemetry, sent on death or a lost
         # ship. Fed from the same loop as the callouts; its markers use the callouts' rules.
         self.blackbox = blackbox.BlackBox(
@@ -427,15 +429,21 @@ class Core:
                         stream.hear()          # do not save up old events for later
                     if self.callouts.on:
                         self.callouts.feed(None, [])   # no game: a looping warning tone stops
-                elif not self.callouts.on and not self.blackbox.enabled:
+                    self.assist.feed(None)
+                elif not self.callouts.on and not self.blackbox.enabled and not self.assist.wants_frames():
                     stream.hear()
                 else:
                     frame, events = stream.hear()
+                    raw = stream.peek()        # as the game sent it: hear() puts the contract's details back
                     if frame is not None and stream.frame_age() > FRAME_STALE_S:
-                        frame = None           # the game stopped sending (menu, loading): nothing is true any more
+                        frame = raw = None     # the game stopped sending (menu, loading): nothing is true any more
+                    try:
+                        self.assist.feed(frame)    # before the callouts: they say "Helmet on" for its press
+                    except Exception:
+                        pass
                     if self.blackbox.enabled:
                         try:
-                            self.blackbox.feed(frame, events)
+                            self.blackbox.feed(raw, events)
                         except Exception:
                             pass               # the black box must never take the callouts down
                     if self.callouts.on:
@@ -612,6 +620,29 @@ class Core:
         else:
             self.deck.stop()
 
+    def set_assist(self, on: bool) -> dict:
+        """Assist tab → "Let Link press buttons in the game". Pressing needs the game's actions
+        line in user.cfg, the same one Ship actions uses: switching Assist on writes it; switching
+        it off leaves the line alone while Ship actions still wants it."""
+        result = {"changed": [], "needs_admin": [], "errors": []}
+        want = bool(on) or bool(self.prefs.get("ship_actions"))
+        for inst in self.installs:
+            try:
+                if gamecfg.set_actions(inst.user_cfg, want):
+                    result["changed"].append(inst.channel)
+            except gamecfg.NeedsAdmin:
+                if gamecfg.apply_elevated(inst.user_cfg, actions=want):
+                    result["needs_admin"].append(inst.channel)
+                else:
+                    result["errors"].append(inst.channel + ": no permission")
+            except Exception as e:
+                result["errors"].append(f"{inst.channel}: {e}")
+        if not on or not result["errors"]:
+            self.prefs.set("assist", bool(on))
+        if result["changed"] or result["needs_admin"]:
+            self.needs_restart = True
+        return result
+
     def set_ship_actions(self, on: bool) -> dict:
         """Settings → Stream Deck → Ship actions: the actions line in every install's user.cfg.
         It lets the Stream Deck plugin send them, and 7Hills Link itself for the nine buttons on
@@ -620,12 +651,13 @@ class Core:
         if on and not self.may("ship_actions"):
             result["errors"].append("Not available for your rank")
             return result
+        line = bool(on) or bool(self.prefs.get("assist"))    # Assist presses through the same line
         for inst in self.installs:
             try:
-                if gamecfg.set_actions(inst.user_cfg, on):
+                if gamecfg.set_actions(inst.user_cfg, line):
                     result["changed"].append(inst.channel)
             except gamecfg.NeedsAdmin:
-                if gamecfg.apply_elevated(inst.user_cfg, actions=on):
+                if gamecfg.apply_elevated(inst.user_cfg, actions=line):
                     result["needs_admin"].append(inst.channel)
                 else:
                     result["errors"].append(inst.channel + ": no permission")
@@ -1161,6 +1193,7 @@ class Core:
                 "blueprints": {**self.blueprints.status(), "live_found": self._live_folder() is not None},
                 "deck": self.deck.status(),
                 "callouts": self.callouts.status(),
+                "assist": self.assist.status(),
                 "voice": self.voice.status(),
                 "chats": self.chats.status(),
                 "ai": self.ai.status(),

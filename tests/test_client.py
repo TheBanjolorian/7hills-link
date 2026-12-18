@@ -129,14 +129,16 @@ def test_prefs_survive_restart(tmp_path, monkeypatch):
                                   "edge_keys": True, "edge_hide_capture": True, "edge_focus_guard": True,
                                   "mining_read": True,   # Edge v2 (0.33.0)
                                   "sticks_sdl": False,   # 0.35.0: DirectInput unless the member picks SDL
-                                  "edge_demo": False}    # 0.35.1: the Edge demo only once turned on
+                                  "edge_demo": False,    # 0.35.1: the Edge demo only once turned on
+                                  "assist": False, "assist_helmet": False}   # 0.38.0: Assist presses nothing until turned on
     c.prefs.set("start_with_windows", False)          # no registry outside the packaged exe
     c2 = core_mod.Core()
     assert c2.prefs.as_dict() == {"start_with_windows": False, "tray": True, "online_on_start": True, "install_declined": False,
                                   "exact_position": True, "chat_tone": True, "ai_sound": True, "blueprints": False, "deck_feed": True, "ship_actions": False, "blackbox": True, "gamelog": True,
                                   "edge_window": False, "game_backup": True, "game_cloud": True,
                                   "edge_keys": True, "edge_hide_capture": True, "edge_focus_guard": True,
-                                  "mining_read": True, "sticks_sdl": False, "edge_demo": False}
+                                  "mining_read": True, "sticks_sdl": False, "edge_demo": False,
+                                  "assist": False, "assist_helmet": False}
 
 
 def test_chosen_game_path_wins(tmp_path, monkeypatch):

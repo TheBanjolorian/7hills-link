@@ -332,6 +332,8 @@
   .sgl { font: 600 12px "Barlow Condensed", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); margin: 0 0 6px 2px; }
   .scard { border: 1px solid #222; border-radius: 10px; background: #111; padding: 0 16px; }
   .sd { font-size: 12px; color: var(--mute); }
+  .cofam { background: none; border: 0; padding: 0; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+  .cosound { padding: 9px 0 9px 30px; border-top-color: #181818; }
   .smore { font-size: 12px; color: var(--mute); margin-top: 3px; line-height: 1.5; }
   .smore summary { cursor: pointer; color: var(--dim); width: fit-content; }
   .smore summary:hover, .smore[open] summary { color: var(--gold); }
@@ -387,6 +389,7 @@
       <button type="button" id="tabChat" onclick="showView('chat')">Chat<span class="cbadge hidden" id="cTabBadge" style="margin-left:6px"></span></button>
       <button type="button" id="tabAi" class="hidden" onclick="showView('ai')">AI</button>
       <button type="button" id="tabGame" onclick="showView('game')">Game<span class="tdot hidden" id="gTabDot" style="background:var(--warn)"></span></button>
+      <button type="button" id="tabAssist" onclick="showView('assist')">Assist</button>
     </nav>
     <!-- Who talks now (0.37.0): up to three, and each stays a few seconds after its talk ended. -->
     <div class="talkrow" id="talkRow" role="status" aria-label="Talking now"></div>
@@ -683,6 +686,7 @@
             <button class="switch" id="vDnd" onclick="voiceDnd()" aria-label="Do not disturb"><span></span></button>
           </div>
           <div class="sd">Microphone, headphones, volumes and keys: <button type="button" class="link" style="font-size:12px" onclick="toggleSettings('voice')">Settings → Voice</button></div>
+          <div class="sd">Callouts: <button type="button" class="link" style="font-size:12px" onclick="toggleSettings('callouts')">Settings → Callouts</button></div>
         </aside>
       </div>
       <div class="mono" id="vFoot" style="display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding-top:10px"></div>
@@ -911,6 +915,27 @@
    <div class="gtoast hidden" id="gToast" role="status"></div>
   </div>
 
+  <!-- Assist (0.38.0): what Link may press in the game for the member (assist.py). Mockup "Link – fliken Assist", 2026-12-18. -->
+  <div class="view hidden" id="assistView">
+    <div class="sec" style="max-width:1000px">
+      <div class="shead"><h2>Assist</h2><span>What Link may press in the game for you. Everything is off until you switch it on.</span></div>
+      <div class="sg"><div class="sgl">Main</div><div class="scard">
+        <div class="srow"><div class="grow"><div>Let Link press buttons in the game</div><div class="sd" id="asLine">Off = Link only reads and warns, as today.</div></div><button class="switch" id="asOn" onclick="setAssist()" aria-label="Let Link press buttons in the game"><span></span></button></div>
+      </div></div>
+      <p class="err" id="asErr" style="margin:0 0 10px"></p>
+      <div class="sg"><div class="sgl">Helmet</div><div class="scard">
+        <div class="srow"><div class="grow"><div>Put my helmet on when I can't breathe</div><div class="sd">When your oxygen is gone, Link puts your helmet on. Link never takes it off.</div></div><button class="switch" id="asHelmet" onclick="call('set_pref', 'assist_helmet', !(S && S.prefs && S.prefs.assist_helmet))" aria-label="Put my helmet on when I can't breathe"><span></span></button></div>
+        <div class="srow"><div class="grow"><div>1 · Pressure lost</div><div class="sd">Link says "Pressure lost" at once, on foot and in a seat. Nothing is pressed.</div></div><span class="mono">warning only</span></div>
+        <div class="srow"><div class="grow"><div>2 · Oxygen gone</div><div class="sd">Link says "Warning. You are suffocating" and presses the helmet button once.</div></div><span class="mono">warning + helmet</span></div>
+        <div class="srow"><div class="grow"><div>Helmet already on</div><div class="sd">Your oxygen stays up without pressure, so Link presses nothing.</div></div><span class="mono">nothing pressed</span></div>
+        <div class="srow"><div class="grow"><div>How fast</div><div class="sd">The helmet takes about 3 seconds to come on and costs about 24 health. Under about 25 health it comes too late.</div></div><span class="mono">measured once</span></div>
+        <div class="srow"><div class="grow"><div>Spoken warnings and confirmation</div><div class="sd">The two warnings and "Helmet on" are switched with the other callouts.</div></div><button class="btn outline small" onclick="toggleSettings('callouts')">Open Callouts</button></div>
+        <div class="notice" style="margin:2px 0 14px;font-size:12.5px">The game has one helmet button for both on and off, and does not tell Link whether the helmet is on. Link reads it from your oxygen: gone means the helmet is off. It presses once per event and never a second time.</div>
+      </div></div>
+      <div class="sg"><div class="sgl">What Link pressed</div><div class="scard" id="asLog" style="padding:8px 16px"></div><div class="sd" style="margin:6px 2px 0">Kept on this PC only.</div></div>
+    </div>
+  </div>
+
   <!-- Settings (0.36.0): sections in a side menu with their status, rows in small groups, long texts behind "More" (mockup "7Hills Link – Settings mockup", A). -->
   <div class="view hidden" id="settingsView" tabindex="-1" style="outline:none">
     <div class="set">
@@ -1098,10 +1123,10 @@
     if (!$('installView').classList.contains('hidden')) return
     show('settingsView', false); $('gearBtn').classList.remove('on')
     show('mainView', v === 'home'); show('voiceView', v === 'voice'); show('chatView', v === 'chat'); show('aiView', v === 'ai')
-    show('gameView', v === 'game')
+    show('gameView', v === 'game'); show('assistView', v === 'assist')
     api('ai_open', v === 'ai')
     api('game_watch', v === 'game')    // the sticks are read only while the Game tab is open
-    for (const [id, key] of [['tabHome', 'home'], ['tabVoice', 'voice'], ['tabChat', 'chat'], ['tabAi', 'ai'], ['tabGame', 'game']]) {
+    for (const [id, key] of [['tabHome', 'home'], ['tabVoice', 'voice'], ['tabChat', 'chat'], ['tabAi', 'ai'], ['tabGame', 'game'], ['tabAssist', 'assist']]) {
       $(id).classList.toggle('on', v === key)
       if (v === key) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current')
     }
@@ -1109,6 +1134,7 @@
     if (v === 'voice' && S) paintVoice(S, true)
     if (v === 'chat' && S) paintChats(S)
     if (v === 'game' && S) paintGame(S)
+    if (v === 'assist' && S) paintAssist(S)
   }
   // The (i) on each box: the long explanation, one open at a time; a click elsewhere closes it.
   function closeInfo(except) {
@@ -1134,7 +1160,7 @@
     const open = typeof section === 'string' || $('settingsView').classList.contains('hidden')
     if (!open) { showView(VIEW); return }
     closeInfo()
-    show('settingsView', true); show('mainView', false); show('voiceView', false); show('chatView', false)
+    show('settingsView', true); show('mainView', false); show('voiceView', false); show('chatView', false); show('assistView', false)
     $('gearBtn').classList.add('on')
     $('gearBtn').blur(); $('settingsView').focus({ preventScroll: true })
     sShow(typeof section === 'string' ? (S_OLD[section] || section) : S_SEC)
@@ -1235,6 +1261,7 @@
     if (r) { render(r.status); if (!r.played) $('coErr').textContent = 'No callout sound on this PC yet. Link this PC, then press "Check 7Net now".' }
   }
   let coDrawn = ''
+  const CO_OPEN = {}     // which callout families are open in Settings → Callouts
   function paintCallouts(s) {
     const c = s.callouts || { families: [] }
     setSwitch('coOn', c.on); setSwitch('coOn2', c.on)
@@ -1266,24 +1293,87 @@
     coDrawn = sig
     const box = $('coFamilies')
     box.textContent = ''
-    for (const [group, title] of [['flight', 'Flight help'], ['fps', 'FPS help']]) {
+    // 0.38.0: a family opens to its sounds, each with its own switch; the family's switch sets
+    // them all. "Connection" is a group of its own, with what it needs from the game.
+    for (const [group, title] of [['flight', 'Flight help'], ['fps', 'FPS help'], ['connection', 'Connection']]) {
       const list = fams.filter(f => f.group === group)
       if (!list.length) continue
       const head = document.createElement('div'); head.className = 'label'; head.style.margin = '14px 0 2px'; head.textContent = title
       box.appendChild(head)
+      if (group === 'connection') {
+        const n = document.createElement('div'); n.className = 'notice'; n.style.cssText = 'margin:6px 0 4px;font-size:12.5px'
+        n.textContent = 'These need the game to send its network numbers. Switch on "Game Telemetry Debug Info" in the game\'s options, at the bottom of the FOIP page. Without it they are never said.'
+        box.appendChild(n)
+      }
       for (const f of list) {
+        const sounds = f.sounds || [], open = !!CO_OPEN[f.key]
         const row = document.createElement('div'); row.className = 'srow'
         const text = document.createElement('div'); text.className = 'grow'
-        const name = document.createElement('div'); name.textContent = f.label
+        const name = document.createElement('button'); name.type = 'button'; name.className = 'cofam'
+        name.setAttribute('aria-expanded', open ? 'true' : 'false')
+        name.textContent = (sounds.length ? (open ? '▾ ' : '▸ ') : '') + f.label
+        if (sounds.length) name.onclick = () => { CO_OPEN[f.key] = !open; coDrawn = ''; paintCallouts(S) }
         if (f.new) { const n = document.createElement('span'); n.textContent = ' NEW'; n.style.cssText = 'color:var(--gold);font-size:11px;font-weight:600;letter-spacing:.08em'; name.appendChild(n) }
-        const says = document.createElement('div'); says.className = 'dim'; says.style.fontSize = '12px'
-        says.textContent = (f.says || []).map(x => '"' + x + '"').join(' · ')
+        const says = document.createElement('div'); says.className = 'dim'; says.style.cssText = 'font-size:12px;padding-left:' + (sounds.length ? '16px' : '0')
+        says.textContent = open ? 'Switch the whole group, or each sound below.' : (f.says || []).map(x => '"' + x + '"').join(' · ')
         text.appendChild(name); text.appendChild(says)
+        row.appendChild(text)
+        if (sounds.length) {
+          const cnt = document.createElement('span'); cnt.className = 'dim'; cnt.style.fontSize = '12px'
+          cnt.textContent = sounds.filter(x => x.on).length + ' of ' + sounds.length + ' on'
+          row.appendChild(cnt)
+        }
         const sw = document.createElement('button'); sw.className = 'switch' + (f.on ? ' on' : ''); sw.setAttribute('aria-label', f.label)
         sw.appendChild(document.createElement('span'))
         sw.onclick = () => call('set_callout_family', f.key, !f.on)
-        row.appendChild(text); row.appendChild(sw); box.appendChild(row)
+        row.appendChild(sw); box.appendChild(row)
+        if (!open) continue
+        for (const x of sounds) {
+          const r = document.createElement('div'); r.className = 'srow cosound'
+          const t = document.createElement('div'); t.className = 'grow'
+          const a = document.createElement('div'); a.textContent = x.says ? '"' + x.says + '"' : (x.tone ? 'Tone' : x.key)
+          const b = document.createElement('div'); b.className = 'dim'; b.style.fontSize = '12px'
+          b.textContent = x.when || (x.says ? '' : x.key)
+          t.appendChild(a); if (b.textContent) t.appendChild(b)
+          const k = document.createElement('button'); k.className = 'switch' + (x.on ? ' on' : ''); k.setAttribute('aria-label', x.says || x.key)
+          k.appendChild(document.createElement('span'))
+          k.onclick = () => call('set_callout_key', x.key, !x.on)
+          r.appendChild(t); r.appendChild(k); box.appendChild(r)
+        }
       }
+    }
+  }
+  // Assist (0.38.0): the two switches and what Link pressed.
+  async function setAssist() {
+    $('asErr').textContent = ''
+    const r = await api('set_assist', !(S && S.prefs && S.prefs.assist))
+    if (r) { render(r.status); if (r.result.errors.length) $('asErr').textContent = r.result.errors.join(' · ') }
+  }
+  let asDrawn = ''
+  function paintAssist(s) {
+    const a = s.assist || {}, on = !!a.on
+    setSwitch('asOn', on); setSwitch('asHelmet', on && !!a.helmet)
+    $('asHelmet').disabled = !on
+    $('asLine').textContent = !on ? 'Off = Link only reads and warns, as today.'
+      : s.needs_restart ? 'On. Restart Star Citizen once: the game reads its actions setting at start.'
+      : a.can_press ? 'On. The game takes actions from Link.'
+      : s.game_connected ? 'On, but this game build takes no actions (Star Citizen 5.0 and later).' : 'On. Nothing is pressed until the game sends telemetry.'
+    const sig = JSON.stringify(a.log || [])
+    if (sig === asDrawn) return
+    asDrawn = sig
+    const box = $('asLog'); box.textContent = ''
+    if (!(a.log || []).length) { const d = document.createElement('div'); d.className = 'sd'; d.style.padding = '6px 0'; d.textContent = 'Nothing yet.'; box.appendChild(d); return }
+    for (const e of a.log) {
+      const row = document.createElement('div'); row.className = 'mono'; row.style.cssText = 'display:flex;gap:14px;padding:4px 0;font-size:12px'
+      const at = document.createElement('span'); at.textContent = new Date(e.at * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      const what = document.createElement('span'); what.style.color = 'var(--text)'; what.textContent = 'Helmet on'
+      const why = document.createElement('span'); why.className = 'grow'
+      why.textContent = ['oxygen gone', e.no_pressure ? 'no pressure' : (e.unbreathable ? 'air unbreathable' : ''), e.where || ''].filter(Boolean).join(', ')
+      const res = document.createElement('span')
+      res.textContent = e.result === 'back' ? 'oxygen back after ' + e.after_s + ' s' : e.result === 'still_gone' ? 'oxygen still gone'
+        : e.result === 'refused' ? 'the game said no' + (e.status ? ' (' + e.status + ')' : '') : 'waiting'
+      res.style.color = e.result === 'back' ? 'var(--ok)' : e.result === 'waiting' ? '' : 'var(--warn)'
+      row.appendChild(at); row.appendChild(what); row.appendChild(why); row.appendChild(res); box.appendChild(row)
     }
   }
   // Settings → Blueprints: read every logbackups file again (only while the switch on the main view is on).
@@ -2337,6 +2427,7 @@
     paintDeck(s)
     paintEdge(s)
     paintCallouts(s)
+    paintAssist(s)
     paintVoice(s)
     paintLinkKeys(s)
     paintChats(s)

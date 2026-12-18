@@ -318,6 +318,10 @@ class Callouts:
         self.whole_ship = bool(s.get("whole_ship", True))   # on unless the member turns it off
         fam = s.get("families")
         self.choices: dict[str, bool] = {str(k): bool(x) for k, x in fam.items()} if isinstance(fam, dict) else {}
+        # One sound switched on or off by itself (0.38.0). A family's switch sets all of its
+        # sounds and clears these; a sound without a choice of its own follows its family.
+        keys = s.get("keys")
+        self.key_choices: dict[str, bool] = {str(k): bool(x) for k, x in keys.items()} if isinstance(keys, dict) else {}
         known = s.get("known")
         self.known: set[str] = set(map(str, known)) if isinstance(known, list) else set()   # families the member has seen
         # What 7Net published at the last sync; kept on disk so callouts work when 7Net is unreachable.
@@ -343,7 +347,7 @@ class Callouts:
         try:
             (self.dir / "callouts.json").write_text(json.dumps({
                 "on": self.on, "volume": round(self.volume, 2), "tone_volume": round(self.tone_volume, 2), "whole_ship": self.whole_ship,
-                "families": self.choices, "known": sorted(self.known)}), encoding="utf-8")
+                "families": self.choices, "keys": self.key_choices, "known": sorted(self.known)}), encoding="utf-8")
         except OSError:
             pass
 
@@ -392,13 +396,20 @@ class Callouts:
             return self.choices[family]
         return any(c.get("default_on") for c in self.published if c.get("family") == family)
 
+    def key_on(self, c: dict) -> bool:
+        """Is this one sound switched on: its own choice, else its family's."""
+        key = str(c.get("key"))
+        if key in self.key_choices:
+            return self.key_choices[key]
+        return self.family_on(str(c.get("family")))
+
     def _apply(self) -> None:
         """Tell the engine which callouts may be said now."""
         cfg = {}
         if self.on:
             for c in self.published:
                 key = str(c["key"])
-                if key in self._seconds and self.family_on(str(c.get("family"))):
+                if key in self._seconds and self.key_on(c):
                     cfg[key] = c.get("params") if isinstance(c.get("params"), dict) else {}
         self.engine.configure(cfg)
         # Crew who hear the whole ship get its state, not the pilot's flying (shipview.PILOT_ONLY).
@@ -407,7 +418,7 @@ class Callouts:
         self.ship_engine.set_ships(self.ships)
 
     def set(self, on: bool | None = None, volume: float | None = None, family: str | None = None, family_on: bool | None = None,
-            whole_ship: bool | None = None, tone_volume: float | None = None) -> None:
+            whole_ship: bool | None = None, tone_volume: float | None = None, key: str | None = None, key_on: bool | None = None) -> None:
         with self._lock:
             if whole_ship is not None:
                 self.whole_ship = bool(whole_ship)
@@ -428,6 +439,16 @@ class Callouts:
                     self.player.set_loop(None)         # the next frame starts it again at the new level
             if family is not None and family_on is not None and any(f.get("key") == family for f in self.families):
                 self.choices[str(family)] = bool(family_on)
+                for c in self.published:           # the family's switch sets every sound in it
+                    if c.get("family") == family:
+                        self.key_choices.pop(str(c["key"]), None)
+            if key is not None and key_on is not None:
+                c = next((c for c in self.published if c.get("key") == key), None)
+                if c:
+                    if bool(key_on) == self.family_on(str(c.get("family"))):
+                        self.key_choices.pop(str(key), None)     # same as its family: no choice of its own
+                    else:
+                        self.key_choices[str(key)] = bool(key_on)
             self._save()
             self._apply()
 
@@ -585,7 +606,7 @@ class Callouts:
         False when callouts are off, its family is off, or 7Net has not published it."""
         with self._lock:
             c = next((c for c in self.published if c.get("key") == key), None)
-            if not (self.on and c and key in self._seconds and self.family_on(str(c.get("family")))):
+            if not (self.on and c and key in self._seconds and self.key_on(c)):
                 return False
             self.player.say(self._play_file(key), self._seconds[key], priority)
             self.last_said = (key, time.time())
@@ -607,9 +628,15 @@ class Callouts:
     def status(self) -> dict:
         with self._lock:
             says: dict[str, list[str]] = {}
+            sounds: dict[str, list[dict]] = {}
             for c in self.published:
                 if c.get("says"):
                     says.setdefault(str(c.get("family")), []).append(str(c["says"]))
+                # Every sound of the family with its own switch (0.38.0). `when` is 7Net's line
+                # about when it is said; a tone has no words, so that line is all it shows.
+                sounds.setdefault(str(c.get("family")), []).append({
+                    "key": str(c["key"]), "says": str(c.get("says") or ""), "when": str(c.get("when") or ""),
+                    "tone": c.get("kind") == "tone", "on": self.key_on(c), "ready": str(c["key"]) in self._seconds})
             return {
                 "on": self.on,
                 "whole_ship": self.whole_ship,
@@ -626,6 +653,8 @@ class Callouts:
                     "on": self.family_on(str(f.get("key"))),
                     "new": str(f.get("key")) not in self.known,
                     "says": says.get(str(f.get("key")), [])[:3],
+                    "sounds": sounds.get(str(f.get("key")), []),
+                    "needs": f.get("needs"),
                 } for f in self.families],
                 "last": {"key": self.last_said[0], "ago": round(time.time() - self.last_said[1])} if self.last_said else None,
             }

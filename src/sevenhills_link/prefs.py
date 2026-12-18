@@ -65,6 +65,10 @@ DEFAULTS = {
     # this is on (Settings → Edge screen). Off by default (Costas, 2026-12-16); 7Net reads it from
     # edge_status()["demo"].
     "edge_demo": False,
+    # Assist (assist.py, 0.38.0): what Link may press in the game for the member. The main switch
+    # and the helmet's own; both off until the member turns them on (Costas, 2026-12-18).
+    "assist": False,
+    "assist_helmet": False,
 }
 
 

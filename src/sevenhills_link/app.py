@@ -94,6 +94,10 @@ class JsApi:
         r = self._core.set_ship_actions(bool(on))
         return {"result": r, "status": self.status()}
 
+    def set_assist(self, on):
+        r = self._core.set_assist(bool(on))
+        return {"result": r, "status": self.status()}
+
     def deck_new_key(self):
         self._core.deck.new_key()
         return self.status()
@@ -160,6 +164,8 @@ class JsApi:
             return self.set_deck(value)
         if str(key) == "ship_actions":
             return self.set_ship_actions(value)["status"]
+        if str(key) == "assist":
+            return self.set_assist(value)["status"]
         if str(key) in DEFAULTS:
             self._core.prefs.set(str(key), bool(value))
             if str(key) == "chat_tone":
@@ -344,6 +350,10 @@ class JsApi:
 
     def set_callout_family(self, family, on):
         self._core.callouts.set(family=str(family), family_on=bool(on))
+        return self.status()
+
+    def set_callout_key(self, key, on):
+        self._core.callouts.set(key=str(key), key_on=bool(on))
         return self.status()
 
     def callouts_seen(self):

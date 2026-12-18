@@ -36,6 +36,36 @@ AUTH_CODES = ("UNAUTHENTICATED", "PERMISSION_DENIED")
 AUTH_RETRY = 60.0
 
 
+def _tracked(frame: dict | None) -> dict | None:
+    st = (frame.get("actor") or {}).get("state") if isinstance(frame, dict) and isinstance(frame.get("actor"), dict) else None
+    tc = st.get("tracked_contract") if isinstance(st, dict) else None
+    return tc if isinstance(tc, dict) else None
+
+
+def keep_contract(frame: dict, kept: dict | None) -> dict | None:
+    """The game sends a tracked contract's details once per revision (and in the first frame
+    after connecting); the frames after carry only the revision number. Returns what to
+    remember after this frame: the details it carries, the ones kept while the revision is the
+    same, or None when no contract is tracked."""
+    tc = _tracked(frame)
+    if tc is None:
+        return None
+    if isinstance(tc.get("details"), dict) and tc["details"]:
+        return {"revision": tc.get("revision"), "details": tc["details"]}
+    return kept if kept and kept.get("revision") == tc.get("revision") else None
+
+
+def with_contract(frame: dict | None, kept: dict | None) -> dict | None:
+    """The frame with the kept contract details put back, as a copy: the frame that is uploaded
+    stays as the game sent it."""
+    tc = _tracked(frame)
+    if tc is None or not kept or tc.get("details") or kept.get("revision") != tc.get("revision"):
+        return frame
+    actor = dict(frame["actor"])
+    actor["state"] = {**actor["state"], "tracked_contract": {**tc, "details": kept["details"]}}
+    return {**frame, "actor": actor}
+
+
 def to_dict(msg) -> dict:
     try:
         return json_format.MessageToDict(msg, always_print_fields_with_no_presence=True, preserving_proto_field_name=True)
@@ -81,6 +111,7 @@ class GameStream:
         self._lock = threading.Lock()
         self._frame: dict | None = None
         self._frame_at = 0.0
+        self._contract: dict | None = None     # the tracked contract's details (keep_contract)
         self._events: list[str] = []
         self._heard: list[str] = []     # the same events, for the voice callouts (voice.py)
         self.connected = False
@@ -127,7 +158,7 @@ class GameStream:
         Its own list: the uploader's events (take) are left alone."""
         with self._lock:
             ev, self._heard = self._heard, []
-            return self._frame, ev
+            return with_contract(self._frame, self._contract), ev
 
     def take(self) -> tuple[dict | None, float, list[str]]:
         """Latest frame, when it arrived, and the game events seen since the last take."""
@@ -172,6 +203,7 @@ class GameStream:
             self._wake.clear()     # before reading the passphrase, so a new one set now is not missed
             got_frame = False
             refused = False
+            contract = None            # the tracked contract's details, as the game last sent them
             got = self.get_passphrase()
             tries = [p for p in (got if isinstance(got, (list, tuple)) else [got]) if p] or [None]
             if self._try >= len(tries):
@@ -185,9 +217,11 @@ class GameStream:
                     if self._stop.is_set():
                         break
                     frame = to_dict(msg)
+                    contract = keep_contract(frame, contract)
                     events = [e.get("type") for e in (frame.get("events") or {}).get("events", []) if isinstance(e, dict) and e.get("type")]
                     with self._lock:
                         self._frame, self._frame_at = frame, time.time()
+                        self._contract = contract
                         self._events.extend(events[:20])
                         del self._events[:-100]
                         self._heard.extend(events[:20])
