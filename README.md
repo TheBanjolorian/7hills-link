@@ -274,6 +274,11 @@ Needs Star Citizen 5.0, where the game tells more (place, crime stat, the tracke
 - **One switch per sound**: in Settings → Callouts a family opens to its sounds, each with its own switch; the family's switch sets them all. The Voice tab has a link straight there.
 - The tracked contract's details are sent by the game once per change; Link keeps them for the callouts only and uploads nothing more than before.
 
+## Pick a binding from a list (0.39.4)
+
+- **What shall I bind?** (Assist, Bindings): the game's own actions as a list by area, opened with a click, picked with a click. The search field filters the list while you type, on the readable name, the game's name and the area. In a sequence a click adds the next step.
+- The list comes from the game (`ListTriggerableActions`) and is kept in `game_actions.json` beside the bindings, so it is there when the game is not running. The kept list is only shown: what you save is checked against the list the running game gives.
+
 ## Changelog
 
 `changelog/<version>.md` holds what each version means for the member, in plain words: one file per version, written in the same pull request as the version itself. 7Net reads this folder once an hour and shows each file as a page in the wiki category "Link Changelog", open to every member. A fix to an old entry is made here, not in the wiki.

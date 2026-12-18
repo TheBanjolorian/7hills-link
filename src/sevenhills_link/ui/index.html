@@ -344,6 +344,15 @@
   .pps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
   .pps > div { border: 1px solid var(--line2); border-radius: 8px; background: var(--bg); padding: 10px 12px; font-size: 13px; }
   .pps b { display: block; font: 700 13px "Barlow Condensed", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin-bottom: 4px; }
+  .bdpick { margin-top: 10px; max-height: 340px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+  .bdpick:empty { display: none; }
+  .bdpick .bdg { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; background: none; border: 0; border-top: 1px solid var(--line); color: var(--gold); font: 600 12px "Barlow Condensed", sans-serif; letter-spacing: .14em; text-transform: uppercase; text-align: left; cursor: pointer; }
+  .bdpick .bdg:first-child { border-top: 0; }
+  .bdpick .bdg span { margin-left: auto; color: var(--dim); letter-spacing: 0; }
+  .bdpick .bda { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 6px 12px 6px 24px; background: none; border: 0; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+  .bdpick .bda:hover, .bdpick .bda:focus-visible, .bdpick .bdg:hover { background: rgba(255,255,255,.04); }
+  .bdpick .bda.on { background: rgba(212,175,55,.12); }
+  .bdpick .bda .tag { margin-left: auto; font-size: 11px; color: var(--dim); white-space: nowrap; }
   .ppin { flex: 1; min-width: 0; background: var(--bg); border: 1px solid #333; color: inherit; font: inherit; font-size: 13px; padding: 7px 10px; border-radius: 6px; }
   /* 0.36.0: the Voice tab. A status bar, and rows with four things each; the rest behind the row's ⋯. */
   .vbar { display: flex; align-items: center; gap: 14px; border: 1px solid var(--line2); border-radius: 10px; background: #111; padding: 10px 16px; }
@@ -946,12 +955,13 @@
         <div class="sg"><div class="sgl">New binding</div><div class="scard" style="padding:12px 16px">
           <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;flex-direction:column;gap:4px;font-size:12px" class="mute">Name<input type="text" class="ppin" id="bdName" maxlength="40" placeholder="Gear up" style="width:180px"></label>
-            <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;flex:1;min-width:240px" class="mute">Action (type to search the game's list)<input type="text" class="ppin" id="bdAction" list="bdActions" placeholder="v_retract_landing_system" autocomplete="off" spellcheck="false"></label>
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;flex:1;min-width:240px" class="mute">What shall I bind? Search, or pick from the list below<input type="text" class="ppin" id="bdAction" placeholder="landing gear" autocomplete="off" spellcheck="false" oninput="bdPick()"></label>
             <button class="btn outline small" onclick="bdAddStep()">Add step</button>
             <button class="btn small" onclick="bdSave()">Save</button>
           </div>
-          <datalist id="bdActions"></datalist>
           <div class="sd" id="bdSteps" style="margin-top:8px"></div>
+          <div id="bdPick" class="bdpick"></div>
+          <div class="sd" id="bdPickNote" style="margin-top:6px"></div>
           <div class="sd" style="margin-top:8px">One action is a plain button. Several steps make a sequence: Link waits half a second between them and stops if the game refuses one. Emergency exit, Eject and Self destruct need the button held for a second and cannot be in a sequence.</div>
         </div></div>
         <div class="sg"><div class="sgl">Last presses</div><div class="scard" id="bdLog" style="padding:8px 16px"></div></div>
@@ -1387,11 +1397,59 @@
     const r = await api('set_bindings', !(S && S.bindings && S.bindings.on))
     if (r) { render(r.status); if (r.result.errors.length) $('bdErr').textContent = r.result.errors.join(' · ') }
   }
+  // 0.39.4: the game's actions as a list by area, with the search field filtering it.
+  const BD_AREAS = [['spaceship_movement', 'Flight'], ['spaceship_power', 'Power'], ['spaceship_weapons', 'Weapons'], ['spaceship_quantum', 'Quantum'],
+    ['spaceship_general', 'Ship'], ['seat_general', 'Seat'], ['lights_controller', 'Lights'], ['spaceship_radar', 'Radar'], ['spaceship_scanning', 'Scanning'],
+    ['spaceship_mining', 'Mining'], ['spaceship_salvage', 'Salvage'], ['spaceship_docking', 'Docking'], ['spaceship_target_hailing', 'Hailing'],
+    ['player', 'Player'], ['player_choice', 'Player choice'], ['player_input_optical_tracking', 'Head tracking'], ['player_emotes', 'Emotes']]
+  const BD_DANGER = ['v_emergency_exit', 'v_eject', 'v_self_destruct']
+  let BD_ACTS = [], BD_OPEN = new Set()
+  function bdAreaName(c) { const a = BD_AREAS.find(x => x[0] === c); return a ? a[1] : (c || 'Other').replace(/_/g, ' ').replace(/^./, m => m.toUpperCase()) }
+  function bdNice(n) { const t = String(n).replace(/^(v|pl|player|ui|foip)_/, '').replace(/_/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : String(n) }
+  function bdChoose(name) {
+    if (BD_STEPS.length) { BD_STEPS.push(name); $('bdAction').value = ''; $('bdSteps').textContent = 'Steps: ' + BD_STEPS.join('  →  ') }
+    else $('bdAction').value = name
+    bdPick()
+  }
+  function bdPick() {
+    const box = $('bdPick'), typed = $('bdAction').value.trim(), q = typed.toLowerCase().replace(/_/g, ' ')
+    const exact = BD_ACTS.some(a => a.name === typed)          // a picked action: show the whole list again, with it marked
+    const hit = a => !q || exact || (a.name + ' ' + bdNice(a.name) + ' ' + bdAreaName(a.category)).toLowerCase().replace(/_/g, ' ').includes(q)
+    const order = BD_AREAS.map(x => x[0]), cats = [...new Set(BD_ACTS.map(a => a.category))]
+    cats.sort((a, b) => (order.indexOf(a) < 0 ? 98 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 98 : order.indexOf(b)) || a.localeCompare(b))
+    box.textContent = ''
+    let shown = 0
+    for (const c of cats) {
+      const rows = BD_ACTS.filter(a => a.category === c && hit(a))
+      if (!rows.length) continue
+      shown += rows.length
+      const open = (q && !exact) || BD_OPEN.has(c) || (exact && rows.some(a => a.name === typed))
+      const h = document.createElement('button'); h.type = 'button'; h.className = 'bdg'; h.setAttribute('aria-expanded', String(!!open))
+      h.textContent = (open ? '▾ ' : '▸ ') + bdAreaName(c)
+      const n = document.createElement('span'); n.textContent = String(rows.length); h.appendChild(n)
+      h.onclick = () => { BD_OPEN.has(c) ? BD_OPEN.delete(c) : BD_OPEN.add(c); bdPick() }
+      box.appendChild(h)
+      if (!open) continue
+      for (const a of rows) {
+        const r = document.createElement('button'); r.type = 'button'; r.className = 'bda' + (a.name === typed ? ' on' : '')
+        const t = document.createElement('span'); t.textContent = bdNice(a.name)
+        const m = document.createElement('span'); m.className = 'mono'; m.textContent = a.name
+        r.appendChild(t); r.appendChild(m)
+        const tag = BD_DANGER.includes(a.name) ? 'hold 1 s' : a.holdable ? 'can be held' : ''
+        if (tag) { const g = document.createElement('span'); g.className = 'tag'; g.textContent = tag; r.appendChild(g) }
+        r.onclick = () => bdChoose(a.name)
+        box.appendChild(r)
+      }
+    }
+    $('bdPickNote').textContent = !BD_ACTS.length ? 'The list comes from the game the first time it runs with My bindings on. Until then, type the action\'s name.'
+      : q && !exact && !shown ? 'Nothing in the game\'s list matches. A name typed exactly is still tried when you save.' : ''
+  }
   function bdAddStep() {
     const a = $('bdAction').value.trim()
     if (!a) return
     BD_STEPS.push(a); $('bdAction').value = ''
     $('bdSteps').textContent = 'Steps: ' + BD_STEPS.join('  →  ')
+    bdPick()
   }
   async function bdSave() {
     const steps = BD_STEPS.concat($('bdAction').value.trim() ? [$('bdAction').value.trim()] : [])
@@ -1399,7 +1457,7 @@
     if (!r) return
     render(r.status)
     $('bdErr').textContent = r.error || ''
-    if (!r.error) { BD_STEPS = []; $('bdName').value = ''; $('bdAction').value = ''; $('bdSteps').textContent = '' }
+    if (!r.error) { BD_STEPS = []; $('bdName').value = ''; $('bdAction').value = ''; $('bdSteps').textContent = ''; bdPick() }
   }
   function paintBindings(s) {
     const b = s.bindings || {}, v = s.voice || {}
@@ -1412,8 +1470,7 @@
     const sig = JSON.stringify([b.items, b.log, v.learning, (b.actions || []).length])
     if (sig === bdDrawn) return
     bdDrawn = sig
-    const dl = $('bdActions'); dl.textContent = ''
-    for (const a of b.actions || []) { const o = document.createElement('option'); o.value = a.name; o.label = a.category + (a.holdable ? ' · can be held' : ''); dl.appendChild(o) }
+    BD_ACTS = b.actions || []; bdPick()
     const list = $('bdList'); list.textContent = ''
     if (!(b.items || []).length) { const d = document.createElement('div'); d.className = 'sd'; d.style.padding = '10px 0'; d.textContent = 'None yet.'; list.appendChild(d) }
     for (const it of b.items || []) {
