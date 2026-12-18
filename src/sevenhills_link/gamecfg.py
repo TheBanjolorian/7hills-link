@@ -137,6 +137,29 @@ def set_passphrase(path: Path, value: str) -> bool:
     return True
 
 
+# With this line at 1 the game takes telemetry connections from the whole network, not only from
+# this PC: anyone on the same network who has the passphrase can read the stream and, with ship
+# actions on, press buttons in the ship. 7Hills Link never writes it at 1 (it reads the game on
+# this PC); it warns when it finds it and can set it back to 0 (0.38.1).
+EXTERNAL_KEY = "grpc.client.server.external"
+
+
+def external_on(path: Path) -> bool:
+    return read_cfg(path).get(EXTERNAL_KEY, "").strip() == "1"
+
+
+def set_local_only(path: Path) -> bool:
+    """Make the game listen on this PC only. True if the file changed. Raises NeedsAdmin when not allowed."""
+    if not external_on(path):
+        return False
+    old = path.read_text(encoding="utf-8", errors="ignore")
+    try:
+        path.write_text(patched_text(old, {EXTERNAL_KEY: "0"}), encoding="utf-8")
+    except PermissionError as e:
+        raise NeedsAdmin(str(path)) from e
+    return True
+
+
 def apply(path: Path, passphrase: str | None = None, debug_info: bool = False) -> bool:
     """Write the missing settings, the passphrase line if the file has none, and (debug_info) the
     optional FPS and ping line if the file has none. True if the file changed. Raises NeedsAdmin
@@ -156,13 +179,17 @@ def apply(path: Path, passphrase: str | None = None, debug_info: bool = False) -
     return True
 
 
-def apply_elevated(path: Path, actions: bool | None = None) -> bool:
+def apply_elevated(path: Path, actions: bool | None = None, only: str | None = None) -> bool:
     """Ask Windows (UAC) to run this program again as administrator just to write user.cfg.
-    With `actions` it writes only the ship actions line (see set_actions)."""
+    With `actions` it writes only the ship actions line (see set_actions). `only`:
+    "replace-passphrase" writes the kept passphrase over the file's own, "local-only" sets the
+    game to listen on this PC only (0.38.1)."""
     if os.name != "nt":
         return False
     import ctypes
     extra = "" if actions is None else f" --actions {1 if actions else 0}"
+    if only in ("replace-passphrase", "local-only"):
+        extra = " --" + only
     if getattr(sys, "frozen", False):
         exe, args = sys.executable, f'--write-cfg "{path}"{extra}'
     else:

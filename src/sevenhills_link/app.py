@@ -72,6 +72,14 @@ class JsApi:
             return {"error": "clipboard", "status": self.status()}
         return self.set_passphrase(text)
 
+    def new_passphrase(self):
+        r = self._core.new_passphrase()
+        return {"result": r, "status": self.status()}
+
+    def set_local_only(self):
+        r = self._core.set_local_only()
+        return {"result": r, "status": self.status()}
+
     def clear_passphrase(self):
         self._core.clear_passphrase()
         return self.status()

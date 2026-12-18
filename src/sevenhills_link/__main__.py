@@ -141,6 +141,14 @@ def main(argv: list[str] | None = None) -> int:
             gamecfg.set_actions(path, j + 1 < len(argv) and argv[j + 1] == "1")
             return 0
         from . import passphrase
+        if "--local-only" in argv:
+            gamecfg.set_local_only(path)
+            return 0
+        if "--replace-passphrase" in argv:
+            value = passphrase.load()
+            if value:
+                gamecfg.set_passphrase(path, value)
+            return 0
         gamecfg.apply(path, passphrase=passphrase.load())
         return 0
 
