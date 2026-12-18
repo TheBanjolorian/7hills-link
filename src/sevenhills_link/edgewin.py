@@ -229,7 +229,7 @@ def pick_screen(screens: list) -> object | None:
 
 
 class EdgeApi:
-    """What /edge may call. Only these three methods are public: pywebview hands every public
+    """What /edge may call. Only the edge_* methods are public: pywebview hands every public
     attribute of this object to the page, so everything else starts with an underscore."""
 
     def __init__(self, core, get_url, owner=None):
@@ -313,7 +313,16 @@ class EdgeApi:
         if not self._ok_page():
             return None
         try:
-            return {"contract": self._core.contracts.snapshot()}
+            return {"contract": self._core.contract_card()}
+        except Exception:  # noqa: BLE001
+            return {"contract": None}
+
+    def edge_contract_next(self):
+        """The card's "Next" (0.39.5): show the next active contract. Changes nothing in the game."""
+        if not self._ok_page():
+            return None
+        try:
+            return {"contract": self._core.contract_next()}
         except Exception:  # noqa: BLE001
             return {"contract": None}
 

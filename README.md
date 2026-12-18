@@ -274,6 +274,10 @@ Needs Star Citizen 5.0, where the game tells more (place, crime stat, the tracke
 - **One switch per sound**: in Settings → Callouts a family opens to its sounds, each with its own switch; the family's switch sets them all. The Voice tab has a link straight there.
 - The tracked contract's details are sent by the game once per change; Link keeps them for the callouts only and uploads nothing more than before.
 
+## Which contract the card shows (0.39.5)
+
+With several contracts active the card showed the one taken last. Now, in this order: the contract **tracked in the game** (the telemetry stream's `tracked_contract`, matched by name against Game.log), else the one the member **switched to** with the card's Next button (`edge_contract_next`, Link's Edge window only), else the one taken last. The snapshot says which in `follows` (`game`, `choice`, `latest`). Nothing is sent to the game.
+
 ## Pick a binding from a list (0.39.4)
 
 - **What shall I bind?** (Assist, Bindings): the game's own actions as a list by area, opened with a click, picked with a click. The search field filters the list while you type, on the readable name, the game's name and the area. In a sequence a click adds the next step.

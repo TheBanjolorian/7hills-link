@@ -61,6 +61,13 @@ def keep_contract(frame: dict, kept: dict | None) -> dict | None:
     return kept if kept and kept.get("revision") == tc.get("revision") else None
 
 
+def title_of(kept: dict | None) -> str | None:
+    """The tracked contract's title from what keep_contract remembers, or None."""
+    d = kept.get("details") if isinstance(kept, dict) else None
+    t = d.get("title") if isinstance(d, dict) else None
+    return t.strip() if isinstance(t, str) and t.strip() else None
+
+
 def with_contract(frame: dict | None, kept: dict | None) -> dict | None:
     """The frame with the kept contract details put back, as a copy: the frame that is uploaded
     stays as the game sent it."""
@@ -182,6 +189,11 @@ class GameStream:
 
     def can_trigger(self) -> bool:
         return self._act_req is not None
+
+    def tracked_title(self) -> str | None:
+        """The title of the contract tracked in the game right now, or None (0.39.5)."""
+        with self._lock:
+            return title_of(self._contract) if self.connected else None
 
     def list_actions(self, timeout: float = 3.0) -> list[dict] | None:
         """The actions this game build takes (ListTriggerableActions): [{"name", "category",
