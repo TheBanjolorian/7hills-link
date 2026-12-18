@@ -91,3 +91,53 @@ def test_debug_line_is_optional(tmp_path):
     assert gamecfg.apply(cfg, debug_info=True) is True
     assert gamecfg.read_cfg(cfg)[gamecfg.DEBUG_KEY] == "1"
     assert gamecfg.apply(cfg, debug_info=True) is False
+
+
+def test_with_several_active_the_card_follows_the_game_or_the_members_switch():
+    """0.39.5: the contract tracked in the game decides; with none tracked the member can switch."""
+    c = Contracts(clock=lambda: T0)
+    for when, name in (("00:01:00", "New Defense Contract: Jonathon Deltoro Elimination"), ("00:02:00", "Seeking Experienced Combat Pilots"),
+                       ("00:03:00", "New Defense Contract: Ampelio Atienza Elimination")):
+        c.feed(line("2026-12-15T" + when, "Contract Accepted:  " + name + ": "))
+    s = c.snapshot(now=T0)
+    assert s["name"].endswith("Ampelio Atienza Elimination") and s["follows"] == "latest" and s["active"] == 3
+    # The game tracks another one (the title as the telemetry stream writes it): the card shows that one.
+    s = c.snapshot(now=T0, tracked="New Defense Contract: Jonathon Deltoro Elimination")
+    assert s["name"].endswith("Jonathon Deltoro Elimination") and s["follows"] == "game"
+    assert [o for o in s["others"]] == ["Seeking Experienced Combat Pilots", "New Defense Contract: Ampelio Atienza Elimination"]
+    c.next_shown(tracked="New Defense Contract: Jonathon Deltoro Elimination")           # the game decides: the tap does nothing
+    assert c.snapshot(now=T0, tracked="New Defense Contract: Jonathon Deltoro Elimination")["name"].endswith("Deltoro Elimination")
+    # Nothing tracked, or something the log does not know: the tap goes round the active ones.
+    seen = []
+    for _ in range(4):
+        c.next_shown(tracked="Some contract the log never saw")
+        s = c.snapshot(now=T0, tracked="Some contract the log never saw")
+        seen.append(s["name"].split(": ")[-1]); assert s["follows"] == "choice"
+    assert seen == ["Jonathon Deltoro Elimination", "Seeking Experienced Combat Pilots", "Ampelio Atienza Elimination", "Jonathon Deltoro Elimination"]
+    # The chosen one ends: the card shows the ending, then falls back to the latest still running.
+    c.feed(line("2026-12-15T00:10:00", "Contract Complete: New Defense Contract: Jonathon Deltoro Elimination: "))
+    assert c.snapshot(now=contracts._ts("<2026-12-15T00:10:01.000Z>"))["status"] == "complete"
+    later = c.snapshot(now=contracts._ts("<2026-12-15T02:00:00.000Z>"))
+    assert later["name"].endswith("Ampelio Atienza Elimination") and later["follows"] == "latest"
+
+
+def test_one_active_contract_has_nothing_to_switch():
+    c = Contracts(clock=lambda: T0)
+    c.feed(line("2026-12-15T00:01:00", "Contract Accepted:  Seeking Experienced Combat Pilots: "))
+    c.next_shown()
+    assert c.snapshot(now=T0)["follows"] == "latest" and c._pick is None
+
+
+def test_the_same_contract_under_two_spellings():
+    same = contracts.same_contract
+    assert same("New Defense Contract: Jonathon Deltoro Elimination", "New Defense Contract:  Jonathon Deltoro Elimination")
+    assert same("Jonathon Deltoro Elimination", "New Defense Contract: Jonathon Deltoro Elimination")
+    assert same("Orange Lvl. Contract: Protect Fuel Tanks [BP]", "orange lvl. contract: protect fuel tanks")
+    assert not same("New Defense Contract: Ampelio Atienza Elimination", "New Defense Contract: Jonathon Deltoro Elimination")
+    assert not same("Tanks", "Protect Fuel Tanks") and not same("", "x") and not same("x", None)
+
+
+def test_the_tracked_title_comes_from_the_kept_details():
+    from sevenhills_link import stream
+    assert stream.title_of({"revision": 1, "details": {"title": " New Defense Contract: X Elimination "}}) == "New Defense Contract: X Elimination"
+    assert stream.title_of({"revision": 1}) is None and stream.title_of(None) is None and stream.title_of({"details": {"title": ""}}) is None

@@ -846,6 +846,21 @@ class Core:
             out.append(cfg)
         return out
 
+    def tracked_title(self) -> str | None:
+        try:
+            return self.stream.tracked_title() if self.stream else None
+        except Exception:  # noqa: BLE001 - the card still works from Game.log alone
+            return None
+
+    def contract_card(self) -> dict | None:
+        """The contract the card shows: with several active, the one tracked in the game."""
+        return self.contracts.snapshot(tracked=self.tracked_title())
+
+    def contract_next(self) -> dict | None:
+        """The card's switch: the next active contract (does nothing while the game's tracked one decides)."""
+        self.contracts.next_shown(self.tracked_title())
+        return self.contract_card()
+
     def game_profile(self) -> dict | None:
         """The chosen install's telemetry rows from the player's profile (gameprofile.py), read at
         most every 5 s. None unless the member switched the reading on."""
@@ -1233,7 +1248,7 @@ class Core:
             if loc:
                 loc["state"] = state
                 # The contract card (0.34.0): only the member sees it on 7Net.
-                loc["contract"] = self.contracts.snapshot()
+                loc["contract"] = self.contract_card()
             loc_json = json.dumps(loc, sort_keys=True) if loc else ""
             loc_due = (connected or place_only) and (loc_json != last_loc_json or (bool(loc) and now - last_loc_sent >= LOC_REFRESH))
             if not (new_frame or has_events or heartbeat or loc_due):

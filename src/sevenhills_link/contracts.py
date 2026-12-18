@@ -43,6 +43,24 @@ MAX_OBJECTIVES = 8
 MAX_KEPT = 12            # contracts kept in memory (a long session takes dozens)
 
 
+def _words(name: str) -> str:
+    """A contract's name for comparing: no "[tag]" parts, one case, single spaces."""
+    return re.sub(r"\s+", " ", re.sub(r"\[[^\]]*\]", " ", str(name or ""))).strip().lower()
+
+
+def same_contract(log_name: str, tracked_title: str) -> bool:
+    """Whether a contract from Game.log is the one the game's telemetry calls tracked. The two
+    names are written differently ("X Elimination" in the log, "New Defense Contract: X
+    Elimination" in the stream), so one may be the tail of the other after a colon."""
+    a, b = _words(log_name), _words(tracked_title)
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    short, long = (a, b) if len(a) <= len(b) else (b, a)
+    return len(short) >= 8 and (long.endswith(": " + short) or long.endswith(short) and long[: -len(short)].rstrip().endswith(":"))
+
+
 def _clean(text: str) -> str:
     t = RE_TAG.sub("", text or "")
     t = re.sub(r"\s+", " ", t).strip()
@@ -75,6 +93,7 @@ class Contracts:
         """A new Game.log: a new game session. Contracts from before are not known any more."""
         with getattr(self, "_lock", threading.Lock()):
             self._list: list[dict] = []
+            self._pick: str | None = None            # the active contract the member switched the card to
             self.started_at: float | None = None     # the first line of this Game.log
             self.joined_at: float | None = None      # the last server join
             self._last_ts: float | None = None
@@ -151,6 +170,33 @@ class Contracts:
                 return c
         return None
 
+    # ------------------------------------------------------------ which one, with several active (0.39.5)
+
+    def _shown(self, running: list[dict], tracked: str | None) -> tuple[dict | None, str]:
+        """The active contract the card shows and why: the one the game tracks ("game"), else the
+        one the member switched to ("choice"), else the one taken last ("latest")."""
+        if not running:
+            return None, "latest"
+        if tracked:
+            for c in reversed(running):
+                if same_contract(c["name"], tracked):
+                    return c, "game"
+        if self._pick:
+            for c in reversed(running):
+                if c["name"] == self._pick:
+                    return c, "choice"
+        return running[-1], "latest"
+
+    def next_shown(self, tracked: str | None = None) -> None:
+        """Switch the card to the next active contract (the member's tap). Does nothing while the
+        game's own tracked contract decides."""
+        with self._lock:
+            running = [c for c in self._list if c["status"] == "active"]
+            c, why = self._shown(running, tracked)
+            if c is None or why == "game" or len(running) < 2:
+                return
+            self._pick = running[(running.index(c) + 1) % len(running)]["name"]
+
     def _current(self) -> dict | None:
         for c in reversed(self._list):
             if c["status"] == "active":
@@ -159,7 +205,7 @@ class Contracts:
 
     # ------------------------------------------------------------ what the card shows
 
-    def snapshot(self, now: float | None = None) -> dict | None:
+    def snapshot(self, now: float | None = None, tracked: str | None = None) -> dict | None:
         """The contract the card shows, or None. Game.log's times come from this PC's clock (UTC),
         so an ending is compared with the clock: one read from an old part of the log is long gone."""
         with self._lock:
@@ -168,7 +214,7 @@ class Contracts:
             t = now if now is not None else self.clock()
             running = [c for c in self._list if c["status"] == "active"]
             recent = [c for c in self._list if c["status"] != "active" and c["ended"] and t - c["ended"] <= SHOW_ENDED_S]
-            c = recent[-1] if recent else (running[-1] if running else None)
+            c, follows = (recent[-1], "latest") if recent else self._shown(running, tracked)
             if c is None:
                 return None
             others = [x["name"] for x in running if x is not c][-3:]
@@ -181,6 +227,9 @@ class Contracts:
                 "reward": c["reward"],
                 "active": len(running),
                 "others": others,
+                # 0.39.5: "game" = the contract tracked in the game, "choice" = switched to on the
+                # card, "latest" = the one taken last. The card offers the switch unless "game".
+                "follows": follows,
             }
 
     def session(self) -> dict:
