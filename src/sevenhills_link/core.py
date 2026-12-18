@@ -115,6 +115,46 @@ def without_uec(frame: dict | None) -> dict | None:
     return {**frame, "actor": actor}
 
 
+# What Star Citizen 5.0 added to the frame and 7Net does not read yet (docs/TELEMETRY.md).
+# Decided 2026-12-18: none of it leaves the PC while the member shares "Online only"; with "Full"
+# the tracked contract and the crime stat go; the place (location) goes only with the map's own
+# setting (Exact position); the player's name never goes (7Net knows who you are). What 7Net
+# already reads for the member's own pages (operator mode, the quantum drive, the game's FPS and
+# ping for the Edge bottom bar) goes as before: who else may see it is 7Net's to decide.
+NEW_STATE_KEYS = ("location", "tracked_contract", "crime_stat", "player_name")
+
+
+def for_upload(frame: dict | None, mode: str = "online", place: bool = False) -> dict | None:
+    """The frame as it is uploaded: never the aUEC balance, and the 5.0 fields by share level."""
+    frame = without_uec(frame)
+    if not isinstance(frame, dict):
+        return frame
+    full = mode == "full"
+    out = dict(frame)
+    actor = frame.get("actor")
+    st = actor.get("state") if isinstance(actor, dict) else None
+    if isinstance(st, dict) and any(k in st for k in NEW_STATE_KEYS):
+        keep = {"tracked_contract", "crime_stat"} if full else set()
+        if full and place:
+            keep.add("location")
+        out["actor"] = {**actor, "state": {k: v for k, v in st.items() if k not in NEW_STATE_KEYS or k in keep}}
+    return out
+
+
+def comparable(frame: dict | None) -> str:
+    """The frame for "did anything change?". Not the header (its counter and the game's clock)
+    and not the game's debug numbers (FPS, frame times, ping): from 5.0 on they are new in every
+    frame, which made every frame look changed and Link upload four times a second for nothing
+    (found 2026-12-18). Both are still uploaded, with the next frame that did change or the
+    heartbeat."""
+    if frame is None:
+        return ""
+    rest = {k: v for k, v in frame.items() if k != "header"}
+    if isinstance(rest.get("game"), dict) and "debug" in rest["game"]:
+        rest["game"] = {k: v for k, v in rest["game"].items() if k != "debug"}
+    return json.dumps(rest, sort_keys=True, default=str)
+
+
 def _smooth(prev: float | None, value: float, k: float = 0.2) -> float:
     return value if prev is None else prev + k * (value - prev)
 
@@ -754,6 +794,10 @@ class Core:
     def _passphrases(self) -> list[str]:
         """What the stream tries, in order: the one kept, then the chosen install's user.cfg line."""
         out = [self.passphrase] if self.passphrase else []
+        # After "New passphrase" the running game still has the one before, until it restarts.
+        for old in getattr(self, "_passphrase_before", []):
+            if old and old not in out:
+                out.append(old)
         inst = self.current()
         cfg = gamecfg.passphrase_in(inst.user_cfg) if inst else None
         if cfg and cfg not in out:
@@ -790,6 +834,72 @@ class Core:
             self.stream.retry_now()
         log.info("telemetry passphrase set")
         return None
+
+    def new_passphrase(self) -> dict:
+        """Settings → Game → New passphrase (0.38.1): make a new random one for this PC and write
+        it to every install's user.cfg where telemetry is on, also over one set by hand. The game
+        reads user.cfg at start, so it is restarted once; until then the stream also tries the
+        one before."""
+        result = {"changed": [], "needs_admin": [], "errors": []}
+        before = self.passphrase
+        value = pp.generate()
+        try:
+            pp.save(value)
+        except OSError as e:
+            result["errors"].append(f"Could not keep it on this PC: {e}")
+            return result
+        self.passphrase = value
+        self._passphrase_before = [before] if before else []
+        for inst in self.installs:
+            try:
+                if gamecfg.read_cfg(inst.user_cfg).get("server.game.telemetry.enabled") != "1":
+                    continue
+                had = gamecfg.passphrase_in(inst.user_cfg)
+                if had and had != value and had not in self._passphrase_before:
+                    self._passphrase_before.append(had)
+                if gamecfg.set_passphrase(inst.user_cfg, value):
+                    result["changed"].append(inst.channel)
+            except gamecfg.NeedsAdmin:
+                if gamecfg.apply_elevated(inst.user_cfg, only="replace-passphrase"):
+                    result["needs_admin"].append(inst.channel)
+                else:
+                    result["errors"].append(inst.channel + ": no permission")
+            except Exception as e:
+                result["errors"].append(f"{inst.channel}: {e}")
+        if result["changed"] or result["needs_admin"]:
+            self.needs_restart = True
+        log.info("new telemetry passphrase for %s", ", ".join(result["changed"] + result["needs_admin"]) or "no install")
+        return result
+
+    def external_installs(self) -> list[str]:
+        """The installs whose user.cfg lets the whole network connect to the game's telemetry."""
+        out = []
+        for inst in self.installs:
+            try:
+                if gamecfg.external_on(inst.user_cfg):
+                    out.append(inst.channel)
+            except Exception:
+                pass
+        return out
+
+    def set_local_only(self) -> dict:
+        """Settings → Game: make the game listen on this PC only, in every install that listens outward."""
+        result = {"changed": [], "needs_admin": [], "errors": []}
+        for inst in self.installs:
+            try:
+                if gamecfg.set_local_only(inst.user_cfg):
+                    result["changed"].append(inst.channel)
+            except gamecfg.NeedsAdmin:
+                if gamecfg.apply_elevated(inst.user_cfg, only="local-only"):
+                    result["needs_admin"].append(inst.channel)
+                else:
+                    result["errors"].append(inst.channel + ": no permission")
+            except Exception as e:
+                result["errors"].append(f"{inst.channel}: {e}")
+        if result["changed"] or result["needs_admin"]:
+            self.needs_restart = True
+        log.info("telemetry set to this PC only for %s", ", ".join(result["changed"] + result["needs_admin"]) or "no install")
+        return result
 
     def clear_passphrase(self) -> None:
         pp.clear()
@@ -969,11 +1079,14 @@ class Core:
 
         threading.Thread(target=work, name="locations", daemon=True).start()
 
+    def share_mode(self) -> str:
+        """off, online or full: what the member shares with Org Command (7Net settings)."""
+        st = self.settings or {}
+        return st.get("share_mode") or ("full" if st.get("share_org") else "online")
+
     def _screen_by_share(self) -> None:
         # The screen is read only while the member shares Full with Org Command.
-        st = self.settings or {}
-        mode = st.get("share_mode") or ("full" if st.get("share_org") else "online")
-        self.screen.set_enabled(bool(self.token) and mode == "full")
+        self.screen.set_enabled(bool(self.token) and self.share_mode() == "full")
 
     def set_share(self, patch: dict) -> dict:
         if self.token:
@@ -1055,9 +1168,9 @@ class Core:
                 frame, at, events = None, 0.0, []
             else:
                 frame, at, events = self.stream.take()
-                frame = without_uec(frame)
+                frame = for_upload(frame, self.share_mode(), bool(self.tracker.share_position))
             # The game sends ~17 frames a second; upload only when the content changed.
-            frame_json = json.dumps(frame, sort_keys=True, default=str) if frame is not None else ""
+            frame_json = comparable(frame)
             if frame_json == last_sent_json and not events and not heartbeat and not loc_due:
                 last_sent_frame_at = at
                 continue
@@ -1177,6 +1290,8 @@ class Core:
                 "port": self.stream.port if self.stream else gamecfg.DEFAULT_PORT,
                 "stream_error": self.stream.error if self.stream else None,
                 "passphrase": self.passphrase_status(),
+                # Installs where the game takes telemetry connections from the whole network (0.38.1).
+                "external": self.external_installs(),
                 "linked": self.linked,
                 "link": {"code": self.link["code"], "url": self.link["url"]} if self.link else None,
                 "link_error": self.link_error,

@@ -1020,6 +1020,8 @@
                 <div class="row hidden" id="ppManual2" style="margin-top:10px;gap:8px"><input type="password" class="ppin" id="ppInput2" autocomplete="off" spellcheck="false" placeholder="Passphrase" aria-label="Passphrase" onkeydown="if(event.key==='Enter') savePassphrase('ppInput2')"><button class="btn outline small" id="ppShow" onclick="ppReveal()">Show</button><button class="btn outline small" onclick="savePassphrase('ppInput2')">Save and test</button></div>
               </div>
               <p class="err" id="ppErr2"></p>
+              <div class="srow" style="border-top:1px solid #222;margin-top:10px;padding-top:10px"><div class="grow"><div>New passphrase</div><div class="sd" id="ppNewLine">Link makes a new random one for this PC and writes it to every install, also over one you set by hand. Restart Star Citizen afterwards.</div></div><button class="btn outline small" id="ppNewBtn" onclick="newPassphrase()">New passphrase</button></div>
+              <div class="notice red hidden" id="extBox"><div style="font-weight:600" id="extHead">The game takes telemetry connections from your whole network</div><div class="sd" style="margin:4px 0 10px">Anyone on the same network who has the passphrase can read your game, and with ship actions on, press buttons in your ship. 7Hills Link only needs this PC. Keep it only if another device of yours talks to the game directly.</div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn small" id="extFix" onclick="localOnly()">This PC only</button><button class="btn outline small grey" onclick="call('set_pref', 'external_ok', true)">Keep it</button><span class="sd" id="extLine"></span></div></div>
               <details class="smore"><summary>More</summary>7Hills Link sets a passphrase for you in each install's <span class="mono">user.cfg</span> (<span class="mono">server.game.telemetry.passphrase</span>), so normally there is nothing to copy. Made a new one in the game's menu? Select it there to copy it, then press Paste here.</details>
             </div>
           </div>
@@ -1342,6 +1344,35 @@
         }
       }
     }
+  }
+  // 0.38.1: a new passphrase and "this PC only". Both write user.cfg, so the first press asks and
+  // the second, within 6 seconds, does it.
+  const SURE = {}
+  function sure(id, label) {
+    const b = $(id)
+    if (SURE[id] && Date.now() - SURE[id] < 6000) { delete SURE[id]; b.textContent = label; return true }
+    SURE[id] = Date.now(); b.textContent = 'Press again to confirm'
+    setTimeout(() => { if (SURE[id] && Date.now() - SURE[id] >= 6000) { delete SURE[id]; b.textContent = label } }, 6100)
+    return false
+  }
+  function cfgResult(r) {
+    const x = r.result, done = x.changed.concat(x.needs_admin)
+    return x.errors.length ? x.errors.join(' · ') : done.length ? 'Written for ' + done.join(', ') + '. Restart Star Citizen.' : 'No install has telemetry switched on.'
+  }
+  async function newPassphrase() {
+    if (!sure('ppNewBtn', 'New passphrase')) return
+    const r = await api('new_passphrase')
+    if (r) { render(r.status); $('ppNewLine').textContent = cfgResult(r) }
+  }
+  async function localOnly() {
+    if (!sure('extFix', 'This PC only')) return
+    const r = await api('set_local_only')
+    if (r) { render(r.status); $('extLine').textContent = cfgResult(r) }
+  }
+  function paintExternal(s) {
+    const ext = s.external || [], hide = !ext.length || !!(s.prefs || {}).external_ok
+    show('extBox', !hide)
+    if (!hide) $('extHead').textContent = 'The game takes telemetry connections from your whole network (' + ext.join(', ') + ')'
   }
   // Assist (0.38.0): the two switches and what Link pressed.
   async function setAssist() {
@@ -2428,6 +2459,7 @@
     paintEdge(s)
     paintCallouts(s)
     paintAssist(s)
+    paintExternal(s)
     paintVoice(s)
     paintLinkKeys(s)
     paintChats(s)
