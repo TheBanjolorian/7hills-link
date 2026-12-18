@@ -386,6 +386,9 @@ class JsApi:
         self._core.callouts.sync(force=True)
         return self.status()
 
+    def callout_preview(self, key):
+        return {"played": self._core.callouts.preview(str(key))}
+
     def callouts_test(self):
         return {"played": self._core.callouts.test(), "status": self.status()}
 

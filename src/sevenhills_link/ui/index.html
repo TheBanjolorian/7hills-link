@@ -955,7 +955,7 @@
           <div class="sd" style="margin-top:8px">One action is a plain button. Several steps make a sequence: Link waits half a second between them and stops if the game refuses one. Emergency exit, Eject and Self destruct need the button held for a second and cannot be in a sequence.</div>
         </div></div>
         <div class="sg"><div class="sgl">Last presses</div><div class="scard" id="bdLog" style="padding:8px 16px"></div></div>
-        <div class="notice" style="font-size:12.5px">Stick buttons are read by the voice part of Link, so they work while Voice is on. Keyboard keys too. Buttons on the Edge screen and the Stream Deck come in a later version.</div>
+        <div class="notice" style="font-size:12.5px">Keys and stick buttons work whether Voice is on or off. Buttons on the Edge screen and the Stream Deck come in a later version.</div>
       </div>
     </div>
   </div>
@@ -1361,10 +1361,15 @@
           const b = document.createElement('div'); b.className = 'dim'; b.style.fontSize = '12px'
           b.textContent = x.when || (x.says ? '' : x.key)
           t.appendChild(a); if (b.textContent) t.appendChild(b)
+          // 0.39.1: hear it before you switch it on.
+          const h = document.createElement('button'); h.type = 'button'; h.className = 'btn outline small grey'; h.textContent = 'Listen'
+          h.setAttribute('aria-label', 'Listen to ' + (x.says || x.key))
+          h.disabled = x.ready === false || !c.can_play
+          h.onclick = async () => { const r = await api('callout_preview', x.key); if (r && !r.played) { h.textContent = 'Not downloaded yet'; setTimeout(() => { h.textContent = 'Listen' }, 2500) } }
           const k = document.createElement('button'); k.className = 'switch' + (x.on ? ' on' : ''); k.setAttribute('aria-label', x.says || x.key)
           k.appendChild(document.createElement('span'))
           k.onclick = () => call('set_callout_key', x.key, !x.on)
-          r.appendChild(t); r.appendChild(k); box.appendChild(r)
+          r.appendChild(t); r.appendChild(h); r.appendChild(k); box.appendChild(r)
         }
       }
     }

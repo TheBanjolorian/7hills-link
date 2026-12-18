@@ -274,6 +274,11 @@ Needs Star Citizen 5.0, where the game tells more (place, crime stat, the tracke
 - **One switch per sound**: in Settings → Callouts a family opens to its sounds, each with its own switch; the family's switch sets them all. The Voice tab has a link straight there.
 - The tracked contract's details are sent by the game once per change; Link keeps them for the callouts only and uploads nothing more than before.
 
+## Listen first, and bindings without Voice (0.39.1)
+
+- **Listen**: each sound in Settings → Callouts has a *Listen* button, so you can hear a callout before you switch it on. It plays at your callout volume whatever the switches say.
+- **Bindings without Voice**: the keys and stick buttons of your bindings are read by the same part of Link that reads the talk buttons. It now runs for the buttons alone when Voice is off, with no voice connection and no sound, so a binding on a stick button no longer needs Voice on.
+
 ## Bindings and more warnings (0.39.0)
 
 - **Bindings** (Assist → Bindings): put any game action the game lists, or a short sequence of them, on a keyboard key or a stick button of your own. Nothing is sent unless you press the button. A sequence waits half a second between its steps and stops at the first one the game refuses (the game limits how often actions may come). Emergency exit, Eject and Self destruct need the button held for a second and cannot be in a sequence. Off until you switch *My bindings* on, which writes the game's actions line (restart the game once); your rank must allow it on 7Net. The button is read where the talk buttons are, so stick buttons work while Voice is on. Buttons on the Edge screen and the Stream Deck come later. Bindings are kept on this PC (`bindings.json`).
