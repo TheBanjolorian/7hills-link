@@ -219,6 +219,15 @@ def dive_countdown():
             + steep(800.0, 100.0, 110.0, 30, mode="SCM"))                   # in SCM too, 8 s left when it counts
 
 
+def dive_with_a_blip():
+    """The radar height drops to a tenth for 0.4 s in a dive with 25 s left (seen in the game:
+    2179 -> 338 -> 2163 m in 0.3 s): no early "Pull up", the countdown comes at its own times."""
+    frames = steep(3000.0, 100.0, 120.0, 140)
+    for i in (25, 26):
+        frames[i][2]["alt"] = frames[i][2]["alt"] / 10
+    return S(20, alt=5000.0, vsi=0.0, speed=200.0) + frames
+
+
 def dive_shallow_and_gunner():
     """A fast shallow descent (20 degrees) says nothing, nor does a gunner's seat."""
     return ([[0.2, "ship", {"alt": 2000.0 - 14 * i, "vsi": -70.0, "speed": 205.0}, []] for i in range(60)]
@@ -228,8 +237,10 @@ def dive_shallow_and_gunner():
 def power_checks():
     on = {"powerplants": True, "engines": True, "weapons": True, "life_support": True}
     return (S(20, power=on) + S(20, power={**on, "life_support": False}) + S(5, power=on)
-            + S(5, mode="NAV", power={**on, "weapons": False}) + S(10, mode="SCM", power={**on, "weapons": False})
-            + S(5, mode="SCM", power=on))
+            + S(5, mode="NAV", power={**on, "weapons": False}) + S(25, mode="SCM", power={**on, "weapons": False})
+            + S(5, mode="SCM", power=on)
+            # The game switching the guns itself around the change: off for 2 s after SCM comes on says nothing.
+            + S(10, mode="NAV", power=on) + S(10, mode="SCM", power={**on, "weapons": False}) + S(10, mode="SCM", power=on))
 
 
 def leaving_the_seat():
@@ -346,6 +357,7 @@ CASES = [
     ("0.39 dive: the short way", V39_SHORT, SHIPS, dive_countdown()),
     ("0.39 dive: shallow, and a gunner", V39, SHIPS, dive_shallow_and_gunner()),
     ("0.39 power checks", V39, SHIPS, power_checks()),
+    ("0.39.3 dive: a blip in the radar height", V39, SHIPS, dive_with_a_blip()),
     ("0.39 leaving the seat", V39, SHIPS, leaving_the_seat()),
 ]
 
