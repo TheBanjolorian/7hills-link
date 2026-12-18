@@ -3,6 +3,7 @@ name: Build 7Hills Link
 on:
   push:
     branches: [main]
+    paths-ignore: ['changelog/**']      # the changelog alone does not rebuild a released version
   pull_request:
   workflow_dispatch:
 
