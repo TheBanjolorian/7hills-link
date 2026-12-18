@@ -94,3 +94,30 @@ def test_remove(tmp_path):
     bid, _ = b.save(None, "Lights", ["v_lights_on"])
     b.remove(bid)
     assert b.items == {} and b.run(bid) == []
+
+
+def test_the_games_action_list_is_kept_for_the_picker(tmp_path):
+    """0.39.4: the list the game last gave is shown while the game is not running; it is only
+    shown, a name is still checked against the running game's own list."""
+    from sevenhills_link import bindings as bd
+
+    class Game:
+        connected = True
+        def can_trigger(self): return True
+        def list_actions(self): return [{"name": "v_lights_on", "category": "lights_controller", "holdable": False}]
+
+    class Off:
+        connected = False
+        def can_trigger(self): return True
+        def list_actions(self): raise AssertionError("the game is not asked while it is not connected")
+
+    game = Game()
+    b = bd.Bindings(lambda: game, lambda feature: True, tmp_path)
+    assert [a["name"] for a in b.actions()] == ["v_lights_on"]
+    later = bd.Bindings(lambda: Off(), lambda feature: True, tmp_path)        # a new start, the game not running
+    assert later.actions() == [{"name": "v_lights_on", "category": "lights_controller", "holdable": False}]
+    assert later._actions == []                                               # not taken as the game's word
+    bid, err = later.save(None, "Anything", ["v_new_in_this_build"])
+    assert bid and err is None                                                # typed names are not refused by an old list
+    (tmp_path / "game_actions.json").write_text("{not json", encoding="utf-8")
+    assert bd.Bindings(lambda: Off(), lambda feature: True, tmp_path).actions() == []

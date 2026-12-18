@@ -135,7 +135,28 @@ class Bindings:
                 got = None
             if got:
                 self._actions = got
-        return self._actions
+                self._keep_list(got)
+        return self._actions or self._kept_list()
+
+    # The list as the game last gave it, kept for the picker while the game is not running. Only
+    # shown: a name is checked against the list the running game gives (save), never against this.
+    def _keep_list(self, got: list[dict]) -> None:
+        try:
+            f = self._file.with_name("game_actions.json")
+            f.parent.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_suffix(".tmp")
+            tmp.write_text(json.dumps(got), encoding="utf-8")
+            tmp.replace(f)
+        except OSError as e:
+            log.info("bindings: could not keep the game's action list: %s", e)
+
+    def _kept_list(self) -> list[dict]:
+        try:
+            got = json.loads(self._file.with_name("game_actions.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        return [{"name": str(a["name"]), "category": str(a.get("category") or ""), "holdable": a.get("holdable") is True}
+                for a in got if isinstance(a, dict) and isinstance(a.get("name"), str) and a["name"]][:2000] if isinstance(got, list) else []
 
     # ---------------------------------------------------------------- a press
     def on_key(self, bid: str, down: bool) -> None:
