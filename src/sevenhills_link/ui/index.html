@@ -919,6 +919,8 @@
   <div class="view hidden" id="assistView">
     <div class="sec" style="max-width:1000px">
       <div class="shead"><h2>Assist</h2><span>What Link may press in the game for you. Everything is off until you switch it on.</span></div>
+      <div class="row" style="gap:6px;margin-bottom:14px"><button type="button" class="btn outline small" id="asTabHelmet" onclick="asTab('helmet')">Helmet</button><button type="button" class="btn outline small grey" id="asTabBind" onclick="asTab('bind')">Bindings</button></div>
+      <div id="asPaneHelmet">
       <div class="sg"><div class="sgl">Main</div><div class="scard">
         <div class="srow"><div class="grow"><div>Let Link press buttons in the game</div><div class="sd" id="asLine">Off = Link only reads and warns, as today.</div></div><button class="switch" id="asOn" onclick="setAssist()" aria-label="Let Link press buttons in the game"><span></span></button></div>
       </div></div>
@@ -933,6 +935,28 @@
         <div class="notice" style="margin:2px 0 14px;font-size:12.5px">The game has one helmet button for both on and off, and does not tell Link whether the helmet is on. Link reads it from your oxygen: gone means the helmet is off. It presses once per event and never a second time.</div>
       </div></div>
       <div class="sg"><div class="sgl">What Link pressed</div><div class="scard" id="asLog" style="padding:8px 16px"></div><div class="sd" style="margin:6px 2px 0">Kept on this PC only.</div></div>
+      </div>
+      <!-- Bindings (0.39.0, bindings.py): a game action or a short sequence on the member's own key or stick button. -->
+      <div id="asPaneBind" class="hidden">
+        <div class="sg"><div class="sgl">Main</div><div class="scard">
+          <div class="srow"><div class="grow"><div>My bindings</div><div class="sd" id="bdLine">Put a game action on a key or a stick button. Nothing is sent unless you press it.</div></div><button class="switch" id="bdOn" onclick="setBindings()" aria-label="My bindings"><span></span></button></div>
+        </div></div>
+        <p class="err" id="bdErr" style="margin:0 0 10px"></p>
+        <div class="sg"><div class="sgl">My bindings</div><div class="scard" id="bdList" style="padding:4px 16px"></div></div>
+        <div class="sg"><div class="sgl">New binding</div><div class="scard" style="padding:12px 16px">
+          <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12px" class="mute">Name<input type="text" class="ppin" id="bdName" maxlength="40" placeholder="Gear up" style="width:180px"></label>
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;flex:1;min-width:240px" class="mute">Action (type to search the game's list)<input type="text" class="ppin" id="bdAction" list="bdActions" placeholder="v_retract_landing_system" autocomplete="off" spellcheck="false"></label>
+            <button class="btn outline small" onclick="bdAddStep()">Add step</button>
+            <button class="btn small" onclick="bdSave()">Save</button>
+          </div>
+          <datalist id="bdActions"></datalist>
+          <div class="sd" id="bdSteps" style="margin-top:8px"></div>
+          <div class="sd" style="margin-top:8px">One action is a plain button. Several steps make a sequence: Link waits half a second between them and stops if the game refuses one. Emergency exit, Eject and Self destruct need the button held for a second and cannot be in a sequence.</div>
+        </div></div>
+        <div class="sg"><div class="sgl">Last presses</div><div class="scard" id="bdLog" style="padding:8px 16px"></div></div>
+        <div class="notice" style="font-size:12.5px">Stick buttons are read by the voice part of Link, so they work while Voice is on. Keyboard keys too. Buttons on the Edge screen and the Stream Deck come in a later version.</div>
+      </div>
     </div>
   </div>
 
@@ -1345,6 +1369,73 @@
       }
     }
   }
+  // Bindings (0.39.0).
+  let AS_TAB = 'helmet', BD_STEPS = [], bdDrawn = ''
+  function asTab(t) {
+    AS_TAB = t
+    show('asPaneHelmet', t === 'helmet'); show('asPaneBind', t === 'bind')
+    $('asTabHelmet').classList.toggle('grey', t !== 'helmet'); $('asTabBind').classList.toggle('grey', t !== 'bind')
+  }
+  async function setBindings() {
+    $('bdErr').textContent = ''
+    const r = await api('set_bindings', !(S && S.bindings && S.bindings.on))
+    if (r) { render(r.status); if (r.result.errors.length) $('bdErr').textContent = r.result.errors.join(' · ') }
+  }
+  function bdAddStep() {
+    const a = $('bdAction').value.trim()
+    if (!a) return
+    BD_STEPS.push(a); $('bdAction').value = ''
+    $('bdSteps').textContent = 'Steps: ' + BD_STEPS.join('  →  ')
+  }
+  async function bdSave() {
+    const steps = BD_STEPS.concat($('bdAction').value.trim() ? [$('bdAction').value.trim()] : [])
+    const r = await api('bindings_save', null, $('bdName').value, steps)
+    if (!r) return
+    render(r.status)
+    $('bdErr').textContent = r.error || ''
+    if (!r.error) { BD_STEPS = []; $('bdName').value = ''; $('bdAction').value = ''; $('bdSteps').textContent = '' }
+  }
+  function paintBindings(s) {
+    const b = s.bindings || {}, v = s.voice || {}
+    setSwitch('bdOn', !!b.on)
+    $('bdOn').disabled = b.may === false
+    $('bdLine').textContent = b.may === false ? 'Not available for your rank.'
+      : !b.on ? 'Put a game action on a key or a stick button. Nothing is sent unless you press it.'
+      : s.needs_restart ? 'On. Restart Star Citizen once: the game reads its actions setting at start.'
+      : b.can_press ? 'On. The game takes actions from Link.' : 'On. Nothing can be sent until the game sends telemetry (Star Citizen 5.0 and later).'
+    const sig = JSON.stringify([b.items, b.log, v.learning, (b.actions || []).length])
+    if (sig === bdDrawn) return
+    bdDrawn = sig
+    const dl = $('bdActions'); dl.textContent = ''
+    for (const a of b.actions || []) { const o = document.createElement('option'); o.value = a.name; o.label = a.category + (a.holdable ? ' · can be held' : ''); dl.appendChild(o) }
+    const list = $('bdList'); list.textContent = ''
+    if (!(b.items || []).length) { const d = document.createElement('div'); d.className = 'sd'; d.style.padding = '10px 0'; d.textContent = 'None yet.'; list.appendChild(d) }
+    for (const it of b.items || []) {
+      const key = 'game:' + it.id, learning = v.learning === key
+      const row = document.createElement('div'); row.className = 'srow'
+      const t = document.createElement('div'); t.className = 'grow'
+      const n = document.createElement('div'); n.textContent = it.name + (it.hold ? ' · hold 1 s' : '')
+      const d = document.createElement('div'); d.className = 'mono'; d.textContent = it.steps.join('  →  ')
+      t.appendChild(n); t.appendChild(d)
+      const k = document.createElement('button'); k.type = 'button'; k.className = 'key' + (learning ? ' learn' : it.key ? '' : ' unset')
+      k.textContent = learning ? 'Press a key or a button now…' : it.key || 'Set a button'
+      k.style.maxWidth = '230px'
+      k.onclick = () => call('voice_learn', learning ? null : key)
+      const u = document.createElement('button'); u.type = 'button'; u.className = 'btn outline small grey'; u.textContent = 'Remove'
+      u.onclick = () => call('bindings_remove', it.id)
+      row.appendChild(t); row.appendChild(k); row.appendChild(u); list.appendChild(row)
+    }
+    const lg = $('bdLog'); lg.textContent = ''
+    if (!(b.log || []).length) { const d = document.createElement('div'); d.className = 'sd'; d.style.padding = '6px 0'; d.textContent = 'Nothing yet.'; lg.appendChild(d) }
+    for (const e of b.log || []) {
+      const row = document.createElement('div'); row.className = 'mono'; row.style.cssText = 'display:flex;gap:14px;padding:4px 0;font-size:12px'
+      const at = document.createElement('span'); at.textContent = new Date(e.at * 1000).toLocaleTimeString()
+      const what = document.createElement('span'); what.className = 'grow'; what.style.color = 'var(--text)'; what.textContent = e.name + (e.action ? ' · ' + e.action : '')
+      const res = document.createElement('span'); res.textContent = e.status === 'OK' ? 'sent' : e.status === 'RATE_LIMITED' ? 'too soon for the game' : e.error || e.status
+      res.style.color = e.status === 'OK' ? 'var(--ok)' : 'var(--warn)'
+      row.appendChild(at); row.appendChild(what); row.appendChild(res); lg.appendChild(row)
+    }
+  }
   // 0.38.1: a new passphrase and "this PC only". Both write user.cfg, so the first press asks and
   // the second, within 6 seconds, does it.
   const SURE = {}
@@ -1384,7 +1475,7 @@
   function paintAssist(s) {
     const a = s.assist || {}, on = !!a.on
     setSwitch('asOn', on); setSwitch('asHelmet', on && !!a.helmet)
-    $('asHelmet').disabled = !on
+    $('asHelmet').disabled = !on || a.may === false
     $('asLine').textContent = !on ? 'Off = Link only reads and warns, as today.'
       : s.needs_restart ? 'On. Restart Star Citizen once: the game reads its actions setting at start.'
       : a.can_press ? 'On. The game takes actions from Link.'
@@ -2460,6 +2551,7 @@
     paintCallouts(s)
     paintAssist(s)
     paintExternal(s)
+    paintBindings(s)
     paintVoice(s)
     paintLinkKeys(s)
     paintChats(s)

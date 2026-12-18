@@ -72,6 +72,20 @@ class JsApi:
             return {"error": "clipboard", "status": self.status()}
         return self.set_passphrase(text)
 
+    # Bindings (bindings.py, 0.39.0). The button of a binding is learned with voice_learn('game:<id>').
+    def set_bindings(self, on):
+        r = self._core.set_bindings(bool(on))
+        return {"result": r, "status": self.status()}
+
+    def bindings_save(self, bid, name, steps, pause_s=None):
+        got, err = self._core.bindings.save(str(bid) if bid else None, name, list(steps or []), pause_s)
+        return {"id": got, "error": err, "status": self.status()}
+
+    def bindings_remove(self, bid):
+        self._core.voice.unbind("game:" + str(bid))
+        self._core.bindings.remove(str(bid))
+        return self.status()
+
     def new_passphrase(self):
         r = self._core.new_passphrase()
         return {"result": r, "status": self.status()}

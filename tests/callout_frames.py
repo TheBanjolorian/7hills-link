@@ -8,7 +8,7 @@ def ship(mode="SCM", misl=None, hit=None, shields=1.0, faces=None, health=1.0, g
          noise=10, decoy=10, weapons=None, coupled=True, spooled=False, pwr=None, name="AEGS_Gladius_1",
          cls="AEGS_Gladius", vsi=None, speed=None, prox=None, thr=None, qdrv=None, gsafe=None, esp=None, power=None,
          density=None, vtol=None, role="PILOT", vtype="SPACESHIP", boost_crit=None, quantum_active=False,
-         air=None, qt=None, opmode=None):
+         air=None, qt=None, opmode=None, doors=None):
     """A seated frame. `coupled` is the pilot's setting (enabled); `quantum_active` makes the flight
     computer's own value (active) differ from it, as quantum travel does. 0.38.0: `air` is
     [oxygen 0..100, pressure, breathable]; `qt` is [state, calibration, eta seconds, destination]
@@ -42,6 +42,9 @@ def ship(mode="SCM", misl=None, hit=None, shields=1.0, faces=None, health=1.0, g
         vs["power"] = power
     if mode:
         vs["master_mode"] = {"mode": "VEHICLE_MASTER_MODE_" + mode, "spooled": spooled}
+    if doors is not None:      # [open, locked] (0.39.0)
+        vs["doors"] = {"open_state": "DOOR_OPEN_STATE_" + ("OPENED" if doors[0] else "CLOSED"),
+                       "lock_state": "DOOR_LOCK_STATE_" + ("LOCKED" if doors[1] else "UNLOCKED")}
     if qt is not None:
         vs["quantum_travel"] = {"state": "QUANTUM_TRAVEL_STATE_" + qt[0], "calibration_ratio": qt[1], "eta_seconds": qt[2]}
         if qt[3]:

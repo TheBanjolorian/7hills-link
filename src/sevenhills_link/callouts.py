@@ -94,6 +94,10 @@ PLACE_HOLD_S = 2.0              # system and jurisdiction must hold this long (t
 ARMISTICE_HOLD_S = 1.0
 TRAVEL_QUIET_S = 3.0            # calibration reads 1 for a moment after a jump: not "complete"
 ETA_ARM = 1.15                  # an ETA line counts once the ETA has been this far over it in the same jump
+DIVE_HOLD_S = 1.0               # a dive must last this long before the impact lines count (0.39.0)
+DIVE_CLEAR_S = 1.0              # ... and be over this long before they can be said again
+# The impact lines, by seconds to the ground: the countdown, and the short way with two calls.
+IMPACT_LINES = (("impact_15", 15.0), ("impact_10", 10.0), ("impact_5", 5.0), ("dive_low", 10.0), ("dive_pull_up", 5.0))
 EPS = 1e-6                      # frames 0.2 s apart: 0.4 s of them must count as 0.4 s
 
 # Pull up / sink rate per ship size: seconds of warning before the height the ship needs to stop
@@ -234,6 +238,7 @@ class Engine:
         self._said: dict[str, float] = {}
         self._mute = False
         self._helmet_at = -1e9                 # when Link pressed the helmet button (assist.py)
+        self._last_seat = None                 # the last seated frame's ship and role, for _left_seat
         # Known across a respawn too: dying is how one gets to prison, and often to another system.
         self._system: str | None = None
         self._prison: bool | None = None
@@ -377,9 +382,12 @@ class Engine:
         seated = "SEATED" in loco and bool(vs.get("class_name"))
         where = (vs.get("name") or vs.get("class_name"), st.get("seat_name")) if seated else ("foot",)
         if where != self._where:
+            left = self._last_seat if len(self._where or ()) == 2 and not seated and ("ON_FOOT" in loco or "EVA" in loco) else None
             self._reset()               # quiet spells (_said) carry over a seat change
             self._where = where
             self._seat_at = now
+            if left:
+                self._left_seat(*left)
         for ev in events or []:
             if "ACTOR_DOWNED" in _tail(ev) and self._quiet("downed", 20):
                 self._say("downed", HIGH)
@@ -387,6 +395,7 @@ class Engine:
         self._body(actor, on_foot=not seated and ("ON_FOOT" in loco or "EVA" in loco))
         if seated:
             self._flight(vs, frame.get("weapons") or {}, _role(st.get("crew_role")), st.get("operator_mode"))
+            self._last_seat = (vs, _role(st.get("crew_role")))
         self._out.sort(key=lambda kp: -kp[1])
         return self._out
 
@@ -482,6 +491,8 @@ class Engine:
         self._countermeasures(weapons.get("countermeasures") or [])
         self._weapons(weapons.get("weapons") or [])
         self._systems(vs.get("power"))
+        self._dive(inst, landed, speed, role, vs)
+        self._power_checks(vs.get("power"), scm)
 
         # Damaged systems: a warning light going to MAJOR and staying there a moment. The THR
         # light counts at MINOR too (that is what hits give), but never in or right after quantum.
@@ -909,6 +920,68 @@ class Engine:
         hr = _num(vit.get("heart_rate"))
         if hr is not None and self._rose("heart", hr > self._p("heart_rate_high", "bpm", 150)) and self._quiet("heart_rate_high", self._p("heart_rate_high", "quiet_s", 60)):
             self._say("heart_rate_high", LOW)
+
+    # ------------------------------------------------------------ 0.39.0: dive, power checks, leaving the seat
+    def _dive(self, inst: dict, landed: bool, speed: float | None, role: str, vs: dict) -> None:
+        """Seconds to the ground in a steep, fast dive: the countdown ("Impact, fifteen", "ten",
+        "Pull up") or the short way ("Low altitude", "Pull up"); the member switches on one. Also
+        in SCM. Quiet in level flight and in small corrections: the dive must be steeper than
+        min_angle, faster down than min_sink, and last DIVE_HOLD_S. Levelling out ends it."""
+        alt = _num(inst.get("radar_altitude"))
+        vsi = _num(inst.get("vertical_speed_indicator"))
+        vtype = _tail(vs.get("type"))
+        sink = -vsi if vsi is not None else 0.0
+        ok = (alt is not None and 0 < alt < FLIGHT_ONLY_BELOW_M and not landed and role not in ("GUNNER", "CREW")
+              and not any(x in vtype for x in ("GROUND", "GRAVLEV", "BOAT")) and speed is not None and speed > 0)
+        key0 = "impact_15" if "impact_15" in self.cfg else "dive_low"
+        steep = ok and sink >= self._p(key0, "min_sink", 50) and \
+            math.degrees(math.asin(min(1.0, sink / speed))) >= self._p(key0, "min_angle", 30)
+        held = self._held("dive", steep, DIVE_HOLD_S)
+        if not steep:
+            if self._held("dive_over", True, DIVE_CLEAR_S):
+                for key, _ in IMPACT_LINES:
+                    self._armed.pop("imp_" + key, None)
+            return
+        self._since.pop("held_dive_over", None)
+        if not held:
+            return
+        left = alt / sink
+        for group in (IMPACT_LINES[:3], IMPACT_LINES[3:]):
+            due = []
+            for key, default in group:
+                line = self._p(key, "seconds_left", default)
+                if key in self.cfg and left <= line and not self._armed.get("imp_" + key):
+                    self._armed["imp_" + key] = True      # said, or passed already when the dive began
+                    due.append((line, key))
+            if due:                                       # only the nearest line that is due
+                line, key = min(due)
+                self._say(key, URGENT if line <= 5 else HIGH)
+
+    def _power_checks(self, power, scm: bool) -> None:
+        """Life support off while the ship runs, and guns without power when SCM comes on."""
+        if not isinstance(power, dict):
+            return
+        running = power.get("powerplants") is True
+        if self._rose("ls_off", self._held("ls_off", running and power.get("life_support") is not True, 3.0)):
+            if self._settled() and self._quiet("life_support_off", self._p("life_support_off", "quiet_s", 120)):
+                self._say("life_support_off", NORMAL)
+        if self._rose("scm_cold", self._held("scm_cold", scm and running and power.get("weapons") is not True, 1.0)):
+            if self._settled() and self._quiet("weapons_unpowered", self._p("weapons_unpowered", "quiet_s", 20)):
+                self._say("weapons_unpowered", NORMAL)
+
+    def _left_seat(self, vs: dict, role: str) -> None:
+        """You got up from the pilot seat of a landed ship: unlocked, open or still running."""
+        fstate = (vs.get("flight") or {}).get("state") or {}
+        if role in ("GUNNER", "CREW") or fstate.get("is_landed") is not True:
+            return
+        doors = vs.get("doors") if isinstance(vs.get("doors"), dict) else {}
+        if _tail(doors.get("open_state")).endswith("OPENED"):
+            self._say("ship_open", LOW)
+        elif _tail(doors.get("lock_state")).endswith("UNLOCKED"):
+            self._say("ship_unlocked", LOW)
+        power = vs.get("power") if isinstance(vs.get("power"), dict) else {}
+        if power.get("engines") is True:
+            self._say("ship_powered", LOW)
 
     # ------------------------------------------------------------ the person (0.38.0)
     def _person(self, frame: dict, actor: dict, st: dict, valid: bool) -> None:
