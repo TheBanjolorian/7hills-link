@@ -173,6 +173,14 @@ class JsApi:
         self._path_error = self._core.set_game_path(str(channel), None)
         return self.status()
 
+    def set_read_profile(self, on):
+        """Settings → Game: read the passphrase and the telemetry switches from the game's profile."""
+        self._core.prefs.set("read_profile", bool(on))
+        self._core._profile_cache = None
+        if self._core.stream:
+            self._core.stream.retry_now()
+        return self.status()
+
     def set_pref(self, key, value):
         if str(key) == "blueprints":
             return self.set_blueprints(value)

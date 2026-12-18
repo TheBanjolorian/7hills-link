@@ -35,6 +35,11 @@ def action_result(reply: dict) -> dict:
 # 3 seconds; try again now and then in case the game was restarted with the check off.
 AUTH_CODES = ("UNAUTHENTICATED", "PERMISSION_DENIED")
 AUTH_RETRY = 60.0
+# The game answers RESOURCE_EXHAUSTED to every call for up to a second after a burst of wrong
+# passphrases (its API docs, 5.0.4). So two different passphrases are never tried back to back,
+# and after that answer the same one is tried again a little later (0.39.2).
+NEXT_PASSPHRASE_S = 1.5
+BURST_WAIT_S = 2.0
 
 
 def _tracked(frame: dict | None) -> dict | None:
@@ -269,9 +274,13 @@ class GameStream:
                         window_start, window_n = time.time(), 0
             except grpc.RpcError as e:
                 self.error = e.code().name if hasattr(e, "code") else str(e)
+                if self.error == "RESOURCE_EXHAUSTED":
+                    self._stop.wait(BURST_WAIT_S)       # too many wrong ones just now: the same one again, later
+                    continue
                 if self.error in AUTH_CODES:
                     if self._try + 1 < len(tries):
-                        self._try += 1      # the next passphrase, right away (finally closes the channel)
+                        self._try += 1      # the next passphrase, after a pause (finally closes the channel)
+                        self._stop.wait(NEXT_PASSPHRASE_S)
                         continue
                     self._try = 0
                     refused = True

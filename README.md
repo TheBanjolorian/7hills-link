@@ -274,6 +274,11 @@ Needs Star Citizen 5.0, where the game tells more (place, crime stat, the tracke
 - **One switch per sound**: in Settings → Callouts a family opens to its sounds, each with its own switch; the family's switch sets them all. The Voice tab has a link straight there.
 - The tracked contract's details are sent by the game once per change; Link keeps them for the callouts only and uploads nothing more than before.
 
+## The game's own passphrase (0.39.2)
+
+- **Read the passphrase from the game** (Settings → Game, off until you switch it on): Star Citizen 5.0 keeps the telemetry passphrase and its three switches in your game profile (`USER\Client\<n>\Profiles\default\attributes.xml` in the install's folder). With the switch on, Link reads the passphrase from there first, so a passphrase regenerated in the game's options needs no copying, and it tells you when Game Telemetry, Actions or Debug Info is off in the game. Link only reads that file: it switches nothing on, writes nothing, never logs the passphrase and does not copy it into `user.cfg` or to 7Net.
+- **One passphrase at a time**: when the game refuses one, Link waits a moment before it tries another, and waits when the game says there were too many wrong ones. The game locks every call for up to a second after a burst of wrong passphrases.
+
 ## Listen first, and bindings without Voice (0.39.1)
 
 - **Listen**: each sound in Settings → Callouts has a *Listen* button, so you can hear a callout before you switch it on. It plays at your callout volume whatever the switches say.

@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, aivoice, api, assist, bindings, blackbox, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, location, miningread, protoset, screen, shipview, situation, tones, updater, voice, voicenet
+from . import __version__, aivoice, api, assist, bindings, blackbox, gameprofile, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, location, miningread, protoset, screen, shipview, situation, tones, updater, voice, voicenet
 from .log import log
 from .paths import data_dir
 from .pills import pills as pills_of
@@ -828,7 +828,14 @@ class Core:
 
     def _passphrases(self) -> list[str]:
         """What the stream tries, in order: the one kept, then the chosen install's user.cfg line."""
-        out = [self.passphrase] if self.passphrase else []
+        out = []
+        # The game's own passphrase, from the player's profile: only when the member switched
+        # "Read the passphrase from the game" on (0.39.2). It is what the game's menu shows.
+        prof = self.game_profile()
+        if prof and prof.get("passphrase"):
+            out.append(prof["passphrase"])
+        if self.passphrase and self.passphrase not in out:
+            out.append(self.passphrase)
         # After "New passphrase" the running game still has the one before, until it restarts.
         for old in getattr(self, "_passphrase_before", []):
             if old and old not in out:
@@ -839,8 +846,41 @@ class Core:
             out.append(cfg)
         return out
 
+    def game_profile(self) -> dict | None:
+        """The chosen install's telemetry rows from the player's profile (gameprofile.py), read at
+        most every 5 s. None unless the member switched the reading on."""
+        if not self.prefs.get("read_profile"):
+            return None
+        inst = self.current()
+        if not inst:
+            return None
+        now = time.time()
+        cached = getattr(self, "_profile_cache", None)
+        if cached and cached[0] == str(inst.folder) and now - cached[1] < 5.0:
+            return cached[2]
+        try:
+            got = gameprofile.read(inst.folder)
+        except Exception as e:  # reading a profile must never break the stream
+            log.info("game profile: %s", type(e).__name__)
+            got = None
+        self._profile_cache = (str(inst.folder), now, got)
+        return got
+
+    def profile_status(self) -> dict:
+        """For the window: what the game's own settings say. Never the passphrase itself."""
+        on = bool(self.prefs.get("read_profile"))
+        prof = self.game_profile() if on else None
+        return {"read": on, "found": prof is not None, "has_passphrase": bool(prof and prof.get("passphrase")),
+                "telemetry": prof.get("telemetry") if prof else None, "debug": prof.get("debug") if prof else None,
+                "actions": prof.get("actions") if prof else None}
+
     def _passphrase_accepted(self, value: str) -> None:
-        """The game took a passphrase other than the one kept (user.cfg's): keep that one."""
+        """The game took a passphrase other than the one kept (user.cfg's): keep that one. Not the
+        one read from the game's profile: that one stays the game's, and is read again each time,
+        so Link never copies it into user.cfg."""
+        prof = self.game_profile()
+        if prof and prof.get("passphrase") == value:
+            return
         if value != self.passphrase:
             try:
                 pp.save(value)
@@ -1325,6 +1365,7 @@ class Core:
                 "port": self.stream.port if self.stream else gamecfg.DEFAULT_PORT,
                 "stream_error": self.stream.error if self.stream else None,
                 "passphrase": self.passphrase_status(),
+                "profile": self.profile_status(),
                 # Installs where the game takes telemetry connections from the whole network (0.38.1).
                 "external": self.external_installs(),
                 "linked": self.linked,
