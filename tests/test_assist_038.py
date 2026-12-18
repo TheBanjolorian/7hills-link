@@ -196,3 +196,12 @@ def test_one_switch_per_sound(tmp_path, monkeypatch):
     c.set(family="air", family_on=False)
     c.set(key="oxygen_low", key_on=True)                           # one sound on in a family that is off
     assert "oxygen_low" in c.engine.cfg and "unbreathable" not in c.engine.cfg
+
+
+def test_listen_plays_a_sound_whatever_the_switches_say(tmp_path, monkeypatch):
+    """0.39.1: hear a callout before switching it on."""
+    net, player, c = make(tmp_path, monkeypatch)
+    c.sync(force=True)
+    assert c.on is False and c.preview("oxygen_low") is True      # main switch off, family off
+    assert player.said[-1][0].startswith("oxygen_low") or len(player.said) == 1
+    assert c.preview("not_a_callout") is False

@@ -1128,3 +1128,23 @@ def test_do_not_disturb_leaves_voice_off_and_says_so(tmp_path):
     v = voicenet.VoiceNets(token=lambda: None, folder=tmp_path)
     v.note_dnd("dnd_game")
     assert v.p["on"] is False and v.status()["auto_note"]["why"] == "dnd_game"
+
+
+def test_game_bindings_keep_the_button_reader_running_without_voice(tmp_path, monkeypatch):
+    """0.39.1: Voice off, but a binding has a button: the engine runs for its buttons alone."""
+    v, sent, tokens = make(tmp_path, monkeypatch)
+    started, stopped = [], []
+    monkeypatch.setattr(v, "_start_engine", lambda: started.append(1) or True)
+    monkeypatch.setattr(v, "_stop_engine", lambda: stopped.append(1))
+    v.p["on"] = False
+    v._tick()
+    assert stopped and not started                       # no bindings: as before, the engine stops
+    stopped.clear()
+    v.p["bind"]["game:abc1"] = {"kind": "joy", "label": "JS2 · Button 14"}
+    v._tick()
+    assert started and not stopped and tokens == []      # running, and no voice net was joined
+    last = [m for m in sent if m.get("op") == "bindings"][-1]
+    assert last["map"] == {} and list(last["holds"]) == ["game:abc1"]
+    v.unbind("game:abc1")
+    v._tick()
+    assert stopped

@@ -612,6 +612,15 @@ class Callouts:
             self.last_said = (key, time.time())
             return True
 
+    def preview(self, key: str) -> bool:
+        """Play one published callout now so the member can hear it before switching it on
+        (0.39.1): whatever its switch or the main switch says. False when its sound is not here."""
+        with self._lock:
+            if not any(c.get("key") == key for c in self.published) or key not in self._seconds:
+                return False
+            self.player.say(self._play_file(key), self._seconds[key], CUT_IN)
+            return True
+
     def test(self) -> bool:
         """Say something now, at the member's volume: any published callout, a voice if there is one."""
         with self._lock:

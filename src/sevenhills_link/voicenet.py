@@ -1094,6 +1094,18 @@ class VoiceNets:
                 pid, name = next(iter(ids.items()))
                 self.last_caller = {"id": pid, "name": name, "at": time.time()}
 
+    def _buttons_only(self) -> bool:
+        """Voice is off (or 7Net has it off), but the member has game bindings (bindings.py): keep
+        the engine running for its button reader alone, with no nets and no sound (0.39.1). The
+        sticks are read in the engine, so without this a binding on a stick button needed Voice on.
+        True when the engine runs for that."""
+        with self._lock:
+            wanted = any(k.startswith(GAME) and isinstance(b, dict) for k, b in self.p["bind"].items())
+        if not wanted or not available() or not self._start_engine():
+            return False
+        self._send_bindings()
+        return True
+
     def _start_engine(self) -> bool:
         if self._sock is not None and self._proc is not None and self._proc.poll() is None:
             return True
@@ -1312,9 +1324,10 @@ class VoiceNets:
     def _tick(self) -> float:
         token = self._token()
         if not self.p["on"] or not token or not available():
-            self._stop_engine()
             with self._lock:
                 self.nets = []
+            if not self._buttons_only():
+                self._stop_engine()
             return POLL_S
         try:
             got = api.get_voice_nets(token)
@@ -1342,7 +1355,10 @@ class VoiceNets:
         if self.server["enabled"] and time.time() - self._people_at > PEOPLE_S:
             self._refresh_people(token)
         if not self.server["enabled"]:
-            self._stop_engine()
+            with self._lock:
+                self.nets = []
+            if not self._buttons_only():
+                self._stop_engine()
             self.error = None
             return POLL_S
         if not self._start_engine():
