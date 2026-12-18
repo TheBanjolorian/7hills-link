@@ -927,7 +927,7 @@ class Engine:
         "Pull up") or the short way ("Low altitude", "Pull up"); the member switches on one. Also
         in SCM. Quiet in level flight and in small corrections: the dive must be steeper than
         min_angle, faster down than min_sink, and last DIVE_HOLD_S. Levelling out ends it."""
-        alt = _num(inst.get("radar_altitude"))
+        alt = self._spike.value                # the filtered height (_terrain ran first): a 0.3 s blip never counts
         vsi = _num(inst.get("vertical_speed_indicator"))
         vtype = _tail(vs.get("type"))
         sink = -vsi if vsi is not None else 0.0
@@ -958,14 +958,16 @@ class Engine:
                 self._say(key, URGENT if line <= 5 else HIGH)
 
     def _power_checks(self, power, scm: bool) -> None:
-        """Life support off while the ship runs, and guns without power when SCM comes on."""
+        """Life support off while the ship runs, and guns without power when SCM comes on. Around
+        the change itself the game switches the guns: nothing counts for MODE_QUIET_S."""
         if not isinstance(power, dict):
             return
         running = power.get("powerplants") is True
         if self._rose("ls_off", self._held("ls_off", running and power.get("life_support") is not True, 3.0)):
             if self._settled() and self._quiet("life_support_off", self._p("life_support_off", "quiet_s", 120)):
                 self._say("life_support_off", NORMAL)
-        if self._rose("scm_cold", self._held("scm_cold", scm and running and power.get("weapons") is not True, 1.0)):
+        if self._rose("scm_cold", self._held("scm_cold", scm and running and power.get("weapons") is not True
+                                                 and self._now - self._mode_at >= MODE_QUIET_S, 1.0)):
             if self._settled() and self._quiet("weapons_unpowered", self._p("weapons_unpowered", "quiet_s", 20)):
                 self._say("weapons_unpowered", NORMAL)
 
