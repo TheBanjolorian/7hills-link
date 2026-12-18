@@ -130,7 +130,7 @@ def test_prefs_survive_restart(tmp_path, monkeypatch):
                                   "mining_read": True,   # Edge v2 (0.33.0)
                                   "sticks_sdl": False,   # 0.35.0: DirectInput unless the member picks SDL
                                   "edge_demo": False,    # 0.35.1: the Edge demo only once turned on
-                                  "assist": False, "external_ok": False, "bindings": False, "assist_helmet": False}   # 0.38.0: Assist presses nothing until turned on
+                                  "assist": False, "external_ok": False, "bindings": False, "read_profile": False, "assist_helmet": False}   # 0.38.0: Assist presses nothing until turned on
     c.prefs.set("start_with_windows", False)          # no registry outside the packaged exe
     c2 = core_mod.Core()
     assert c2.prefs.as_dict() == {"start_with_windows": False, "tray": True, "online_on_start": True, "install_declined": False,
@@ -138,7 +138,7 @@ def test_prefs_survive_restart(tmp_path, monkeypatch):
                                   "edge_window": False, "game_backup": True, "game_cloud": True,
                                   "edge_keys": True, "edge_hide_capture": True, "edge_focus_guard": True,
                                   "mining_read": True, "sticks_sdl": False, "edge_demo": False,
-                                  "assist": False, "external_ok": False, "bindings": False, "assist_helmet": False}
+                                  "assist": False, "external_ok": False, "bindings": False, "read_profile": False, "assist_helmet": False}
 
 
 def test_chosen_game_path_wins(tmp_path, monkeypatch):
@@ -545,3 +545,33 @@ def test_only_the_step_to_running_counts_as_a_game_start(tmp_path, monkeypatch):
     import time
     time.sleep(0.2)
     assert starts == [1]
+
+
+def test_the_game_profile_is_read_only_when_switched_on(tmp_path, monkeypatch):
+    """0.39.2: off by default; on, the profile's passphrase is tried first and is not kept or copied."""
+    from sevenhills_link import core as core_mod, gameprofile
+
+    class Inst:
+        folder = tmp_path
+        channel = "PTU"
+        user_cfg = tmp_path / "user.cfg"
+
+    class Prefs:
+        def __init__(self): self.v = {"read_profile": False}
+        def get(self, k): return self.v.get(k)
+
+    c = core_mod.Core.__new__(core_mod.Core)
+    c.prefs, c.passphrase, c._passphrase_before = Prefs(), "7hl-kept", []
+    c.current = lambda: Inst()
+    reads = []
+    monkeypatch.setattr(gameprofile, "read", lambda folder: reads.append(folder) or {"passphrase": "from-the-game", "telemetry": True, "debug": False, "actions": None})
+    assert c._passphrases() == ["7hl-kept"] and reads == []            # off: the file is not even opened
+    assert c.profile_status() == {"read": False, "found": False, "has_passphrase": False, "telemetry": None, "debug": None, "actions": None}
+    c.prefs.v["read_profile"] = True
+    assert c._passphrases() == ["from-the-game", "7hl-kept"] and len(reads) == 1
+    st = c.profile_status()
+    assert st["read"] and st["found"] and st["has_passphrase"] and st["debug"] is False and "passphrase" not in st
+    saved = []
+    monkeypatch.setattr(core_mod.pp, "save", lambda v: saved.append(v))
+    c._passphrase_accepted("from-the-game")
+    assert saved == [] and c.passphrase == "7hl-kept"                  # the game's own one is never kept or copied
