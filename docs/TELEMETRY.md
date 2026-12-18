@@ -248,3 +248,15 @@ Possible ways to connect it:
 - The same bridge driving Virpil LEDs from the stream, through Virpil's own LED tools or their USB HID protocol.
 
 7Hills Link does not do this; a separate panel app is planned.
+
+## 5.0 PTU, 2026-12-18: what the 0.38.0 rules rest on
+
+Measured by TheBanjolorian on PTU with the game's own descriptor (read from the exe by `protoset.py`).
+
+- **New fields**: `actor.state.operator_mode`, `.location` (hierarchy, jurisdiction, armistice_zone), `.tracked_contract`, `.crime_stat`, `.player_name`; `vehicle.state.quantum_travel` (state, calibration_ratio, eta_seconds, destination); `game` (state, and `debug` with network and server numbers when *Game Telemetry Debug Info* is on). No coordinates.
+- **Air**: pressure and oxygen are in practice 0 or 1 (vacuum pressure about 2.45e-06, and it jitters). The pressure goes first. With the helmet on in vacuum the oxygen stayed exactly 1.0 for 338 s. Helmet off: oxygen 0 in the same frame and health falls about 6 a second.
+- **Helmet**: `toggleEquipHelmet` pressed while suffocating brought the oxygen back after 3.16 s at a cost of about 24 health (one measurement). The same action takes the helmet off, and no field says whether it is on.
+- **Respawn**: about 3.5 s of frames without locomotion, then about 1.3 s where pressure reads 0. `callouts.py` and `assist.py` stay quiet for 3 s after such a gap.
+- **Contract**: `details` come once per `revision` and in the first frame after connecting; `stream.keep_contract` holds them for the callouts.
+- **Actions**: 191 listed. An OK answer does not mean an effect (`v_set_quantum_mode` did nothing; `v_master_mode_set_nav` did).
+- **Not seen**: a second system, crime stat rising, a contract's objectives or timer, mining/salvage/refuel/turret modes, the helmet with an empty tank. The connection thresholds are a proposal. Those rules are marked unverified on 7Net.

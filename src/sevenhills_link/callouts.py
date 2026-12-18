@@ -29,6 +29,17 @@ How the rules stay quiet:
   * Everything is forgotten when the ship or the seat changes.
   * A missing field is 0 or false: that is how the game sends its values.
 
+Two kinds of memory (0.38.0). What belongs to the seat (lights, levels, modes) is forgotten
+when the ship or the seat changes. What belongs to the person (air, place, crime stat, tracked
+contract, connection) is kept across that, and learned again only after the game stopped
+sending the player for a moment: a respawn or a move sends a few empty frames and then values
+that are still loading, so nothing is said for GAP_QUIET_S after such a gap.
+
+Air (measured on PTU 5.0, 2026-12-18): pressure and oxygen were only ever 1 or (about) 0.
+Pressure falls first, the moment the cabin or the suit opens to vacuum. With the helmet on the
+oxygen stays at 1 without pressure; with it off the oxygen is 0 in the same frame and health
+falls about 6 a second. So: "Pressure lost" once, then "suffocating" while the oxygen is gone.
+
 Shields are spoken of only in SCM (in NAV they are off, and 0 is normal there).
 Shields, hull and master mode exist from 5.0; on 4.x those rules simply never fire.
 
@@ -76,6 +87,13 @@ MIN_BRAKING = 2.0               # m/s per s of descent slowing that counts as br
 HOLD = {"pull_up": 0.2, "terrain": 0.2, "sink_rate": 0.4, "lock": 0.4, "prox": 1.0, "light": 1.0, "thr": 1.5,
         "coupled": 1.0, "atmo": 2.0, "landed": 1.0, "boost_ready": 1.0}
 CLEAR_S = 0.4                   # a fast ground warning must be gone this long before it is over
+GAP_QUIET_S = 3.0               # after frames without the player (respawn, move): learn, say nothing
+PRESSURE_QUIET_S = 3.0          # "Unbreathable" is not said this soon after "Pressure lost"
+HELMET_S = 10.0                 # oxygen back this soon after Link pressed the helmet button = "Helmet on"
+PLACE_HOLD_S = 2.0              # system and jurisdiction must hold this long (they load one after the other)
+ARMISTICE_HOLD_S = 1.0
+TRAVEL_QUIET_S = 3.0            # calibration reads 1 for a moment after a jump: not "complete"
+ETA_ARM = 1.15                  # an ETA line counts once the ETA has been this far over it in the same jump
 EPS = 1e-6                      # frames 0.2 s apart: 0.4 s of them must count as 0.4 s
 
 # Pull up / sink rate per ship size: seconds of warning before the height the ship needs to stop
@@ -92,6 +110,11 @@ LOOPS = ("pull_up_loop", "missile_loop", "lock_loop")
 SYSTEMS = {"powerplants": "power_plant", "engines": "engines", "shield_generators": "shields", "weapons": "weapons",
            "life_support": "life_support", "sensors": "sensors", "coolers": "coolers"}
 
+# Operator modes that are said (the others have their own callouts: SCM/NAV, quantum).
+MODES = {"MISSILE": "mode_missile", "SCANNING": "mode_scanning", "MINING": "mode_mining", "SALVAGE": "mode_salvage",
+         "REFUEL": "mode_refuel", "TURRET": "mode_turret"}
+JURISDICTIONS = {"prison": "incarcerated", "ungoverned": "space_ungoverned", "uee": "space_uee", "monitored": "space_monitored"}
+
 _INSTANCE = re.compile(r"_\d+$")
 
 
@@ -103,6 +126,17 @@ def _num(v) -> float | None:
     if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v:
         return None
     return float(v)
+
+
+def _whole(v) -> int | None:
+    """A whole number; the game's 64-bit ones come as text ("1797602244851")."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)) and v == v:
+        return int(v)
+    if isinstance(v, str) and v.strip().lstrip("-").isdigit():
+        return int(v.strip())
+    return None
 
 
 def _light(value) -> str | None:
@@ -198,7 +232,13 @@ class Engine:
         self.loop: str | None = None
         self.detail: dict[str, str] = {}
         self._said: dict[str, float] = {}
+        self._mute = False
+        self._helmet_at = -1e9                 # when Link pressed the helmet button (assist.py)
+        # Known across a respawn too: dying is how one gets to prison, and often to another system.
+        self._system: str | None = None
+        self._prison: bool | None = None
         self._reset()
+        self._reset_me()
 
     # ------------------------------------------------------------ setup
     def configure(self, cfg: dict[str, dict]) -> None:
@@ -228,13 +268,25 @@ class Engine:
         self._planet_at = -1e9
         self._active: dict[str, bool] = {}     # held conditions that are on now (fast ground warnings)
 
+    def _reset_me(self) -> None:
+        """What belongs to the person, not the seat: kept when the seat changes."""
+        self._me_prev: dict[str, object] = {}
+        self._me_armed: dict[str, bool] = {}
+        self._me_since: dict[str, float] = {}
+        self._me_valid_at: float | None = -1e9   # None while the game sends no player
+        self._gone = False                        # the oxygen is gone now
+
+    def note_helmet(self, now: float) -> None:
+        """Link pressed the helmet button now: oxygen coming back soon after is "Helmet on"."""
+        self._helmet_at = now
+
     # ------------------------------------------------------------ helpers
     def _p(self, key: str, name: str, default: float) -> float:
         v = _num(self.cfg.get(key, {}).get(name))
         return default if v is None else v
 
     def _say(self, key: str, priority: int = NORMAL) -> bool:
-        if key not in self.cfg:
+        if key not in self.cfg or self._mute:
             return False
         self._said[key] = self._now
         self._out.append((key, priority))
@@ -315,6 +367,8 @@ class Engine:
         if not frame or not self.cfg:
             if not frame:
                 self._reset()
+                self._reset_me()
+                self._system = self._prison = None
             return []
         actor = frame.get("actor") or {}
         st = actor.get("state") or {}
@@ -329,14 +383,15 @@ class Engine:
         for ev in events or []:
             if "ACTOR_DOWNED" in _tail(ev) and self._quiet("downed", 20):
                 self._say("downed", HIGH)
+        self._person(frame, actor, st, any(x in loco for x in ("ON_FOOT", "EVA", "SEATED")))
         self._body(actor, on_foot=not seated and ("ON_FOOT" in loco or "EVA" in loco))
         if seated:
-            self._flight(vs, frame.get("weapons") or {}, _role(st.get("crew_role")))
+            self._flight(vs, frame.get("weapons") or {}, _role(st.get("crew_role")), st.get("operator_mode"))
         self._out.sort(key=lambda kp: -kp[1])
         return self._out
 
     # ------------------------------------------------------------ flight
-    def _flight(self, vs: dict, weapons: dict, role: str) -> None:
+    def _flight(self, vs: dict, weapons: dict, role: str, operator_mode=None) -> None:
         fl = vs.get("flight") or {}
         fstate = fl.get("state") or {}
         inst = fl.get("instruments") or {}
@@ -352,6 +407,13 @@ class Engine:
         speed = _num(inst.get("speed"))
 
         self._quantum(ann, sett, fstate)
+        if isinstance(vs.get("quantum_travel"), dict):
+            self._quantum_state(vs["quantum_travel"])
+        op = _tail(operator_mode).rsplit("MODE_", 1)[-1]
+        if op:
+            changed, _ = self._changed("opmode", op)
+            if changed and op in MODES and self._settled():
+                self._say(MODES[op], LOW)
         quantum_quiet = bool(self._prev.get("q_on")) or self._now - self._quantum_at < QUANTUM_QUIET_S
 
         # Missile and lock: the MISL light. MAJOR = a missile in the air, MINOR = locked on.
@@ -480,6 +542,41 @@ class Engine:
                 self._say("quantum_complete", LOW)
             self._jump_since = None
             self._quantum_at = self._now
+
+    def _quantum_state(self, qt: dict) -> None:
+        """The quantum drive's own state (5.0): aligning, calibration, cooldown, the ETA lines and a
+        destination set before the drive is engaged. The jump itself is _quantum's."""
+        state = _tail(qt.get("state")).rsplit("STATE_", 1)[-1]
+        settled = self._settled()
+        changed, _ = self._changed("qt_state", state)
+        aligning = changed and state == "ALIGNING"
+        if changed and settled:
+            if aligning:
+                self._say("quantum_aligning", LOW)
+            elif state == "COOLDOWN":
+                self._say("quantum_cooldown", LOW)
+        if state == "TRAVELING":
+            self._since["qt_travel"] = self._now
+        cal = _num(qt.get("calibration_ratio")) or 0.0
+        if self._rose("qt_cal", cal >= 0.995 and state in ("IDLE", "ALIGNING")):
+            if settled and not aligning and self._now - self._since.get("qt_travel", -1e9) > TRAVEL_QUIET_S:
+                self._say("quantum_calibrated", LOW)
+        eta = _num(qt.get("eta_seconds"))
+        for key, default in (("quantum_eta_30", 30), ("quantum_eta_10", 10)):
+            if state != "TRAVELING" or eta is None or eta <= 0:
+                self._armed.pop("eta_" + key, None)
+                continue
+            line = self._p(key, "seconds_left", default)
+            if eta > line * ETA_ARM:
+                self._armed["eta_" + key] = True
+            elif eta <= line and self._armed.get("eta_" + key):
+                self._armed["eta_" + key] = False
+                self._say(key, LOW)
+        dest = qt.get("destination") if isinstance(qt.get("destination"), dict) else {}
+        name = str(dest.get("display_name") or dest.get("id") or "")
+        changed, _ = self._changed("qt_dest", name)
+        if changed and name and state in ("IDLE", "OFF") and settled:
+            self._say("destination_set", LOW)
 
     def _status(self, fstate: dict, inst: dict) -> None:
         """Said once when it changes, after the first seconds in a seat: VTOL, wings,
@@ -800,19 +897,159 @@ class Engine:
             self._say("health_50", NORMAL)
         if not on_foot:
             return
-        if self._fell_below("oxygen", _gauge(vit.get("oxygen")), self._p("oxygen_low", "below_pct", 25) / 100):
-            self._say("oxygen_low", HIGH)
         if self._fell_below("thirst", _gauge(vit.get("thirst")), self._p("hydration_low", "below_pct", 25) / 100):
             self._say("hydration_low", LOW)
         if self._fell_below("hunger", _gauge(vit.get("hunger")), self._p("nutrition_low", "below_pct", 25) / 100):
             self._say("nutrition_low", LOW)
         env = actor.get("environment")
         if isinstance(env, dict):
-            if self._rose("unbreathable", env.get("breathable_atmosphere") is False) and self._quiet("unbreathable", self._p("unbreathable", "quiet_s", 60)):
-                self._say("unbreathable", NORMAL)
             rad = _num(env.get("ambient_radiation_rate")) or 0.0
             if self._rose("radiation", rad > self._p("radiation", "above", 0)) and self._quiet("radiation", self._p("radiation", "quiet_s", 60)):
                 self._say("radiation", NORMAL)
         hr = _num(vit.get("heart_rate"))
         if hr is not None and self._rose("heart", hr > self._p("heart_rate_high", "bpm", 150)) and self._quiet("heart_rate_high", self._p("heart_rate_high", "quiet_s", 60)):
             self._say("heart_rate_high", LOW)
+
+    # ------------------------------------------------------------ the person (0.38.0)
+    def _person(self, frame: dict, actor: dict, st: dict, valid: bool) -> None:
+        """Air, place, crime stat, tracked contract and connection: in a seat and on foot alike,
+        remembered across a change of seat. `valid` is False while the game sends no player."""
+        if not valid:
+            self._me_valid_at = None
+            return
+        if self._me_valid_at is None:
+            self._reset_me()
+            self._me_valid_at = self._now
+        seat = (self._prev, self._armed, self._since)
+        self._prev, self._armed, self._since = self._me_prev, self._me_armed, self._me_since
+        self._mute = self._now - self._me_valid_at < GAP_QUIET_S - EPS
+        try:
+            self._air(actor)
+            self._place(st)
+            self._crime(st)
+            self._contract(st, frame)
+            self._connection(frame)
+        finally:
+            self._prev, self._armed, self._since = seat
+            self._mute = False
+
+    def _air(self, actor: dict) -> None:
+        vit = actor.get("vitals") or {}
+        pressure = _num(vit.get("pressure"))
+        if pressure is not None and self._fell_below("pressure", pressure, self._p("pressure_lost", "below_pct", 50) / 100):
+            self._say("pressure_lost", HIGH)
+        ox = _gauge(vit.get("oxygen"))
+        low = self._fell_below("oxygen", ox, self._p("oxygen_low", "below_pct", 25) / 100)
+        gone = ox is not None and ox <= EMPTY
+        if ox is not None and ox > 0.5:
+            self._armed["ox_gone"] = True       # oxygen that starts at 0 says nothing until it has been there
+        if gone and self._armed.get("ox_gone"):
+            if not self._gone:
+                self._gone = True
+                self._say("suffocating", URGENT)
+            elif self._quiet("suffocating", self._p("suffocating", "repeat_s", 5)):
+                self._say("suffocating", URGENT)
+        elif self._gone and ox is not None and ox > 0.5:
+            self._gone = False
+            if not (self._now - self._helmet_at <= HELMET_S and self._say("helmet_on", NORMAL)):
+                self._say("oxygen_restored", LOW)
+        if low and not (gone and "suffocating" in self.cfg):
+            self._say("oxygen_low", HIGH)
+        env = actor.get("environment")
+        if isinstance(env, dict) and self._rose("unbreathable", env.get("breathable_atmosphere") is False):
+            if self._quiet("unbreathable", self._p("unbreathable", "quiet_s", 60)) and self._quiet("pressure_lost", PRESSURE_QUIET_S):
+                self._say("unbreathable", NORMAL)
+
+    def _place(self, st: dict) -> None:
+        loc = st.get("location")
+        if not isinstance(loc, dict):
+            return
+        chain = loc.get("hierarchy") if isinstance(loc.get("hierarchy"), list) else []
+        first = chain[0] if chain and isinstance(chain[0], dict) else {}
+        system = re.sub(r"solarsystem$", "", str(first.get("id") or "").lower())
+        if system:
+            _, held = self._steady("system", system, PLACE_HOLD_S)
+            if held and held != self._system and not self._mute:
+                if self._system is not None:
+                    self._say("system_" + held, LOW)
+                self._system = held
+        changed, inside = self._steady("armistice", loc.get("armistice_zone") is True, ARMISTICE_HOLD_S)
+        if changed:
+            self._say("armistice_enter" if inside else "armistice_leave", LOW)
+        jur = loc.get("jurisdiction") if isinstance(loc.get("jurisdiction"), dict) else {}
+        jid, name = str(jur.get("id") or ""), str(jur.get("display_name") or "")
+        if jid or name:
+            both = (jid + " " + name).lower()
+            kind = "prison" if "prison" in both or "klescher" in both else \
+                "ungoverned" if jid == "UnclaimedSpace" or name.lower() == "ungoverned" else \
+                "uee" if "UEE" in (jid.upper(), name.upper()) else "monitored"
+            changed, _ = self._steady("jurisdiction", kind, PLACE_HOLD_S)
+            if changed and kind != "prison":
+                self._say(JURISDICTIONS[kind], LOW)
+            if not self._mute:
+                if kind == "prison" and self._prison is False:
+                    self._say("incarcerated", NORMAL)
+                self._prison = kind == "prison"
+
+    def _crime(self, st: dict) -> None:
+        if "crime_stat" not in st:
+            return
+        level = _whole(st.get("crime_stat")) or 0
+        changed, before = self._changed("crime", level)
+        if not changed or not isinstance(before, int):
+            return
+        if level == 0:
+            self._say("crimestat_cleared", LOW)
+        elif before == 0:
+            self._say("crimestat_gained", NORMAL)
+        elif level > before:
+            self._say("crimestat_up", NORMAL)
+
+    def _contract(self, st: dict, frame: dict) -> None:
+        """The tracked contract. The game sends its details once per revision; stream.py keeps
+        them on the frames after, so every frame here carries them."""
+        tc = st.get("tracked_contract")
+        d = tc.get("details") if isinstance(tc, dict) and isinstance(tc.get("details"), dict) else None
+        if not d or not d.get("contract_id"):
+            self._prev.pop("contract", None)
+            return
+        cid = str(d["contract_id"])
+        obj = d.get("current_objective") if isinstance(d.get("current_objective"), dict) else {}
+        now = (cid, str(obj.get("text") or ""), _whole(d.get("objectives_completed")) or 0)
+        before = self._prev.get("contract")
+        self._prev["contract"] = now
+        if isinstance(before, tuple) and before[0] == cid:
+            if now[2] > before[2]:
+                self._say("objective_complete", NORMAL)
+            elif now[1] and now[1] != before[1]:
+                self._say("objective_updated", LOW)
+        ends = _whole(d.get("ends_at_unix_ms"))
+        clock = _whole((frame.get("header") or {}).get("game_time_unix_ms"))
+        if not ends or not clock:
+            return
+        left = (ends - clock) / 1000.0
+        for key, default in (("contract_time_5", 300), ("contract_time_1", 60)):
+            line = self._p(key, "seconds_left", default)
+            name = "ct_" + key + "_" + cid
+            if left > line + 10:
+                self._armed[name] = True
+            elif 0 < left <= line and self._armed.get(name):
+                self._armed[name] = False
+                self._say(key, NORMAL)
+
+    def _connection(self, frame: dict) -> None:
+        """Ping, packet loss and the server's frame rate. Only while the game sends them
+        (Game Telemetry Debug Info on)."""
+        dbg = (frame.get("game") or {}).get("debug") if isinstance(frame.get("game"), dict) else None
+        if not isinstance(dbg, dict):
+            return
+        net = dbg.get("network") if isinstance(dbg.get("network"), dict) else {}
+        srv = dbg.get("server") if isinstance(dbg.get("server"), dict) else {}
+        ping, loss, fps = _num(net.get("ping_ms")), _num(net.get("packet_loss_percent")), _num(srv.get("fps"))
+        for key, on, hold in (
+            ("ping_high", ping is not None and ping > self._p("ping_high", "above", 250), self._p("ping_high", "hold_s", 5)),
+            ("packet_loss", loss is not None and loss > self._p("packet_loss", "above", 5), self._p("packet_loss", "hold_s", 5)),
+            ("server_degraded", fps is not None and 0 < fps < self._p("server_degraded", "below", 10), self._p("server_degraded", "hold_s", 10)),
+        ):
+            if self._rose("net_" + key, self._held("net_" + key, on, hold)) and self._quiet(key, self._p(key, "quiet_s", 120)):
+                self._say(key, LOW)

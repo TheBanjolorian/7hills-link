@@ -53,6 +53,18 @@ NEW = {**OLD, "missile_loop": {}, "lock_loop": {}, "pull_up_loop": {},
        "entering_atmosphere": {}, "leaving_atmosphere": {}, "vtol_on": {}, "vtol_off": {}, "touchdown": {}, "takeoff": {},
        "boost_ready": {}, "chaff_low": {"below_pct": 25}, "flares_low": {"below_pct": 25}, "over_g": {"above_pct": 90, "quiet_s": 10},
        "bingo_fuel": {"below_pct": 20}}
+# 0.38.0: air in a seat too, the drive's own quantum state, place, crime stat, the tracked
+# contract, operator modes and the connection.
+V38 = {**NEW, "pressure_lost": {"below_pct": 50}, "suffocating": {"repeat_s": 5}, "oxygen_restored": {}, "helmet_on": {},
+       "quantum_aligning": {}, "quantum_calibrated": {}, "quantum_cooldown": {}, "quantum_eta_30": {"seconds_left": 30},
+       "quantum_eta_10": {"seconds_left": 10}, "destination_set": {},
+       "armistice_enter": {}, "armistice_leave": {}, "space_ungoverned": {}, "space_uee": {}, "space_monitored": {},
+       "system_stanton": {}, "system_nyx": {}, "system_pyro": {},
+       "crimestat_gained": {}, "crimestat_up": {}, "crimestat_cleared": {}, "incarcerated": {},
+       "objective_updated": {}, "objective_complete": {}, "contract_time_5": {"seconds_left": 300}, "contract_time_1": {"seconds_left": 60},
+       "mode_missile": {}, "mode_scanning": {}, "mode_mining": {}, "mode_salvage": {}, "mode_refuel": {}, "mode_turret": {},
+       "ping_high": {"above": 250, "hold_s": 5, "quiet_s": 120}, "packet_loss": {"above": 5, "hold_s": 5, "quiet_s": 120},
+       "server_degraded": {"below": 10, "hold_s": 10, "quiet_s": 120}}
 SHIPS = {"anvl_lightning_f8c": "small", "rsi_constellation_andromeda": "heavy", "tmbl_storm": "ground"}
 
 ON = {"powerplants": True, "engines": True, "shield_generators": True, "weapons": True, "life_support": True,
@@ -186,6 +198,71 @@ def fps():
             + [[0.2, None, {}, []]] + F(1) + F(1, health=20) + F(1, health=20))
 
 
+VAC = 2.45e-06     # the pressure the game reports in vacuum
+
+
+def air_helmet_test():
+    """The helmet test of 2026-12-18: the cabin opens while seated, out in EVA with the helmet on,
+    helmet off, back in the seat, pressure back, oxygen back 1.3 s later."""
+    return (S(25, air=[100, 1.0, True]) + S(12, air=[100, VAC, False]) + F(33, loco="EVA", pressure=VAC, breathable=False)
+            + F(9, loco="EVA", oxygen=0, pressure=VAC, breathable=False) + S(11, air=[0, VAC, False])
+            + S(7, air=[0, 1.0, True]) + S(10, air=[100, 1.0, True]))
+
+
+def air_respawn():
+    """Empty frames, then values still loading: nothing is said (the move out of Klescher)."""
+    return (F(10, pressure=1.0) + F(17, loco="UNSPECIFIED", oxygen=0, pressure=0.0, breathable=False)
+            + F(6, pressure=0.0, breathable=False) + F(20, pressure=1.0)
+            + F(5, pressure=VAC, breathable=False) + F(5, oxygen=0, pressure=VAC, breathable=False))
+
+
+def air_without_the_new_ones():
+    """A member who has only the old air callouts on hears them as before, now in a seat too."""
+    return S(5, air=[100, 1.0, True]) + S(5, air=[100, VAC, False]) + S(5, air=[0, VAC, False]) + S(5, air=[100, 1.0, True])
+
+
+def quantum_state():
+    idle, go = ["IDLE", 0.0, 0.0, ""], "Pyro Gateway"
+    return (S(20, mode="NAV", qt=idle) + S(5, mode="NAV", qt=["IDLE", 0.5, 0.0, ""]) + S(5, mode="NAV", qt=["IDLE", 1.0, 0.0, ""])
+            + S(3, mode="NAV", qt=["ALIGNING", 1.0, 0.0, go])
+            + [[0.2, "ship", {"mode": "NAV", "qt": ["TRAVELING", 1.0, 45.0 - i, go]}, []] for i in range(45)]
+            + S(2, mode="NAV", qt=["IDLE", 1.0, 0.0, ""]) + S(10, mode="NAV", qt=["COOLDOWN", 0.0, 0.0, ""]) + S(5, mode="NAV", qt=idle)
+            + S(3, mode="NAV", qt=["IDLE", 0.0, 0.0, "Crusader"])
+            + [[0.2, "ship", {"mode": "NAV", "qt": ["TRAVELING", 1.0, 9.0 - i, "Crusader"]}, []] for i in range(8)])   # a short jump: no ETA line
+
+
+def modes():
+    return (S(20, opmode="COMBAT") + S(3, opmode="MISSILE") + S(3, opmode="SCANNING") + S(3, opmode="COMBAT")
+            + S(3, opmode="QUANTUM_NAVIGATION") + S(3, opmode="MINING") + S(3, opmode="SALVAGE") + S(3, opmode="REFUEL") + S(3, opmode="TURRET"))
+
+
+def place_and_crime():
+    return (F(5, system="Nyx", jur="UEE", armistice=True, crime=0) + F(8, system="Nyx", jur="UEE", armistice=False, crime=0)
+            + F(12, system="Nyx", jur="Ungoverned", armistice=False, crime=0) + F(3, system="Nyx", jur="Ungoverned", crime=1)
+            + F(3, system="Nyx", jur="Ungoverned", crime=2)
+            + F(17, loco="UNSPECIFIED", oxygen=0)                                        # died: empty frames
+            + F(20, system="Stanton", jur="Klescher Rehabilitation", armistice=True, crime=2)   # learned again, nothing said
+            + F(3, system="Stanton", jur="Klescher Rehabilitation", armistice=True, crime=0)
+            + F(15, system="Stanton", jur="Hurston Dynamics", armistice=True, crime=0)
+            + F(8, system="Stanton", jur="Hurston Dynamics", armistice=False, crime=0)
+            + F(15, system="Pyro", jur="Ungoverned", armistice=False, crime=0))
+
+
+def contract():
+    t0 = 1797600000000
+    return ([[0.2, "foot", {"clock": t0 + i * 200}, []] for i in range(3)]
+            + [[0.2, "foot", {"clock": t0 + 1000 + i * 200, "contract": ["c1", "Go to the cluster", 0, t0 + 330000]}, []] for i in range(3)]
+            + [[0.2, "foot", {"clock": t0 + 2000, "contract": ["c1", "Eliminate the target", 0, t0 + 330000]}, []]]
+            + [[0.2, "foot", {"clock": t0 + 3000, "contract": ["c1", "Return", 1, t0 + 330000]}, []]]
+            + [[10.0, "foot", {"clock": t0 + 20000 + i * 10000, "contract": ["c1", "Return", 1, t0 + 330000]}, []] for i in range(32)]
+            + [[0.2, "foot", {"clock": t0 + 340000, "contract": ["c2", "Another one", 0, None]}, []] for _ in range(2)])
+
+
+def connection():
+    good, bad = [99.0, 0.0, 30.0], [400.0, 8.0, 4.0]
+    return F(10, net=good) + F(20, net=[400.0, 0.0, 30.0]) + F(30, net=bad) + F(60, net=bad) + F(10, net=good) + F(3, net=[300.0, 0.0, 30.0])
+
+
 CASES = [
     ("missile, old tone", OLD, {}, S(1) + S(1, misl="MAJOR_FLASHING") + S(20, misl="MAJOR_ON") + S(2)),
     ("missile and lock loops", NEW, {}, S(1) + S(3, misl="MINOR_ON") + S(1, misl="MAJOR_ON") + S(20, misl="MAJOR_ON")
@@ -216,6 +293,14 @@ CASES = [
     ("countermeasures", NEW, SHIPS, countermeasures()),
     ("weapons", NEW, SHIPS, weapons()),
     ("on foot", NEW, SHIPS, fps()),
+    ("0.38 air: the helmet test", V38, SHIPS, air_helmet_test()),
+    ("0.38 air: respawn says nothing", V38, SHIPS, air_respawn()),
+    ("0.38 air: old callouts only", NEW, SHIPS, air_without_the_new_ones()),
+    ("0.38 quantum state", V38, SHIPS, quantum_state()),
+    ("0.38 operator modes", V38, SHIPS, modes()),
+    ("0.38 place and crime", V38, SHIPS, place_and_crime()),
+    ("0.38 contract", V38, SHIPS, contract()),
+    ("0.38 connection", V38, SHIPS, connection()),
 ]
 
 
