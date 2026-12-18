@@ -198,7 +198,48 @@ def fps():
             + [[0.2, None, {}, []]] + F(1) + F(1, health=20) + F(1, health=20))
 
 
+V39 = {**V38, "impact_15": {"seconds_left": 15, "min_sink": 50, "min_angle": 30}, "impact_10": {"seconds_left": 10}, "impact_5": {"seconds_left": 5},
+       "life_support_off": {"quiet_s": 120}, "weapons_unpowered": {"quiet_s": 20},
+       "ship_unlocked": {}, "ship_open": {}, "ship_powered": {}}
+V39_SHORT = {**NEW, "dive_low": {"seconds_left": 10, "min_sink": 50, "min_angle": 30}, "dive_pull_up": {"seconds_left": 5}}
 VAC = 2.45e-06     # the pressure the game reports in vacuum
+
+
+def steep(start_alt=3000.0, sink=100.0, speed=120.0, frames=150, mode="NAV"):
+    """Straight down at `sink` m/s from `start_alt`, 0.2 s a frame."""
+    return [[0.2, "ship", {"mode": mode, "alt": max(1.0, start_alt - sink * 0.2 * i), "vsi": -sink, "speed": speed}, []] for i in range(frames)]
+
+
+def dive_countdown():
+    """30 s to the ground at the start: fifteen, ten, pull up. Then level low and fast (nothing),
+    a small dip (nothing), and a dive that starts with 8 s left (ten is skipped: only pull up... the nearest due)."""
+    return (S(20, alt=5000.0, vsi=0.0, speed=200.0) + steep(3000.0, 100.0, 120.0, 140)
+            + S(15, alt=150.0, vsi=0.0, speed=250.0)                       # level at 150 m: quiet
+            + S(3, alt=120.0, vsi=-60.0, speed=250.0) + S(10, alt=100.0, vsi=0.0, speed=250.0)   # a dip: too shallow and too short
+            + steep(800.0, 100.0, 110.0, 30, mode="SCM"))                   # in SCM too, 8 s left when it counts
+
+
+def dive_shallow_and_gunner():
+    """A fast shallow descent (20 degrees) says nothing, nor does a gunner's seat."""
+    return ([[0.2, "ship", {"alt": 2000.0 - 14 * i, "vsi": -70.0, "speed": 205.0}, []] for i in range(60)]
+            + [[0.2, "ship", {"alt": 2000.0 - 20 * i, "vsi": -100.0, "speed": 110.0, "role": "GUNNER"}, []] for i in range(60)])
+
+
+def power_checks():
+    on = {"powerplants": True, "engines": True, "weapons": True, "life_support": True}
+    return (S(20, power=on) + S(20, power={**on, "life_support": False}) + S(5, power=on)
+            + S(5, mode="NAV", power={**on, "weapons": False}) + S(10, mode="SCM", power={**on, "weapons": False})
+            + S(5, mode="SCM", power=on))
+
+
+def leaving_the_seat():
+    on = {"powerplants": True, "engines": True}
+    return (S(10, landed=True, power=on, doors=[False, False]) + F(5)              # unlocked and running
+            + S(10, landed=True, power={"powerplants": True}, doors=[True, True]) + F(5)   # open
+            + S(10, landed=True, power={}, doors=[False, True]) + F(5)             # locked and off: nothing
+            + S(10, landed=False, power=on, doors=[False, False]) + F(5)           # not landed (EVA out of a flying ship): nothing
+            + S(10, landed=True, power=on, doors=[False, False], role="GUNNER") + F(5)
+            + S(10, landed=True, power=on, doors=[False, False]) + F(3, loco="UNSPECIFIED") + F(5))   # died in the seat: nothing
 
 
 def air_helmet_test():
@@ -301,6 +342,11 @@ CASES = [
     ("0.38 place and crime", V38, SHIPS, place_and_crime()),
     ("0.38 contract", V38, SHIPS, contract()),
     ("0.38 connection", V38, SHIPS, connection()),
+    ("0.39 dive: the countdown", V39, SHIPS, dive_countdown()),
+    ("0.39 dive: the short way", V39_SHORT, SHIPS, dive_countdown()),
+    ("0.39 dive: shallow, and a gunner", V39, SHIPS, dive_shallow_and_gunner()),
+    ("0.39 power checks", V39, SHIPS, power_checks()),
+    ("0.39 leaving the seat", V39, SHIPS, leaving_the_seat()),
 ]
 
 

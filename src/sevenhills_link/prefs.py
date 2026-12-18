@@ -67,7 +67,7 @@ DEFAULTS = {
     "edge_demo": False,
     # Assist (assist.py, 0.38.0): what Link may press in the game for the member. The main switch
     # and the helmet's own; both off until the member turns them on (Costas, 2026-12-18).
-    "assist": False, "external_ok": False,
+    "assist": False, "external_ok": False, "bindings": False,
     "assist_helmet": False,
 }
 

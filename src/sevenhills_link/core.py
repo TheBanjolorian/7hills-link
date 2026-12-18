@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, aivoice, api, assist, blackbox, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, location, miningread, protoset, screen, shipview, situation, tones, updater, voice, voicenet
+from . import __version__, aivoice, api, assist, bindings, blackbox, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, location, miningread, protoset, screen, shipview, situation, tones, updater, voice, voicenet
 from .log import log
 from .paths import data_dir
 from .pills import pills as pills_of
@@ -315,7 +315,8 @@ class Core:
         # Off until the member turns them on.
         self.callouts = voice.Callouts(token=lambda: self.token)
         # Assist (0.38.0): the helmet button, pressed once when the oxygen is gone (assist.py).
-        self.assist = assist.Assist(self.prefs, lambda: self.stream, on_press=self.callouts.engine.note_helmet)
+        self.assist = assist.Assist(self.prefs, lambda: self.stream, on_press=self.callouts.engine.note_helmet,
+                                    may=lambda: self.may("assist_helmet"))
         # The black box (blackbox.py): the last minutes of telemetry, sent on death or a lost
         # ship. Fed from the same loop as the callouts; its markers use the callouts' rules.
         self.blackbox = blackbox.BlackBox(
@@ -343,6 +344,9 @@ class Core:
                                   on_empty=lambda: self._tone("empty", 50))
         self.ai.set_sound(self.prefs.get("ai_sound"))
         self.voice.on_ai_key = self.ai.key
+        # Game actions on the member's own keys and stick buttons (bindings.py, 0.39.0).
+        self.bindings = bindings.Bindings(lambda: self.stream, lambda: bool(self.prefs.get("bindings")) and self.may("bindings"))
+        self.voice.on_game_key = self.bindings.on_key
         self.ai.start()
         # The Game tab (game/manager.py, 0.27.0): settings backups (moved here from 7Bind), copy
         # and restore, the joysticks and the binding editor. Its own thread, started in run().
@@ -665,7 +669,7 @@ class Core:
         line in user.cfg, the same one Ship actions uses: switching Assist on writes it; switching
         it off leaves the line alone while Ship actions still wants it."""
         result = {"changed": [], "needs_admin": [], "errors": []}
-        want = bool(on) or bool(self.prefs.get("ship_actions"))
+        want = bool(on) or bool(self.prefs.get("ship_actions")) or bool(self.prefs.get("bindings"))
         for inst in self.installs:
             try:
                 if gamecfg.set_actions(inst.user_cfg, want):
@@ -683,6 +687,37 @@ class Core:
             self.needs_restart = True
         return result
 
+    def set_bindings(self, on: bool) -> dict:
+        """Assist → Bindings → "My bindings": like Assist, it needs the game's actions line."""
+        result = {"changed": [], "needs_admin": [], "errors": []}
+        if on and not self.may("bindings"):
+            result["errors"].append("Not available for your rank")
+            return result
+        want = bool(on) or bool(self.prefs.get("ship_actions")) or bool(self.prefs.get("assist"))
+        for inst in self.installs:
+            try:
+                if gamecfg.set_actions(inst.user_cfg, want):
+                    result["changed"].append(inst.channel)
+            except gamecfg.NeedsAdmin:
+                if gamecfg.apply_elevated(inst.user_cfg, actions=want):
+                    result["needs_admin"].append(inst.channel)
+                else:
+                    result["errors"].append(inst.channel + ": no permission")
+            except Exception as e:
+                result["errors"].append(f"{inst.channel}: {e}")
+        if not on or not result["errors"]:
+            self.prefs.set("bindings", bool(on))
+        if result["changed"] or result["needs_admin"]:
+            self.needs_restart = True
+        return result
+
+    def bindings_status(self) -> dict:
+        st = self.bindings.status(self.voice.game_keys())
+        s = self.stream
+        st.update({"on": bool(self.prefs.get("bindings")), "may": self.may("bindings"),
+                   "can_press": bool(s and s.can_trigger()), "actions": self.bindings.actions() if self.prefs.get("bindings") else []})
+        return st
+
     def set_ship_actions(self, on: bool) -> dict:
         """Settings → Stream Deck → Ship actions: the actions line in every install's user.cfg.
         It lets the Stream Deck plugin send them, and 7Hills Link itself for the nine buttons on
@@ -691,7 +726,7 @@ class Core:
         if on and not self.may("ship_actions"):
             result["errors"].append("Not available for your rank")
             return result
-        line = bool(on) or bool(self.prefs.get("assist"))    # Assist presses through the same line
+        line = bool(on) or bool(self.prefs.get("assist")) or bool(self.prefs.get("bindings"))   # they press through the same line
         for inst in self.installs:
             try:
                 if gamecfg.set_actions(inst.user_cfg, line):
@@ -1309,6 +1344,7 @@ class Core:
                 "deck": self.deck.status(),
                 "callouts": self.callouts.status(),
                 "assist": self.assist.status(),
+                "bindings": self.bindings_status(),
                 "voice": self.voice.status(),
                 "chats": self.chats.status(),
                 "ai": self.ai.status(),

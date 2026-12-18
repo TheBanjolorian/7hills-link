@@ -274,6 +274,14 @@ Needs Star Citizen 5.0, where the game tells more (place, crime stat, the tracke
 - **One switch per sound**: in Settings → Callouts a family opens to its sounds, each with its own switch; the family's switch sets them all. The Voice tab has a link straight there.
 - The tracked contract's details are sent by the game once per change; Link keeps them for the callouts only and uploads nothing more than before.
 
+## Bindings and more warnings (0.39.0)
+
+- **Bindings** (Assist → Bindings): put any game action the game lists, or a short sequence of them, on a keyboard key or a stick button of your own. Nothing is sent unless you press the button. A sequence waits half a second between its steps and stops at the first one the game refuses (the game limits how often actions may come). Emergency exit, Eject and Self destruct need the button held for a second and cannot be in a sequence. Off until you switch *My bindings* on, which writes the game's actions line (restart the game once); your rank must allow it on 7Net. The button is read where the talk buttons are, so stick buttons work while Voice is on. Buttons on the Edge screen and the Stream Deck come later. Bindings are kept on this PC (`bindings.json`).
+- **Dive warnings**, two ways, both off until 7Net publishes them and you switch one on: the countdown ("Impact, fifteen", "Ten", "Pull up") or the short way ("Low altitude", "Pull up"). They count seconds to the ground (radar height over sink rate) and speak only in a steep, fast dive that has lasted a second, also in SCM; level flight and small corrections are quiet.
+- **Power checks**: "Life support offline" while the ship runs, "Weapons unpowered" when SCM comes on without power to the guns.
+- **Leaving the ship**: when you get up from the pilot seat of a landed ship, "Ship unlocked" or "Doors open", and "Engines still running".
+- 7Net can switch the helmet Assist off per rank (/admin/link), and has a row for automation that is closed for every rank; nothing in Link uses that row yet.
+
 ## Fewer uploads, a new passphrase, this PC only (0.38.1)
 
 - **Uploads**: from Star Citizen 5.0 every frame carries a counter, the game's clock and, with Debug Info on, FPS and ping numbers. Link compared the whole frame to decide whether anything changed, so everything looked changed and it uploaded about four times a second. Those parts no longer count as a change; they still go up with the next frame that did change, or every 15 seconds.

@@ -13,6 +13,7 @@ from .protoset import SERVICE
 
 METHOD = f"/{SERVICE}/TelemetryStream"
 ACTION_METHOD = f"/{SERVICE}/TriggerGameAction"
+LIST_METHOD = f"/{SERVICE}/ListTriggerableActions"
 
 
 # The answers seen so far (docs/TELEMETRY.md); the longest first, so MAP_INACTIVE is not read as INACTIVE.
@@ -96,6 +97,14 @@ class GameStream:
                 self._act_resp = message_factory.GetMessageClass(m.output_type)
         except Exception:
             pass
+        self._list_req = self._list_resp = None
+        try:
+            m = pool.FindServiceByName(SERVICE).FindMethodByName("ListTriggerableActions")
+            if m is not None:
+                self._list_req = message_factory.GetMessageClass(m.input_type)
+                self._list_resp = message_factory.GetMessageClass(m.output_type)
+        except Exception:
+            pass
         # get_passphrase() gives one passphrase or a list to try in order (passphrase.py): the one
         # Link keeps and the one in this install's user.cfg, which the game used if it started
         # after that line was written. on_accepted(p) hears which one the game took.
@@ -168,6 +177,24 @@ class GameStream:
 
     def can_trigger(self) -> bool:
         return self._act_req is not None
+
+    def list_actions(self, timeout: float = 3.0) -> list[dict] | None:
+        """The actions this game build takes (ListTriggerableActions): [{"name", "category",
+        "holdable"}], or None when the game cannot be asked."""
+        if self._list_req is None or not self.connected:
+            return None
+        channel = grpc.insecure_channel(f"127.0.0.1:{self.port}")
+        try:
+            call = channel.unary_unary(LIST_METHOD, request_serializer=lambda m: m.SerializeToString(),
+                                       response_deserializer=self._list_resp.FromString)
+            reply = to_dict(call(self._list_req(), metadata=pp.metadata(self._secret), timeout=timeout))
+        except Exception:  # the list is a convenience: the bindings still work from typed names
+            return None
+        finally:
+            channel.close()
+        out = [{"name": str(a.get("action_name") or ""), "category": str(a.get("category") or ""), "holdable": a.get("holdable") is True}
+               for a in reply.get("actions") or [] if isinstance(a, dict) and a.get("action_name")]
+        return sorted(out, key=lambda a: (a["category"], a["name"]))
 
     def trigger(self, action: str, hold_ms: int = 0, timeout: float = 2.0) -> dict:
         """Send one game action (TriggerGameAction) to this PC's game, on the port and with the

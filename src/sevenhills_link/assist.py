@@ -113,12 +113,13 @@ class Helmet:
 
 
 class Assist:
-    def __init__(self, prefs, stream, on_press=None, folder=None) -> None:
+    def __init__(self, prefs, stream, on_press=None, folder=None, may=None) -> None:
         """`stream`: a function giving the game stream (or None); `on_press(now)` is told when the
         helmet button was pressed (the callouts say "Helmet on" when the oxygen comes back)."""
         self.prefs = prefs
         self._stream = stream
         self._on_press = on_press
+        self._may = may or (lambda: True)      # 7Net's switch for this rank (/admin/link, 0.39.0)
         self.path = (folder or data_dir()) / "assist.json"
         self.helmet = Helmet()
         self._lock = threading.Lock()
@@ -130,7 +131,7 @@ class Assist:
 
     # ------------------------------------------------------------ state
     def wants_frames(self) -> bool:
-        return bool(self.prefs.get("assist") and self.prefs.get("assist_helmet"))
+        return bool(self.prefs.get("assist") and self.prefs.get("assist_helmet") and self._may())
 
     def _save(self) -> None:
         try:
@@ -144,6 +145,7 @@ class Assist:
             return {
                 "on": bool(self.prefs.get("assist")),
                 "helmet": bool(self.prefs.get("assist_helmet")),
+                "may": bool(self._may()),
                 "can_press": bool(s and s.can_trigger()),
                 "log": [dict(e) for e in self.log[-10:]][::-1],
             }

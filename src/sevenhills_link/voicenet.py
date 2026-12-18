@@ -129,6 +129,9 @@ DECK_ACTIVE = "active"
 COMMS_MUTE, COMMS_DOWN, COMMS_UP = "comms:mute", "comms:down", "comms:up"
 COMMS_LABELS = {COMMS_MUTE: "Mute comms", COMMS_DOWN: "Comms -", COMMS_UP: "Comms +"}
 COMMS_ACTIONS = {"mute": COMMS_MUTE, "comms_down": COMMS_DOWN, "comms_up": COMMS_UP}
+# A key or stick button for one of the member's game bindings (bindings.py, 0.39.0): "game:<id>".
+# Learned and read like the AI talk key: the engine reports it going down and up.
+GAME = "game:"
 VOICES_STEP = 0.10
 VOICES_MAX = 1.5
 # The spoken "Comms muted" / "Comms unmuted" (7Net lib/voice-name-rules.mjs NET_NAMES), in the ship
@@ -150,6 +153,7 @@ class VoiceNets:
         self._token = token
         self._on_refused = on_refused
         self.on_ai_key = None              # called with True/False when the AI talk key goes down/up
+        self.on_game_key = None            # called with a binding's id and True/False (bindings.py)
         self._on_active = on_active        # called with the net when Next or Previous steps to it
         self.path = (folder or data_dir()) / "voice.json"
         try:
@@ -486,6 +490,11 @@ class VoiceNets:
         if not c:
             return None
         return {"button": c["binding"].get("label"), "for": self._label_of(c["key"]), "has": self._label_of(c["other"])}
+
+    def game_keys(self) -> dict[str, str]:
+        """The button of each game binding that has one: {binding id: the button's label}."""
+        with self._lock:
+            return {k[len(GAME):]: str(b.get("label") or "?") for k, b in self.p["bind"].items() if k.startswith(GAME) and isinstance(b, dict)}
 
     def unbind(self, key: str) -> None:
         with self._lock:
@@ -862,6 +871,7 @@ class VoiceNets:
                 have = mapping.get(room)
                 mapping[room] = (have if isinstance(have, list) else [have] if have else []) + [self.p["bind"][EVENT_ALL]]
             holds = {"ai": self.p["bind"][AI_TALK]} if isinstance(self.p["bind"].get(AI_TALK), dict) else {}
+            holds.update({k: b for k, b in self.p["bind"].items() if k.startswith(GAME) and isinstance(b, dict)})
         self._send({"op": "bindings", "map": mapping, "actions": actions, "holds": holds})
 
     # ------------------------------------------------------------ direct and groups
@@ -1254,7 +1264,12 @@ class VoiceNets:
                 key = COMMS_DOWN if msg["key"] == "comms_down" else COMMS_UP
                 self.step_voices(-1 if msg["key"] == "comms_down" else 1, (self.p["bind"].get(key) or {}).get("label") or "key")
         elif op == "hold":
-            if msg.get("key") == "ai" and self.on_ai_key:
+            if str(msg.get("key") or "").startswith(GAME) and self.on_game_key:
+                try:
+                    self.on_game_key(msg["key"][len(GAME):], bool(msg.get("down")))
+                except Exception as e:  # noqa: BLE001
+                    log.warning("game binding key: %s", e)
+            elif msg.get("key") == "ai" and self.on_ai_key:
                 try:
                     self.on_ai_key(bool(msg.get("down")))
                 except Exception as e:  # noqa: BLE001
@@ -1269,6 +1284,8 @@ class VoiceNets:
             return COMMS_LABELS[key]
         if key == AI_TALK:
             return "the 7Net AI"
+        if key.startswith(GAME):
+            return "a game binding"
         if key == EVENT_ALL:
             return "All squads"
         if key.startswith(SEND):
