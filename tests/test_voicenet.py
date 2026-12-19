@@ -1148,3 +1148,31 @@ def test_game_bindings_keep_the_button_reader_running_without_voice(tmp_path, mo
     v.unbind("game:abc1")
     v._tick()
     assert stopped
+
+
+def test_one_net_can_be_muted_for_you_and_stays_so(tmp_path, monkeypatch):
+    """0.39.6: the speaker button on a row. The net plays at nothing, you stay in it, and it is
+    remembered by net id; the other nets and the net's own volume are left alone."""
+    v, sent, _ = make(tmp_path, monkeypatch)
+    v._tick()
+    v.set_net("org", volume=0.5)
+    sent.clear()
+    assert v.set_silenced("org", True, "Edge") is True
+    assert sent.ops("volume")[-1] == {"op": "volume", "net": "org", "volume": 0.0, "pan": "both"}
+    assert sent.ops("tone")[-1]["kind"] == "mute"
+    assert not sent.ops("leave")
+    nets = {n["id"]: n for n in v.status()["nets"]}
+    assert nets["org"]["silenced"] is True and nets["org"]["on"] is True and nets["org"]["volume"] == 0.5
+    assert nets["party:11111111-1111-1111-1111-111111111111"]["silenced"] is False
+    assert {n["id"]: n["silenced"] for n in v.deck_payload()["nets"]}["org"] is True
+    assert v.comms_log[0]["text"] == "Muted Org" and v.comms_log[0]["from"] == "Edge"
+    # A volume change while muted is kept but not played.
+    v.set_net("org", volume=0.8)
+    assert sent.ops("volume")[-1]["volume"] == 0.0
+    # Kept across a restart, and a rejoin plays it at nothing.
+    again = voicenet.VoiceNets(token=lambda: "7hl_test", folder=tmp_path)
+    assert again.p["silenced"] == {"org": True}
+    # The other way round with no value; the net's own volume comes back.
+    assert v.set_silenced("org") is False
+    assert sent.ops("volume")[-1]["volume"] == 0.8 and sent.ops("tone")[-1]["kind"] == "unmute"
+    assert v.set_silenced("nope", True) is None

@@ -360,6 +360,19 @@ class EdgeApi:
         voice.ptt(str(net_id or ""), bool(down))
         return {"ok": True}
 
+    def edge_net_mute(self, net_id, on=None):
+        """The speaker button on a net on the Edge page (0.39.6): mute that one net for the member,
+        or hear it again (on None: the other way round). The page reads the result from edge_voice()."""
+        if not self._ok_page():
+            return {"ok": False, "error": "Only www.7hills.space may change comms"}
+        voice = getattr(self._core, "voice", None)
+        if not voice:
+            return {"ok": False, "error": "Voice is not running"}
+        now = voice.set_silenced(str(net_id or ""), None if on is None else bool(on), "Edge")
+        if now is None:
+            return {"ok": False, "error": "No such channel"}
+        return {"ok": True, "silenced": now}
+
     def edge_comms(self, what):
         """Mute comms and Comms - / + on the Edge page (0.30.0): "toggle", "down" or "up". The page
         shows the result from edge_voice() ("deaf", "voices") and draws its red frame from it."""

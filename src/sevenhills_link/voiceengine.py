@@ -532,7 +532,7 @@ class Engine:
                 n.talking[participant.identity] = participant.name or participant.identity
             else:
                 n.talking.pop(participant.identity, None)
-            if was != on and self.rx_click:
+            if was != on and self.rx_click and n.volume > 0:      # no click from a net muted for you (0.39.6)
                 self.mixer.push("rxclick", "rx:" + n.id, _click(np, on), replace=True)
             self._dirty = True
 

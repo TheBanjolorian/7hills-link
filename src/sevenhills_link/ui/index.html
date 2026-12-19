@@ -360,10 +360,14 @@
   .vbar.muted { border-color: rgba(226,75,74,.55); background: rgba(226,75,74,.07); }
   .vgroup { font: 600 12px "Barlow Condensed", sans-serif; letter-spacing: .14em; color: var(--gold); padding: 8px 2px 0; }
   .vrow { display: block; padding: 0; }
-  .vmain { display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(0, 124px) minmax(0, 186px) 44px 34px; gap: 10px; align-items: center; padding: 7px 10px 7px 12px; min-height: 50px; }
+  .vmain { display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(0, 124px) minmax(0, 186px) 44px 34px 34px; gap: 10px; align-items: center; padding: 7px 10px 7px 12px; min-height: 50px; }
   .vrow .key { max-width: 134px; font: 500 12px Barlow, sans-serif; }
   .klabel { font-size: 12px; color: var(--mute); margin-right: 4px; }
   .vmorebtn { width: 34px; height: 30px; border: 1px solid #2A2A2A; border-radius: 6px; background: transparent; color: var(--text); font-size: 16px; line-height: 1; cursor: pointer; padding: 0; }
+  .vmutebtn { display: flex; align-items: center; justify-content: center; }
+  .vmutebtn.on, .vmutebtn.on:hover { border-color: rgba(226,75,74,.7); background: rgba(226,75,74,.12); color: var(--crit); }
+  .vrow.sil { border-color: rgba(226,75,74,.35); }
+  .vrow.sil .vname, .vrow.sil .vsub { opacity: .6; }
   .vmorebtn:hover, .vrow.open .vmorebtn { border-color: rgba(240,180,67,.5); background: rgba(240,180,67,.12); }
   .vmore { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 8px 12px 10px 52px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--mute); }
   .vmore label, .vmi { display: inline-flex; align-items: center; gap: 8px; }
@@ -371,7 +375,7 @@
   .ear.wide button { width: auto; padding: 5px 10px; font: 600 12px Barlow, sans-serif; }
   span.actbtn { display: inline-block; line-height: 16px; }
   @container nets (max-width: 560px) {
-    .vmain { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 150px) 44px 34px; }
+    .vmain { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 150px) 44px 34px 34px; }
     .vmain > :nth-child(3) { display: none; }
   }
   .spane select { width: 100%; background: #141414; color: var(--text); border: 1px solid #2A2A2A; border-radius: 6px; padding: 7px 10px; font: 13px Barlow, sans-serif; }
@@ -1849,6 +1853,8 @@
   }
   function netState(n) {
     if (n.me) return '<span style="color:var(--gold);font-weight:600">● You</span>'
+    // 0.39.6: this one channel is muted for you; who talks there is still shown, greyed.
+    if (n.silenced && n.state === 'connected') return '<span style="color:var(--crit)">Muted for you</span>' + ((n.talking || []).length ? ' <span class="mute">· ' + esc(n.talking.join(', ')) + '</span>' : '')
     // Mute comms (0.30.0): you hear nobody here; who talks is still shown, greyed.
     if (S && S.voice && S.voice.deaf && n.state === 'connected') return '<span style="color:var(--crit)">Muted</span>' + ((n.talking || []).length ? ' <span class="mute">· ' + esc(n.talking.join(', ')) + '</span>' : '')
     if ((n.talking || []).length) return '<span style="color:var(--ok);display:inline-flex;align-items:center;gap:5px">' + BARS + esc(n.talking.join(', ')) + '</span>'
@@ -1901,10 +1907,11 @@
         '" title="Five digits. Only those on the same PIN hear each other. It stays on this PC."><button type="button" data-act="pinreset" title="Back to 00000: no PIN"' + (n.pin === '00000' ? ' disabled' : '') + '>Reset</button><span>' + (n.pin === '00000' ? 'No PIN: everyone here hears you' : 'Only those on this PIN hear you') + '</span></div>' : '') +
       '<span class="grow"></span>' +
       (n.can_active && !n.active ? '<button type="button" class="btn outline small" data-act="active" title="Make this the channel the active talk button talks in">Make active</button>' : '') + '</div>'
-    return '<div class="vrow' + (n.me ? ' me' : '') + (n.active ? ' act' : '') + (n.on ? '' : ' off') + (open ? ' open' : '') + '" data-net="' + esc(n.id) + '"><div class="vmain">' + netIcon(n) +
+    return '<div class="vrow' + (n.me ? ' me' : '') + (n.active ? ' act' : '') + (n.on ? '' : ' off') + (n.silenced ? ' sil' : '') + (open ? ' open' : '') + '" data-net="' + esc(n.id) + '"><div class="vmain">' + netIcon(n) +
       '<div style="min-width:0"><div class="vname"' + (n.me ? ' style="color:var(--gold)"' : '') + '>' + esc(n.label) + badges + '</div><div class="vsub">' + esc(sub) + '</div></div>' +
       '<div class="vstate">' + netState(n) + '</div>' + key +
       (n.optional ? '<button class="switch' + (n.on ? ' on' : '') + '" data-act="toggle" aria-label="' + esc(n.label) + ' channel ' + (n.on ? 'on' : 'off') + '"><span></span></button>' : '<span></span>') +
+      (n.type === 'direct' || n.placeholder ? '<span></span>' : '<button type="button" class="vmorebtn vmutebtn' + (n.silenced ? ' on' : '') + '" data-act="mute" aria-pressed="' + !!n.silenced + '" aria-label="' + (n.silenced ? 'Hear ' + esc(n.label) + ' again' : 'Mute ' + esc(n.label) + ' for you') + '" title="' + (n.silenced ? 'Muted for you. Click to hear this channel again' : 'Mute this channel for you. You stay in it and your talk button still works') + '">' + (n.silenced ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6M21 9l-5 6"/></svg>' : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>') + '</button>') +
       '<button type="button" class="vmorebtn" data-act="more" aria-expanded="' + open + '" aria-label="More for ' + esc(n.label) + ': volume, which ear' + (n.pin ? ', PIN' : '') + '" title="Volume, which ear' + (n.pin ? ', PIN' : '') + ', Make active">⋯</button>' +
       '</div>' + more + '</div>'
   }
@@ -2267,16 +2274,17 @@
     // The bar: whether voice is on, in plain words. Red while comms are muted.
     const ready = !!v.on && !!v.available && !!s.linked, live = ready && !big, mutedNow = ready && !!v.deaf
     const onCount = nets.filter(n => n.on && !n.placeholder && n.type !== 'direct').length
+    const silCount = nets.filter(n => n.on && n.silenced && !n.placeholder && n.type !== 'direct').length
     $('vBar').className = 'vbar' + (mutedNow ? ' muted' : live ? ' on' : '')
     $('vBarBub').className = 'bub big ' + (mutedNow ? 'r' : live ? 'g' : 'x')
     $('vBarTitle').textContent = !ready ? 'Voice is off' : mutedNow ? 'Comms muted: you hear nobody and nobody hears you' : 'Voice is on'
-    $('vBarSub').textContent = big || (mutedNow ? 'Nothing is sent either. Callouts and the AI keep working.' : 'Encrypted \u00b7 ' + onCount + (onCount === 1 ? ' channel on' : ' channels on'))
+    $('vBarSub').textContent = big || (mutedNow ? 'Nothing is sent either. Callouts and the AI keep working.' : 'Encrypted \u00b7 ' + onCount + (onCount === 1 ? ' channel on' : ' channels on') + (silCount ? ' \u00b7 ' + silCount + ' muted for you' : ''))
     paintPeople(false)
     $('vErr').textContent = v.learn_error || v.error || ''
     $('vFoot').innerHTML = '<span class="bub ' + (v.running ? 'g' : 'x') + '"></span><span>' + esc((v.server || {}).url ? String(v.server.url).replace(/^wss?:\/\//, '') : 'voice') + '</span><span class="grow"></span><span>' +
       (v.learning ? 'Press a key, a combo (e.g. Ctrl+F9) or a joystick button, then let go · Esc cancels' : 'Hold a talk button to talk. Nothing is sent otherwise.') + '</span>'
     // The rows: drawn again only when something in them changed, and never under a slider being dragged.
-    const sig = JSON.stringify([nets.map(n => [n.id, n.label, n.sub, n.role, n.home, n.muted, n.on, n.binding, n.can_talk, n.state, n.people, n.talking, n.me, n.members, n.volume, n.pan, n.pin, n.active, n.can_active]), v.learning, v.event_all, [...V_OPEN], V_SECT])
+    const sig = JSON.stringify([nets.map(n => [n.id, n.label, n.sub, n.role, n.home, n.muted, n.silenced, n.on, n.binding, n.can_talk, n.state, n.people, n.talking, n.me, n.members, n.volume, n.pan, n.pin, n.active, n.can_active]), v.learning, v.event_all, [...V_OPEN], V_SECT])
     // ... nor under a PIN being typed.
     const dragging = document.activeElement && $('vList').contains(document.activeElement) && (document.activeElement.type === 'range' || document.activeElement.dataset.act === 'pin')
     if ((sig === vDrawn && !force) || dragging) return
@@ -2456,6 +2464,7 @@
     if (el.dataset.act === 'learn') call('voice_learn', S && S.voice && S.voice.learning === el.dataset.key ? null : el.dataset.key)
     else if (el.dataset.act === 'unbind') unbind(el.dataset.key)
     else if (el.dataset.act === 'active' && id) call('voice_active', id)
+    else if (el.dataset.act === 'mute' && id) call('voice_net_mute', id, el.getAttribute('aria-pressed') !== 'true')
     else if (el.dataset.act === 'toggle' && id) call('voice_net', id, !el.classList.contains('on'), null)
     else if (el.dataset.act === 'pan' && id) call('voice_net', id, null, null, el.dataset.pan)
     else if (el.dataset.act === 'pinreset' && id) setPin(id, '00000')

@@ -63,6 +63,9 @@ DEFAULTS = {
     "active_on": True, "active_pan": None,
     # 0.29.0: nets that are off until you choose to listen (the ship's sections), by bind_key.
     "listen": {},
+    # 0.39.6: nets muted for you alone, by net id: you stay in the net and can talk there, but
+    # hear nobody in it until you unmute it. By id, so muting one party never mutes the next.
+    "silenced": {},
     # 0.29.0: a five-digit PIN per net, by bind_key (the ship's sections, event squads). Only
     # members on the same PIN hear each other. It is kept on this PC and never sent anywhere.
     "pin": {},
@@ -164,7 +167,7 @@ class VoiceNets:
             stored = {}
         # A copy of the defaults: the dicts in DEFAULTS must never be filled by one member's choices.
         self.p = json.loads(json.dumps({k: stored.get(k, v) for k, v in DEFAULTS.items()}))
-        for k in ("off", "volume", "bind", "pan", "sends", "listen", "pin"):
+        for k in ("off", "volume", "bind", "pan", "sends", "listen", "pin", "silenced"):
             if not isinstance(self.p[k], dict):
                 self.p[k] = {}
         # 0.31.0: "on" is this run only. Whether voice comes on by itself when Link starts is
@@ -312,10 +315,39 @@ class VoiceNets:
                 else:
                     self.p["pan"].pop(key, None)
             if volume is not None or pan is not None:
-                self._send({"op": "volume", "net": net_id, "volume": self.p["volume"].get(key, 1.0),
+                self._send({"op": "volume", "net": net_id, "volume": self._vol(net) if net else self.p["volume"].get(key, 1.0),
                             "pan": self._ear(net) if net else self.p["pan"].get(key, "both")})
             self._save()
         self._wake.set()
+
+    # ------------------------------------------------------------ mute one net (0.39.6)
+
+    def _vol(self, n: dict) -> float:
+        """What the engine plays this net at: its own volume, or nothing while it is muted for you."""
+        if self.p["silenced"].get(n["id"]):
+            return 0.0
+        return self.p["volume"].get(bind_key(n), 1.0)
+
+    def set_silenced(self, net_id: str, on: bool | None = None, source: str = "Link") -> bool | None:
+        """Mute one net for you alone, or hear it again (on None: the other way round). You stay
+        in the net and your talk button there still sends. Kept until you unmute it. A tick plays,
+        and the Comms card on 7Net says which net and from where. None: no such net."""
+        with self._lock:
+            net = self._find(net_id)
+            if not net or net.get("type") == "direct":
+                return None
+            was = bool(self.p["silenced"].get(net_id))
+            now = (not was) if on is None else bool(on)
+            if now:
+                self.p["silenced"][net_id] = True
+            else:
+                self.p["silenced"].pop(net_id, None)
+            self._send({"op": "volume", "net": net_id, "volume": self._vol(net), "pan": self._ear(net)})
+            self._save()
+        if now != was:
+            self._send({"op": "tone", "kind": "mute" if now else "unmute"})
+            self._note_comms(("Muted " if now else "Unmuted ") + str(net.get("label") or "channel"), source)
+        return now
 
     def set_option(self, key: str, value) -> None:
         with self._lock:
@@ -740,7 +772,7 @@ class VoiceNets:
             for n in nets:
                 if n and n["id"] not in seen:
                     seen.add(n["id"])
-                    self._send({"op": "volume", "net": n["id"], "volume": self.p["volume"].get(bind_key(n), 1.0), "pan": self._ear(n)})
+                    self._send({"op": "volume", "net": n["id"], "volume": self._vol(n), "pan": self._ear(n)})
 
     def set_active_options(self, on: bool | None = None, pan: str | None = None) -> None:
         """The switch on the Active channel row (the whole of it on or off) and its L / LR / R:
@@ -1419,7 +1451,7 @@ class VoiceNets:
             self._send({"op": "join", "net": nid, "url": t.get("url"), "token": t.get("token"),
                         "key": pin_key(str(t.get("key") or ""), self.pin_of(n)),
                         "version": str(t.get("version") or "") + ("~" + tag if tag else ""), "can_talk": bool(t.get("can_talk")), "force": broken,
-                        "volume": self.p["volume"].get(bind_key(n), 1.0), "pan": self._ear(n)})
+                        "volume": self._vol(n), "pan": self._ear(n)})
         keep = {n["id"] for n in wanted}
         for nid in list(self._joined):
             if nid not in keep:
@@ -1478,6 +1510,8 @@ class VoiceNets:
                     "bind_key": bind_key(n),
                     "binding": b.get("label") if isinstance(b, dict) else None,
                     "volume": self.p["volume"].get(bind_key(n), 1.0),
+                    # 0.39.6: muted for you alone (not "muted": that one is Org Command muting you).
+                    "silenced": bool(self.p["silenced"].get(n["id"])),
                     "pan": self.p["pan"].get(bind_key(n), "both"),
                     "state": "idle" if n.get("placeholder") else st.get("state") or ("waiting" if self._is_on(n) else "off"),
                     "people": st.get("people") or 0,
@@ -1559,7 +1593,7 @@ class VoiceNets:
             sends = {sid: list(ids) for sid, ids in self.p["sends"].items()}
         names = {p["id"]: p.get("name") for p in people}
         nets = [{k: n.get(k) for k in ("id", "type", "label", "tag", "color", "home", "can_talk", "me", "talking", "on",
-                                       "pan", "state", "people", "sub", "active")}
+                                       "pan", "state", "people", "sub", "active", "silenced")}
                 for n in s["nets"] if n.get("type") != "direct" and not n.get("placeholder")]
         # Each send binding is a talk key of its own on the deck and the Edge page; it lights up
         # when one of its people talks to you.
