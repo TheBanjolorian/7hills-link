@@ -61,3 +61,11 @@ def test_every_control_in_a_channel_row_is_still_drawn():
     row = HTML[HTML.index("function netRow(n, v) {"):HTML.index("// ------------------------------------------------------------ chats and Dispatch asks")]
     for act in ["learn", "unbind", "toggle", "more", "vol", "pan", "pin", "pinreset", "active"]:
         assert 'data-act="%s"' % act in row, act
+
+
+def test_update_button_in_the_header_uses_the_same_action():
+    # 0.42.1: top left beside the name, hidden until a new version is on its way.
+    head = HTML.split("<header>", 1)[1].split("</header>", 1)[0]
+    assert 'id="hdrUpd"' in head and 'onclick="updAction()"' in head
+    assert head.index('class="name"') < head.index('id="hdrUpd"') < head.index('id="tabs"')
+    assert _ids().count("hdrUpd") == 1
