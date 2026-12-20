@@ -315,7 +315,23 @@ def connection():
     return F(10, net=good) + F(20, net=[400.0, 0.0, 30.0]) + F(30, net=bad) + F(60, net=bad) + F(10, net=good) + F(3, net=[300.0, 0.0, 30.0])
 
 
+DMG = {k: {} for k in ("power_damaged", "weapons_damaged", "cooler_damaged", "quantum_damaged", "radar_damaged",
+                       "thrusters_damaged", "shield_generator_damaged", "shields_down", "shields_up", "scm", "nav")}
+P_OFF = {"powerplants": False, "engines": False, "shield_generators": False, "weapons": False, "coolers": False, "sensors": False}
+P_ON = {k: True for k in P_OFF}
+
 CASES = [
+    # 0.40.1: a warning light that comes on around a switch, or SHLD with empty shields, is not damage.
+    ("flight ready lights are not damage", DMG, {}, S(50, power=P_OFF, shields=0.0, landed=True)
+     + S(15, power=P_ON, shields=0.0, landed=True, thr="MAJOR_ON", lights={"shld": "MAJOR_ON", "cool": "MAJOR_ON"})
+     + S(50, power=P_ON, shields=0.5, landed=True, thr="MAJOR_ON", lights={"shld": "MAJOR_ON"})
+     + S(10, power=P_ON, landed=True) + S(10, power=P_ON, landed=True, lights={"cool": "MAJOR_ON"})),
+    ("sitting down with lights on", DMG, {}, S(60, pwr="MAJOR_ON", thr="MINOR_ON", lights={"radr": "MAJOR_ON"})),
+    ("radar light at SCM to NAV", DMG, {}, S(50) + S(70, mode="NAV", shields=0.0, lights={"radr": "MAJOR_ON"})
+     + S(5, mode="NAV", shields=0.0) + S(10, mode="NAV", shields=0.0, lights={"radr": "MAJOR_ON"})),
+    ("shield light with shields shot down", DMG, {}, S(50) + S(3, shields=0.3) + S(25, shields=0.0, lights={"shld": "MAJOR_ON"})
+     + S(10, shields=0.6, lights={"shld": "MAJOR_ON"}) + S(10) + S(10, lights={"shld": "MAJOR_ON"})),
+    ("damage light in steady flight", DMG, {}, S(35) + S(6, pwr="MAJOR_ON") + S(5) + S(6, lights={"wpn": "MAJOR_ON"})),
     ("missile, old tone", OLD, {}, S(1) + S(1, misl="MAJOR_FLASHING") + S(20, misl="MAJOR_ON") + S(2)),
     ("missile and lock loops", NEW, {}, S(1) + S(3, misl="MINOR_ON") + S(1, misl="MAJOR_ON") + S(20, misl="MAJOR_ON")
      + S(3, misl="MINOR_ON") + S(1)),
