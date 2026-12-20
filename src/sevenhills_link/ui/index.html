@@ -399,6 +399,8 @@
   <header>
     <svg width="20" height="20" viewBox="0 0 512 512" aria-hidden="true"><polygon fill="#F0B443" points="65,91 446,91 256,421 214,349 325,157 103,157"/></svg>
     <span class="name">7Hills Link</span>
+    <!-- 0.42.1: a new version, top left beside the name, on every tab -->
+    <button type="button" class="btn small hidden" id="hdrUpd" onclick="updAction()" style="white-space:nowrap"></button>
     <nav class="tabs" aria-label="Views" id="tabs">
       <button type="button" id="tabHome" class="on" aria-current="page" onclick="showView('home')">Home</button>
       <button type="button" id="tabVoice" onclick="showView('voice')">Voice<span class="tdot hidden" id="vTabDot"></span></button>
@@ -2591,6 +2593,12 @@
     show('updBtn2', u.state === 'ready' || u.state === 'installing' || failed)
     $('updBtn2').textContent = failed ? 'Try again' : u.state === 'installing' ? 'Updating…' : 'Update to v' + u.latest + ' and restart'
     $('updBtn2').disabled = u.state === 'installing'
+    // 0.42.1: the same in the header, top left, as soon as a new version is on its way. Clicking
+    // it does what the button above does: asks first while the game runs, else restarts into it.
+    show('hdrUpd', u.state === 'downloading' || u.state === 'ready' || u.state === 'installing')
+    $('hdrUpd').textContent = u.state === 'ready' ? 'Update to v' + u.latest : u.state === 'installing' ? 'Updating…' : 'Downloading v' + u.latest
+    $('hdrUpd').disabled = u.state !== 'ready'
+    $('hdrUpd').title = u.state === 'ready' ? 'Restart 7Hills Link into v' + u.latest : ''
 
     // Install screen: shown instead of everything else until they install or decline.
     const ins = s.install || {}
