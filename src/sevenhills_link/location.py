@@ -82,6 +82,15 @@ RE_LOCINV = re.compile(r"<RequestLocationInventory> Player\[[^\]]*\] requested i
 # A ship's navigation: "| NOT AUTH | AEGS_Idris_M_900000000001[900000000001]|CSCItemNavigation::CalculateRoute|text".
 RE_NAV = re.compile(r"\|\s*([A-Za-z0-9_]+)\[\d+\]\|CSCItemNavigation::(\w+)\|(.*)$")
 RE_NAV_SELECT = re.compile(r"selected point (\S+) as their destination")
+# Leaving the pilot seat (0.42.0): "CVehicleMovementBase::ClearDriver: Local client node [204710975110]
+# releasing control token for 'AEGS_Idris_M_1010460158846' [1010460158846]". Checked against the
+# telemetry's own seat events on 2026-12-20: 9 of 9 came about 2.5 s before the pilot seat was left;
+# other seats write nothing, and Game.log has no line at all when a player sits down.
+RE_CLEAR_DRIVER = re.compile(r"CVehicleMovementBase::ClearDriver: Local client node \[\d+\] releasing control token for '([A-Za-z0-9_]+)'")
+# The player's own navigation in a ship: only these name the ship they are in. Other lines
+# (OnQuantumDriveArrived, route data) can be about ships nearby.
+NAV_OWN = ("OnPlayerSelectedQuantumTarget", "OnPlayerRequestFuelToQuantumTarget")
+LOG_SHIP_KEEP_S = 2700.0   # the ship from Game.log counts this long after the last line about it
 RE_NAV_START = re.compile(r"Projected Start Location is (.+?) for route to destination (\S+)")
 RE_CELLS = re.compile(r"planet cells:\s*(\d+)\s.*?name:\s*(\S+)")
 # Gateway stations and jump-point quantum targets: RR_JP_PyroStanton, rs_ext_pyro-stan_jp1.
@@ -607,6 +616,10 @@ class Tracker:
         self.jurisdiction: str | None = None  # "UEE", "Ungoverned", "Crusader Industries" ...
         # The route plotted on the ship the player flies: {"ship", "target", "from", "to", "to_label", "since", "wall"}.
         self.route: dict | None = None
+        # The ship Game.log says the player is in (0.42.0): {"name", "at" (log time), "pilot_left"}.
+        # From their own navigation in it, and from leaving its pilot seat. Without telemetry this
+        # is what puts a member aboard a ship for 7Net; seat or on foot is never known from it.
+        self.log_ship: dict | None = None
         self.event: tuple[float, str] | None = None   # (log time, short text): the newest thing that happened
         self._left_at: float | None = None    # when `body` became "the station you left"
         self.clock = time.time                # the time now (tests set their own)
@@ -673,11 +686,20 @@ class Tracker:
                 m = RE_LOCINV.search(line)
                 if m:
                     self._landed_at(ts, m.group(1))
+                    self.log_ship = None      # at a station's or outpost's inventory: not aboard as far as the log knows
                 return
             if "CSCItemNavigation::" in line:
                 m = RE_NAV.search(line)
                 if m:
+                    if m.group(2) in NAV_OWN:
+                        self.log_ship = {"name": m.group(1)[:80], "at": ts, "pilot_left": False}
                     self._nav(ts, *m.groups())
+                return
+            if "ClearDriver" in line:
+                m = RE_CLEAR_DRIVER.search(line)
+                if m:
+                    # Out of the pilot seat, still aboard.
+                    self.log_ship = {"name": m.group(1)[:80], "at": ts, "pilot_left": True}
                 return
             if "<SHUDEvent_OnNotification>" in line:
                 m = RE_NOTICE.search(line)
@@ -1099,10 +1121,16 @@ class Tracker:
                 out["space"] = {"sys": sx["sys"], "x": sx["x"], "y": sx["y"], "z": sx["z"]}
                 if kept:
                     out["space"]["read_at"] = round(sx["at"], 1)
-            # The ship you are inside, while the screen shows its zone.
+            # The ship you are inside, while the screen shows its zone. Else the one Game.log names
+            # (0.42.0): weaker, so the screen wins whenever it reads one.
             ss = self.screen_ship
+            ls = self.log_ship
             if ss and time.time() - ss["at"] <= POS_STALE_S:
                 out["ship"] = self._entities.get(ss["number"]) or ss["name"]
+                out["ship_src"] = "screen"
+            elif ls and self.clock() - ls["at"] <= LOG_SHIP_KEEP_S and RE_ENTITY.fullmatch(ls["name"]):
+                out["ship"] = ls["name"]
+                out["ship_src"] = "log"
             return out
 
     # The screen (screen.py) sets these. Each reading is also kept for the radio shadow.
