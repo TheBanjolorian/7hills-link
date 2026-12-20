@@ -8,7 +8,7 @@ def ship(mode="SCM", misl=None, hit=None, shields=1.0, faces=None, health=1.0, g
          noise=10, decoy=10, weapons=None, coupled=True, spooled=False, pwr=None, name="AEGS_Gladius_1",
          cls="AEGS_Gladius", vsi=None, speed=None, prox=None, thr=None, qdrv=None, gsafe=None, esp=None, power=None,
          density=None, vtol=None, role="PILOT", vtype="SPACESHIP", boost_crit=None, quantum_active=False,
-         air=None, qt=None, opmode=None, doors=None):
+         air=None, qt=None, opmode=None, doors=None, lights=None):
     """A seated frame. `coupled` is the pilot's setting (enabled); `quantum_active` makes the flight
     computer's own value (active) differ from it, as quantum travel does. 0.38.0: `air` is
     [oxygen 0..100, pressure, breathable]; `qt` is [state, calibration, eta seconds, destination]
@@ -18,6 +18,8 @@ def ship(mode="SCM", misl=None, hit=None, shields=1.0, faces=None, health=1.0, g
            "thr": "ANNUNCIATOR_STATE_" + (thr or "NOMINAL")}
     if qdrv:
         ann["qdrv"] = "ANNUNCIATOR_STATE_" + qdrv
+    for k, v in (lights or {}).items():      # other lights by name: {"shld": "MAJOR_ON"} (0.40.1)
+        ann[k] = "ANNUNCIATOR_STATE_" + v
     inst = {"radar_altitude": alt if alt is not None else 3.4e38, "altitude": alt if alt is not None else 3.4e38}
     if vsi is not None:
         inst["vertical_speed_indicator"] = vsi

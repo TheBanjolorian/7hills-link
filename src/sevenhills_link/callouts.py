@@ -51,6 +51,12 @@ What the game does, measured on LIVE 4.10 (SC Betty's test flights, 2026-11-25 t
     (NOMINAL) while quantum mode is on and OFF otherwise.
   * Radar altitude can jump for a moment (2179 -> 338 -> 2163 m in 0.3 s): filtered.
   * The Idris-P's pilot seat reports role UNSPECIFIED: only GUNNER and CREW are not the pilot.
+
+Reported from PTU 5.0 (members, 2026-12-20; not measured by us):
+  * The warning lights go to MAJOR while a system starts or is switched: at flight ready
+    (shields, thrusters or another part, by ship) and the RADR light at SCM -> NAV.
+  * The SHLD light is on MAJOR while the shields are shot down, with a sound generator.
+  So a light that comes on around a switch, and the SHLD light with empty shields, is not damage.
 """
 
 from __future__ import annotations
@@ -76,6 +82,9 @@ GROUP_GAP_S = 0.7               # power switches closer than this are one group
 GROUP_MIN = 3                   # this many switching the same way = "All systems online/offline"
 QUANTUM_QUIET_S = 8.0           # after quantum mode or a jump changes: no thruster damage, no coupled
 MODE_QUIET_S = 3.0              # around quantum mode or SCM/NAV: shield and weapon switches are the game's
+SWITCH_QUIET_S = 6.0            # a warning light that comes on this soon after a switch is the switch, not damage
+SHIELD_FAULT_ABOVE = 0.5        # the SHLD light means a fault only with the shields over this (and no face
+SHIELD_FACE_ABOVE = 0.25        # under this): it also lights when the shields are just empty
 LANDING_SPEED = 40.0            # gear down and slower than this (m/s): landing, the ground rules are quiet
 NEAR_PLANET_S = 60.0            # an altitude seen this recently = near a planet or moon
 AIR = 0.0005                    # air density above this = in an atmosphere (space is exactly 0)
@@ -269,6 +278,7 @@ class Engine:
         self._pending: list[tuple[float, str, bool]] = []   # power switches waiting to be grouped
         self._quantum_at = -1e9                # last change of quantum mode or of a jump
         self._mode_at = -1e9                   # last change of quantum mode or SCM/NAV
+        self._power_at = -1e9                  # last power switch (any system on or off)
         self._jump_since: float | None = None
         self._planet_at = -1e9
         self._active: dict[str, bool] = {}     # held conditions that are on now (fast ground warnings)
@@ -319,6 +329,12 @@ class Engine:
             return False
         start = self._since.setdefault("held_" + name, self._now)
         return self._now - start >= seconds - EPS
+
+    def _lamp(self, name: str, on: bool, excused: bool) -> bool:
+        """True once when a warning light counts as damage. A light that comes on while `excused`
+        (around a switch, or the shields empty) says nothing, also if it stays on afterwards:
+        it must go out and come on again."""
+        return self._rose("ann_" + name, on) and not excused
 
     def _settled(self, seconds: float = SETTLE_S) -> bool:
         return self._now - self._seat_at >= seconds
@@ -496,14 +512,23 @@ class Engine:
 
         # Damaged systems: a warning light going to MAJOR and staying there a moment. The THR
         # light counts at MINOR too (that is what hits give), but never in or right after quantum.
+        # The lights also come on while a system starts or is switched (flight ready, SCM/NAV,
+        # sitting down in a cold ship): a light that comes on then is not damage.
+        switched = self._now - max(self._seat_at, self._mode_at, self._power_at) <= SWITCH_QUIET_S
         for field, key in (("pwr", "power_damaged"), ("wpn", "weapons_damaged"), ("cool", "cooler_damaged"),
                            ("qdrv", "quantum_damaged"), ("radr", "radar_damaged")):
-            if self._rose("ann_" + field, self._held(field, _light(ann.get(field)) == "major", HOLD["light"])):
+            if self._lamp(field, self._held(field, _light(ann.get(field)) == "major", HOLD["light"]), switched):
                 self._say(key, NORMAL)
         thr = _light(ann.get("thr")) is not None and not quantum_quiet
-        if self._rose("ann_thr", self._held("thr", thr, HOLD["thr"])):
+        if self._lamp("thr", self._held("thr", thr, HOLD["thr"]), switched):
             self._say("thrusters_damaged", NORMAL)
-        if self._rose("ann_shld", scm and self._held("shld", _light(ann.get("shld")) == "major", HOLD["light"])):
+        # The SHLD light is also on MAJOR while the shields are shot down or charging from empty.
+        sh = vs.get("shields") if isinstance(vs.get("shields"), dict) else {}
+        level = _num(sh.get("level"))
+        faces = [f for f in (_num(x) for x in sh.get("faces") or []) if f is not None]
+        empty = level is None or level < SHIELD_FAULT_ABOVE or any(f < SHIELD_FACE_ABOVE for f in faces)
+        if self._lamp("shld", scm and self._held("shld", _light(ann.get("shld")) == "major", HOLD["light"]),
+                      switched or empty):
             self._say("shield_generator_damaged", NORMAL)
 
         # Fuel, boost and G.
@@ -880,6 +905,10 @@ class Engine:
         now = {k: power.get(k) is True for k in SYSTEMS}
         before = self._prev.get("power")
         self._prev["power"] = now
+        flags = {k: v for k, v in power.items() if isinstance(v, bool)}
+        if flags != self._prev.get("power_flags", flags):
+            self._power_at = self._now
+        self._prev["power_flags"] = flags
         if isinstance(before, dict) and self._settled(SYSTEMS_SETTLE_S):
             for k, name in SYSTEMS.items():
                 if now[k] == before.get(k):

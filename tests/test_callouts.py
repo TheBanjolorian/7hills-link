@@ -216,7 +216,8 @@ def test_weapon_out_of_action_and_damage_light():
     r(ship(weapons=[{"name": "a", "is_powered": True, "ready_to_fire": True}, {"name": "b", "is_powered": True, "ready_to_fire": True}]))
     assert r(ship(weapons=[{"name": "a", "is_powered": True, "ready_to_fire": True}])) == ["weapon_inop"]
     r = Run()
-    r(ship())
+    for _ in range(35):                                           # 7 s in the seat: nothing was just switched
+        r(ship())
     assert r(ship(pwr="MINOR_ON")) == []
     said = []
     for _ in range(6):                                            # the light must stay on 1 s
@@ -568,3 +569,57 @@ def test_weapon_inop_names_the_gun_and_needs_another_working_gun():
     for _ in range(30):                      # every gun not ready at once: a power cut, not a loss
         said += r(ship(weapons=[{**g, "ready_to_fire": False} for g in guns]))
     assert said == []
+
+
+# --------------------------------------------------------------- 0.40.1: lights around a switch are not damage
+
+DMG = {k: {} for k in ("power_damaged", "weapons_damaged", "cooler_damaged", "quantum_damaged", "radar_damaged",
+                       "thrusters_damaged", "shield_generator_damaged", "shields_down", "shields_up")}
+OFF = {"powerplants": False, "engines": False, "shield_generators": False, "weapons": False, "coolers": False, "sensors": False}
+ON = {k: True for k in OFF}
+
+
+def _fly(r, n, **kw):
+    said = []
+    for _ in range(n):
+        said += r(ship(**kw))
+    return said
+
+
+def test_flight_ready_lights_are_not_damage():
+    """Flight ready in the hangar: the lights go to MAJOR while the systems start (reported from PTU)."""
+    r = Run(DMG)
+    _fly(r, 50, power=OFF, shields=0.0, landed=True)
+    said = _fly(r, 15, power=ON, shields=0.0, landed=True, thr="MAJOR_ON", lights={"shld": "MAJOR_ON", "cool": "MAJOR_ON"})
+    said += _fly(r, 50, power=ON, shields=0.5, landed=True, thr="MAJOR_ON", lights={"shld": "MAJOR_ON"})   # still lit long after
+    said += _fly(r, 10, power=ON, landed=True)
+    assert not [k for k in said if k.endswith("_damaged")]
+    assert _fly(r, 10, power=ON, landed=True, lights={"cool": "MAJOR_ON"}) == ["cooler_damaged"]            # later it is damage
+
+
+def test_sitting_down_in_a_ship_with_lights_on_is_not_damage():
+    r = Run(DMG)
+    assert _fly(r, 60, pwr="MAJOR_ON", thr="MINOR_ON", lights={"radr": "MAJOR_ON"}) == []
+
+
+def test_radar_light_at_scm_to_nav_is_not_damage():
+    r = Run(DMG)
+    _fly(r, 50)
+    said = _fly(r, 10, mode="NAV", shields=0.0, lights={"radr": "MAJOR_ON"})
+    said += _fly(r, 60, mode="NAV", shields=0.0, lights={"radr": "MAJOR_ON"})      # the light stays on in NAV
+    assert said == []
+    _fly(r, 5, mode="NAV", shields=0.0)
+    assert _fly(r, 10, mode="NAV", shields=0.0, lights={"radr": "MAJOR_ON"}) == ["radar_damaged"]
+
+
+def test_shield_light_with_the_shields_shot_down_is_not_the_generator():
+    r = Run(DMG)
+    _fly(r, 50)
+    said = _fly(r, 3, shields=0.3) + _fly(r, 25, shields=0.0, lights={"shld": "MAJOR_ON"})
+    said += _fly(r, 10, shields=0.6, lights={"shld": "MAJOR_ON"})                  # charging again, light not out yet
+    said += _fly(r, 10)
+    assert said == ["shields_down"]
+    assert _fly(r, 10, lights={"shld": "MAJOR_ON"}) == ["shield_generator_damaged"]  # lit with full shields: a fault
+    r = Run(DMG)
+    _fly(r, 50, faces=[1.0, 1.0, 1.0, 1.0])
+    assert _fly(r, 20, shields=0.75, faces=[0.0, 1.0, 1.0, 1.0], lights={"shld": "MAJOR_ON"}) == []   # one face down
