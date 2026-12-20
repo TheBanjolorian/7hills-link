@@ -283,7 +283,13 @@ class EdgeApi:
             "warnings": self._warnings(),
             # 0.35.1: the demo plays only when it is on in Settings → Edge screen (off by default).
             "demo": bool(self._core.prefs.get("edge_demo")),
+            # 0.40.0: auto drop-out for the Snare tab: the front's switch, and the jump that is armed.
+            "dropout": self._dropout_status(),
         }
+
+    def _dropout_status(self):
+        d = getattr(self._core, "dropout", None)
+        return d.status() if d else None
 
     def _warnings(self) -> list:
         try:
@@ -389,6 +395,22 @@ class EdgeApi:
         else:
             return {"ok": False, "error": "Unknown"}
         return {"ok": True, "deaf": voice.deaf, "voices": voice.p["voices"]}
+
+    def edge_dropout(self, what, to=None, limit_m=None, origin=None):
+        """The Snare tab arms or cancels one automatic drop-out (dropout.py). Arming needs the
+        front's "Auto drop-out" switch on; this page cannot switch it on."""
+        if not self._ok_page():
+            return {"ok": False, "error": "Only www.7hills.space may arm a drop-out"}
+        d = getattr(self._core, "dropout", None)
+        if d is None:
+            return {"ok": False, "error": "Not in this version"}
+        if str(what) == "cancel":
+            r = d.cancel()
+        elif str(what) == "arm":
+            r = d.arm(to, limit_m, origin)
+        else:
+            r = {"ok": False, "error": "arm or cancel"}
+        return {**r, "status": d.status()}
 
     def edge_action(self, name, hold_ms=0):
         if not self._ok_page():

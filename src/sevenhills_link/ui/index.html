@@ -105,6 +105,9 @@
   .pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line2); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--text); }
   .pill .bub { width: 7px; height: 7px; box-shadow: none; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 12px; }
+  /* 0.40.0: the front's tiles sorted in categories; a heading takes a whole row. */
+  .tcat { grid-column: 1 / -1; margin: 6px 0 -4px; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
+  .tcat:first-child { margin-top: 0; }
   .tile { position: relative; border: 1px solid #222; border-radius: 12px; background: #111; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-height: 118px; }
   .tile.open { border-color: rgba(240,180,67,.5); }
   .thead { display: flex; align-items: center; gap: 8px; }
@@ -524,6 +527,7 @@
 
     <section class="tiles" aria-label="What this PC shares">
 
+      <h3 class="tcat">Share</h3>
       <div class="tile" id="tShare">
         <div class="thead"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="ttl">Sharing</span><button type="button" class="info" aria-label="About Sharing" aria-expanded="false" onclick="toggleInfo('tShare')">i</button></div>
         <div class="tval" id="shareVal">—</div>
@@ -542,6 +546,7 @@
         <div class="pop hidden" role="dialog" aria-label="About Exact position"><b>Share exact position</b>With the debug text on screen (<span class="mono">r_displayinfo 3</span>), where you are on a planet or moon and which way you are heading is worked out on this PC and sent with your place, so the map shows a dot where you are and can point you to a waypoint. In open space your position in the solar system is sent too, so you can save a bookmark there and get the nearest quantum travel point. Seen by those who see your place: your party and, while you share Full, Org Command. Only the latest position is kept.</div>
       </div>
 
+      <h3 class="tcat">Record</h3>
       <div class="tile" id="tBp">
         <div class="thead"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg><span class="ttl">Blueprints</span><button type="button" class="info" aria-label="About Blueprints" aria-expanded="false" onclick="toggleInfo('tBp')">i</button><button class="switch" id="prefBp" onclick="call('set_blueprints', !(S && S.prefs && S.prefs.blueprints))" aria-label="Add my blueprints to 7Net"><span></span></button></div>
         <div class="tval" id="bpVal">—</div>
@@ -563,6 +568,7 @@
         <div class="pop hidden" role="dialog" aria-label="About Black box"><b>Black box</b>Keeps the last 5 minutes of your ship and body in memory on this PC. When you die, go down or lose the ship you fly, the last 2 minutes go to 7Net, where you and your crew can replay them. Nothing is sent while you play.</div>
       </div>
 
+      <h3 class="tcat">Assist · Link presses for you</h3>
       <div class="tile" id="tCo">
         <div class="thead"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg><span class="ttl">Callouts</span><button type="button" class="info" aria-label="About Callouts" aria-expanded="false" onclick="toggleInfo('tCo')">i</button><button class="switch" id="coOn" onclick="call('set_callouts', !(S && S.callouts && S.callouts.on))" aria-label="Voice callouts"><span></span></button></div>
         <div class="tval" id="coVal">—</div>
@@ -570,6 +576,14 @@
         <div class="pop hidden" role="dialog" aria-label="About Callouts"><b>Voice callouts</b>Spoken warnings from your own ship and body while you play, such as "Missile" and "Pull up". A warning that lasts (a missile in the air, a lock on you, pull up) also has a tone that keeps going until it is over, under the voice. The voices, wording and tones come from 7Net; you pick which warnings you want. Nothing is pressed in the game. While voice is on they play on your voice headphones, under the voices.</div>
       </div>
 
+      <div class="tile" id="tDrop">
+        <div class="thead"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg><span class="ttl">Auto drop-out</span><button type="button" class="info" aria-label="About Auto drop-out" aria-expanded="false" onclick="toggleInfo('tDrop')">i</button><button class="switch" id="prefDrop" onclick="call('set_pref', 'assist_dropout', !(S && S.prefs && S.prefs.assist_dropout))" aria-label="Let Link leave quantum for me at a snare spot"><span></span></button></div>
+        <div class="tval" id="dropVal">—</div>
+        <div class="tsub" id="dropLine"></div>
+        <div class="pop hidden" role="dialog" aria-label="About Auto drop-out"><b>Leave quantum at the snare spot</b>For setting a quantum snare. Pick the route on the Snare tab of the Edge screen, or of 7hills.space/live opened here, and arm one jump there. Link presses the quantum button once when you are inside the stretch, and checks that the ship left quantum. On means Link may press; it presses only for a jump you have armed, and never for a jump toward another place. The arming is for one jump and is gone after ten minutes.</div>
+      </div>
+
+      <h3 class="tcat">Devices</h3>
       <div class="tile" id="tDeck">
         <div class="thead"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="5" height="5" rx="1"/><rect x="10" y="5" width="5" height="5" rx="1"/><rect x="17" y="5" width="4" height="5" rx="1"/><rect x="3" y="13" width="5" height="5" rx="1"/><rect x="10" y="13" width="5" height="5" rx="1"/><rect x="17" y="13" width="4" height="5" rx="1"/></svg><span class="ttl">Stream Deck</span><button type="button" class="info" aria-label="About Stream Deck" aria-expanded="false" onclick="toggleInfo('tDeck')">i</button><button class="switch" id="prefDeck" onclick="call('set_deck', !(S && S.prefs && S.prefs.deck_feed))" aria-label="Feed my Stream Deck"><span></span></button></div>
         <div class="tval"><span class="bub" id="deckPlugBub" style="vertical-align:3px;margin-right:6px"></span><span id="deckPlug">Not connected</span></div>
@@ -1282,7 +1296,7 @@
   function ppReveal() { const i = $('ppInput2'), on = i.type === 'password'; i.type = on ? 'text' : 'password'; $('ppShow').textContent = on ? 'Hide' : 'Show' }
   // What the member's rank may use (7Net /admin/link): the rest is greyed out. 7Net refuses it
   // too; this only says so before the member tries.
-  const RANK_LOCKS = { coOn: 'callouts_own', coOn2: 'callouts_own', prefPos: 'exact_position', prefBp: 'blueprints', prefDeck: 'deck_own', prefActions: 'ship_actions' }
+  const RANK_LOCKS = { coOn: 'callouts_own', coOn2: 'callouts_own', prefPos: 'exact_position', prefBp: 'blueprints', prefDeck: 'deck_own', prefActions: 'ship_actions', prefDrop: 'assist_dropout' }
   function paintAccess(s) {
     const a = s.access || {}
     for (const [id, feature] of Object.entries(RANK_LOCKS)) {
@@ -1584,6 +1598,21 @@
   // Settings → Blueprints: read every logbackups file again (only while the switch on the main view is on).
   let bpAsked = 0
   function readOldBlueprints() { bpAsked = Date.now(); call('read_old_blueprint_logs') }
+  // Auto drop-out (0.40.0): the standing switch; the jump itself is armed on 7Net's Snare tab.
+  function paintDropout(s) {
+    const d = s.dropout || {}, on = !!(s.prefs && s.prefs.assist_dropout)
+    setSwitch('prefDrop', on)
+    const km = m => m >= 1e9 ? Math.round(m / 1e6).toLocaleString('en-US') + ' Mm' : m >= 1e6 ? (m / 1e6).toFixed(1) + ' Mm' : Math.round(m / 1e3).toLocaleString('en-US') + ' km'
+    const a = d.armed, last = d.last
+    const RESULT = { out: 'Left quantum', still_travelling: 'Pressed, still in quantum', refused: 'The game refused the press', left_quantum: 'You left quantum yourself', expired: 'Arming ran out', cancelled: 'Cancelled', switched_off: 'Switched off' }
+    $('dropVal').textContent = !on ? 'Off' : d.pressing ? 'Pressing…' : a ? 'Armed' : 'On'
+    $('dropLine').textContent = !on ? 'Link never leaves quantum for you'
+      : d.may === false ? 'Not available for your rank'
+      : a ? (a.from ? a.from + ' → ' : '→ ') + a.to + ' · at ' + km(a.limit_m) + (d.note === 'no_destination' ? ' · the game names no destination' : d.note === 'other_destination' ? ' · flying somewhere else' : '')
+      : !d.can_press ? 'The game is not taking actions now'
+      : last ? (RESULT[last.result] || last.result) + (last.at_m ? ' at ' + km(last.at_m) : '') + ' · arm the next on 7Net'
+      : 'Arm a jump on the Snare tab on 7Net'
+  }
   function paintBlueprints(s) {
     const b = s.blueprints || {}, on = !!(s.prefs && s.prefs.blueprints)
     setSwitch('prefBp', on)
@@ -2632,6 +2661,7 @@
     $('posSub').textContent = !posOn ? 'Only your place is sent' : mode === 'full' ? 'Seen by your party and Org Command' : 'Seen by your party'
 
     paintBlueprints(s)
+    paintDropout(s)
     paintBlackBox(s)
     paintLogEvents(s)
     paintDeck(s)
