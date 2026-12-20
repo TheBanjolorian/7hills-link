@@ -408,6 +408,16 @@ def test_the_place_is_sent_when_the_game_runs_without_telemetry(tmp_path, monkey
     assert frame is None and events == []                     # no frame is made up
     assert kw["location"]["place_id"] == "stanton" and kw["location"]["state"] is None
     assert c.status()["place_only"] is True and c.status()["game_connected"] is False
+    # 0.42.0: no install found here, so no reason is known and none is sent (7Net stores "unknown").
+    assert "why" not in kw and c.status()["tele_why"] is None
+
+
+def test_the_reason_goes_with_the_place_only_upload(tmp_path, monkeypatch):
+    from sevenhills_link import core as core_mod
+    monkeypatch.setattr(core_mod.Core, "_tele_reason", lambda self, now: "launcher")
+    c, sent = _place_only_core(tmp_path, monkeypatch, running=True)
+    assert sent and sent[0][2].get("why") == "launcher"
+    assert c.status()["tele_why"] == "launcher"
 
 
 def test_a_stream_that_went_quiet_does_not_send_its_old_frame(tmp_path, monkeypatch):

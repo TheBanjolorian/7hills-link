@@ -257,11 +257,14 @@ def poll_link(code: str, poll_secret: str) -> dict:
 _UNSET = object()
 
 
-def ingest(token: str, frame: dict | None, events: list[str], location=_UNSET) -> dict:
-    """location: a place from Game.log (location.Tracker.snapshot), None to clear it, or left out."""
+def ingest(token: str, frame: dict | None, events: list[str], location=_UNSET, why: str | None = None) -> dict:
+    """location: a place from Game.log (location.Tracker.snapshot), None to clear it, or left out.
+    why: with no frame, why the game sends no telemetry (telereason.py, 0.42.0)."""
     body = {"client_version": __version__, "frame": frame, "events": events}
     if location is not _UNSET:
         body["location"] = location
+    if frame is None and why:
+        body["tele"] = {"why": why}
     return _call("POST", "/api/telemetry/ingest", body, token=token)
 
 

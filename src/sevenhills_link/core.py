@@ -22,6 +22,7 @@ from .talkers import Talkers
 from .prefs import Prefs, can_autostart
 from . import passphrase as pp
 from .stream import GameStream
+from . import telereason
 
 MIN_GAP = 0.25          # at most 4 uploads a second; sent as soon as something changes
 TICK = 0.05             # how often the loop looks for news
@@ -274,6 +275,10 @@ class Core:
         self._running = False       # the game of the chosen channel runs (see _game_running)
         self._running_at = 0.0
         self.place_only = False     # uploading without telemetry: the place from Game.log and the screen only
+        # Why no telemetry arrives while the game runs (telereason.py, 0.42.0): sent with the
+        # place-only uploads and shown in the headline. None while frames arrive.
+        self.tele_why: str | None = None
+        self._tele_watch = telereason.Watch()
         self._stop = threading.Event()
         self._traffic: deque = deque(maxlen=120)   # (time, bytes out, bytes in), one per tick second
         self.delay_wait = None    # s from the game's frame to the start of its upload (smoothed)
@@ -1248,6 +1253,7 @@ class Core:
         last_sent_json = ""
         last_loc_json = ""
         last_loc_sent = 0.0
+        last_why: str | None = None   # the reason 7Net last got with a place-only upload
         last_try = 0.0
         backoff_until = 0.0
         last_scan = time.time()
@@ -1273,6 +1279,8 @@ class Core:
             # is closed, so nobody stays online after quitting.
             place_only = not connected and self._game_running(now)
             self.place_only = place_only
+            why = self._tele_reason(now) if place_only else None
+            self.tele_why = why
             if not (connected or place_only) and not self.stream:
                 continue
             new_frame, has_events = self.stream.pending(last_sent_frame_at) if self.stream and not place_only else (False, False)
@@ -1286,7 +1294,8 @@ class Core:
                 loc["contract"] = self.contract_card()
             loc_json = json.dumps(loc, sort_keys=True) if loc else ""
             loc_due = (connected or place_only) and (loc_json != last_loc_json or (bool(loc) and now - last_loc_sent >= LOC_REFRESH))
-            if not (new_frame or has_events or heartbeat or loc_due):
+            why_due = place_only and why != last_why     # a new reason goes out at once, not with the next heartbeat
+            if not (new_frame or has_events or heartbeat or loc_due or why_due):
                 continue
             if place_only:
                 # Never the last frame the stream held: it is from before the telemetry stopped.
@@ -1296,17 +1305,19 @@ class Core:
                 frame = for_upload(frame, self.share_mode(), bool(self.tracker.share_position))
             # The game sends ~17 frames a second; upload only when the content changed.
             frame_json = comparable(frame)
-            if frame_json == last_sent_json and not events and not heartbeat and not loc_due:
+            if frame_json == last_sent_json and not events and not heartbeat and not loc_due and not why_due:
                 last_sent_frame_at = at
                 continue
             last_try = now
             t0 = time.time()
             try:
+                extra = {"why": why} if why else {}     # only with a reason: frames never carry one
                 if loc_due:
-                    api.ingest(self.token, frame, events, location=aged(loc, time.time()))
+                    api.ingest(self.token, frame, events, location=aged(loc, time.time()), **extra)
                     last_loc_json, last_loc_sent = loc_json, time.time()
                 else:
-                    api.ingest(self.token, frame, events)
+                    api.ingest(self.token, frame, events, **extra)
+                last_why = why
                 t1 = time.time()
                 self.delay_wait = _smooth(self.delay_wait, max(0.0, t0 - at)) if at else self.delay_wait
                 self.delay_upload = _smooth(self.delay_upload, t1 - t0)
@@ -1368,6 +1379,21 @@ class Core:
                 self._running = False
         return self._running
 
+    def _tele_reason(self, now: float) -> str | None:
+        """Why the chosen channel's running game sends no telemetry (telereason.py), or None."""
+        inst = self.current()
+        if inst is None or (self.stream and self.stream.connected):
+            return None
+        cfg = self.cfg_state.get(self.channel or "", {})
+        started, game_env = self._tele_watch.process(inst.folder, now)
+        facts = telereason.Facts(
+            connected=False, game_running=self._game_running(now), cfg_ok=not cfg.get("missing"),
+            env_ok=self.env_ok, passphrase=self.stream.auth if self.stream else None,
+            proto_error=bool(self.proto_error), game_started=started,
+            cfg_written=telereason.cfg_written(inst.user_cfg), game_env=game_env,
+            stream_error=self.stream.error if self.stream else None)
+        return telereason.reason(facts, now)
+
     def _peek_frame(self) -> dict | None:
         """The latest telemetry frame, without draining the game events."""
         return self.stream.peek() if self.stream else None
@@ -1411,6 +1437,7 @@ class Core:
                 "proto_error": self.proto_error,
                 "game_connected": bool(self.stream and self.stream.connected),
                 "place_only": self.place_only,
+                "tele_why": self.tele_why,
                 "fps": round(self.stream.fps, 1) if self.stream else 0,
                 "port": self.stream.port if self.stream else gamecfg.DEFAULT_PORT,
                 "stream_error": self.stream.error if self.stream else None,

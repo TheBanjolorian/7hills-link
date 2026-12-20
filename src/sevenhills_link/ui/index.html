@@ -1838,6 +1838,21 @@
   // and the game sends telemetry. Before, Telemetry and Connected stood between Game and 7Net
   // and a game without telemetry made the whole row look dead, although the place from
   // Game.log and the screen, and the blueprints, need no telemetry.
+  // Why the game sends no telemetry (telereason.py, 0.42.0): the headline and the line under it.
+  // The passphrase has its own headline above; "starting" keeps the place-only one.
+  const TELE_HEAD = {
+    off: { text: 'Telemetry is off', color: 'r' },
+    env: { text: 'Telemetry is off', color: 'r' },
+    restart: { text: 'Restart Star Citizen', color: 'y' },
+    launcher: { text: 'Restart the RSI Launcher', color: 'y' },
+    proto: { text: 'Game connection failed', color: 'r' },
+  }
+  const TELE_LINE = {
+    off: 'Press Switch on below, then restart Star Citizen.',
+    env: 'Press Switch on below, then restart Star Citizen.',
+    restart: 'Telemetry was switched on after the game started.',
+    launcher: 'The game started without telemetry. Quit the RSI Launcher from the tray (right-click the icon → Quit), start it again, then the game.',
+  }
   function pathOf(s) {
     const sent = s.last_upload_ago !== null && s.last_upload_ago !== undefined
     const cfgOn = s.cfg_ok && s.env_ok !== false
@@ -1849,6 +1864,8 @@
     else if (s.upload_error) head = { text: '7Net: ' + s.upload_error, color: 'r' }
     else if (s.game_connected) head = sent ? { text: 'Live on 7Net', color: 'g' } : { text: 'Waiting for game data', color: 'y' }
     else if (pa) head = { text: pa === 'rejected' ? 'Paste the new telemetry passphrase' : 'Paste the telemetry passphrase', color: 'y' }
+    // Place only with a known reason (0.42.0): what to do, not a green "Live on 7Net".
+    else if (s.place_only && TELE_HEAD[s.tele_why]) head = TELE_HEAD[s.tele_why]
     else if (s.place_only) head = sent ? { text: 'Live on 7Net \u00b7 place only', color: 'g' } : { text: 'Waiting for game data', color: 'y' }
     else if (!cfgOn) head = { text: 'Telemetry is off', color: 'r' }
     else if (s.needs_restart) head = { text: 'Restart Star Citizen', color: 'y' }
@@ -2607,6 +2624,7 @@
     show('screenLine', !!scr)
     $('screenLine').textContent = scr || ''
     show('teleLine', !!s.place_only)
+    $('teleLine').textContent = (TELE_LINE[s.tele_why] ? TELE_LINE[s.tele_why] + ' ' : '') + 'Your place and blueprints are still sent. Seat, ship and health are not.'
     renderScreenTest(s)
     // The pills come from the client (pills.py, 0.23.1), the same list the Edge page shows.
     $('steps').innerHTML = (s.pills || []).map(st => '<span class="pill"><span class="bub ' + st.color + '"></span>' + esc(st.name) + '</span>').join('')
