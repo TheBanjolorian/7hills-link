@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, aivoice, api, assist, bindings, blackbox, gameprofile, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, location, miningread, protoset, screen, shipview, situation, tones, updater, voice, voicenet
+from . import __version__, aivoice, api, assist, bindings, blackbox, dropout, gameprofile, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, location, miningread, protoset, screen, shipview, situation, tones, updater, voice, voicenet
 from .log import log
 from .paths import data_dir
 from .pills import pills as pills_of
@@ -317,6 +317,8 @@ class Core:
         # Assist (0.38.0): the helmet button, pressed once when the oxygen is gone (assist.py).
         self.assist = assist.Assist(self.prefs, lambda: self.stream, on_press=self.callouts.engine.note_helmet,
                                     may=lambda: self.may("assist_helmet"))
+        # Auto drop-out (0.40.0): leaves quantum once, for a jump armed on 7Net (dropout.py).
+        self.dropout = dropout.DropOut(self.prefs, lambda: self.stream, may=lambda: self.may("assist_dropout"))
         # The black box (blackbox.py): the last minutes of telemetry, sent on death or a lost
         # ship. Fed from the same loop as the callouts; its markers use the callouts' rules.
         self.blackbox = blackbox.BlackBox(
@@ -474,7 +476,8 @@ class Core:
                     if self.callouts.on:
                         self.callouts.feed(None, [])   # no game: a looping warning tone stops
                     self.assist.feed(None)
-                elif not self.callouts.on and not self.blackbox.enabled and not self.assist.wants_frames():
+                    self.dropout.feed(None)
+                elif not self.callouts.on and not self.blackbox.enabled and not self.assist.wants_frames() and not self.dropout.wants_frames():
                     stream.hear()
                 else:
                     frame, events = stream.hear()
@@ -483,6 +486,10 @@ class Core:
                         frame = raw = None     # the game stopped sending (menu, loading): nothing is true any more
                     try:
                         self.assist.feed(frame)    # before the callouts: they say "Helmet on" for its press
+                    except Exception:
+                        pass
+                    try:
+                        self.dropout.feed(raw)     # the armed jump: one press inside the stretch
                     except Exception:
                         pass
                     if self.blackbox.enabled:
@@ -669,7 +676,7 @@ class Core:
         line in user.cfg, the same one Ship actions uses: switching Assist on writes it; switching
         it off leaves the line alone while Ship actions still wants it."""
         result = {"changed": [], "needs_admin": [], "errors": []}
-        want = bool(on) or bool(self.prefs.get("ship_actions")) or bool(self.prefs.get("bindings"))
+        want = bool(on) or bool(self.prefs.get("ship_actions")) or bool(self.prefs.get("bindings")) or bool(self.prefs.get("assist_dropout"))
         for inst in self.installs:
             try:
                 if gamecfg.set_actions(inst.user_cfg, want):
@@ -687,13 +694,41 @@ class Core:
             self.needs_restart = True
         return result
 
+    def set_dropout(self, on: bool) -> dict:
+        """Front → "Auto drop-out". Like Assist it presses through the game's actions line in
+        user.cfg: switching it on writes the line; switching it off leaves the line alone while
+        Ship actions, Assist or My bindings still want it, and drops a jump that is armed."""
+        result = {"changed": [], "needs_admin": [], "errors": []}
+        if on and not self.may("assist_dropout"):
+            result["errors"].append("Not available for your rank")
+            return result
+        want = bool(on) or any(bool(self.prefs.get(k)) for k in ("ship_actions", "assist", "bindings"))
+        for inst in self.installs:
+            try:
+                if gamecfg.set_actions(inst.user_cfg, want):
+                    result["changed"].append(inst.channel)
+            except gamecfg.NeedsAdmin:
+                if gamecfg.apply_elevated(inst.user_cfg, actions=want):
+                    result["needs_admin"].append(inst.channel)
+                else:
+                    result["errors"].append(inst.channel + ": no permission")
+            except Exception as e:
+                result["errors"].append(f"{inst.channel}: {e}")
+        if not on or not result["errors"]:
+            self.prefs.set("assist_dropout", bool(on))
+        if not on:
+            self.dropout.cancel("switched_off")
+        if result["changed"] or result["needs_admin"]:
+            self.needs_restart = True
+        return result
+
     def set_bindings(self, on: bool) -> dict:
         """Assist → Bindings → "My bindings": like Assist, it needs the game's actions line."""
         result = {"changed": [], "needs_admin": [], "errors": []}
         if on and not self.may("bindings"):
             result["errors"].append("Not available for your rank")
             return result
-        want = bool(on) or bool(self.prefs.get("ship_actions")) or bool(self.prefs.get("assist"))
+        want = bool(on) or bool(self.prefs.get("ship_actions")) or bool(self.prefs.get("assist")) or bool(self.prefs.get("assist_dropout"))
         for inst in self.installs:
             try:
                 if gamecfg.set_actions(inst.user_cfg, want):
@@ -726,7 +761,7 @@ class Core:
         if on and not self.may("ship_actions"):
             result["errors"].append("Not available for your rank")
             return result
-        line = bool(on) or bool(self.prefs.get("assist")) or bool(self.prefs.get("bindings"))   # they press through the same line
+        line = bool(on) or any(bool(self.prefs.get(k)) for k in ("assist", "bindings", "assist_dropout"))   # they press through the same line
         for inst in self.installs:
             try:
                 if gamecfg.set_actions(inst.user_cfg, line):
@@ -1400,6 +1435,7 @@ class Core:
                 "deck": self.deck.status(),
                 "callouts": self.callouts.status(),
                 "assist": self.assist.status(),
+                "dropout": self.dropout.status(),
                 "bindings": self.bindings_status(),
                 "voice": self.voice.status(),
                 "chats": self.chats.status(),

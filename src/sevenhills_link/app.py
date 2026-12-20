@@ -196,6 +196,9 @@ class JsApi:
             return self.set_ship_actions(value)["status"]
         if str(key) == "assist":
             return self.set_assist(value)["status"]
+        if str(key) == "assist_dropout":
+            self._core.set_dropout(bool(value))
+            return self.status()
         if str(key) in DEFAULTS:
             self._core.prefs.set(str(key), bool(value))
             if str(key) == "chat_tone":

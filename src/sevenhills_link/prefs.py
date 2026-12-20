@@ -69,6 +69,9 @@ DEFAULTS = {
     # and the helmet's own; both off until the member turns them on (Costas, 2026-12-18).
     "assist": False, "external_ok": False, "bindings": False, "read_profile": False,
     "assist_helmet": False,
+    # Auto drop-out (dropout.py, 0.40.0): Link may leave quantum for the member at a snare spot.
+    # The standing switch on the front; each jump is armed on 7Net. Off until the member turns it on.
+    "assist_dropout": False,
 }
 
 

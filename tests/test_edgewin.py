@@ -160,3 +160,15 @@ def test_edge_window_does_not_take_focus_from_the_game():
     assert edgewin.no_activate_style(0x00000100) == 0x08000100
     assert edgewin.no_activate_style(0x08000000) == 0x08000000
     assert edgewin.keep_game_in_front() is False   # not Windows here
+
+
+def test_edge_dropout_needs_a_core_that_has_it():
+    """0.40.0: the Snare tab arms through edge_dropout; an older core answers plainly."""
+    a = edgewin.EdgeApi.__new__(edgewin.EdgeApi) if hasattr(edgewin, "EdgeApi") else None
+    if a is None:
+        return
+    a._core = type("C", (), {})()
+    a._ok_page = lambda: True
+    assert a.edge_dropout("arm", "Hurston", 1e8) == {"ok": False, "error": "Not in this version"}
+    a._ok_page = lambda: False
+    assert a.edge_dropout("arm", "Hurston", 1e8)["ok"] is False
