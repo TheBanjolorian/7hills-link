@@ -103,6 +103,8 @@ PLACE_HOLD_S = 2.0              # system and jurisdiction must hold this long (t
 ARMISTICE_HOLD_S = 1.0
 TRAVEL_QUIET_S = 3.0            # calibration reads 1 for a moment after a jump: not "complete"
 ETA_ARM = 1.15                  # an ETA line counts once the ETA has been this far over it in the same jump
+# 0.41.0: the quantum altitude (7Net's star map) must hold this long before it is called
+QT_HOLD_S = 1.0
 DIVE_HOLD_S = 1.0               # a dive must last this long before the impact lines count (0.39.0)
 DIVE_CLEAR_S = 1.0              # ... and be over this long before they can be said again
 # The impact lines, by seconds to the ground: the countdown, and the short way with two calls.
@@ -129,6 +131,11 @@ MODES = {"MISSILE": "mode_missile", "SCANNING": "mode_scanning", "MINING": "mode
 JURISDICTIONS = {"prison": "incarcerated", "ungoverned": "space_ungoverned", "uee": "space_uee", "monitored": "space_monitored"}
 
 _INSTANCE = re.compile(r"_\d+$")
+
+
+def _qt_key(name) -> str:
+    """A planet or moon name as 7Net keys it: lower case, letters and digits only ("Pyro V" -> "pyrov")."""
+    return re.sub(r"[^a-z0-9]+", "", str(name or "").lower())
 
 
 def _tail(value) -> str:
@@ -240,6 +247,8 @@ class Engine:
     def __init__(self) -> None:
         self.cfg: dict[str, dict] = {}
         self.ships: dict[str, str] = {}
+        self.qt_altitudes: dict[str, float] = {}
+        self._qt_names: list[str] = []         # the game's location, system first (5.0), for the quantum altitude
         self._out: list[tuple[str, int]] = []
         self._now = 0.0
         self.loop: str | None = None
@@ -262,6 +271,14 @@ class Engine:
     def set_ships(self, ships: dict | None) -> None:
         """Ship class name (lower case, no item number) -> small | medium | heavy | ground, from 7Net."""
         self.ships = {str(k).lower(): str(v) for k, v in (ships or {}).items() if v in SIZES + ("ground",)}
+
+    def set_qt_altitudes(self, table: dict | None) -> None:
+        """Planet or moon name -> metres above its radius where a quantum jump can start, from 7Net (0.41.0)."""
+        self.qt_altitudes = {}
+        for k, v in (table or {}).items():
+            n = _num(v)
+            if n is not None and n > 0:
+                self.qt_altitudes[_qt_key(k)] = n
 
     def _reset(self) -> None:
         self._prev: dict[str, object] = {}     # last value seen, by name (for changes)
@@ -390,6 +407,7 @@ class Engine:
                 self._reset()
                 self._reset_me()
                 self._system = self._prison = None
+                self._qt_names = []
             return []
         actor = frame.get("actor") or {}
         st = actor.get("state") or {}
@@ -434,6 +452,7 @@ class Engine:
         self._quantum(ann, sett, fstate)
         if isinstance(vs.get("quantum_travel"), dict):
             self._quantum_state(vs["quantum_travel"])
+        self._qt_altitude(inst, role)
         op = _tail(operator_mode).rsplit("MODE_", 1)[-1]
         if op:
             changed, _ = self._changed("opmode", op)
@@ -1064,11 +1083,33 @@ class Engine:
             if self._quiet("unbreathable", self._p("unbreathable", "quiet_s", 60)) and self._quiet("pressure_lost", PRESSURE_QUIET_S):
                 self._say("unbreathable", NORMAL)
 
+    def _qt_altitude(self, inst: dict, role: str) -> None:
+        """Quantum altitude (0.41.0): climbing through the height where a quantum jump can start on the
+        planet or moon the location names, held a second; once per climb, armed again below it."""
+        if "quantum_altitude" not in self.cfg or role in ("GUNNER", "CREW"):
+            return
+        line = None
+        for name in reversed(self._qt_names):
+            line = self.qt_altitudes.get(_qt_key(name))
+            if line is not None:
+                break
+        alt = _num(inst.get("altitude"))
+        if line is None or alt is None or alt >= NO_ALTITUDE:
+            self._held("qt_alt", False, QT_HOLD_S)
+            return
+        above = self._held("qt_alt", alt >= line, QT_HOLD_S)
+        if alt < line * (1.0 - self._p("quantum_altitude", "rearm_pct", 5) / 100.0):
+            self._armed["qt_alt"] = True
+        elif above and self._armed.get("qt_alt"):
+            self._armed["qt_alt"] = False
+            self._say("quantum_altitude", LOW)
+
     def _place(self, st: dict) -> None:
         loc = st.get("location")
         if not isinstance(loc, dict):
             return
         chain = loc.get("hierarchy") if isinstance(loc.get("hierarchy"), list) else []
+        self._qt_names = [str(h.get("display_name") or h.get("id") or "") for h in chain if isinstance(h, dict)]
         first = chain[0] if chain and isinstance(chain[0], dict) else {}
         system = re.sub(r"solarsystem$", "", str(first.get("id") or "").lower())
         if system:

@@ -331,6 +331,8 @@ class Callouts:
         self.version = str(m.get("version") or "")
         # Ship class -> small | medium | heavy | ground, from 7Net (pull up warns bigger ships earlier).
         self.ships: dict[str, str] = m.get("ships") if isinstance(m.get("ships"), dict) else {}
+        # Planet or moon -> metres above its radius where a quantum jump can start (0.41.0, quantum_altitude).
+        self.qt_altitudes: dict = m.get("qt_altitudes") if isinstance(m.get("qt_altitudes"), dict) else {}
         self._render_all()
         self._apply()
 
@@ -416,6 +418,8 @@ class Callouts:
         self.ship_engine.configure({k: v for k, v in cfg.items() if k not in shipview.PILOT_ONLY} if self.whole_ship else {})
         self.engine.set_ships(self.ships)
         self.ship_engine.set_ships(self.ships)
+        self.engine.set_qt_altitudes(self.qt_altitudes)
+        self.ship_engine.set_qt_altitudes(self.qt_altitudes)
 
     def set(self, on: bool | None = None, volume: float | None = None, family: str | None = None, family_on: bool | None = None,
             whole_ship: bool | None = None, tone_volume: float | None = None, key: str | None = None, key_on: bool | None = None) -> None:
@@ -492,8 +496,10 @@ class Callouts:
                 self.version = str(listing.get("version") or "")
                 ships = listing.get("ships")
                 self.ships = {str(k).lower(): str(v) for k, v in ships.items()} if isinstance(ships, dict) else {}
+                qt = listing.get("qt_altitudes")
+                self.qt_altitudes = {str(k): v for k, v in qt.items() if isinstance(v, (int, float))} if isinstance(qt, dict) else {}
                 (self.dir / "published.json").write_text(json.dumps({"version": self.version, "families": families, "callouts": ready,
-                                                                     "ships": self.ships}), encoding="utf-8")
+                                                                     "ships": self.ships, "qt_altitudes": self.qt_altitudes}), encoding="utf-8")
                 self._render_all()
                 self._apply()
                 self.synced_at, self.error = time.time(), None
