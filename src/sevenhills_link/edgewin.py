@@ -308,8 +308,12 @@ class EdgeApi:
             return False, "Turn on Ship actions in 7Hills Link (Settings → Stream Deck)"
         if not c.may("ship_actions"):
             return False, "Not available for your rank"
-        if not suit and not c.ship_actions_ok():
-            return False, "Not from this seat: pilot or engineer only"
+        if not suit:
+            # 0.45.0: also "<pilot> has crew control off" (Core.ship_actions_why).
+            why = c.ship_actions_why() if hasattr(c, "ship_actions_why") else (
+                None if c.ship_actions_ok() else "Not from this seat: pilot or engineer only")
+            if why:
+                return False, why
         return True, None
 
     def edge_status(self):

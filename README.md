@@ -259,6 +259,12 @@ Nothing new to see; three things Link did more often than it needed to.
 - **7Net**: calls share a few connections that stay open. Before, every call (up to five a second while flying) made a new encrypted connection.
 - **Is the game running?**: the three loops that watch for Star Citizen starting and closing share one look at the process list, and on Windows that look reads names only. Anything that decides whether a file may be written still looks for itself.
 
+## Ship control: the pilot's switch (0.45.0)
+
+- **Let crew control my ship** (Home → Ship control): on by default, because the engineer role is a trusted role (decided 2026-12-21). Saved on 7Net (`PATCH /api/telemetry/device/settings { crew_control }`), not on this PC.
+- **Off** holds engineers back while that pilot sits in the pilot seat: 7Net's party view gives the engineers aboard `crew_control: { allowed: false, pilot }`, and `Core.ship_actions_why()` refuses ship actions from a crew seat with "<pilot> has crew control off". The Stream Deck plugin's `ship_actions` goes off and Edge shows the same words.
+- Sitting in a crew seat with Ship actions on, Link reads the party view about once a second even with the whole-ship callouts off. No answer, or one older than 15 seconds (`shipview.CREW_VIEW_STALE_S`), holds nothing back, the same as a pilot who does not run Link. Edge buttons that press the member's own keyboard binds are not ship actions and are not covered.
+
 ## Edge: injuries, wheel, windows over the game, reminders (0.44.0)
 
 - **Injuries** (`injuries.py`): the game writes its "Severe Injury Detected - Torso - Tier 1 Treatment Required" notice to Game.log. Link keeps the six parts and hands them to Edge (`edge_injuries`). A new body clears them; a treated injury is not logged, so the member taps Healed (`edge_healed`). Nothing is sent by itself.

@@ -600,6 +600,14 @@
           <div class="mute" id="deckPlugSub" style="margin-top:4px"></div></div>
       </div>
 
+      <h3 class="tcat">Crew</h3>
+      <div class="tile" id="tCrew">
+        <div class="thead"><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg><span class="ttl">Ship control</span><button type="button" class="info" aria-label="About Ship control" aria-expanded="false" onclick="toggleInfo('tCrew')">i</button><button class="switch" id="prefCrew" onclick="setCrewControl()" aria-label="Let crew control my ship"><span></span></button></div>
+        <div class="tval" id="crewVal">—</div>
+        <div class="tsub" id="crewSub"></div>
+        <div class="pop hidden" role="dialog" aria-label="About Ship control"><b>Let crew control my ship</b>Crewmates with the engineer role who sit in a crew seat of the ship you fly can use ship actions on it from their own 7Hills Link: the Edge screen and the Stream Deck. Engineers are trusted, so this is on unless you switch it off. Off: their 7Hills Link refuses ship actions while you sit in the pilot seat, and tells them why. Your own keys and buttons always work. Saved on 7Net, so it holds on every PC you link.</div>
+      </div>
+
     </section>
 
     <div class="links" style="padding-top:2px">
@@ -1783,11 +1791,27 @@
     const act = !!s.ship_actions_cfg
     $('deckActBub').className = 'bub ' + (act ? 'g' : 'x')
     $('deckAct').textContent = act ? 'On (5.0)' : 'Off'
-    $('deckActSub').textContent = !act ? 'Settings → Stream Deck' : s.ship_actions_ok === false ? 'Not from this seat: pilot or engineer only' : s.engineer ? 'Keys talk to the game · engineer' : 'Keys talk to the game'
+    $('deckActSub').textContent = !act ? 'Settings → Stream Deck' : s.ship_actions_ok === false ? (s.ship_actions_why || 'Not from this seat: pilot or engineer only') : s.engineer ? 'Keys talk to the game · engineer' : 'Keys talk to the game'
     setSwitch('prefActions', act)
     $('deckWhere').textContent = d.port ? '127.0.0.1:' + d.port + ' · key in ' + d.file : 'Not running'
     $('deckKeyBtn').disabled = !d.on
     $('deckClients').textContent = clients.length ? clients.map(c => c.name + ' · since ' + c.since).join(' — ') : 'None'
+  }
+  // Home → Ship control (0.45.0): the pilot's "Let crew control my ship", saved on 7Net.
+  function paintCrew(s) {
+    const cc = s.crew_control || {}, linked = !!s.linked, on = cc.on !== false
+    setSwitch('prefCrew', linked && on)
+    $('prefCrew').disabled = !linked
+    $('crewVal').textContent = !linked ? '—' : on ? 'Crew can control' : 'Only me'
+    $('crewSub').textContent = cc.error ? cc.error : !linked ? 'Link this PC first'
+      : on ? 'Engineers in crew seats can use ship actions' : 'Engineers aboard cannot use ship actions'
+    $('crewSub').style.color = cc.error ? 'var(--warn)' : ''
+    $('tCrew').style.borderColor = linked && !on ? 'rgba(240,180,67,.5)' : ''
+  }
+  async function setCrewControl() {
+    const cc = (S && S.crew_control) || {}
+    $('prefCrew').disabled = true
+    try { await call('set_crew_control', cc.on === false) } finally { if (S) paintCrew(S) }
   }
   async function setShipActions() {
     $('actErr').textContent = ''
@@ -2745,6 +2769,7 @@
     paintBlackBox(s)
     paintLogEvents(s)
     paintDeck(s)
+    paintCrew(s)
     paintEdge(s)
     paintCallouts(s)
     paintAssist(s)

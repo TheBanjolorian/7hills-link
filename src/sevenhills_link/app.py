@@ -120,6 +120,11 @@ class JsApi:
         r = self._core.set_assist(bool(on))
         return {"result": r, "status": self.status()}
 
+    def set_crew_control(self, on):
+        """Home → Ship control: "Let crew control my ship" (0.45.0), saved on 7Net."""
+        self._core.set_crew_control(bool(on))
+        return self.status()
+
     def deck_new_key(self):
         self._core.deck.new_key()
         return self.status()

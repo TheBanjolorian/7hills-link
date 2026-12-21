@@ -524,8 +524,12 @@ class Core:
     def _party_view(self) -> dict | None:
         """The member's party as 7Net shows it, for "Hear the whole ship". The Stream Deck feed's
         copy when it has a fresh one (so 7Net is not asked twice), else fetched here. Only asked
-        for while the member has both callouts and the whole ship switched on."""
-        if not (self.callouts.on and self.callouts.whole_ship and self.token):
+        for while the member has both callouts and the whole ship switched on, or sits in a crew
+        seat with Ship actions on: then it also says whether the pilot lets crew control the ship
+        (0.45.0, crew_control_off). The callouts say nothing unless their own switches are on."""
+        hearing = self.callouts.on and self.callouts.whole_ship
+        crew_seat = bool(self.prefs.get("ship_actions")) and shipview.seat_needs_engineer(self._peek_frame())
+        if not (self.token and (hearing or crew_seat)):
             return None
         if self.deck.view is not None and time.time() - self.deck.view_at < 3:
             return self.deck.view
@@ -534,6 +538,7 @@ class Core:
             return getattr(self, "_view", None)
         try:
             self._view = api.get_view(self.token)
+            self._view_at = now
             # Not in a party: ask again in a while, not every second.
             hear = self._view.get("hear") or {}
             # In a party or an event, or aboard a ship as an engineer: every second. An engineer
@@ -1175,8 +1180,53 @@ class Core:
     def ship_actions_ok(self) -> bool:
         """May the Stream Deck's ship actions be used right now? From the pilot's seat (or on
         foot): when the rank may. From any other seat it is someone else's ship to work, and
-        that takes an engineer. The seat is the one the game reports."""
-        return self.engineer() if shipview.seat_needs_engineer(self._peek_frame()) else self.may("ship_actions")
+        that takes an engineer, and a pilot who has not switched crew control off (0.45.0).
+        The seat is the one the game reports."""
+        return self.ship_actions_why() is None
+
+    def ship_actions_why(self) -> str | None:
+        """Why ship actions may not be used right now, in words for the window and Edge, or None."""
+        if not shipview.seat_needs_engineer(self._peek_frame()):
+            return None if self.may("ship_actions") else "Not available for your rank"
+        if not self.engineer():
+            return "Not from this seat: pilot or engineer only"
+        pilot = self.crew_control_off()
+        return pilot + " has crew control off" if pilot else None
+
+    def crew_control_off(self) -> str | None:
+        """The pilot of the ship the member sits in as crew has switched "Let crew control my
+        ship" off: their name (shipview.crew_control_off). From the freshest party view, the
+        Stream Deck feed's or our own."""
+        views = [(getattr(self.deck, "view", None), getattr(self.deck, "view_at", 0.0) or 0.0),
+                 (getattr(self, "_view", None), getattr(self, "_view_at", 0.0) or 0.0)]
+        views = [p for p in views if isinstance(p[0], dict)]
+        if not views:
+            return None
+        view, at = max(views, key=lambda p: p[1])
+        return shipview.crew_control_off(view, at)
+
+    def crew_control(self) -> bool:
+        """The member's own "Let crew control my ship" (Home → Ship control), as 7Net has it.
+        On unless they switched it off; an older 7Net that does not know it says nothing: on."""
+        return (self.settings or {}).get("crew_control") is not False
+
+    def set_crew_control(self, on: bool) -> None:
+        """The Ship control switch on Home. Saved on 7Net (telemetry_settings.crew_control), so the
+        engineers' clients learn it from their party view."""
+        self.crew_control_error = None
+        if not self.token:
+            self.crew_control_error = "Link this PC first"
+            return
+        try:
+            r = api.patch_settings(self.token, {"crew_control": bool(on)})
+            self.member, self.settings = r.get("member"), r.get("settings")
+            if (self.settings or {}).get("crew_control") is None:
+                self.crew_control_error = "7Net does not have this yet"
+        except api.ApiError as e:
+            if refused_key(e):
+                self._lost_key(e)
+            else:
+                self.crew_control_error = "Could not save: " + (e.message or "7Net did not answer")
 
     def _apply_access(self, access) -> None:
         before = self.access
@@ -1499,6 +1549,9 @@ class Core:
                 "access": self.access,
                 "engineer": self.engineer(),
                 "ship_actions_ok": self.ship_actions_ok(),
+                "ship_actions_why": self.ship_actions_why(),
+                # Home → Ship control (0.45.0): the member's own "Let crew control my ship".
+                "crew_control": {"on": self.crew_control(), "error": getattr(self, "crew_control_error", None)},
                 "ship_actions_cfg": bool(inst) and gamecfg.actions_on(inst.user_cfg),
             }
             # The pills are worked out here once, for the main window and the Edge page alike.

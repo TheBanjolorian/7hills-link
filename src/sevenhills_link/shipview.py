@@ -120,6 +120,26 @@ def own_seat_has_ship(frame: dict | None) -> bool:
     return "SEATED" in str(st.get("locomotion") or "").upper() and bool(vs.get("class_name"))
 
 
+CREW_VIEW_STALE_S = 15.0   # an answer about the pilot's switch older than this is no answer
+
+
+def crew_control_off(view: dict | None, view_at: float, now: float | None = None) -> str | None:
+    """The pilot of the ship the member is aboard has switched "Let crew control my ship" off
+    (their 7Hills Link, Home → Ship control; decided 2026-12-21): the pilot's name, or "The pilot"
+    when 7Net gives none. Else None: the switch is on, nobody else sits in the pilot seat, or there
+    is no answer (no view, an old one, an older 7Net). No answer holds nothing back, the same as a
+    pilot who does not run Link: the engineer role is a trusted role. 7Net puts it in the view's
+    `crew_control` (its docs/wiki/link-access.md)."""
+    now = time.time() if now is None else now
+    if not isinstance(view, dict) or not view_at or now - view_at > CREW_VIEW_STALE_S:
+        return None
+    cc = view.get("crew_control")
+    if not isinstance(cc, dict) or cc.get("allowed") is not False:
+        return None
+    name = cc.get("pilot")
+    return name if isinstance(name, str) and name.strip() else "The pilot"
+
+
 def seat_needs_engineer(frame: dict | None) -> bool:
     """True when the member sits in a seat the game calls gunner or crew: someone else's ship to
     work, so the Stream Deck's ship actions take an engineer (7Net: docs/wiki/link-access.md).
