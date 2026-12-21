@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, aivoice, api, assist, bindings, blackbox, dropout, gameprofile, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, loadout, location, miningread, protoset, screen, shipview, situation, tones, updater, voice, voicenet
+from . import __version__, aivoice, api, assist, bindings, blackbox, dropout, gameprofile, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, injuries, loadout, location, miningread, overlay, protoset, rrr, screen, shipview, situation, tones, updater, voice, voicenet
 from .log import log
 from .paths import data_dir
 from .pills import pills as pills_of
@@ -291,6 +291,10 @@ class Core:
         self.contracts = contracts.Contracts()
         # What the player wears and carries, from Game.log, for Edge's On foot tab (0.43.0).
         self.loadout = loadout.Loadout()
+        # Where the player is hurt, from Game.log, for Edge's On foot tab (0.44.0).
+        self.injuries = injuries.Injuries()
+        # The banner over the game (0.44.0), off until the member turns it on.
+        self.banner = overlay.Banner(lambda: self.prefs.get("edge_banner"))
         # The RS number and the scan panel, read off the screen while Edge's Mining tab asks (0.34.0).
         self.mining = miningread.MiningReader(self)
         # The location numbers every member's client learnt, merged by 7Net (see _sync_locations).
@@ -321,6 +325,8 @@ class Core:
         # Voice callouts: what 7Net published, the member's choices, and the player (voice.py).
         # Off until the member turns them on.
         self.callouts = voice.Callouts(token=lambda: self.token)
+        # Repair, rearm, refuel: said when the hangar is asked to open and the ship is short (0.44.0).
+        self.rrr = rrr.Reminder(say=self.callouts.say_key)
         # Assist (0.38.0): the helmet button, pressed once when the oxygen is gone (assist.py).
         self.assist = assist.Assist(self.prefs, lambda: self.stream, on_press=self.callouts.engine.note_helmet,
                                     may=lambda: self.may("assist_helmet"))
@@ -507,6 +513,8 @@ class Core:
                     if self.callouts.on:
                         self.callouts.feed(frame, events)
                 now = time.time()
+                if self.rrr.pending or now - last_ship >= SHIP_VIEW_EVERY:
+                    self.rrr.feed(self._peek_frame() if stream and stream.connected and stream.frame_age() <= FRAME_STALE_S else None)
                 if now - last_ship >= SHIP_VIEW_EVERY:
                     last_ship = now
                     self.callouts.feed_ship(self._party_view(), frame)
@@ -798,11 +806,12 @@ class Core:
         self.tracker.reset()
         self.contracts.reset()
         self.loadout.reset()
+        self.injuries.reset()
         # 0.34.2: the Game tab reads the order the game gave the sticks ("Connected joystick0: …").
         self.game.set_log_channel(inst.channel if inst else None)
         if path:
             self.gamelog = location.GameLogFollower(path, self.tracker, listeners=[self.blackbox.feed_log_line, self.contracts.feed, self.loadout.feed,
-                                                                                    self.game.feed_log_line])
+                                                                                    self.injuries.feed, self.rrr.feed_line, self.game.feed_log_line])
             self.gamelog.start()
 
     def _restart_stream(self) -> None:
@@ -897,7 +906,14 @@ class Core:
 
     def contract_card(self) -> dict | None:
         """The contract the card shows: with several active, the one tracked in the game."""
-        return self.contracts.snapshot(tracked=self.tracked_title())
+        card = self.contracts.snapshot(tracked=self.tracked_title())
+        # 0.44.0: the giver, so 7Net can tell two missions with the same name apart.
+        if card and card.get("follows") == "game":
+            try:
+                card["giver"] = self.stream.tracked_giver() if self.stream else None
+            except Exception:  # noqa: BLE001
+                card["giver"] = None
+        return card
 
     def contract_next(self) -> dict | None:
         """The card's switch: the next active contract (does nothing while the game's tracked one decides)."""

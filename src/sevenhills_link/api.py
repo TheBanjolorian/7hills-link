@@ -309,9 +309,11 @@ def get_device_timers(token: str) -> dict:
     return _call("GET", "/api/telemetry/device/timers", token=token, timeout=8)
 
 
-def get_callouts(token: str) -> dict:
-    """The voice callouts 7Net has published (voice.py): families, callouts, a hash per sound."""
-    return _call("GET", "/api/telemetry/device/callouts", token=token)
+def get_callouts(token: str, pack: str = "") -> dict:
+    """The voice callouts 7Net has published (voice.py): families, callouts, a hash per sound.
+    `pack` (0.44.0): the voice the member chose; 7Net answers with that voice's sounds, and with
+    the standard voice for a line the pack does not have."""
+    return _call("GET", "/api/telemetry/device/callouts" + ("?pack=" + urllib.parse.quote(pack, safe="") if pack else ""), token=token)
 
 
 def get_voice_name_audio(token: str, net_id: str, limit: int = 1_200_000) -> bytes:
@@ -334,9 +336,10 @@ def get_voice_name_audio(token: str, net_id: str, limit: int = 1_200_000) -> byt
         raise ApiError(0, str(e)) from None
 
 
-def get_callout_audio(token: str, key: str, limit: int) -> bytes:
+def get_callout_audio(token: str, key: str, limit: int, pack: str = "") -> bytes:
     """The published sound of one callout, a WAV. Raises ApiError like _call."""
-    req = urllib.request.Request(BASE + "/api/telemetry/device/callouts/audio?key=" + urllib.parse.quote(key, safe=""), method="GET")
+    req = urllib.request.Request(BASE + "/api/telemetry/device/callouts/audio?key=" + urllib.parse.quote(key, safe="")
+                                 + ("&pack=" + urllib.parse.quote(pack, safe="") if pack else ""), method="GET")
     req.add_header("User-Agent", UA)
     req.add_header("Authorization", "Bearer " + token)
     traffic["out"] += 300

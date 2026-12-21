@@ -316,6 +316,8 @@ class Callouts:
         tv = s.get("tone_volume", 0.5)
         self.tone_volume = min(1.0, max(0.0, float(tv))) if isinstance(tv, (int, float)) and not isinstance(tv, bool) else 0.5
         self.whole_ship = bool(s.get("whole_ship", True))   # on unless the member turns it off
+        # The voice the member chose (0.44.0): "" is 7Net's standard one. `packs` is what 7Net offers.
+        self.pack = str(s.get("pack") or "")[:24]
         fam = s.get("families")
         self.choices: dict[str, bool] = {str(k): bool(x) for k, x in fam.items()} if isinstance(fam, dict) else {}
         # One sound switched on or off by itself (0.38.0). A family's switch sets all of its
@@ -329,6 +331,7 @@ class Callouts:
         self.families: list[dict] = [f for f in m.get("families", []) if isinstance(f, dict)]
         self.published: list[dict] = [c for c in m.get("callouts", []) if isinstance(c, dict) and c.get("key")]
         self.version = str(m.get("version") or "")
+        self.packs: list[dict] = [p for p in m.get("packs", []) if isinstance(p, dict) and p.get("key")]
         # Ship class -> small | medium | heavy | ground, from 7Net (pull up warns bigger ships earlier).
         self.ships: dict[str, str] = m.get("ships") if isinstance(m.get("ships"), dict) else {}
         # Planet or moon -> metres above its radius where a quantum jump can start (0.41.0, quantum_altitude).
@@ -349,7 +352,7 @@ class Callouts:
         try:
             (self.dir / "callouts.json").write_text(json.dumps({
                 "on": self.on, "volume": round(self.volume, 2), "tone_volume": round(self.tone_volume, 2), "whole_ship": self.whole_ship,
-                "families": self.choices, "keys": self.key_choices, "known": sorted(self.known)}), encoding="utf-8")
+                "pack": self.pack, "families": self.choices, "keys": self.key_choices, "known": sorted(self.known)}), encoding="utf-8")
         except OSError:
             pass
 
@@ -358,6 +361,14 @@ class Callouts:
 
     def _play_file(self, key: str) -> Path:
         return self.dir / "play" / f"{key}.wav"
+
+    def _is(self, key: str, digest: str) -> bool:
+        """The sound on disk is already the one 7Net lists: a sync that stopped half way (another
+        voice is about 140 sounds) goes on from where it was (0.44.0)."""
+        try:
+            return hashlib.sha256(self._raw(key).read_bytes()).hexdigest() == digest
+        except OSError:
+            return False
 
     def _is_tone(self, key: str) -> bool:
         return key in LOOPS or any(c.get("key") == key and c.get("kind") == "tone" for c in self.published)
@@ -422,8 +433,11 @@ class Callouts:
         self.ship_engine.set_qt_altitudes(self.qt_altitudes)
 
     def set(self, on: bool | None = None, volume: float | None = None, family: str | None = None, family_on: bool | None = None,
-            whole_ship: bool | None = None, tone_volume: float | None = None, key: str | None = None, key_on: bool | None = None) -> None:
+            whole_ship: bool | None = None, tone_volume: float | None = None, key: str | None = None, key_on: bool | None = None,
+            pack: str | None = None) -> None:
         with self._lock:
+            if pack is not None and (pack == "" or any(p.get("key") == pack for p in self.packs)):
+                self.pack = pack
             if whole_ship is not None:
                 self.whole_ship = bool(whole_ship)
             if on is not None:
@@ -473,7 +487,8 @@ class Callouts:
             return
         self._last_try = now
         try:
-            listing = api.get_callouts(token)
+            pack = self.pack
+            listing = api.get_callouts(token, **({"pack": pack} if pack else {}))
             callouts = [c for c in listing.get("callouts", []) if isinstance(c, dict) and isinstance(c.get("key"), str)
                         and c["key"].replace("_", "").isalnum() and isinstance(c.get("hash"), str)]
             families = [f for f in listing.get("families", []) if isinstance(f, dict) and f.get("key")]
@@ -481,8 +496,8 @@ class Callouts:
             ready = []
             for c in callouts:
                 key = c["key"]
-                if have.get(key) != c["hash"] or not self._raw(key).exists():
-                    data = api.get_callout_audio(token, key, MAX_BYTES)
+                if (have.get(key) != c["hash"] or not self._raw(key).exists()) and not self._is(key, c["hash"]):
+                    data = api.get_callout_audio(token, key, MAX_BYTES, **({"pack": pack} if pack else {}))
                     if hashlib.sha256(data).hexdigest() != c["hash"]:
                         continue          # not the sound 7Net described: leave this one out until the next sync
                     self._raw(key).write_bytes(data)
@@ -493,12 +508,15 @@ class Callouts:
                     self._raw(key).unlink(missing_ok=True)
                     self._play_file(key).unlink(missing_ok=True)
                 self.published, self.families = ready, families
+                offered = listing.get("packs")
+                self.packs = [{"key": str(p["key"])[:24], "label": str(p.get("label") or p["key"])[:40]} for p in offered
+                              if isinstance(p, dict) and p.get("key")] if isinstance(offered, list) else []
                 self.version = str(listing.get("version") or "")
                 ships = listing.get("ships")
                 self.ships = {str(k).lower(): str(v) for k, v in ships.items()} if isinstance(ships, dict) else {}
                 qt = listing.get("qt_altitudes")
                 self.qt_altitudes = {str(k): v for k, v in qt.items() if isinstance(v, (int, float))} if isinstance(qt, dict) else {}
-                (self.dir / "published.json").write_text(json.dumps({"version": self.version, "families": families, "callouts": ready,
+                (self.dir / "published.json").write_text(json.dumps({"version": self.version, "families": families, "callouts": ready, "packs": self.packs,
                                                                      "ships": self.ships, "qt_altitudes": self.qt_altitudes}), encoding="utf-8")
                 self._render_all()
                 self._apply()
@@ -658,6 +676,8 @@ class Callouts:
                 "ship": self.ship_state,
                 "volume": self.volume,
                 "tone_volume": self.tone_volume,
+                "pack": self.pack if any(p["key"] == self.pack for p in self.packs) else "",
+                "packs": self.packs,
                 "loop": self.engine.loop or self._ship_loop,
                 "can_play": self.player.available,
                 "error": self.error,

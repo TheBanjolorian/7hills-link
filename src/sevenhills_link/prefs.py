@@ -65,6 +65,11 @@ DEFAULTS = {
     # this is on (Settings → Edge screen). Off by default (Costas, 2026-12-16); 7Net reads it from
     # edge_status()["demo"].
     "edge_demo": False,
+    # 0.44.0: a short banner over the game: the rock you scanned, an SOS, a refinery job that is done,
+    # an event about to start (overlay.py). Off until the member turns it on.
+    "edge_banner": False,
+    # 0.44.0: the four-step start guide on the front page: seen once, and done or put away.
+    "guide_seen": False, "guide_done": False,
     # Assist (assist.py, 0.38.0): what Link may press in the game for the member. The main switch
     # and the helmet's own; both off until the member turns them on (Costas, 2026-12-18).
     "assist": False, "external_ok": False, "bindings": False, "read_profile": False,

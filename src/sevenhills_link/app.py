@@ -293,6 +293,10 @@ class JsApi:
         return self._core.game.pressed_input(str(channel), float(since) if since is not None else None,
                                              list(kinds) if kinds else None)
 
+    def game_find(self, channel, on=True, again=False):
+        g = self._core.game
+        return self._game(g.find_again if again else lambda c: g.find_press(c, bool(on)), str(channel or "LIVE"))
+
     def game_uses(self, channel, inp):
         return self._game(self._core.game.uses, str(channel), str(inp))
 
@@ -388,6 +392,16 @@ class JsApi:
     def set_callout_key(self, key, on):
         self._core.callouts.set(key=str(key), key_on=bool(on))
         return self.status()
+
+    def set_callout_pack(self, pack):
+        """The voice the callouts speak with (0.44.0); its sounds are fetched from 7Net at once."""
+        self._core.callouts.set(pack=str(pack or ""))
+        self._core.callouts.sync(force=True)
+        return self.status()
+
+    def banner_test(self):
+        r = self._core.banner.show("Quantanium 41 %", "Can break at 62 % power · about 148 000 aUEC", "gold", 5)
+        return {"shown": bool(r.get("ok")), "error": r.get("error"), "status": self.status()}
 
     def callouts_seen(self):
         self._core.callouts.seen()

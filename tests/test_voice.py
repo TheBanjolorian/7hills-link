@@ -405,3 +405,43 @@ def test_asking_whether_sound_can_play_opens_no_device():
         assert local.calls == []
     finally:
         p.stop()
+
+
+def test_a_voice_pack_is_fetched_and_kept(tmp_path, monkeypatch):
+    """0.44.0: the member picks who speaks. 7Net answers with that voice's sounds."""
+    net, player, c = make(tmp_path, monkeypatch)
+    plain, asked = net.get_callouts, []
+
+    def listing(token, pack=""):
+        asked.append(pack)
+        net.sounds["missile"] = wav(freq=900 if pack == "fun" else 500)
+        return {**plain(token), "packs": [{"key": "serious", "label": "Serious"}, {"key": "fun", "label": "Fun"}]}
+    monkeypatch.setattr(api, "get_callouts", listing)
+    monkeypatch.setattr(api, "get_callout_audio", lambda t, k, l, pack="": net.get_audio(t, k, l))
+    c.sync(force=True)
+    assert c.status()["pack"] == "" and [p["key"] for p in c.status()["packs"]] == ["serious", "fun"]
+    c.set(pack="nope")
+    assert c.pack == ""
+    net.fetched.clear()
+    c.set(pack="fun")
+    c.sync(force=True)
+    assert asked == ["", "fun"] and net.fetched == ["missile"]            # only the lines that sound different
+    again = voice.Callouts(token=lambda: None, folder=tmp_path / "co", player=FakePlayer())
+    assert again.status()["pack"] == "fun"
+
+
+def test_a_sync_that_stopped_half_way_goes_on(tmp_path, monkeypatch):
+    """0.44.0: 7Net says stop in the middle: what was fetched is not fetched again."""
+    net, player, c = make(tmp_path, monkeypatch)
+    real = net.get_audio
+
+    def busy(token, key, limit):
+        if len(net.fetched) >= 2:
+            raise api.ApiError(429, "Too many requests")
+        return real(token, key, limit)
+    monkeypatch.setattr(api, "get_callout_audio", busy)
+    c.sync(force=True)
+    assert c.error and len(net.fetched) == 2 and c.published == []
+    monkeypatch.setattr(api, "get_callout_audio", real)
+    c.sync(force=True)
+    assert c.error is None and len(net.fetched) == 3 and len(c.published) == 3

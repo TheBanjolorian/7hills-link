@@ -32,6 +32,17 @@ page check (edgekit.py has the parts):
 - edge_status()["warnings"] / edge_copy(text) (0.34.2): the Game tab's watch on the page, and the
   console command for sticks in another order put on the clipboard.
 
+0.44.0 adds:
+
+- suit actions and emotes (SUIT_ACTIONS): the member's own body, so they need no seat;
+- edge_actions(): what the game itself says it takes, for the ship wheel, with how often each was
+  used on this PC. The wheel may send any action in WHEEL_CATEGORIES except NEVER;
+- edge_injuries() / edge_healed(part): injuries per body part from Game.log (injuries.py);
+- edge_popout(tab, panel) and edge_window(key, look): one panel in a window of its own, kept on top,
+  see-through, or with the mouse going through it to the game;
+- edge_banner(...): a short banner over the game (overlay.py), when it is on in Settings;
+- edge_find(on) / edge_clashes(): press a key or a button and see what it does (game/keyfind.py).
+
 Focus (0.33.0): WS_EX_NOACTIVATE on the window alone was not enough, as WebView2 draws into child
 windows of its own process and a tap on those activated them. Now every child window gets the
 style too, again as WebView2 adds them, and a focus guard gives the focus straight back to the
@@ -42,6 +53,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 
@@ -68,6 +80,23 @@ ALLOWED_ACTIONS = frozenset({
     "v_set_quantum_mode", "v_set_refuel_mode", "v_enter_remote_turret_1", "v_enter_remote_turret_2",
     "v_enter_remote_turret_3", "v_target_hail", "v_toggle_docking_request",
 })
+# 0.44.0: the member's own body. The game takes these by name, no key needed, and they say nothing
+# about the ship, so they are not tied to a seat (Ship actions must still be on: it is what lets
+# the game take actions at all).
+EMOTES = ("agree", "angry", "atease", "attention", "blah", "bored", "bow", "burp", "cheer", "chicken", "clap", "come", "cry",
+          "dance", "disagree", "failure", "flex", "flirt", "gasp", "gloat", "greet", "laugh", "launch", "point", "rude", "salute",
+          "sit", "sleep", "smell", "taunt", "threaten", "wait", "wave", "whistle")
+SUIT_ACTIONS = frozenset({"emote_" + e for e in EMOTES}
+                         | {"mobiglas", "toggle_flashlight", "v_starmap", "visor_wipe", "toggleEquipHelmet"})
+# The ship wheel: the categories the game sorts its own list by (ListTriggerableActions). An action
+# in one of them may be sent, so a new build's controls show up without a new Link.
+WHEEL_CATEGORIES = frozenset({
+    "lights_controller", "seat_general", "spaceship_docking", "spaceship_general", "spaceship_mining", "spaceship_movement",
+    "spaceship_power", "spaceship_quantum", "spaceship_radar", "spaceship_salvage", "spaceship_scanning",
+    "spaceship_target_hailing", "spaceship_weapons",
+})
+# Never from Edge, whatever the game lists: what ends the ship, throws you or the cargo out, or fires.
+NEVER = re.compile(r"self_destruct|eject|jettison|_attack|launch_missile|preset_fire|_axis|_abs$|_rel$|push_to_talk|ptt", re.I)
 # A press repeated faster than this is a double tap, not two presses.
 MIN_GAP_S = 0.25
 
@@ -93,7 +122,9 @@ KEY_BUTTONS = {
                   ("cycle fire mode (staggered / combined)",)),
 }
 # The tabs a window of their own may show (7Net app/edge/EdgeClient.tsx TABS).
-TAB_IDS = frozenset({"flight", "foot", "crew", "chat", "nav", "map", "reach", "mining", "ai"})
+TAB_IDS = frozenset({"flight", "mfd", "foot", "blueprints", "crew", "org", "chat", "nav", "map", "reach", "mining", "snare", "ai"})
+# One panel in a window of its own (0.44.0): /edge?tab=<tab>&panel=<id>&solo=1.
+_PANEL = re.compile(r"^[a-z][a-z0-9-]{1,23}$")
 
 
 def _edge_store():
@@ -117,6 +148,31 @@ def save_choice(screen: str, mode: str) -> None:
         _edge_store().write_text(json.dumps({"screen": screen, "mode": mode}), encoding="utf-8")
     except OSError:
         pass
+
+
+def _json(name: str) -> dict:
+    from .paths import data_dir
+    try:
+        d = json.loads((data_dir() / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def _keep(name: str, value: dict) -> None:
+    from .paths import data_dir
+    try:
+        (data_dir() / name).write_text(json.dumps(value), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def split_key(key: str) -> tuple[str, str | None] | None:
+    """"flight" -> ("flight", None), "mfd:power" -> ("mfd", "power"), anything else -> None."""
+    tab, _, panel = str(key or "").partition(":")
+    if tab not in TAB_IDS or (panel and not _PANEL.match(panel)):
+        return None
+    return tab, panel or None
 
 
 def screen_id(s) -> str:
@@ -237,6 +293,7 @@ class EdgeApi:
         self._get_url = get_url
         self._last_press = 0.0
         self._last_key = 0.0
+        self._usage: dict | None = None
         self._owner = owner          # the EdgeWindow, for the lock, a tab's own window and the screen
 
     def _ok_page(self) -> bool:
@@ -245,13 +302,13 @@ class EdgeApi:
         except Exception:
             return False
 
-    def _seat_ok(self) -> tuple[bool, str | None]:
+    def _seat_ok(self, suit: bool = False) -> tuple[bool, str | None]:
         c = self._core
         if not c.prefs.get("ship_actions"):
             return False, "Turn on Ship actions in 7Hills Link (Settings → Stream Deck)"
         if not c.may("ship_actions"):
             return False, "Not available for your rank"
-        if not c.ship_actions_ok():
+        if not suit and not c.ship_actions_ok():
             return False, "Not from this seat: pilot or engineer only"
         return True, None
 
@@ -275,6 +332,11 @@ class EdgeApi:
             "reason": reason,
             # Edge v2 (0.33.0): the tabs open in windows of their own, and whether capture is hidden.
             "popouts": self._owner.popouts() if self._owner else [],
+            # 0.44.0: how each window of its own lies over the game, and the banner's switch.
+            "windows": self._owner.looks() if self._owner else {},
+            "banner": bool(self._core.prefs.get("edge_banner")),
+            # What the ship is short of after the hangar was asked to open, and the queue (rrr.py).
+            "rrr": self._rrr(),
             "hide_capture": bool(self._core.prefs.get("edge_hide_capture")),
             # Edge v3 (0.34.0): the bottom bar's server and session time.
             "session": self._session(),
@@ -286,6 +348,13 @@ class EdgeApi:
             # 0.40.0: auto drop-out for the Snare tab: the front's switch, and the jump that is armed.
             "dropout": self._dropout_status(),
         }
+
+    def _rrr(self):
+        r = getattr(self._core, "rrr", None)
+        try:
+            return r.shown() if r else None
+        except Exception:  # noqa: BLE001
+            return None
 
     def _dropout_status(self):
         d = getattr(self._core, "dropout", None)
@@ -340,6 +409,94 @@ class EdgeApi:
             return {"loadout": self._core.loadout_card()}
         except Exception:  # noqa: BLE001
             return {"loadout": None}
+
+    # ---------------------------------------------------------------- 0.44.0
+
+    def edge_injuries(self):
+        """Where you are hurt and the bed it takes, from Game.log (injuries.py)."""
+        if not self._ok_page():
+            return None
+        inj = getattr(self._core, "injuries", None)
+        return inj.snapshot() if inj else {"parts": {}, "tier": None}
+
+    def edge_healed(self, part=None):
+        """The member says a part (or all of them) is treated: the game does not log it."""
+        if not self._ok_page():
+            return None
+        inj = getattr(self._core, "injuries", None)
+        if inj:
+            inj.clear(str(part) if part else None)
+        return self.edge_injuries()
+
+    def _listed(self) -> list:
+        b = getattr(self._core, "bindings", None)
+        try:
+            return b.actions() if b else []
+        except Exception:  # noqa: BLE001
+            return []
+
+    def _wheel(self, action: str) -> bool:
+        """May the ship wheel send this: the game lists it, in a category for the wheel, and it is not in NEVER."""
+        return not NEVER.search(action) and any(a.get("name") == action and a.get("category") in WHEEL_CATEGORIES for a in self._listed())
+
+    def edge_actions(self):
+        """What the game takes now, for the ship wheel, and how often each was used on this PC."""
+        if not self._ok_page():
+            return None
+        if self._usage is None:
+            self._usage = {str(k): int(v) for k, v in _json("edge_usage.json").items() if isinstance(v, int)}
+        out = [{"name": a["name"], "category": a.get("category") or "", "hold": a.get("holdable") is True} for a in self._listed()
+               if a.get("category") in WHEEL_CATEGORIES and not NEVER.search(a["name"])]
+        return {"actions": out, "usage": self._usage}
+
+    def _used(self, action: str) -> None:
+        if self._usage is None:
+            self._usage = {str(k): int(v) for k, v in _json("edge_usage.json").items() if isinstance(v, int)}
+        self._usage[action] = self._usage.get(action, 0) + 1
+        _keep("edge_usage.json", self._usage)
+
+    def edge_window(self, key, look):
+        """How a tab's or panel's own window lies over the game: {pin, opacity, through}. A window the
+        mouse goes through cannot be tapped, so it is set back from the main Edge window."""
+        if not self._ok_page():
+            return {"ok": False, "error": "Only www.7hills.space may change windows"}
+        if not self._owner or split_key(key) is None:
+            return {"ok": False, "error": "Not an Edge window"}
+        return self._owner.set_look(str(key), look)
+
+    def edge_close(self, key):
+        if not self._ok_page():
+            return {"ok": False, "error": "Only www.7hills.space may close windows"}
+        if self._owner and split_key(key) is not None:
+            threading.Timer(0.2, self._owner.close_pop, args=(str(key),)).start()
+        return {"ok": True}
+
+    def edge_banner(self, title, text="", tone="gold", seconds=6):
+        """A short banner over the game (overlay.py). Does nothing when it is off in Settings."""
+        if not self._ok_page():
+            return {"ok": False, "error": "Only www.7hills.space may show a banner"}
+        b = getattr(self._core, "banner", None)
+        return b.show(title, text, tone, seconds) if b else {"ok": False, "error": "Not in this version"}
+
+    def edge_find(self, on=True):
+        """Press a key, a mouse button or a stick button: what does it do? on=True starts (or goes on
+        with) one listening of KeyFinder.LISTEN_S; the first press ends it. on=False stops it."""
+        if not self._ok_page():
+            return None
+        game = getattr(self._core, "game", None)
+        if not game:
+            return {"state": "off"}
+        return game.find_press(getattr(self._core, "channel", None) or "LIVE", bool(on))
+
+    def edge_clashes(self):
+        """Inputs with more than one action on them in the player's own binds (the Game tab's list)."""
+        if not self._ok_page():
+            return None
+        game = getattr(self._core, "game", None)
+        try:
+            return {"clashes": game.clashes(getattr(self._core, "channel", None) or "LIVE") if game else []}
+        except Exception:  # noqa: BLE001
+            return {"clashes": []}
 
     def edge_mining(self, signatures=None):
         """The RS number and the scan panel off the screen (miningread.py), while the Mining tab
@@ -425,9 +582,10 @@ class EdgeApi:
         if not self._ok_page():
             return {"ok": False, "status": "REFUSED", "error": "Only www.7hills.space may send ship actions"}
         action = str(name or "")
-        if action not in ALLOWED_ACTIONS:
+        suit = action in SUIT_ACTIONS
+        if not suit and action not in ALLOWED_ACTIONS and not self._wheel(action):
             return {"ok": False, "status": "REFUSED", "error": "Not one of the Edge buttons"}
-        ok, reason = self._seat_ok()
+        ok, reason = self._seat_ok(suit)
         if not ok:
             return {"ok": False, "status": "REFUSED", "error": reason}
         now = time.time()
@@ -443,6 +601,8 @@ class EdgeApi:
             hold = 0
         result = stream.trigger(action, hold)
         log.info("edge action %s: %s", action, result.get("status"))
+        if result.get("ok"):
+            self._used(action)
         return result
 
     # ---------------------------------------------------------------- Edge v2 (0.33.0)
@@ -544,11 +704,11 @@ class EdgeApi:
             self._owner.typing = bool(on)
         return {"ok": True}
 
-    def edge_popout(self, tab):
+    def edge_popout(self, tab, panel=None):
         if not self._ok_page():
             return {"ok": False, "error": "Only www.7hills.space may open windows"}
-        t = str(tab or "")
-        if t not in TAB_IDS:
+        t = str(tab or "") + (":" + str(panel) if panel else "")
+        if split_key(t) is None:
             return {"ok": False, "error": "Not an Edge tab"}
         if not self._owner:
             return {"ok": False, "error": "Not in the Edge window"}
@@ -644,7 +804,11 @@ class EdgeWindow:
         self._window = None
         self.error: str | None = None
         self.screen_found: bool | None = None
-        self._pops: dict[str, object] = {}       # tab -> its own window
+        self._pops: dict[str, object] = {}       # tab, or tab:panel -> its own window
+        # How each lies over the game, kept for the next time (0.44.0). "Goes through" is never kept:
+        # a window that cannot be tapped must be asked for each time.
+        self._looks: dict[str, dict] = {k: {**edgekit.look_of(v), "through": False} for k, v in _json("edge_windows.json").items()
+                                        if split_key(k) is not None}
         self._fence = edgekit.Fence()
         self.locked = False
         self.typing = False
@@ -734,6 +898,11 @@ class EdgeWindow:
         def gone():
             self._window = None
             self.lock(False)
+            # The main window is where a window the mouse goes through is set back: never leave one
+            # that cannot be reached.
+            for key in list(self._pops):
+                if self._looks.get(key, {}).get("through"):
+                    self.set_look(key, {**self._looks[key], "through": False})
         self._attach(w, SITE + PATH, TITLE, gone)
 
     def close(self) -> None:
@@ -772,14 +941,16 @@ class EdgeWindow:
                 pass
             return {"ok": True}
         import webview
-        url = SITE + PATH + "?tab=" + tab + "&solo=1"
+        name, panel = split_key(tab) or (tab, None)
+        url = SITE + PATH + "?tab=" + name + ("&panel=" + panel if panel else "") + "&solo=1"
         try:
             main = next((s for s in webview.screens if not is_edge_screen(s)), None)
         except Exception:
             main = None
         holder: dict = {}
         api = EdgeApi(self._core, lambda: holder["w"].get_current_url() if holder.get("w") else None, owner=self)
-        kw = dict(url=url, js_api=api, background_color="#0D0D0D", width=1100, height=520, min_size=(640, 320), resizable=True)
+        kw = dict(url=url, js_api=api, background_color="#0D0D0D", resizable=True,
+                  **(dict(width=560, height=420, min_size=(260, 160)) if panel else dict(width=1100, height=520, min_size=(640, 320))))
         if main is not None:
             kw.update(screen=main, x=main.x + 80, y=main.y + 80)
         try:
@@ -790,8 +961,36 @@ class EdgeWindow:
         holder["w"] = w
         self._pops[tab] = w
         self._attach(w, url, pop_title(tab), lambda: self._pops.pop(tab, None))
+        if self._looks.get(tab):
+            threading.Thread(target=self._look_when_shown, args=(tab,), name="edge-look", daemon=True).start()
         log.info("edge: %s in a window of its own", tab)
         return {"ok": True}
+
+    def looks(self) -> dict:
+        """The open windows' looks, for the page."""
+        return {k: self._looks.get(k) or edgekit.look_of(None) for k in list(self._pops)}
+
+    def set_look(self, key: str, look) -> dict:
+        look = edgekit.look_of(look)
+        self._looks[key] = look
+        _keep("edge_windows.json", {k: {**v, "through": False} for k, v in self._looks.items()})
+        done = edgekit.apply_look(edgekit.find_window(pop_title(key)), look) if key in self._pops else False
+        return {"ok": True, "applied": done, "look": look}
+
+    def _look_when_shown(self, key: str) -> None:
+        """A look kept from last time, once Windows has made the window."""
+        for _ in range(30):
+            hwnd = edgekit.find_window(pop_title(key))
+            if hwnd:
+                time.sleep(0.3)          # after keep_game_in_front has set its own style
+                edgekit.apply_look(hwnd, self._looks[key])
+                return
+            if not edgekit.IS_WINDOWS:
+                return
+            time.sleep(0.1)
+
+    def close_pop(self, key: str) -> None:
+        self._close_pop(key)
 
     def _close_pop(self, tab: str) -> None:
         w = self._pops.pop(tab, None)
@@ -843,4 +1042,5 @@ class EdgeWindow:
 
 
 def pop_title(tab: str) -> str:
-    return TITLE + " · " + tab.capitalize()
+    name, _, panel = tab.partition(":")
+    return TITLE + " · " + name.capitalize() + (" · " + panel.replace("-", " ").capitalize() if panel else "")
