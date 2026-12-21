@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, aivoice, api, assist, bindings, blackbox, dropout, gameprofile, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, location, miningread, protoset, screen, shipview, situation, tones, updater, voice, voicenet
+from . import __version__, aivoice, api, assist, bindings, blackbox, dropout, gameprofile, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, loadout, location, miningread, protoset, screen, shipview, situation, tones, updater, voice, voicenet
 from .log import log
 from .paths import data_dir
 from .pills import pills as pills_of
@@ -289,6 +289,8 @@ class Core:
         self.gamelog: location.GameLogFollower | None = None
         # The player's contracts from Game.log, sent with the place for the contract card (0.34.0).
         self.contracts = contracts.Contracts()
+        # What the player wears and carries, from Game.log, for Edge's On foot tab (0.43.0).
+        self.loadout = loadout.Loadout()
         # The RS number and the scan panel, read off the screen while Edge's Mining tab asks (0.34.0).
         self.mining = miningread.MiningReader(self)
         # The location numbers every member's client learnt, merged by 7Net (see _sync_locations).
@@ -795,10 +797,11 @@ class Core:
             self.gamelog = None
         self.tracker.reset()
         self.contracts.reset()
+        self.loadout.reset()
         # 0.34.2: the Game tab reads the order the game gave the sticks ("Connected joystick0: …").
         self.game.set_log_channel(inst.channel if inst else None)
         if path:
-            self.gamelog = location.GameLogFollower(path, self.tracker, listeners=[self.blackbox.feed_log_line, self.contracts.feed,
+            self.gamelog = location.GameLogFollower(path, self.tracker, listeners=[self.blackbox.feed_log_line, self.contracts.feed, self.loadout.feed,
                                                                                     self.game.feed_log_line])
             self.gamelog.start()
 
@@ -900,6 +903,10 @@ class Core:
         """The card's switch: the next active contract (does nothing while the game's tracked one decides)."""
         self.contracts.next_shown(self.tracked_title())
         return self.contract_card()
+
+    def loadout_card(self) -> dict | None:
+        """What the player wears and carries (loadout.py), for Edge's On foot tab."""
+        return self.loadout.snapshot()
 
     def game_profile(self) -> dict | None:
         """The chosen install's telemetry rows from the player's profile (gameprofile.py), read at
@@ -1292,6 +1299,8 @@ class Core:
                 loc["state"] = state
                 # The contract card (0.34.0): only the member sees it on 7Net.
                 loc["contract"] = self.contract_card()
+                # The loadout (0.43.0): class names per slot and pocket counts, only the member sees it.
+                loc["loadout"] = self.loadout_card()
             loc_json = json.dumps(loc, sort_keys=True) if loc else ""
             loc_due = (connected or place_only) and (loc_json != last_loc_json or (bool(loc) and now - last_loc_sent >= LOC_REFRESH))
             why_due = place_only and why != last_why     # a new reason goes out at once, not with the next heartbeat
