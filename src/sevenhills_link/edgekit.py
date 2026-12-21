@@ -5,6 +5,8 @@ Pure parts, tested on any OS:
 - keyboard_bind(...): the keyboard key an action is bound to (the player's own bind, else the default)
 - fence_rect(virtual, edge): where the mouse may go while the cockpit lock is on
 - diag_checks(facts): why there is (no) game data, in plain words
+- shape_rect(work, shape), still_seen(rect, screens): where a window of a shape goes, and whether a
+  kept place is still on a screen (0.45.0: the Edge window on any screen, in any shape)
 
 Windows parts (ctypes, each a no-op elsewhere and never raising):
 - press_keys(): one press of a key, by scan code, with SendInput
@@ -490,6 +492,106 @@ def _clip_rect():  # pragma: no cover - Windows only
 def _clip(rect) -> None:  # pragma: no cover - Windows only
     r = wintypes.RECT(*rect)
     _u32.ClipCursor(ctypes.byref(r))
+
+
+# ------------------------------------------------------------------ any screen, any shape (0.45.0)
+
+# How wide each is for its height. "wide" is the Xeneon Edge's own 32:9, "upright" a phone's.
+SHAPES = {"wide": 32 / 9, "standard": 16 / 9, "upright": 9 / 16}
+MIN_W, MIN_H = 420, 260
+
+
+def shape_rect(work: tuple[int, int, int, int], shape: str) -> tuple[int, int, int, int]:
+    """A window of this shape in the middle of a screen's free area: as (left, top, right, bottom).
+    It takes 85 % of the side it meets first, or 60 % of the width for the standard shape, so there
+    is something left of the screen to put beside it."""
+    left, top, right, bottom = work
+    w, h, ratio = right - left, bottom - top, SHAPES.get(shape, SHAPES["standard"])
+    ww = min(w * (0.6 if shape == "standard" else 0.85), h * 0.85 * ratio)
+    ww = min(w, max(MIN_W, int(ww)))
+    hh = min(h, max(MIN_H, int(ww / ratio)))
+    x, y = left + (w - ww) // 2, top + (h - hh) // 2
+    return (x, y, x + ww, y + hh)
+
+
+def good_rect(r) -> tuple[int, int, int, int] | None:
+    """A kept place read back from a file, or None when it is not one."""
+    if not isinstance(r, (list, tuple)) or len(r) != 4 or not all(isinstance(v, int) and not isinstance(v, bool) for v in r):
+        return None
+    left, top, right, bottom = r
+    if right - left < 160 or bottom - top < 120 or max(abs(v) for v in r) > 60000:
+        return None
+    return (left, top, right, bottom)
+
+
+def still_seen(rect: tuple[int, int, int, int], screens: list) -> bool:
+    """Is enough of the window's top edge on a screen to take hold of it? screens: free areas."""
+    left, top, right, _ = rect
+    for a, b, c, d in screens:
+        if min(right, c) - max(left, a) >= 120 and b - 8 <= top <= d - 40:
+            return True
+    return False
+
+
+def monitors() -> list[dict]:
+    """Every screen: {"rect", "work"} as (left, top, right, bottom); work leaves out the taskbar."""
+    if not IS_WINDOWS:
+        return []
+    out: list[dict] = []
+    try:  # pragma: no cover - Windows only
+        class INFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+        four = lambda r: (r.left, r.top, r.right, r.bottom)  # noqa: E731
+        kind = ctypes.WINFUNCTYPE(ctypes.c_int, wintypes.HANDLE, wintypes.HANDLE, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
+
+        def each(hmon, _dc, _rect, _data):
+            i = INFO()
+            i.cbSize = ctypes.sizeof(INFO)
+            if _u32.GetMonitorInfoW(wintypes.HANDLE(hmon), ctypes.byref(i)):
+                out.append({"rect": four(i.rcMonitor), "work": four(i.rcWork)})
+            return 1
+        _u32.EnumDisplayMonitors(None, None, kind(each), 0)
+    except Exception as e:
+        log.debug("monitors: %s", e)
+    return out
+
+
+def monitor_of(rect, screens: list[dict]) -> dict | None:
+    """The screen a window is on: the one that holds most of it, else the nearest."""
+    if not rect or not screens:
+        return None
+    left, top, right, bottom = rect
+
+    def rank(m):
+        a, b, c, d = m["rect"]
+        over = max(0, min(right, c) - max(left, a)) * max(0, min(bottom, d) - max(top, b))
+        dx, dy = (left + right) / 2 - (a + c) / 2, (top + bottom) / 2 - (b + d) / 2
+        return (over, -(dx * dx + dy * dy))
+    return max(screens, key=rank)
+
+
+def client_width(hwnd) -> int | None:
+    """How many screen pixels wide the window is inside its frame: the page's own width."""
+    if not IS_WINDOWS or not hwnd:
+        return None
+    try:  # pragma: no cover - Windows only
+        r = wintypes.RECT()
+        return int(r.right - r.left) if _u32.GetClientRect(hwnd, ctypes.byref(r)) else None
+    except Exception:
+        return None
+
+
+def move_window(hwnd, rect) -> bool:
+    """Puts a window there without taking the focus from the game."""
+    if not IS_WINDOWS or not hwnd or not rect:
+        return False
+    try:  # pragma: no cover - Windows only
+        left, top, right, bottom = (int(v) for v in rect)
+        # SWP_NOZORDER | SWP_NOACTIVATE
+        return bool(_u32.SetWindowPos(hwnd, None, left, top, right - left, bottom - top, 0x0004 | 0x0010))
+    except Exception as e:
+        log.debug("move window: %s", e)
+        return False
 
 
 def window_rect(hwnd):

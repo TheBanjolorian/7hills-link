@@ -172,3 +172,142 @@ def test_edge_dropout_needs_a_core_that_has_it():
     assert a.edge_dropout("arm", "Hurston", 1e8) == {"ok": False, "error": "Not in this version"}
     a._ok_page = lambda: False
     assert a.edge_dropout("arm", "Hurston", 1e8)["ok"] is False
+
+
+# ------------------------------------------------------------------ 0.45.0: any screen, any shape
+
+MAIN_SCREEN = {"rect": (0, 0, 2560, 1440), "work": (0, 0, 2560, 1392)}
+EDGE_SCREEN = {"rect": (0, 1440, 2560, 2160), "work": (0, 1440, 2560, 2160)}
+
+
+def test_shapes_fit_the_screen_they_are_put_on():
+    kit = edgewin.edgekit
+    for screen in (MAIN_SCREEN, EDGE_SCREEN, {"work": (-1080, 0, 0, 1920)}, {"work": (0, 0, 1366, 728)}):
+        a, b, c, d = screen["work"]
+        for shape in kit.SHAPES:
+            left, top, right, bottom = kit.shape_rect(screen["work"], shape)
+            assert a <= left < right <= c and b <= top < bottom <= d, (screen, shape)
+    left, top, right, bottom = kit.shape_rect(MAIN_SCREEN["work"], "upright")
+    assert abs((right - left) / (bottom - top) - 9 / 16) < 0.01
+    left, top, right, bottom = kit.shape_rect(MAIN_SCREEN["work"], "wide")
+    assert abs((right - left) / (bottom - top) - 32 / 9) < 0.02
+
+
+def test_a_kept_place_must_be_a_place_and_still_on_a_screen():
+    kit = edgewin.edgekit
+    assert kit.good_rect([10, 20, 900, 700]) == (10, 20, 900, 700)
+    for bad in (None, "x", [1, 2, 3], [0, 0, 10, 10], [0, 0, 900.5, 700], [True, 0, 900, 700], [0, 0, 900, 99999]):
+        assert kit.good_rect(bad) is None, bad
+    works = [MAIN_SCREEN["work"], EDGE_SCREEN["work"]]
+    assert kit.still_seen((100, 100, 900, 700), works)
+    assert kit.still_seen((2400, 1500, 3400, 2000), works)            # a corner is enough to take hold of
+    assert not kit.still_seen((2560, 0, 3400, 700), works)            # the screen to the right is gone
+    assert not kit.still_seen((100, -900, 900, -300), works)
+    assert not kit.still_seen((100, 100, 900, 700), [])
+
+
+def test_the_screen_a_window_is_on():
+    kit = edgewin.edgekit
+    both = [MAIN_SCREEN, EDGE_SCREEN]
+    assert kit.monitor_of((0, 1300, 1000, 1900), both) is EDGE_SCREEN
+    assert kit.monitor_of((0, 900, 1000, 1500), both) is MAIN_SCREEN
+    assert kit.monitor_of((5000, 1900, 5600, 2100), both) is EDGE_SCREEN   # on neither: the nearest
+    assert kit.monitor_of(None, both) is None
+
+
+class Desk:
+    """A desktop with one Edge window on it: what edgekit answers on Windows."""
+
+    def __init__(self, monkeypatch, tmp_path, rect=(100, 100, 1100, 700)):
+        self.rect, self.moves = rect, []
+        kit = edgewin.edgekit
+        monkeypatch.setattr("sevenhills_link.paths.data_dir", lambda: tmp_path)
+        monkeypatch.setattr(kit, "find_window", lambda title: 7)
+        monkeypatch.setattr(kit, "window_rect", lambda hwnd: self.rect if hwnd else None)
+        monkeypatch.setattr(kit, "client_width", lambda hwnd: self.rect[2] - self.rect[0] - 16)
+        monkeypatch.setattr(kit, "monitors", lambda: [MAIN_SCREEN, EDGE_SCREEN])
+        monkeypatch.setattr(kit, "move_window", self.move)
+
+    def move(self, hwnd, rect):
+        self.rect = tuple(rect)
+        self.moves.append(self.rect)
+        return True
+
+
+def edge_window(monkeypatch, tmp_path, mode="window", **k):
+    desk = Desk(monkeypatch, tmp_path, **k)
+    w = edgewin.EdgeWindow(FakeCore())
+    w._mode = mode
+    return w, desk
+
+
+def test_dragging_to_another_screen_is_kept(monkeypatch, tmp_path):
+    w, desk = edge_window(monkeypatch, tmp_path)
+    assert w.grab("main") == {"ok": True, "width": 984}
+    assert w.pull("main", "drag", 50, 10) and w.pull("main", "drag", 200, 1500)
+    assert desk.rect == (300, 1600, 1300, 2200)       # from where it was taken hold of, not step on step
+    w._keep_place("main")                              # Windows' own "moved" while the finger rests: still held
+    assert w.pull("main", "drag", 210, 1500)
+    w.drop("main")
+    assert not w.pull("main", "drag", 0, 0)
+    again = edgewin.EdgeWindow(FakeCore())
+    again._mode = "window"
+    desk.rect = (0, 0, 800, 600)
+    again._put_back("main")
+    assert desk.rect == (310, 1600, 1310, 2200)
+
+
+def test_a_place_on_a_screen_that_is_gone_is_left_alone(monkeypatch, tmp_path):
+    w, desk = edge_window(monkeypatch, tmp_path, rect=(0, 1500, 1000, 2000))
+    w.drop("main")
+    monkeypatch.setattr(edgewin.edgekit, "monitors", lambda: [MAIN_SCREEN])
+    w._put_back("main")
+    assert desk.moves == []
+
+
+def test_resizing_has_a_smallest_size(monkeypatch, tmp_path):
+    w, desk = edge_window(monkeypatch, tmp_path)
+    w.grab("mfd:power")
+    assert w.pull("mfd:power", "stretch", -5000, -5000)
+    left, top, right, bottom = desk.rect
+    assert (left, top) == (100, 100) and (right - left, bottom - top) == (edgewin.edgekit.MIN_W, edgewin.edgekit.MIN_H)
+
+
+def test_a_window_that_fills_the_screen_is_not_dragged(monkeypatch, tmp_path):
+    w, desk = edge_window(monkeypatch, tmp_path, mode="fill")
+    assert w.grab("main") == {"ok": False} and not w.pull("main", "drag", 5, 5)
+    w.drop("main")
+    assert w._places == {} and desk.moves == []
+
+
+def test_shape_float_and_fill(monkeypatch, tmp_path):
+    opened = []
+    w, desk = edge_window(monkeypatch, tmp_path)
+    monkeypatch.setattr(edgewin.threading, "Timer", lambda s, f, args=(): SimpleNamespace(start=lambda: opened.append(f)))
+    assert w.place("main", "upright") == {"ok": True} and opened == []
+    assert desk.rect[3] - desk.rect[1] > desk.rect[2] - desk.rect[0]
+    assert w.place("main", "window") == {"ok": True} and opened == []
+    assert w.place("main", "fill")["reopens"] and opened == [w.reopen]
+    assert edgewin.load_choice()["mode"] == "fill"
+    # From a filled screen a shape is where it opens next.
+    w._mode = "fill"
+    desk.rect = EDGE_SCREEN["rect"]
+    assert w.place("main", "standard")["reopens"] and edgewin.load_choice()["mode"] == "window"
+    assert edgewin.edgekit.monitor_of(w._places["main"], [MAIN_SCREEN, EDGE_SCREEN]) is EDGE_SCREEN
+    # A panel in a window of its own only grows to the screen it is on: it never opens anew.
+    n = len(opened)
+    desk.rect = (100, 100, 600, 500)
+    assert w.place("mfd:power", "fill") == {"ok": True} and desk.rect == MAIN_SCREEN["work"] and len(opened) == n
+
+
+def test_window_handles_only_for_the_site():
+    owner = SimpleNamespace(grab=lambda k: {"ok": True, "width": 900}, pull=lambda *a: True, drop=lambda k: None,
+                            place=lambda k, w: {"ok": True, "k": k, "w": w})
+    a, _ = api()
+    a._owner = owner
+    assert a.edge_grab()["width"] == 900 and a.edge_drag(1.4, "2")["ok"] and a.edge_stretch(0, 0)["ok"] and a.edge_drop()["ok"]
+    assert a.edge_place("wide") == {"ok": True, "k": "main", "w": "wide"}
+    assert a.edge_place("moon")["ok"] is False and a.edge_drag("x", 1)["ok"] is False and a.edge_drag(float("inf"), 1)["ok"] is False
+    evil, _ = api("https://evil.example/edge")
+    evil._owner = owner
+    assert not any(r["ok"] for r in (evil.edge_grab(), evil.edge_drag(1, 1), evil.edge_stretch(1, 1), evil.edge_drop(), evil.edge_place("fill")))

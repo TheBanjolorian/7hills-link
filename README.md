@@ -259,6 +259,21 @@ Nothing new to see; three things Link did more often than it needed to.
 - **7Net**: calls share a few connections that stay open. Before, every call (up to five a second while flying) made a new encrypted connection.
 - **Is the game running?**: the three loops that watch for Star Citizen starting and closing share one look at the process list, and on Windows that look reads names only. Anything that decides whether a file may be written still looks for itself.
 
+## Edge on any screen, in any shape (0.45.0)
+
+The Edge window may stand on any screen (decided 2026-12-21). `/edge` lays itself out for the window it gets: wide, standard or upright.
+
+- `edge_place(what)`: `fill` (the screen the window is on now), `window` (floating), or a shape: `wide`, `standard`, `upright`. Filling and floating open the window anew, because its frame is made with it.
+- `edge_grab()`, `edge_drag(dx, dy)`, `edge_stretch(dw, dh)`, `edge_drop()`: the page's own handles, in screen pixels since the grab. The window never becomes active (the game keeps the focus), and Windows does not draw such a window while it is moved by its title bar, so Link moves it with `SetWindowPos`. The title bar and the frame still work.
+- Where each window was left is kept in `edge_places.json`, tabs and panels in windows of their own included. A place that is no longer on a screen is left out, and the window opens on the chosen screen.
+- `edge_status()` answers `place`: `fill` or `window`. An older client sends none, and the page then shows no handles.
+
+## Ship control: the pilot's switch (0.45.0)
+
+- **Let crew control my ship** (Home → Ship control): on by default, because the engineer role is a trusted role (decided 2026-12-21). Saved on 7Net (`PATCH /api/telemetry/device/settings { crew_control }`), not on this PC.
+- **Off** holds engineers back while that pilot sits in the pilot seat: 7Net's party view gives the engineers aboard `crew_control: { allowed: false, pilot }`, and `Core.ship_actions_why()` refuses ship actions from a crew seat with "<pilot> has crew control off". The Stream Deck plugin's `ship_actions` goes off and Edge shows the same words.
+- Sitting in a crew seat with Ship actions on, Link reads the party view about once a second even with the whole-ship callouts off. No answer, or one older than 15 seconds (`shipview.CREW_VIEW_STALE_S`), holds nothing back, the same as a pilot who does not run Link. Edge buttons that press the member's own keyboard binds are not ship actions and are not covered.
+
 ## Edge: injuries, wheel, windows over the game, reminders (0.44.0)
 
 - **Injuries** (`injuries.py`): the game writes its "Severe Injury Detected - Torso - Tier 1 Treatment Required" notice to Game.log. Link keeps the six parts and hands them to Edge (`edge_injuries`). A new body clears them; a treated injury is not logged, so the member taps Healed (`edge_healed`). Nothing is sent by itself.
