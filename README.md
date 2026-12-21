@@ -259,6 +259,17 @@ Nothing new to see; three things Link did more often than it needed to.
 - **7Net**: calls share a few connections that stay open. Before, every call (up to five a second while flying) made a new encrypted connection.
 - **Is the game running?**: the three loops that watch for Star Citizen starting and closing share one look at the process list, and on Windows that look reads names only. Anything that decides whether a file may be written still looks for itself.
 
+## Edge: injuries, wheel, windows over the game, reminders (0.44.0)
+
+- **Injuries** (`injuries.py`): the game writes its "Severe Injury Detected - Torso - Tier 1 Treatment Required" notice to Game.log. Link keeps the six parts and hands them to Edge (`edge_injuries`). A new body clears them; a treated injury is not logged, so the member taps Healed (`edge_healed`). Nothing is sent by itself.
+- **Suit buttons, emotes and the ship wheel** (`edge_actions`): Edge may send the emotes, the suit actions and what the running game lists in `WHEEL_CATEGORIES`. `NEVER` refuses self destruct, eject, jettison, firing and missile launches, whatever the page asks for. One tap, one press. How often each is used is counted in `edge_usage.json`, on this PC only.
+- **Windows over the game** (`edge_popout(tab, panel)`, `edge_window`): on top, see-through (25 % at the least) and click through, kept in `edge_windows.json`. Click through is never kept, and is taken off every window when the main Edge window closes.
+- **Banner over the game** (`overlay.py`, setting `edge_banner`, off from the start): one layered window of Link's own, never activated, kept out of screen capture. Nothing is drawn into the game. Needs Borderless or Windowed.
+- **Repair, rearm, refuel** (`rrr.py`): the game logs "Hangar Request Completed" whatever button made the call. On the ground, and short of fuel (under 90 %), hull or countermeasures, Link says so once a minute at the most and Edge shows it for 25 seconds. The telemetry has no ammunition count, so ammunition is never mentioned.
+- **Voices to pick** (Settings → Callouts): the voice packs 7Net has published. A line the pack has no sound for is said by the standard voice.
+- **What does this button do?** (`game/keyfind.py`, Game tab and Edge): listens for 12 seconds after a click and stops at the first press. The press is looked up in the bindings and kept for a minute for the answer on screen; nothing is stored or sent.
+- **Start guide** on Home until every step is done or the member closes it (`guide_seen`, `guide_done`).
+
 ## Who talks, and the footer (0.37.0)
 
 - **Who talks now** is in the window's top row, on every tab: up to three pills, each a channel's tag and a name. A pill stays three seconds after the talk ended, greyed, so you can still read who it was. A narrow window shows fewer pills and the rest as `+2`, or `3 talking` when not even one fits. Only who talks, never who listens (`talkers.py`).
