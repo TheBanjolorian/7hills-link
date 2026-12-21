@@ -43,6 +43,15 @@ page check (edgekit.py has the parts):
 - edge_banner(...): a short banner over the game (overlay.py), when it is on in Settings;
 - edge_find(on) / edge_clashes(): press a key or a button and see what it does (game/keyfind.py).
 
+0.45.0: the Edge window on any screen, in any shape (decided 2026-12-21). The page lays itself out for
+the window it gets, wide, ordinary or upright, so the window need not fill the Edge screen:
+
+- edge_place(what): "window" lets it float, "fill" fills the screen it is on now, and "wide",
+  "standard" or "upright" give it that shape;
+- edge_grab() / edge_drag(dx, dy) / edge_stretch(dw, dh) / edge_drop(): the page's own handles. A
+  window that never becomes active is not drawn while Windows itself moves it, so Link moves it;
+- where each window was left is kept in edge_places.json, tabs in windows of their own included.
+
 Focus (0.33.0): WS_EX_NOACTIVATE on the window alone was not enough, as WebView2 draws into child
 windows of its own process and a tap on those activated them. Now every child window gets the
 style too, again as WebView2 adds them, and a focus guard gives the focus straight back to the
@@ -284,11 +293,16 @@ def pick_screen(screens: list) -> object | None:
     return best
 
 
+MAIN = "main"        # the Edge window itself among the places and handles; the others go by their key
+PLACES = ("fill", "window", "wide", "standard", "upright")
+
+
 class EdgeApi:
     """What /edge may call. Only the edge_* methods are public: pywebview hands every public
     attribute of this object to the page, so everything else starts with an underscore."""
 
-    def __init__(self, core, get_url, owner=None):
+    def __init__(self, core, get_url, owner=None, key=MAIN):
+        self._key = key              # which window this page is in: MAIN, or "tab" / "tab:panel"
         self._core = core
         self._get_url = get_url
         self._last_press = 0.0
@@ -338,6 +352,8 @@ class EdgeApi:
             "popouts": self._owner.popouts() if self._owner else [],
             # 0.44.0: how each window of its own lies over the game, and the banner's switch.
             "windows": self._owner.looks() if self._owner else {},
+            # 0.45.0: "fill" or "window", so the page knows whether to show its handles.
+            "place": self._owner.mode_of(self._key) if self._owner else None,
             "banner": bool(self._core.prefs.get("edge_banner")),
             # What the ship is short of after the hangar was asked to open, and the queue (rrr.py).
             "rrr": self._rrr(),
@@ -741,9 +757,50 @@ class EdgeApi:
         mode = mode if mode in ("fill", "window") else "fill"
         save_choice(sid, mode)
         if self._owner:
+            if mode == "window":
+                self._owner.float_on(sid)
             # Reopened a moment later: this call comes from the window that is about to close.
             threading.Timer(0.4, self._owner.reopen).start()
         return {"ok": True}
+
+    # ---------------------------------------------------------------- 0.45.0: any screen, any shape
+
+    def edge_place(self, what):
+        """Float, fill the screen the window is on now, or take a shape (PLACES)."""
+        if not self._ok_page():
+            return {"ok": False, "error": "Only www.7hills.space may move the window"}
+        if not self._owner or str(what) not in PLACES:
+            return {"ok": False, "error": "Not a place"}
+        return self._owner.place(self._key, str(what))
+
+    def edge_grab(self):
+        """Takes hold of the window. `width`: how many screen pixels wide the page is, so the page can
+        turn its own measure of a move into ours."""
+        if not self._ok_page() or not self._owner:
+            return {"ok": False}
+        return self._owner.grab(self._key)
+
+    def edge_drag(self, dx, dy):
+        """The window follows the finger: dx, dy in screen pixels since edge_grab()."""
+        return self._handle("drag", dx, dy)
+
+    def edge_stretch(self, dw, dh):
+        return self._handle("stretch", dw, dh)
+
+    def edge_drop(self):
+        if not self._ok_page() or not self._owner:
+            return {"ok": False}
+        self._owner.drop(self._key)
+        return {"ok": True}
+
+    def _handle(self, how, a, b):
+        if not self._ok_page() or not self._owner:
+            return {"ok": False}
+        try:
+            a, b = int(round(float(a))), int(round(float(b)))
+        except (TypeError, ValueError, OverflowError):
+            return {"ok": False}
+        return {"ok": self._owner.pull(self._key, how, a, b)}
 
     def edge_identify(self):
         if not self._ok_page():
@@ -813,6 +870,12 @@ class EdgeWindow:
         # a window that cannot be tapped must be asked for each time.
         self._looks: dict[str, dict] = {k: {**edgekit.look_of(v), "through": False} for k, v in _json("edge_windows.json").items()
                                         if split_key(k) is not None}
+        # Where each window was left (0.45.0), and the place one had when it was taken hold of.
+        self._places: dict[str, tuple] = {k: r for k, v in _json("edge_places.json").items()
+                                          if (k == MAIN or split_key(k) is not None) and (r := edgekit.good_rect(v))}
+        self._held: dict[str, tuple] = {}
+        self._later: dict[str, threading.Timer] = {}
+        self._mode = "fill"
         self._fence = edgekit.Fence()
         self.locked = False
         self.typing = False
@@ -827,8 +890,9 @@ class EdgeWindow:
             return []
         return [TITLE] + [pop_title(t) for t in list(self._pops)]
 
-    def _attach(self, w, home: str, title: str, on_closed=None) -> None:
-        """What every Edge window does: stays on its page, keeps the game in front, hides from capture."""
+    def _attach(self, w, home: str, title: str, on_closed=None, key: str = MAIN) -> None:
+        """What every Edge window does: stays on its page, keeps the game in front, hides from capture,
+        and is where it was left when it floats."""
         def closed(*_):
             if on_closed:
                 on_closed()
@@ -857,6 +921,7 @@ class EdgeWindow:
         def shown(*_):
             def run():
                 keep_game_in_front(title)
+                self._put_back(key)
                 self.apply_capture()
                 self._guard.start()
             threading.Thread(target=run, name="edge-noactivate", daemon=True).start()
@@ -882,13 +947,15 @@ class EdgeWindow:
         holder: dict = {}
         api = EdgeApi(self._core, lambda: holder["w"].get_current_url() if holder.get("w") else None, owner=self)
         kw = dict(url=SITE + PATH, js_api=api, background_color="#0D0D0D")
-        if screen is not None and choice["mode"] == "fill":
+        small = (edgekit.MIN_W, edgekit.MIN_H)
+        self._mode = "fill" if screen is not None and choice["mode"] == "fill" else "window"
+        if self._mode == "fill":
             kw.update(screen=screen, x=screen.x, y=screen.y, width=screen.width, height=screen.height, fullscreen=True)
         elif screen is not None:
             w_, h_ = min(screen.width, 1600), min(screen.height, 500)
-            kw.update(screen=screen, x=screen.x + 40, y=screen.y + 40, width=w_, height=h_, min_size=(800, 300))
+            kw.update(screen=screen, x=screen.x + 40, y=screen.y + 40, width=w_, height=h_, min_size=small)
         else:
-            kw.update(width=1280, height=400, min_size=(800, 300))
+            kw.update(width=1280, height=760, min_size=small)
         try:
             w = webview.create_window(TITLE, **kw)
         except Exception as e:
@@ -908,6 +975,7 @@ class EdgeWindow:
                 if self._looks.get(key, {}).get("through"):
                     self.set_look(key, {**self._looks[key], "through": False})
         self._attach(w, SITE + PATH, TITLE, gone)
+        self._watch(w, MAIN)
 
     def close(self) -> None:
         w, self._window = self._window, None
@@ -932,6 +1000,120 @@ class EdgeWindow:
         time.sleep(0.3)
         self.open()
 
+    # ---- any screen, any shape (0.45.0)
+
+    def _hwnd(self, key: str):
+        return edgekit.find_window(TITLE if key == MAIN else pop_title(key))
+
+    def mode_of(self, key: str) -> str:
+        return self._mode if key == MAIN else "window"
+
+    def _watch(self, w, key: str) -> None:
+        """Keeps the place after Windows itself has moved or resized the window (its title bar, its edges)."""
+        def moved(*_):
+            t = self._later.pop(key, None)
+            if t:
+                t.cancel()
+            t = self._later[key] = threading.Timer(0.8, self._keep_place, args=(key,))
+            t.daemon = True
+            t.start()
+        for name in ("moved", "resized"):
+            try:
+                event = getattr(w.events, name)
+                event += moved
+            except Exception:
+                pass
+
+    def _put_back(self, key: str) -> None:
+        """A floating window goes where it was left, when that is still on a screen."""
+        rect = self._places.get(key)
+        if self.mode_of(key) != "window" or not rect:
+            return
+        if edgekit.still_seen(rect, [m["work"] for m in edgekit.monitors()]):
+            edgekit.move_window(self._hwnd(key), rect)
+
+    def grab(self, key: str) -> dict:
+        hwnd = self._hwnd(key) if self.mode_of(key) == "window" else None
+        rect = edgekit.window_rect(hwnd)
+        if not rect:
+            return {"ok": False}
+        self._held[key] = rect
+        return {"ok": True, "width": edgekit.client_width(hwnd)}
+
+    def pull(self, key: str, how: str, a: int, b: int) -> bool:
+        """Moves ("drag") or resizes ("stretch") from where the window was taken hold of."""
+        rect = self._held.get(key)
+        if not rect or max(abs(a), abs(b)) > 60000:
+            return False
+        left, top, right, bottom = rect
+        if how == "drag":
+            to = (left + a, top + b, right + a, bottom + b)
+        else:
+            to = (left, top, max(left + edgekit.MIN_W, right + a), max(top + edgekit.MIN_H, bottom + b))
+        return edgekit.move_window(self._hwnd(key), to)
+
+    def drop(self, key: str) -> None:
+        """Lets go, and keeps the place for next time."""
+        self._held.pop(key, None)
+        self._keep_place(key)
+
+    def _keep_place(self, key: str) -> None:
+        if self.mode_of(key) != "window":
+            return
+        rect = edgekit.good_rect(edgekit.window_rect(self._hwnd(key)))
+        # A minimised window stands far off every screen: not a place to come back to.
+        if rect and rect != self._places.get(key) and rect[0] > -30000:
+            self._places[key] = rect
+            _keep("edge_places.json", {k: list(v) for k, v in self._places.items()})
+
+    def float_on(self, sid: str) -> None:
+        """The member picked a screen for the floating window: a place kept on another one gives way."""
+        rect = self._places.get(MAIN)
+        if not rect or sid == "auto":
+            return
+        if self._screen_choice(edgekit.monitor_of(rect, edgekit.monitors())) != sid:
+            self._places.pop(MAIN, None)
+            _keep("edge_places.json", {k: list(v) for k, v in self._places.items()})
+
+    def _screen_choice(self, monitor: dict | None) -> str:
+        """The id edge.json keeps for the screen a window is on, as edge_screens() names it."""
+        try:
+            import webview
+            screens = list(webview.screens)
+        except Exception:
+            screens = []
+        left, top = monitor["rect"][:2] if monitor else (None, None)
+        s = next((s for s in screens if (getattr(s, "x", 0), getattr(s, "y", 0)) == (left, top)), None)
+        return screen_id(s) if s is not None else load_choice()["screen"]
+
+    def place(self, key: str, what: str) -> dict:
+        rect = edgekit.window_rect(self._hwnd(key))
+        monitor = edgekit.monitor_of(rect, edgekit.monitors())
+        if what in edgekit.SHAPES:
+            if not monitor:
+                return {"ok": False, "error": "Windows did not say which screen the window is on"}
+            to = edgekit.shape_rect(monitor["work"], what)
+            if self.mode_of(key) == "window":
+                ok = edgekit.move_window(self._hwnd(key), to)
+                self.drop(key)
+                return {"ok": ok}
+            self._places[key] = to
+            _keep("edge_places.json", {k: list(v) for k, v in self._places.items()})
+            what = "window"
+        if key != MAIN:
+            if what == "fill" and monitor:
+                ok = edgekit.move_window(self._hwnd(key), monitor["work"])
+                self.drop(key)
+                return {"ok": ok}
+            return {"ok": True}
+        if what == self._mode:
+            return {"ok": True}
+        # A window's frame is made with the window, so filling or floating opens it anew. This call
+        # comes from the page in the window that is about to close: answer first.
+        save_choice(self._screen_choice(monitor), what)
+        threading.Timer(0.4, self.reopen).start()
+        return {"ok": True, "reopens": True}
+
     # ---- a tab in a window of its own
 
     def popouts(self) -> list[str]:
@@ -952,9 +1134,9 @@ class EdgeWindow:
         except Exception:
             main = None
         holder: dict = {}
-        api = EdgeApi(self._core, lambda: holder["w"].get_current_url() if holder.get("w") else None, owner=self)
+        api = EdgeApi(self._core, lambda: holder["w"].get_current_url() if holder.get("w") else None, owner=self, key=tab)
         kw = dict(url=url, js_api=api, background_color="#0D0D0D", resizable=True,
-                  **(dict(width=560, height=420, min_size=(260, 160)) if panel else dict(width=1100, height=520, min_size=(640, 320))))
+                  **(dict(width=560, height=420, min_size=(260, 160)) if panel else dict(width=1100, height=520, min_size=(edgekit.MIN_W, edgekit.MIN_H))))
         if main is not None:
             kw.update(screen=main, x=main.x + 80, y=main.y + 80)
         try:
@@ -964,7 +1146,8 @@ class EdgeWindow:
             return {"ok": False, "error": str(e)[:200]}
         holder["w"] = w
         self._pops[tab] = w
-        self._attach(w, url, pop_title(tab), lambda: self._pops.pop(tab, None))
+        self._attach(w, url, pop_title(tab), lambda: self._pops.pop(tab, None), key=tab)
+        self._watch(w, tab)
         if self._looks.get(tab):
             threading.Thread(target=self._look_when_shown, args=(tab,), name="edge-look", daemon=True).start()
         log.info("edge: %s in a window of its own", tab)
@@ -1041,7 +1224,7 @@ class EdgeWindow:
                 pass
 
     def status(self) -> dict:
-        return {"open": self.is_open, "screen_found": self.screen_found, "error": self.error,
+        return {"open": self.is_open, "screen_found": self.screen_found, "mode": self._mode, "error": self.error,
                 "popouts": self.popouts(), "locked": self.locked}
 
 

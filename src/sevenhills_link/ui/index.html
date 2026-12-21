@@ -1041,7 +1041,7 @@
             <div class="srow"><div class="grow"><div>Join voice when Star Citizen starts</div><div class="sd">If voice is off when the game starts, it comes on.</div><details class="smore"><summary>More</summary>Turn it off during play and it stays off until the next start. It stays on when the game closes.</details></div><button class="switch" id="vGameSw" onclick="call('voice_option', 'with_game', !(S && S.voice && S.voice.with_game))" aria-label="Join voice when Star Citizen starts"><span></span></button></div>
           </div></div>
           <div class="sg"><div class="sgl">Edge screen</div><div class="scard">
-            <div class="srow"><div class="grow"><div>Open the Edge window when Link starts</div><div class="sd">Full screen on your wide touch screen.</div></div><button class="switch" id="prefEdge" onclick="togglePref('edge_window')" aria-label="Open the Edge window when 7Hills Link starts"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>Open the Edge window when Link starts</div><div class="sd">On the screen and in the shape you left it.</div></div><button class="switch" id="prefEdge" onclick="togglePref('edge_window')" aria-label="Open the Edge window when 7Hills Link starts"><span></span></button></div>
           </div></div>
           <div class="notice red" style="margin-top:0;padding:10px 12px;display:flex;gap:10px;align-items:center"><span class="cdot dnd" aria-hidden="true" style="width:12px;height:12px"></span><span style="font-size:12.5px"><b>Do not disturb:</b> none of these switch anything on. Your status stays Do not disturb, and voice stays as it is.</span></div>
         </section>
@@ -1143,9 +1143,9 @@
         </section>
 
         <section class="spane hidden" id="spEdge">
-          <div class="shead"><h2>Edge screen</h2><span>www.7hills.space/edge on a wide touch screen beside the game.</span></div>
+          <div class="shead"><h2>Edge screen</h2><span>www.7hills.space/edge on any screen beside the game.</span></div>
           <div class="sg"><div class="sgl">Window</div><div class="scard">
-            <div class="srow"><div class="grow"><div>Edge window</div><div class="sd">Full screen on a wide touch screen such as the Corsair Xeneon Edge. Sign in once in the window.</div><div class="mono" style="margin-top:4px" id="edgeWhere"></div><details class="smore"><summary>More</summary>Flight, On foot, Crew, Chat, Nav, Map, Reach, Mining and AI. Hold a tab, or a panel's name, to give it a window of its own; that window can stay on top of the game, be see-through, or let the mouse through to the game (needs Borderless in the game). Game data comes straight from this PC, ten times a second. Ship buttons need Ship actions on (Settings → Stream Deck) and a seat that flies the ship; emotes, helmet and light only need Ship actions. Self destruct, eject and jettison are never sent, and only a page on www.7hills.space may press.</details></div><button class="btn small" id="edgeBtn" onclick="call(S && S.edge && S.edge.open ? 'close_edge' : 'open_edge')">Open</button></div>
+            <div class="srow"><div class="grow"><div>Edge window</div><div class="sd">Full screen on a wide touch screen such as the Corsair Xeneon Edge, or a window of any shape on any screen. Sign in once in the window.</div><div class="mono" style="margin-top:4px" id="edgeWhere"></div><details class="smore"><summary>More</summary>Flight, On foot, Crew, Chat, Nav, Map, Reach, Mining and AI. The button with two frames in its top bar fills a screen, lets the window float, or makes it wide, standard or upright: drag the dots to move it to another screen and the lower right corner to resize it, and it opens there next time. Hold a tab, or a panel's name, to give it a window of its own; that window can stay on top of the game, be see-through, or let the mouse through to the game (needs Borderless in the game). Game data comes straight from this PC, ten times a second. Ship buttons need Ship actions on (Settings → Stream Deck) and a seat that flies the ship; emotes, helmet and light only need Ship actions. Self destruct, eject and jettison are never sent, and only a page on www.7hills.space may press.</details></div><button class="btn small" id="edgeBtn" onclick="call(S && S.edge && S.edge.open ? 'close_edge' : 'open_edge')">Open</button></div>
             <div class="srow"><div class="grow"><div>Keep the game in focus</div><div class="sd">If a tap on the Edge screen still takes the game out of focus, the focus goes straight back to the game.</div></div><button class="switch" id="prefEdgeGuard" onclick="togglePref('edge_focus_guard')" aria-label="Keep the game in focus"><span></span></button></div>
           </div></div>
           <div class="sg"><div class="sgl">What it may do</div><div class="scard">
@@ -1829,7 +1829,7 @@
     setSwitch('prefEdgeDemo', !!pr.edge_demo)
     setSwitch('prefEdgeBanner', !!pr.edge_banner)
     $('edgeBtn').textContent = e.open ? 'Close' : 'Open'
-    $('edgeWhere').textContent = e.error ? 'Could not open: ' + e.error : e.open ? (e.screen_found ? 'Open, full screen on the wide screen' : 'Open as a normal window: no 32:9 screen found') : ''
+    $('edgeWhere').textContent = e.error ? 'Could not open: ' + e.error : e.open ? (e.mode === 'fill' ? 'Open, full screen' : 'Open as a floating window') : ''
   }
   async function testBanner() {
     const r = await api('banner_test')

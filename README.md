@@ -259,6 +259,15 @@ Nothing new to see; three things Link did more often than it needed to.
 - **7Net**: calls share a few connections that stay open. Before, every call (up to five a second while flying) made a new encrypted connection.
 - **Is the game running?**: the three loops that watch for Star Citizen starting and closing share one look at the process list, and on Windows that look reads names only. Anything that decides whether a file may be written still looks for itself.
 
+## Edge on any screen, in any shape (0.45.0)
+
+The Edge window may stand on any screen (decided 2026-12-21). `/edge` lays itself out for the window it gets: wide, standard or upright.
+
+- `edge_place(what)`: `fill` (the screen the window is on now), `window` (floating), or a shape: `wide`, `standard`, `upright`. Filling and floating open the window anew, because its frame is made with it.
+- `edge_grab()`, `edge_drag(dx, dy)`, `edge_stretch(dw, dh)`, `edge_drop()`: the page's own handles, in screen pixels since the grab. The window never becomes active (the game keeps the focus), and Windows does not draw such a window while it is moved by its title bar, so Link moves it with `SetWindowPos`. The title bar and the frame still work.
+- Where each window was left is kept in `edge_places.json`, tabs and panels in windows of their own included. A place that is no longer on a screen is left out, and the window opens on the chosen screen.
+- `edge_status()` answers `place`: `fill` or `window`. An older client sends none, and the page then shows no handles.
+
 ## Ship control: the pilot's switch (0.45.0)
 
 - **Let crew control my ship** (Home → Ship control): on by default, because the engineer role is a trusted role (decided 2026-12-21). Saved on 7Net (`PATCH /api/telemetry/device/settings { crew_control }`), not on this PC.
