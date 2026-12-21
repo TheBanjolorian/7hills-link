@@ -332,6 +332,15 @@ class EdgeApi:
         except Exception:  # noqa: BLE001
             return {"contract": None}
 
+    def edge_loadout(self):
+        """The On foot tab's loadout: what you wear and carry, from Game.log (loadout.py)."""
+        if not self._ok_page():
+            return None
+        try:
+            return {"loadout": self._core.loadout_card()}
+        except Exception:  # noqa: BLE001
+            return {"loadout": None}
+
     def edge_mining(self, signatures=None):
         """The RS number and the scan panel off the screen (miningread.py), while the Mining tab
         asks. `signatures`: the rock signatures the page knows, so only real ones count."""
