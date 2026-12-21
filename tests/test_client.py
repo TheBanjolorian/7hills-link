@@ -130,6 +130,7 @@ def test_prefs_survive_restart(tmp_path, monkeypatch):
                                   "mining_read": True,   # Edge v2 (0.33.0)
                                   "sticks_sdl": False,   # 0.35.0: DirectInput unless the member picks SDL
                                   "edge_demo": False,    # 0.35.1: the Edge demo only once turned on
+                                  "edge_banner": False, "guide_seen": False, "guide_done": False,   # 0.44.0: the banner only once turned on
                                   "assist": False, "external_ok": False, "bindings": False, "read_profile": False, "assist_helmet": False, "assist_dropout": False}   # 0.38.0: Assist presses nothing until turned on
     c.prefs.set("start_with_windows", False)          # no registry outside the packaged exe
     c2 = core_mod.Core()
@@ -137,7 +138,7 @@ def test_prefs_survive_restart(tmp_path, monkeypatch):
                                   "exact_position": True, "chat_tone": True, "ai_sound": True, "blueprints": False, "deck_feed": True, "ship_actions": False, "blackbox": True, "gamelog": True,
                                   "edge_window": False, "game_backup": True, "game_cloud": True,
                                   "edge_keys": True, "edge_hide_capture": True, "edge_focus_guard": True,
-                                  "mining_read": True, "sticks_sdl": False, "edge_demo": False,
+                                  "mining_read": True, "sticks_sdl": False, "edge_banner": False, "guide_seen": False, "guide_done": False, "edge_demo": False,
                                   "assist": False, "external_ok": False, "bindings": False, "read_profile": False, "assist_helmet": False, "assist_dropout": False}
 
 

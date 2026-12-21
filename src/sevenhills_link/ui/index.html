@@ -484,6 +484,10 @@
       <div class="mute hidden" style="font-size:12px;margin-top:4px" id="teleLine">No telemetry from the game: your place and blueprints are still sent. Health, seat and ship state are not.</div>
     </section>
 
+      <section class="card hidden" id="guideCard" aria-label="Get started" style="padding:12px 16px">
+        <div class="row" style="gap:10px"><span class="display grow" style="font-size:17px">Get started</span><button class="link" style="font-size:12px" onclick="call('set_pref', 'guide_done', true)">Hide this</button></div>
+        <ol id="guideSteps" style="list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px"></ol>
+      </section>
       <div class="notice gold hidden" id="linkCard">
         <div class="display" style="font-size:19px">Link this PC to 7Net</div>
         <p class="mute" style="margin:4px 0 12px;font-size:13px">Your browser opens 7hills.space. Sign in there and press <b>Connect this PC</b>.</p>
@@ -777,6 +781,13 @@
     <section class="gcard" aria-labelledby="gCfH">
       <h2 id="gCfH" class="glab">Buttons that do two things</h2>
       <div id="gConflicts"></div>
+    </section>
+    <section class="gcard" aria-labelledby="gFdH">
+      <h2 id="gFdH" class="glab">What does this button do?</h2>
+      <div class="row" style="gap:12px;padding:4px 16px 14px;flex-wrap:wrap">
+        <button type="button" class="btn small" id="gFdBtn" onclick="gFind()">Press and see</button>
+        <div class="grow" id="gFdOut" style="font-size:13px" role="status">Press a key, a mouse button or a stick button, in the game or out of it. Link listens for 12 seconds and stops at the first one.</div>
+      </div>
     </section>
    </div>
 
@@ -1099,6 +1110,9 @@
             <div class="srow"><div class="grow"><div>Voice callouts</div><div class="sd" id="coInfo"></div></div><button class="btn outline small" onclick="call('callouts_sync')">Check 7Net now</button><button class="switch" id="coOn2" onclick="call('set_callouts', !(S && S.callouts && S.callouts.on))" aria-label="Voice callouts"><span></span></button></div>
             <div class="srow"><div class="grow"><div>Ship warnings</div><div class="sd">Hear the whole ship's warnings, not only your own seat's.</div><div class="sd" id="coShipLine"></div><details class="smore"><summary>More</summary>When you are aboard a ship with others, you hear its warnings too: shields, hull, hits, missiles, damage. They come from a seated crewmate's client by way of 7Net, a second or two later. Flying callouts such as "Pull up" stay with the pilot.</details></div><button class="switch" id="coShip" onclick="call('set_whole_ship', !(S && S.callouts && S.callouts.whole_ship))" aria-label="Ship warnings"><span></span></button></div>
           </div></div>
+          <div class="sg hidden" id="coPackGroup"><div class="sgl">Voice</div><div class="scard">
+            <div class="srow"><div class="grow"><label for="coPack">Who speaks</label><div class="sd">A line your voice does not have yet is said by the standard one.</div></div><select id="coPack" style="width:170px;flex:0 0 170px" onchange="call('set_callout_pack', this.value)"></select><button class="btn outline small" onclick="api('callouts_test')">Test</button></div>
+          </div></div>
           <p class="err" id="coErr" style="margin:0 0 10px"></p>
           <div class="sg hidden" id="coFamGroup"><div class="sgl">Which callouts</div><div class="scard" id="coFamilies"></div></div>
           <div class="sg"><div class="sgl">Sound</div><div class="scard">
@@ -1123,12 +1137,13 @@
         <section class="spane hidden" id="spEdge">
           <div class="shead"><h2>Edge screen</h2><span>www.7hills.space/edge on a wide touch screen beside the game.</span></div>
           <div class="sg"><div class="sgl">Window</div><div class="scard">
-            <div class="srow"><div class="grow"><div>Edge window</div><div class="sd">Full screen on a wide touch screen such as the Corsair Xeneon Edge. Sign in once in the window.</div><div class="mono" style="margin-top:4px" id="edgeWhere"></div><details class="smore"><summary>More</summary>Flight, On foot, Crew, Chat, Nav, Map, Reach, Mining and AI. Hold a tab to give it a window of its own. Game data comes straight from this PC, ten times a second. Ship buttons (gear, VTOL, lights, NAV/SCM, quantum, flight ready, power, ATC and emergency exit on the Flight tab) need Ship actions on (Settings → Stream Deck) and a seat that flies the ship. Only these nine, and only for a page on www.7hills.space.</details></div><button class="btn small" id="edgeBtn" onclick="call(S && S.edge && S.edge.open ? 'close_edge' : 'open_edge')">Open</button></div>
+            <div class="srow"><div class="grow"><div>Edge window</div><div class="sd">Full screen on a wide touch screen such as the Corsair Xeneon Edge. Sign in once in the window.</div><div class="mono" style="margin-top:4px" id="edgeWhere"></div><details class="smore"><summary>More</summary>Flight, On foot, Crew, Chat, Nav, Map, Reach, Mining and AI. Hold a tab, or a panel's name, to give it a window of its own; that window can stay on top of the game, be see-through, or let the mouse through to the game (needs Borderless in the game). Game data comes straight from this PC, ten times a second. Ship buttons need Ship actions on (Settings → Stream Deck) and a seat that flies the ship; emotes, helmet and light only need Ship actions. Self destruct, eject and jettison are never sent, and only a page on www.7hills.space may press.</details></div><button class="btn small" id="edgeBtn" onclick="call(S && S.edge && S.edge.open ? 'close_edge' : 'open_edge')">Open</button></div>
             <div class="srow"><div class="grow"><div>Keep the game in focus</div><div class="sd">If a tap on the Edge screen still takes the game out of focus, the focus goes straight back to the game.</div></div><button class="switch" id="prefEdgeGuard" onclick="togglePref('edge_focus_guard')" aria-label="Keep the game in focus"><span></span></button></div>
           </div></div>
           <div class="sg"><div class="sgl">What it may do</div><div class="scard">
             <div class="srow"><div class="grow"><div>Edge key presses</div><div class="sd">Power, decoy and noise on the Flight tab press your own keyboard binds.</div><details class="smore"><summary>More</summary>Power assignment (weapons, engines, shields: − + MAX, reset) and decoy and noise, because the game has no action of its own for them. Only these twelve, only into Star Citizen while it is the window in front, one press per tap.</details></div><button class="switch" id="prefEdgeKeys" onclick="togglePref('edge_keys')" aria-label="Edge key presses"><span></span></button></div>
             <div class="srow"><div class="grow"><div>Read the mining scanner</div><div class="sd">While Edge's Mining tab is open, the RS number and the scan panel are read off the screen on this PC. Nothing is sent anywhere.</div></div><button class="switch" id="prefMiningRead" onclick="togglePref('mining_read')" aria-label="Read the mining scanner"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>Banner over the game</div><div class="sd">A short line at the top of the game: the rock you scanned, an SOS, a refinery job that is done, an event about to start. Needs Borderless in the game. You cannot click it.</div><p class="err" id="bannerErr"></p></div><button class="btn outline small" onclick="testBanner()">Test</button><button class="switch" id="prefEdgeBanner" onclick="togglePref('edge_banner')" aria-label="Banner over the game"><span></span></button></div>
           </div></div>
           <div class="sg"><div class="sgl">Privacy and testing</div><div class="scard">
             <div class="srow"><div class="grow"><div>Hide from screen capture</div><div class="sd">OBS and screen sharing show nothing where the Edge windows are: they show where you are.</div></div><button class="switch" id="prefEdgeCapture" onclick="togglePref('edge_hide_capture')" aria-label="Hide the Edge windows from screen capture"><span></span></button></div>
@@ -1345,6 +1360,12 @@
     if (document.activeElement !== $('coVol')) { $('coVol').value = Math.round((c.volume ?? 0.7) * 100); $('coPct').textContent = $('coVol').value }
     if (document.activeElement !== $('coTone')) { $('coTone').value = Math.round((c.tone_volume ?? 0.5) * 100); $('coTonePct').textContent = $('coTone').value }
     $('coTest').disabled = none || !c.can_play
+    const packs = c.packs || []
+    show('coPackGroup', packs.length > 0)
+    if (packs.length && document.activeElement !== $('coPack')) {
+      $('coPack').innerHTML = '<option value="">Standard</option>' + packs.map(p => '<option value="' + esc(p.key) + '">' + esc(p.label) + '</option>').join('')
+      $('coPack').value = c.pack || ''
+    }
     const sig = JSON.stringify(fams)
     if (sig === coDrawn) return
     coDrawn = sig
@@ -1782,8 +1803,40 @@
     setSwitch('prefMiningRead', !!pr.mining_read)
     setSwitch('prefEdgeCapture', !!pr.edge_hide_capture)
     setSwitch('prefEdgeDemo', !!pr.edge_demo)
+    setSwitch('prefEdgeBanner', !!pr.edge_banner)
     $('edgeBtn').textContent = e.open ? 'Close' : 'Open'
     $('edgeWhere').textContent = e.error ? 'Could not open: ' + e.error : e.open ? (e.screen_found ? 'Open, full screen on the wide screen' : 'Open as a normal window: no 32:9 screen found') : ''
+  }
+  async function testBanner() {
+    const r = await api('banner_test')
+    $('bannerErr').textContent = r && r.error ? r.error : ''
+    if (r && r.shown) $('bannerErr').textContent = ''
+  }
+  // The start guide (0.44.0): four steps with ticks, until they are done or it is put away. Someone
+  // who had it all working before never sees it.
+  function paintGuide(s) {
+    const pr = s.prefs || {}, pp = s.passphrase || {}
+    const link = !!s.linked, tele = !!s.game_found && !!s.cfg_ok && s.env_ok !== false
+    const pass = !!pp.set && pp.state !== 'needed' && pp.state !== 'rejected'
+    const edge = !!((s.edge || {}).open || pr.edge_window)
+    if (pr.guide_done) return show('guideCard', false)
+    if (!pr.guide_seen) {
+      if (link && tele && pass) { api('set_pref', 'guide_done', true); return show('guideCard', false) }
+      api('set_pref', 'guide_seen', true)
+    }
+    const steps = [
+      [link, 'Sign in', 'Link this PC to 7Net', "startLink()"],
+      [tele, 'Game telemetry', s.game_found ? 'Switch it on' : 'Find Star Citizen', s.game_found ? "enableTelemetry()" : "call('rescan')"],
+      [pass, 'Passphrase', 'Link sets one by itself', "toggleSettings('secGame')"],
+      [edge, 'Your screen', 'Open the Edge window (optional)', "call('open_edge')"],
+    ]
+    show('guideCard', true)
+    const sig = JSON.stringify(steps)
+    if ($('guideSteps').dataset.sig === sig) return
+    $('guideSteps').dataset.sig = sig
+    $('guideSteps').innerHTML = steps.map(([ok, t, d, go], i) => '<li style="border:1px solid ' + (ok ? 'rgba(74,222,128,.45)' : 'var(--line2)') + ';border-radius:8px;padding:9px 11px;font-size:13px">' +
+      '<div style="font-weight:600;color:' + (ok ? 'var(--ok, #4ADE80)' : 'inherit') + '">' + (ok ? '✓ ' : (i + 1) + '. ') + t + '</div>' +
+      (ok ? '<div class="dim" style="font-size:12px">Done</div>' : '<button type="button" class="link" style="font-size:12px" onclick="' + go + '">' + d + '</button>') + '</li>').join('')
   }
   function togglePref(key) { call('set_pref', key, !(S && S.prefs && S.prefs[key])) }
   const setSwitch = (id, on) => $(id).classList.toggle('on', !!on)
@@ -2647,6 +2700,7 @@
     $('traffic').textContent = s.linked && (t.up || t.down) ? '↑' + t.up + ' ↓' + t.down + ' KB/s' : ''
 
     show('linkCard', !s.linked)
+    paintGuide(s)
     show('linkWait', !!s.link); show('linkIdle', !s.link)
     if (s.link) $('linkCode').textContent = s.link.code
     $('linkErr').textContent = s.link_error || ''
@@ -3145,6 +3199,25 @@
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
     G.listenT = setInterval(gPollListen, 250)
     paintEditor(S)
+  }
+  // 0.44.0: press anything and see what it does (game/keyfind.py): keyboard and mouse too.
+  let gFindT = null
+  async function gFind() {
+    clearInterval(gFindT)
+    const paint = r => {
+      const f = r && r.ok
+      if (!f) { $('gFdOut').textContent = (r && r.error) || 'Could not listen.'; return true }
+      if (f.state === 'listening') { $('gFdOut').innerHTML = '<b>Listening · ' + f.left + ' s</b> Press the key or button.'; return false }
+      if (f.state !== 'found') { $('gFdOut').textContent = f.state === 'timeout' ? 'Nothing pressed in time.' : ''; return true }
+      if (f.unknown) { $('gFdOut').textContent = 'That stick is not in this channel\'s settings yet. Start the game once with it plugged in.'; return true }
+      const uses = f.uses || []
+      $('gFdOut').innerHTML = '<b>' + esc(f.label || f.input) + '</b>' + (f.device ? ' · ' + esc(f.device) : '') + (uses.length
+        ? uses.map(u => '<div style="margin-top:3px">' + esc(u.label) + (u.press ? ' <span class="dim">' + esc(String(u.press).replace(/_/g, ' ')) + '</span>' : '') + (u.mode ? ' <span class="dim">· ' + esc(u.mode) + '</span>' : '') + (u.source === 'mine' ? ' <span style="color:var(--gold)">yours</span>' : '') + '</div>').join('')
+        : '<div style="margin-top:3px">Does nothing in the game.</div>')
+      return true
+    }
+    if (paint(await api('game_find', G.ch, true, true))) return
+    gFindT = setInterval(async () => { if (paint(await api('game_find', G.ch, true))) clearInterval(gFindT) }, 250)
   }
   function gStopListen() { clearInterval(G.listenT); G.listenT = null; G.listening = false }
   async function gPollListen() {

@@ -33,8 +33,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .. import detect
-from . import actionmaps, backup, devwatch, editor, export, flight, gamefiles, gremlin, guard, joysticks, ops, putback, version, writer
-from .catalogue import Catalogue
+from . import actionmaps, backup, devwatch, editor, export, flight, gamefiles, gremlin, guard, joysticks, keyfind, ops, putback, version, writer
+from .catalogue import Catalogue, mode_label
 from .paths import sub
 from .store import Store, decode
 
@@ -115,6 +115,10 @@ class GameSettings:
         self.pins = putback.Pins()
         self.gremlin = gremlin.Status()
         self._known_cache: dict[str, tuple] = {}
+        # 0.44.0: press anything and see what it does (keyfind.py), here and on the Edge screen.
+        self._find_channel = "LIVE"
+        self._find_watch = False
+        self.finder = keyfind.KeyFinder(stick=lambda since: self._stick_since(since))
 
     # ---------------------------------------------------------------- helpers
 
@@ -848,6 +852,65 @@ class GameSettings:
         g = next((s for s in game if s["js"] == js), {})
         return {"input": f"js{js}_{last['input']}", "js": js, "kind": last["kind"], "device": g.get("name"),
                 "nick": self.choices.nicks.get(joysticks.stick_key(g), ""), "at": last["at"]}
+
+    # ---------------------------------------------------------------- press and see (0.44.0)
+
+    def _stick_since(self, since: float) -> dict | None:
+        r = self._pressed_input(self._find_channel, since, ["button", "hat"])
+        return {k: r.get(k) for k in ("input", "device", "nick", "unknown")} if r else None
+
+    def find_press(self, channel: str, on: bool = True) -> dict:
+        """One listening for a key, a mouse button or a stick button, and what the first press does.
+        Called again and again by the page while it shows: {state, left, input, label, uses}."""
+        f = self.finder
+        if not on:
+            f.stop()
+        elif f.state in ("idle", "timeout") or (f.state == "found" and time.time() - (f.found or {}).get("at", 0) > keyfind.SHOW_S):
+            self._find_channel = str(channel or "LIVE").upper()
+            if not self.live.want:
+                self._find_watch = True
+                self.live.watch(True)
+            f.start()
+        if f.state != "listening" and self._find_watch:
+            self._find_watch = False
+            self.live.watch(False)
+        out: dict = {"state": f.state, "left": max(0, round(f.until - time.time())) if f.state == "listening" else 0}
+        if f.found:
+            inp = f.found.get("input")
+            out.update({"input": inp, "kind": f.found.get("kind"), "device": f.found.get("nick") or f.found.get("device"),
+                        "unknown": bool(f.found.get("unknown"))})
+            if inp:
+                out["label"] = self._input_words(inp)
+                out["uses"] = [{**u, "mode": mode_label(u["actionmap"]) if u.get("actionmap") else ""} for u in self.uses(self._find_channel, inp)]
+        return out
+
+    def find_again(self, channel: str) -> dict:
+        self.finder.stop()
+        return self.find_press(channel, True)
+
+    @staticmethod
+    def _input_words(inp: str) -> str:
+        """"kb1_lalt+n" -> "Left Alt + N", "js4_button7" -> "JS4 B7"."""
+        prefix, _, key = str(inp).partition("_")
+        if prefix.startswith("js"):
+            return prefix.upper() + " " + key.replace("button", "B").replace("_", " ")
+        words = {"lalt": "Left Alt", "ralt": "Right Alt", "lctrl": "Left Ctrl", "rctrl": "Right Ctrl", "lshift": "Left Shift", "rshift": "Right Shift",
+                 **{"np_" + str(i): "Num " + str(i) for i in range(10)}, "np_add": "Num +", "np_subtract": "Num -", "np_multiply": "Num *",
+                 "np_divide": "Num /", "np_period": "Num .", "np_enter": "Num Enter", "mouse2": "Right mouse button", "mouse3": "Middle mouse button",
+                 "mouse4": "Mouse 4", "mouse5": "Mouse 5", "pgup": "Page Up", "pgdn": "Page Down", "capslock": "Caps Lock"}
+        return " + ".join(words.get(k) or (k.upper() if len(k) <= 3 else k.capitalize()) for k in key.split("+") if k)
+
+    def clashes(self, channel: str) -> list[dict]:
+        """The player's own binds with two or more actions on one input, in words, for the Edge screen.
+        Two actions that never work at the same time (on foot and in the ship) are no clash."""
+        prof = self.profile(channel)
+        out = []
+        for c in actionmaps.conflicts(prof) if prof else []:
+            here = [b for b in prof.active if b.input.lower() == c["input"].lower() and b.action in c["actions"]]
+            maps = sorted({b.actionmap for b in here})
+            out.append({"input": c["input"], "label": self._input_words(c["input"]), "press": c["press"] or "",
+                        "actions": c["labels"], "modes": [mode_label(m) for m in maps], "same_mode": len(maps) < len(here)})
+        return sorted(out, key=lambda c: (not c["same_mode"], c["input"]))
 
     # ---------------------------------------------------------------- editor
 

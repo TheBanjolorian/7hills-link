@@ -195,6 +195,13 @@ class GameStream:
         with self._lock:
             return title_of(self._contract) if self.connected else None
 
+    def tracked_giver(self) -> str | None:
+        """Who gives the contract tracked in the game, as the game names them, or None (0.44.0)."""
+        with self._lock:
+            details = (self._contract or {}).get("details") if self.connected else None
+        name = details.get("giver_name") if isinstance(details, dict) else None
+        return " ".join(str(name).split())[:80] or None if name else None
+
     def list_actions(self, timeout: float = 3.0) -> list[dict] | None:
         """The actions this game build takes (ListTriggerableActions): [{"name", "category",
         "holdable"}], or None when the game cannot be asked."""

@@ -308,6 +308,53 @@ def set_capture_hidden(hwnd, hidden: bool) -> bool:
         return False
 
 
+# ------------------------------------------------------------------ a panel over the game (0.44.0)
+
+WS_EX_LAYERED = 0x00080000
+WS_EX_TRANSPARENT = 0x00000020
+LWA_ALPHA = 0x2
+MIN_OPACITY = 0.25
+
+
+def look_of(opts) -> dict:
+    """How a panel's own window lies over the game: always on top, how solid it is, and whether the
+    mouse goes through it. Anything odd falls back to a normal window."""
+    o = opts if isinstance(opts, dict) else {}
+    try:
+        op = float(o.get("opacity", 1.0))
+    except (TypeError, ValueError):
+        op = 1.0
+    if op != op:
+        op = 1.0
+    return {"pin": o.get("pin") is True, "opacity": round(min(1.0, max(MIN_OPACITY, op)), 2), "through": o.get("through") is True}
+
+
+def look_style(style: int, look: dict) -> int:
+    """The window's extended style for a look: layered when see-through or click-through."""
+    s = int(style) & 0xFFFFFFFF
+    layered = look["opacity"] < 1.0 or look["through"]
+    s = (s | WS_EX_LAYERED) if layered else (s & ~WS_EX_LAYERED)
+    s = (s | WS_EX_TRANSPARENT) if look["through"] else (s & ~WS_EX_TRANSPARENT)
+    return s & 0xFFFFFFFF
+
+
+def apply_look(hwnd, look: dict) -> bool:
+    if not IS_WINDOWS or not hwnd:
+        return False
+    try:  # pragma: no cover - Windows only
+        get = getattr(_u32, "GetWindowLongPtrW", _u32.GetWindowLongW)
+        put = getattr(_u32, "SetWindowLongPtrW", _u32.SetWindowLongW)
+        put(hwnd, GWL_EXSTYLE, look_style(get(hwnd, GWL_EXSTYLE), look))
+        if look["opacity"] < 1.0 or look["through"]:
+            _u32.SetLayeredWindowAttributes(hwnd, 0, int(round(look["opacity"] * 255)), LWA_ALPHA)
+        # HWND_TOPMOST / HWND_NOTOPMOST; no move, no size, no activation.
+        _u32.SetWindowPos(hwnd, wintypes.HWND(-1 if look["pin"] else -2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+        return True
+    except Exception as e:
+        log.debug("panel look failed: %s", e)
+        return False
+
+
 def find_window(title: str):
     if not IS_WINDOWS:
         return None
