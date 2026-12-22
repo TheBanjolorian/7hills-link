@@ -39,7 +39,8 @@ A number is not believed for its digits' shapes alone:
   - the FPS line says the same thing twice, as frames a second and as milliseconds, with
     the lowest and the highest around the first: all four must agree.
 
-Tried on 15 real screens, each read with shapes made from the others: every number right.
+Tried on 15 PTU screens, each read with shapes made from the others, and on one from LIVE
+5.0 (22 Dec 2026): every number right.
 Needs Pillow to take the colours apart; the rest is plain Python, about 30 ms a look.
 """
 

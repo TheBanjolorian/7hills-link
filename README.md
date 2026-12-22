@@ -273,7 +273,7 @@ Server: ptu-use1b-sc-alpha-500-…-game-74, restarts 0, pop. [shard 516, srv 36]
 - **When it is sent**: two looks within 15 seconds must name the same server and much the same number of players. Another server is sent at once, new numbers for the same one every half minute. When the text is gone the last reading stays, with its age (`seen_s`), for ten minutes; a new shard, or no longer sharing Full, drops it.
 - While the game says `NO AUTHORITY` you are between two servers: the number is empty, the shard's players still count. In the main menu it says `Local`, and nothing is sent.
 - *Test screen reading* shows what the last look read. `--screen-test` says only whether the lines were found (`matched.server`, `matched.server_fps`), never what they say.
-- Tried on 15 screenshots from PTU 5.0 (29 Nov 2026, 2560 × 1440), each read with shapes made from the others: every number right. Not yet tried on LIVE 5.0.
+- Tried on 15 screenshots from PTU 5.0 (29 Nov 2026, 2560 × 1440), each read with shapes made from the others, and on one from LIVE 5.0 (22 Dec 2026): every number right.
 
 ## The window's layout (0.46.0)
 
