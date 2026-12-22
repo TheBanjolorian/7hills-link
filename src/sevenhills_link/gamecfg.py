@@ -16,8 +16,10 @@ import re
 import sys
 from pathlib import Path
 
-DEFAULT_PORT = 50051
-LIVE_PORT = 2942        # 4.x LIVE ignores grpc.client.server.port and always listens here
+# The game's own port: 4.x LIVE always listens here, 5.0 unless user.cfg says something else.
+# StarDeck (CIG's Stream Deck plugin) and other tools look here and do not read user.cfg.
+DEFAULT_PORT = 2942
+OLD_PORT = 50051        # what 7Hills Link wrote until 0.46.0; still tried, and moved (move_port)
 PORT_ENV = "SEVENHILLS_SC_PORT"   # force one port (also set by --port)
 WANTED = {
     "grpc.client.server.enabled": "1",
@@ -40,6 +42,7 @@ ENV_HOWTO = (
     f"or Steam launch options '{ENV_NAME}=true %command%'. Then restart the game."
 )
 
+BLOCK = "-- 7Hills Link: game telemetry for 7Net"     # the comment over the lines Link adds
 _LINE = re.compile(r"^\s*([A-Za-z0-9_.\-]+)\s*=?\s*(.*?)\s*$")
 
 
@@ -72,13 +75,13 @@ def port_of(path: Path) -> int:
 
 def ports_for(path: Path) -> list[int]:
     """Ports to try, in order: a forced port alone, else the user.cfg port, then the two the game
-    has used (50051 and 2942). The stream stays on the first one that sends, so a game version
+    has used (2942 and 50051). The stream stays on the first one that sends, so a game version
     that listens somewhere else of these needs no new build."""
     forced = os.environ.get(PORT_ENV, "").strip()
     if forced.isdigit() and 1 <= int(forced) <= 65535:
         return [int(forced)]
     out = [port_of(path)]
-    for p in (DEFAULT_PORT, LIVE_PORT):
+    for p in (DEFAULT_PORT, OLD_PORT):
         if p not in out:
             out.append(p)
     return out
@@ -114,9 +117,60 @@ def patched_text(text: str, changes: dict[str, str]) -> str:
     if extra:
         if lines and lines[-1].strip():
             lines.append("")
-        lines.append("-- 7Hills Link: game telemetry for 7Net")
+        lines.append(BLOCK)
         lines.extend(extra)
     return "\n".join(lines) + "\n"
+
+
+_PORT_LINE = re.compile(rb"^(\s*grpc\.client\.server\.port\s*=?\s*)(\S+)(\s*)$", re.IGNORECASE)
+
+
+def _moved_port(data: bytes) -> bytes | None:
+    """The file with Link's own 50051 changed to 2942, or None when there is nothing to change.
+
+    Only a line in Link's own block (under BLOCK, up to the next empty line or comment), and only
+    when it is the port line the game goes by (the last one). A port the player wrote is theirs.
+    Works on bytes: this runs without being asked, so nothing else in the file may change."""
+    lines = data.splitlines(keepends=True)
+    ours, last = False, None
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if s.lower().startswith(b"-- 7hills link"):
+            ours = True
+        elif not s or s.startswith((b"--", b";", b"#", b"//")):
+            ours = False
+        else:
+            m = _PORT_LINE.match(line)
+            if m:
+                last = (i, m, ours)
+    if not last or not last[2] or last[1].group(2) != str(OLD_PORT).encode():
+        return None
+    i, m, _ = last
+    lines[i] = m.group(1) + str(DEFAULT_PORT).encode() + m.group(3)
+    return b"".join(lines)
+
+
+def on_old_port(path: Path) -> bool:
+    """Link itself put this install on 50051, where StarDeck does not look (until 0.46.0)."""
+    try:
+        return _moved_port(path.read_bytes()) is not None
+    except OSError:
+        return False
+
+
+def move_port(path: Path) -> bool:
+    """Move Link's own 50051 to the game's own port. True if the file changed. Raises NeedsAdmin when not allowed."""
+    try:
+        new = _moved_port(path.read_bytes())
+    except FileNotFoundError:
+        return False
+    if new is None:
+        return False
+    try:
+        path.write_bytes(new)
+    except PermissionError as e:
+        raise NeedsAdmin(str(path)) from e
+    return True
 
 
 def passphrase_in(path: Path) -> str | None:
@@ -183,12 +237,12 @@ def apply_elevated(path: Path, actions: bool | None = None, only: str | None = N
     """Ask Windows (UAC) to run this program again as administrator just to write user.cfg.
     With `actions` it writes only the ship actions line (see set_actions). `only`:
     "replace-passphrase" writes the kept passphrase over the file's own, "local-only" sets the
-    game to listen on this PC only (0.38.1)."""
+    game to listen on this PC only (0.38.1), "default-port" moves Link's old port (0.46.1)."""
     if os.name != "nt":
         return False
     import ctypes
     extra = "" if actions is None else f" --actions {1 if actions else 0}"
-    if only in ("replace-passphrase", "local-only"):
+    if only in ("replace-passphrase", "local-only", "default-port"):
         extra = " --" + only
     if getattr(sys, "frozen", False):
         exe, args = sys.executable, f'--write-cfg "{path}"{extra}'

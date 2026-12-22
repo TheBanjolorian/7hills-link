@@ -94,6 +94,10 @@ class JsApi:
         r = self._core.set_local_only()
         return {"result": r, "status": self.status()}
 
+    def move_port(self):
+        r = self._core.move_port()
+        return {"result": r, "status": self.status()}
+
     def clear_passphrase(self):
         self._core.clear_passphrase()
         return self.status()
