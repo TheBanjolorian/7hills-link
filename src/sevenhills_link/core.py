@@ -90,14 +90,14 @@ def _same_folder(a, b) -> bool:
 
 
 def aged(loc: dict | None, now: float) -> dict | None:
-    """The place as sent: a position kept for the radio shadow (location.py) says how many
-    seconds ago it was read (`seen_s`) instead of when, by this PC's clock, so a clock that is
-    off does not matter. Kept apart from what is compared to tell whether the place changed,
-    or the age would make it change every second."""
+    """The place as sent: a position kept for the radio shadow and the game server's line
+    (location.py) say how many seconds ago they were read (`seen_s`) instead of when, by this
+    PC's clock, so a clock that is off does not matter. Kept apart from what is compared to
+    tell whether the place changed, or the age would make it change every second."""
     if not loc:
         return loc
     out = dict(loc)
-    for key in ("pos", "space"):
+    for key in ("pos", "space", "server"):
         p = out.get(key)
         if isinstance(p, dict) and "read_at" in p:
             p = dict(p)

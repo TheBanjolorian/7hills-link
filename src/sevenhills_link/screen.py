@@ -41,8 +41,11 @@ The same text also gives the exact position on a planet or moon (position.py). I
 read with the place, shown under "Test screen reading", and sent only when the member
 turned on "Share exact position" (off by default).
 
-What leaves the PC: the place id (and, with that setting on, latitude, longitude and
-height), through the same upload as the Game.log
+And it names the game server (0.47.0, serverline.py): its number, the players on it and on
+the shard, and its frames a second. Matched by shape like the numbers, never by the OCR.
+
+What leaves the PC: the place id, those four figures (and, with that setting on, latitude,
+longitude and height), through the same upload as the Game.log
 place (location.py), which also decides between the two: the screen never
 replaces a station the log knows with the moon it sits on. No picture is kept or
 sent; the zone names of the last look stay in memory for "Test screen reading"
@@ -62,7 +65,7 @@ import sys
 import threading
 import time
 
-from . import glyphs, position
+from . import glyphs, position, serverline
 from .location import AREA_KINDS, ship_zone
 from .log import log
 
@@ -81,6 +84,10 @@ COURSE_MIN_M = 20.0      # the course is taken between two positions at least th
 SPACE_SPEED_KMS = 5.0    # ... for numbers the OCR read; matched by shape, LIGHT_KMS (0.11.1, _look_space)
 SPACE_SLACK_KM = 5.0
 LIGHT_KMS = 300000.0     # no ship is faster, in quantum travel either: the furthest a position can move in a second
+# The game server's line (serverline.py): two looks this close in time must name the same server,
+# with player counts no further apart than this. One look can miss the line in between.
+SERVER_PAIR_S = 15.0
+SERVER_SLACK = 25
 # A location line naming a landing area the place list does not know (0.30.1): the named spot
 # on the same body nearest to the exact position, when it is no further than this.
 NEAR_SPOT_M = 1000.0
@@ -252,6 +259,16 @@ def numbers_in(pixels: bytes, w: int, h: int, search: bool | None = None) -> dic
         return None
 
 
+def server_in(pixels: bytes, w: int, h: int) -> dict | None:
+    """serverline.read on the same capture, with the lines ending where numbers_in found them
+    to. Never raises: None means the server's line says nothing this time."""
+    try:
+        return serverline.read(pixels, w, h, _EDGE["px"])
+    except Exception as e:  # noqa: BLE001
+        log.debug("reading the server line failed: %s: %s", type(e).__name__, e)
+        return None
+
+
 class _LookFailed(Exception):
     def __init__(self, what: str, error: BaseException) -> None:
         super().__init__(what)
@@ -287,6 +304,7 @@ class ScreenReader:
         self._pos_ok: tuple[dict, float] | None = None
         self._space_ok: tuple[dict, float] | None = None
         self.space: dict | None = None                     # the last one that counted: {"sys", "x", "y", "z" (km), "at"}
+        self._server_prev: tuple[dict, float] | None = None   # the game server's line as last read, and when
         # Which solar system a SolarSystem zone line belongs to (0.9.1). The numbers on that line do
         # not say; the number in its name does, and it is learnt whenever the same screen also names
         # a place we know. Game.log is not asked: in Pyro and Nyx it says nothing, and the last place
@@ -449,6 +467,18 @@ class ScreenReader:
                 self.tracker.screen_space = dict(self.space)
         return sp
 
+    def _look_server(self, got: dict | None, now: float) -> None:
+        """The game server this look read (serverline.py). It counts, and is handed to the
+        tracker, once two looks close in time name the same server and much the same number of
+        players: a digit misread with something bright passing behind it is not misread the
+        same way twice. The two need not follow each other, for the same reason."""
+        if not got:
+            return
+        prev, self._server_prev = self._server_prev, (got, now)
+        if (prev and now - prev[1] <= SERVER_PAIR_S and prev[0]["n"] == got["n"]
+                and all(abs(prev[0][k] - got[k]) <= SERVER_SLACK for k in ("shard", "srv"))):
+            self.tracker.seen_server(got, now)
+
     def _look_ship(self, seen: dict, now: float) -> str | None:
         """The ship whose zone this reading shows (the innermost zone that is one), handed to
         the tracker once two readings in a row name the same ship."""
@@ -523,7 +553,7 @@ class ScreenReader:
             return
         self._looked = time.time()
 
-        matched: dict = {}      # {"found": the numbers matched by shape}, read once a look
+        matched: dict = {}      # {"found": the numbers, "server": the server's line}, matched by shape once a look
 
         def read(way: int) -> tuple[str, int, int, int, int, str, int | None]:
             which, scale, prep = WAYS[way % len(WAYS)]
@@ -539,7 +569,9 @@ class ScreenReader:
                 # The numbers by shape: only when the OCR read a zone line to put them on (most
                 # members never switch the debug text on), and once a look.
                 if "found" not in matched and read_debug_text(text)["zones"]:
-                    matched["found"] = numbers_in(*(box or _grab(_box(*rect, "box"))))
+                    box = box or _grab(_box(*rect, "box"))
+                    matched["found"] = numbers_in(*box)
+                    matched["server"] = server_in(*box)
                 text, lines = _with_numbers(text, matched.get("found"), self.places)
                 return text, bw, bh, scale, round((time.perf_counter() - began) * 1000), prep, lines if "found" in matched else None
             except Exception as e:  # noqa: BLE001
@@ -576,7 +608,7 @@ class ScreenReader:
                 self.status = "idle"
             return
         self.error = None
-        self.look(text, size=(bw, bh), scale=scale, ms=ms, prep=prep, matched=lines, found=matched.get("found"))
+        self.look(text, size=(bw, bh), scale=scale, ms=ms, prep=prep, matched=lines, found=matched.get("found"), server=matched.get("server"))
 
     def _numbers(self, text: str | None) -> bool:
         """This reading names a place and gives a position, on a body or in space."""
@@ -591,7 +623,7 @@ class ScreenReader:
         return bool(seen["block"] and self.place_of(seen)) and not self._numbers(text)
 
     def look(self, text: str | None, size: tuple[int, int] | None = None, scale: int = 1, ms: int | None = None,
-             prep: str | None = None, matched: int | None = None, found: dict | None = None) -> str | None:
+             prep: str | None = None, matched: int | None = None, found: dict | None = None, server: dict | None = None) -> str | None:
         """One reading of the corner: update the status, the last look and, after two that
         agree, the place. A look that names no place moves the reader on to the next of
         WAYS. Returns the place this reading names (also used by the tests)."""
@@ -601,8 +633,10 @@ class ScreenReader:
         pid = self.place_of(seen, pos) if seen["block"] else None
         ship = self._look_ship(seen, time.time()) if seen["block"] else None
         space = self._look_space(text, time.time(), pid, sure=_space_matched(text, found)) if seen["block"] else None
+        self._look_server(server if seen["block"] else None, time.time())
         self.last = {"at": time.time(), "ship": ship, "space": space, "position": {**{k: pos[k] for k in ("body", "lat", "lon", "alt", "radius", "checked")}, "hdg": self._course} if pos else None, "size": list(size) if size else None, "scale": scale, "prepared": prep, "ms": ms,
                      "matched": matched,      # how many lines got their numbers by shape (glyphs.py); None: not tried
+                     "server": server if seen["block"] else None,      # the game server's line (serverline.py)
                      "lines": len([x for x in (text or "").splitlines() if x.strip()]),
                      "block": seen["block"], "zones": seen["zones"][:6], "location": seen["location"] or seen["lz"],
                      "place": pid, "error": None,
@@ -993,7 +1027,9 @@ def check_screenshot(path: str | None) -> int:
 
     The answer is what the client would settle on: the first of WAYS that names a place.
     `matched` says what the matching by shape found (glyphs.py: the numbers of the system
-    line, of the planet's line, of the "Radius:" line), which every way then reads with;
+    line, of the planet's line, of the "Radius:" line), which every way then reads with, and
+    whether the game server's line and its frames a second were read (serverline.py), never
+    what they say;
     `space_ocr` on a way says whether the OCR alone gave a position in space.
     `tried` lists how every way of reading went (both boxes, enlarged two and three times,
     each preparation) and how long it took, so the ways can be chosen from real screens.
@@ -1047,6 +1083,10 @@ def check_screenshot(path: str | None) -> int:
         found = numbers_in(corner.tobytes("raw", "BGRX"), corner.width, corner.height, search=True)
         out["matched"] = {"ms": round((time.perf_counter() - began) * 1000), "system": bool(found and found["system"]),
                           "planet": bool(found and found["planet"]), "radius": bool(found and found["radius"]), "edge": _EDGE["px"]}
+        began = time.perf_counter()
+        server = server_in(corner.tobytes("raw", "BGRX"), corner.width, corner.height)
+        out["matched"].update(server=bool(server), server_fps=bool(server and server["fps"] is not None),
+                              server_ms=round((time.perf_counter() - began) * 1000))
 
         def read(which: str, scale: int, prep: str) -> dict:
             crop = img.crop(_box(0, 0, *img.size, which))

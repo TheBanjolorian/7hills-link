@@ -21,6 +21,11 @@ client read a place but no numbers: "sky", a daylight sky as over Nyx I (light b
 brightest colour about 237 of 255, with a few white clouds), and "nebula", the cyan cloud
 at the Castra jump point. On both the older preparations lose the text (screen._enlarge);
 the build checks that the exe reads the position back from them.
+
+The two lines about the game server ("Server FPS", "Server:") are drawn apart from the
+rest (22 Dec 2026): the game writes them smaller, 6.6 px a letter, and serverline.py knows
+their characters by shape, so they are put together from those very shapes
+(serverglyphs.py), black shadow and all. The build checks that the exe finds them.
 """
 
 from __future__ import annotations
@@ -30,6 +35,9 @@ import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from sevenhills_link.serverglyphs import SHAPES as SMALL  # noqa: E402
 
 # The made-up spot the block describes: on Yela (radius 313 km), 20 degrees south and 148
 # degrees west, on ground 500 m above the radius, eyes 1.7 m above the ground. The build
@@ -50,6 +58,11 @@ def _spot_xyz(radius: float) -> tuple[float, float, float]:
     return r * math.cos(la) * math.cos(lo), r * math.cos(la) * math.sin(lo), r * math.sin(la)
 
 
+# The made-up server: game-1234, 5 players on it and 100 on its shard, 27.4 frames a second.
+SERVER_FPS = "Server FPS 27.4 [25.0..29.8] - 36.5ms [33.6..40.0], Hitches: 0"
+SERVER = "Server: pub-euw1b-sc-alpha-000-00000000-game-1234, restarts 0, pop. [shard 100, srv 5]"
+
+
 def block(where: str = "yela") -> list[tuple[str, str]]:
     at = WHERE[where]
     _X, _Y, _Z = _spot_xyz(at["radius"])
@@ -64,8 +77,8 @@ def block(where: str = "yela") -> list[tuple[str, str]]:
         ("ShardId: pub_euw1b_00000000_000", "w"),
         ("[100.0|100.0|99.9|99.8|98.8|91.3|25.2]", "y"),
         ("Phys: 0.0ms Stall: 0.0ms Event: 0.0ms", "w"),
-        ("Server FPS 30.0 [29.1..30.7] - 33.3ms [32.5..34.3], Hitches: 0", "y"),
-        ("Server: pub-euw1b-sc-alpha-0000-00000000-game-000, restarts 0, pop. [shard 100, srv 5]", "w"),
+        (SERVER_FPS, "small khaki"),
+        (SERVER, "small white"),
         ("Net: ping 34.0ms, loss 0.0% BwIn 251.935kbps, BwOut 81.967kbps", "w"),
         ("RL: entities: 18735, tick: 0.29ms, MTSync: 0.77ms", "w"),
         ("ServerTime: Sat Nov 21 00:09:31 2026", "w"),
@@ -84,8 +97,9 @@ def block(where: str = "yela") -> list[tuple[str, str]]:
     ]
 
 
-COLOURS = {"w": (235, 235, 235), "y": (232, 214, 96), "o": (236, 150, 60)}
+COLOURS = {"w": (235, 235, 235), "y": (232, 214, 96), "o": (236, 150, 60), "small khaki": (240, 230, 140), "small white": (255, 255, 255)}
 TEXT_PX, LINE_PX = 12, 13
+BASE_PX = 11        # from the top of a line to the baseline of a small one
 # The game's face looks like Bitstream Vera Sans Mono: DejaVu Sans Mono is that face, and
 # Lucida Console the closest one every Windows has (same width, plain zero).
 FONTS = [r"C:\Windows\Fonts\DejaVuSansMono.ttf", r"C:\Windows\Fonts\lucon.ttf", r"C:\Windows\Fonts\consola.ttf",
@@ -97,6 +111,29 @@ def font(size: int):
         if Path(path).exists():
             return ImageFont.truetype(path, size)
     return ImageFont.load_default(size)
+
+
+def small_line(img: Image.Image, text: str, base: int, colour: tuple[int, int, int] = (255, 255, 255), right: int | None = None) -> None:
+    """One of the server lines on the baseline `base`, as the game draws it: 6.6 px a
+    character, the line starting on the last whole pixel that lets it end by `right` (6 px
+    from the picture's edge), each character in black one pixel down and to the right and
+    then in its colour. A character whose shape is not known (none of those serverline.py
+    looks at) is written in the font instead."""
+    right = img.width - 6 if right is None else right
+    start = (5 * right - 33 * len(text)) // 5
+    px, d, f = img.load(), ImageDraw.Draw(img), font(11)
+    for j, ch in enumerate(text):
+        x0, phase = divmod(5 * start + 33 * j, 5)
+        shape = SMALL.get((ch, phase))
+        if not shape:
+            d.text((x0 + 1, base + 1), ch, font=f, fill=(0, 0, 0), anchor="ls")
+            d.text((x0, base), ch, font=f, fill=colour, anchor="ls")
+            continue
+        for down, drawn in ((1, (0, 0, 0)), (0, colour)):
+            for k, c in enumerate(shape):
+                x, y, ink = x0 + k % 8 + down, base - 8 + k // 8 + down, int(c, 16) / 15
+                if ink and 0 <= x < img.width and 0 <= y < img.height:
+                    px[x, y] = tuple(round(v + (to - v) * ink) for v, to in zip(px[x, y], drawn))
 
 
 BACKDROPS = ("dark", "sky", "nebula")
@@ -134,8 +171,11 @@ def draw(width: int = 2560, height: int = 1440, where: str = "yela", backdrop: s
         f = font(TEXT_PX)
         y = 2
         for text, colour in block(where):
-            w = d.textlength(text, font=f)
-            d.text((width - 4 - w, y), text, font=f, fill=(250, 250, 250) if colour == "w" else COLOURS[colour])
+            if colour.startswith("small"):
+                small_line(img, text, y + BASE_PX, COLOURS[colour])
+            else:
+                w = d.textlength(text, font=f)
+                d.text((width - 4 - w, y), text, font=f, fill=(250, 250, 250) if colour == "w" else COLOURS[colour])
             y += LINE_PX
         return img
     img = Image.new("RGB", (width, height), (10, 9, 9))
@@ -167,8 +207,11 @@ def draw(width: int = 2560, height: int = 1440, where: str = "yela", backdrop: s
     f = font(TEXT_PX)
     y = 2
     for text, colour in block(where):
-        w = d.textlength(text, font=f)
-        d.text((width - 4 - w, y), text, font=f, fill=COLOURS[colour])
+        if colour.startswith("small"):
+            small_line(img, text, y + BASE_PX, COLOURS[colour])
+        else:
+            w = d.textlength(text, font=f)
+            d.text((width - 4 - w, y), text, font=f, fill=COLOURS[colour])
         y += LINE_PX
     return img
 
