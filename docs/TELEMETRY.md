@@ -25,7 +25,7 @@ Add these lines to `user.cfg` in your channel folder (e.g. `StarCitizen\LIVE\use
 
 ```
 grpc.client.server.enabled = 1
-grpc.client.server.port = 50051
+grpc.client.server.port = 2942
 server.game.telemetry.enabled = 1
 server.game.telemetry.trigger.actions.enabled = 1   # only needed to send actions
 ```
@@ -34,7 +34,7 @@ Also set the environment variable `GRPC_CLIENT_SERVER_ENABLED=true` for your Win
 
 Then quit the RSI Launcher fully (tray icon → Quit) and start the game again. Both the `user.cfg` lines and the environment variable are read at start.
 
-**Port:** on 4.x LIVE the game ignores `grpc.client.server.port` and always listens on **2942**; there the environment variable alone is enough to start the server (seen under Wine, [issue #1](https://github.com/TheBanjolorian/7hills-link/issues/1)). Use 2942 in the commands below if 50051 does not answer. Server reflection is off, so tools like grpcurl need the protoset from the exe.
+**Port:** on 4.x LIVE the game ignores `grpc.client.server.port` and always listens on **2942**; there the environment variable alone is enough to start the server (seen under Wine, [issue #1](https://github.com/TheBanjolorian/7hills-link/issues/1)). On 5.0 the line works; 2942 is also the default there, and StarDeck looks on 2942 only unless told otherwise. 7Hills Link wrote 50051 before v0.46.1: use that in the commands below if 2942 does not answer. Server reflection is off, so tools like grpcurl need the protoset from the exe.
 
 - The server listens on `127.0.0.1` only, so nothing is exposed to your network.
 - The stream starts sending once you are loaded into the game.
@@ -229,9 +229,9 @@ python -c "from pathlib import Path; from sevenhills_link import protoset; Path(
 Then, with the game running and loaded in:
 
 ```powershell
-.\grpcurl -plaintext -protoset telemetry.protoset 127.0.0.1:50051 list
-.\grpcurl -plaintext -protoset telemetry.protoset 127.0.0.1:50051 sc.game.telemetry.v1.GameTelemetryService/ListTriggerableActions
-.\grpcurl -plaintext -protoset telemetry.protoset -d "{}" 127.0.0.1:50051 sc.game.telemetry.v1.GameTelemetryService/TelemetryStream
+.\grpcurl -plaintext -protoset telemetry.protoset 127.0.0.1:2942 list
+.\grpcurl -plaintext -protoset telemetry.protoset 127.0.0.1:2942 sc.game.telemetry.v1.GameTelemetryService/ListTriggerableActions
+.\grpcurl -plaintext -protoset telemetry.protoset -d "{}" 127.0.0.1:2942 sc.game.telemetry.v1.GameTelemetryService/TelemetryStream
 ```
 
 ## 7. Ideas: button boxes, Joystick Gremlin, Virpil

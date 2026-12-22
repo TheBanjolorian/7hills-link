@@ -6,7 +6,7 @@
   --game-dir <path>    a Star Citizen folder to look in (repeatable): the StarCitizen folder,
                        a channel folder, StarCitizen.exe or a whole Wine prefix. Same as
                        SEVENHILLS_SC_DIR (separate several with the OS path separator).
-  --port <n>           use only this telemetry port (default: the user.cfg port, then 2942).
+  --port <n>           use only this telemetry port (default: the user.cfg port, then 2942 and 50051).
                        Same as SEVENHILLS_SC_PORT.
   --updated <version>  (used by the updater) started by the previous version after an update
   --autostart          (used by the Windows Run entry) start hidden in the tray
@@ -143,6 +143,9 @@ def main(argv: list[str] | None = None) -> int:
         from . import passphrase
         if "--local-only" in argv:
             gamecfg.set_local_only(path)
+            return 0
+        if "--default-port" in argv:
+            gamecfg.move_port(path)
             return 0
         if "--replace-passphrase" in argv:
             value = passphrase.load()

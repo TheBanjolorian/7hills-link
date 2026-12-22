@@ -1141,6 +1141,7 @@
               <div class="srow" style="border-top:1px solid #222;margin-top:10px;padding-top:10px"><div class="grow"><div>Read the passphrase from the game</div><div class="sd">Off: Link uses the passphrase it keeps. On: Link reads the one the game shows in its options, from your game profile on this PC, and whether Game Telemetry, Actions and Debug Info are on there. Link only reads that file. Nothing is switched on or written for you.</div><div class="sd" id="gpLine"></div></div><button class="switch" id="gpOn" onclick="call('set_read_profile', !(S && S.profile && S.profile.read))" aria-label="Read the passphrase from the game"><span></span></button></div>
               <div class="srow" style="border-top:1px solid #222;padding-top:10px"><div class="grow"><div>New passphrase</div><div class="sd" id="ppNewLine">Link makes a new random one for this PC and writes it to every install, also over one you set by hand. Restart Star Citizen afterwards.</div></div><button class="btn outline small" id="ppNewBtn" onclick="newPassphrase()">New passphrase</button></div>
               <div class="notice red hidden" id="extBox"><div style="font-weight:600" id="extHead">The game takes telemetry connections from your whole network</div><div class="sd" style="margin:4px 0 10px">Anyone on the same network who has the passphrase can read your game, and with ship actions on, press buttons in your ship. 7Hills Link only needs this PC. Keep it only if another device of yours talks to the game directly.</div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn small" id="extFix" onclick="localOnly()">This PC only</button><button class="btn outline small grey" onclick="call('set_pref', 'external_ok', true)">Keep it</button><span class="sd" id="extLine"></span></div></div>
+              <div class="notice hidden" id="portBox"><div style="font-weight:600" id="portHead">StarDeck cannot find the game</div><div class="sd" style="margin:4px 0 10px">An earlier version of 7Hills Link set the game's telemetry to port 50051. StarDeck and some other tools look on 2942, the game's own port. Link works with both. Windows asks for permission to change the file.</div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn small" id="portFix" onclick="movePort()">Change to 2942</button><span class="sd" id="portLine"></span></div></div>
               <details class="smore"><summary>More</summary>7Hills Link sets a passphrase for you in each install's <span class="mono">user.cfg</span> (<span class="mono">server.game.telemetry.passphrase</span>), so normally there is nothing to copy. Made a new one in the game's menu? Select it there to copy it, then press Paste here.</details>
             </div>
           </div>
@@ -1626,6 +1627,15 @@
     if (!sure('extFix', 'This PC only')) return
     const r = await api('set_local_only')
     if (r) { render(r.status); $('extLine').textContent = cfgResult(r) }
+  }
+  async function movePort() {
+    const r = await api('move_port')
+    if (r) { render(r.status); $('portLine').textContent = r.result.errors.length ? r.result.errors.join(' · ') : 'Used the next time Star Citizen starts.' }
+  }
+  function paintPort(s) {
+    const old = s.old_port || []
+    show('portBox', old.length > 0)
+    if (old.length) $('portHead').textContent = 'StarDeck cannot find the game (' + old.join(', ') + ')'
   }
   // 0.39.2: what the game's own profile says, once the member switched the reading on.
   const GP_WHERE = ' Switch it on in the game: Options → Comms, FOIP, VR & Head Tracking.'
@@ -2844,7 +2854,7 @@
     paintEdge(s)
     paintCallouts(s)
     paintAssist(s)
-    paintExternal(s)
+    paintExternal(s); paintPort(s)
     paintProfile(s)
     paintBindings(s)
     paintVoice(s)

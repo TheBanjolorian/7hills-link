@@ -247,6 +247,7 @@ class Core:
         self.cfg_state: dict[str, dict] = {}
         self.env_ok: bool | None = False
         self.needs_restart = False
+        self._port_admin: set[str] = set()      # channels whose user.cfg needs permission to change the port
         self.stream: GameStream | None = None
         # The game's telemetry passphrase (passphrase.py): kept in memory for the stream, never sent to 7Net.
         self.passphrase: str | None = pp.load()
@@ -564,6 +565,8 @@ class Core:
             self.cfg_state = {i.channel: {"missing": gamecfg.missing(i.user_cfg), "path": str(i.user_cfg)} for i in installs}
             self.env_ok = gamecfg.env_enabled()
             self._sync_passphrase()
+            if running is None:
+                self._sync_port()
 
     def set_game_path(self, channel: str, exe: str | None) -> str | None:
         """Pick (or with None, forget) StarCitizen.exe for a channel. Returns an error text or None."""
@@ -882,6 +885,44 @@ class Core:
         if not any(gamecfg.read_cfg(i.user_cfg).get("server.game.telemetry.enabled") == "1" for i in self.installs):
             return
         self._write_passphrase(self._own_passphrase(), replace=False)
+
+    def _sync_port(self) -> None:
+        """After a scan with the game closed: move the 50051 Link wrote until 0.46.0 to the game's
+        own port, so StarDeck finds the game (gamecfg.move_port). Not while the game runs: it read
+        the file at start, and a newer file would look like "restart the game" (telereason.py).
+        No Windows permission prompt for this: such a file waits for the button (old_port_installs)."""
+        for inst in self.installs:
+            try:
+                if gamecfg.move_port(inst.user_cfg):
+                    log.info("telemetry port in %s user.cfg moved from %d to %d", inst.channel, gamecfg.OLD_PORT, gamecfg.DEFAULT_PORT)
+                self._port_admin.discard(inst.channel)
+            except gamecfg.NeedsAdmin:
+                self._port_admin.add(inst.channel)
+            except Exception as e:
+                log.warning("telemetry port in %s user.cfg: %s", inst.channel, e)
+
+    def old_port_installs(self) -> list[str]:
+        """The installs still on Link's old port because Windows wants permission to change the file."""
+        return [i.channel for i in self.installs if i.channel in self._port_admin and gamecfg.on_old_port(i.user_cfg)]
+
+    def move_port(self) -> dict:
+        """Settings → Game: move the port where Windows has to be asked first."""
+        result = {"changed": [], "needs_admin": [], "errors": []}
+        for inst in self.installs:
+            try:
+                if gamecfg.move_port(inst.user_cfg):
+                    result["changed"].append(inst.channel)
+            except gamecfg.NeedsAdmin:
+                if gamecfg.apply_elevated(inst.user_cfg, only="default-port"):
+                    result["needs_admin"].append(inst.channel)
+                else:
+                    result["errors"].append(inst.channel + ": no permission")
+            except Exception as e:
+                result["errors"].append(f"{inst.channel}: {e}")
+        if (result["changed"] or result["needs_admin"]) and detect.running_channel():
+            self.needs_restart = True
+        log.info("telemetry port moved for %s", ", ".join(result["changed"] + result["needs_admin"]) or "no install")
+        return result
 
     def _passphrases(self) -> list[str]:
         """What the stream tries, in order: the one kept, then the chosen install's user.cfg line."""
@@ -1520,6 +1561,8 @@ class Core:
                 "profile": self.profile_status(),
                 # Installs where the game takes telemetry connections from the whole network (0.38.1).
                 "external": self.external_installs(),
+                # Installs on Link's old port 50051 that need Windows' permission to change (0.46.1).
+                "old_port": self.old_port_installs(),
                 "linked": self.linked,
                 "link": {"code": self.link["code"], "url": self.link["url"]} if self.link else None,
                 "link_error": self.link_error,

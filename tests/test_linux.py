@@ -100,11 +100,11 @@ def test_env_check_reads_the_running_game(monkeypatch):
 def test_ports_for(tmp_path: Path, monkeypatch):
     cfg = tmp_path / "user.cfg"
     monkeypatch.delenv(gamecfg.PORT_ENV, raising=False)
-    assert gamecfg.ports_for(cfg) == [gamecfg.DEFAULT_PORT, gamecfg.LIVE_PORT]
-    cfg.write_text("grpc.client.server.port = 2942\n")
-    assert gamecfg.ports_for(cfg) == [2942, gamecfg.DEFAULT_PORT]
+    assert gamecfg.ports_for(cfg) == [2942, 50051]
+    cfg.write_text("grpc.client.server.port = 50051\n")
+    assert gamecfg.ports_for(cfg) == [50051, 2942]
     cfg.write_text("grpc.client.server.port = 50123\n")
-    assert gamecfg.ports_for(cfg) == [50123, gamecfg.DEFAULT_PORT, gamecfg.LIVE_PORT]
+    assert gamecfg.ports_for(cfg) == [50123, 2942, 50051]
     monkeypatch.setenv(gamecfg.PORT_ENV, "50123")
     assert gamecfg.ports_for(cfg) == [50123]
 
