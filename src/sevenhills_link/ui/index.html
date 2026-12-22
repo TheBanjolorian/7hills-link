@@ -11,7 +11,7 @@
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 Barlow, "Segoe UI", sans-serif; overflow: hidden; }
   h1, .display { font-family: "Barlow Condensed", "Segoe UI", sans-serif; letter-spacing: .02em; margin: 0; font-weight: 600; }
   .mono { font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; color: var(--dim); }
-  .app { position: relative; display: grid; grid-template-rows: 52px 1fr; height: 100%; padding-bottom: 34px; }
+  .app { position: relative; display: grid; grid-template-rows: 52px 1fr; grid-template-columns: minmax(0, 1fr); height: 100%; padding-bottom: 34px; }
   /* The footer (0.37.0): the status pills, the delay to 7Net, the version, the dashboard link and the clock, on every view. */
   .foot { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; z-index: 10; display: flex; align-items: center; gap: 10px; padding: 0 22px; border-top: 1px solid var(--line); background: var(--bg); font-size: 12px; white-space: nowrap; overflow: hidden; }
   .foot .steps { flex-wrap: nowrap; gap: 6px; }
@@ -20,7 +20,7 @@
   @media (max-width: 940px) { #traffic, #ver { display: none; } }
   @media (max-width: 840px) { #delay { display: none; } }
   /* Who talks now (0.37.0): pills in the header, as many as fit beside the tabs. */
-  .talkrow { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; overflow: hidden; }
+  header > .talkrow { flex: 1 1 0; min-width: 0; } .talkrow { display: flex; align-items: center; gap: 6px; overflow: hidden; }
   .talkrow > :first-child { margin-left: auto; }   /* to the right; when it overflows it does so to the right, so it can be measured */
   .tpill { display: inline-flex; align-items: center; gap: 6px; flex: none; border: 1px solid rgba(93,202,165,.5); border-radius: 999px; padding: 3px 9px; font-size: 12px; white-space: nowrap; }
   .tpill b { font-weight: 600; }
@@ -30,7 +30,14 @@
   .tmore { flex: none; font-size: 12px; color: var(--mute); }
   .wm { position: absolute; left: 50%; top: 54%; width: 380px; height: 380px; transform: translate(-50%, -50%); opacity: .06; pointer-events: none; z-index: 0; }
   header { position: relative; z-index: 10; display: flex; align-items: center; gap: 10px; padding: 0 22px; border-bottom: 1px solid var(--line); }
-  header .name { font: 600 17px "Barlow Condensed", sans-serif; }
+  header .name { font: 600 17px "Barlow Condensed", sans-serif; white-space: nowrap; }
+  /* 0.46.0: the header never gets wider than the window. The status, the gear and Quit always show; the talk
+     pills go first, then the name, then the words of the status. */
+  header > * { flex: none; }
+  header > #pWrap { flex: 0 1 auto; min-width: 36px; }
+  header .short { display: none; }
+  @media (max-width: 1060px) { header.busy .name { display: none; } header.busy .tabs { margin-left: 4px; } }
+  @media (max-width: 900px) { header { padding: 0 14px; gap: 8px; } header .name { display: none; } header .tabs { margin-left: 4px; } header .long { display: none; } header .short { display: inline; } }
   .view { position: relative; z-index: 1; overflow: auto; }
   .sec { padding: 22px 34px; border-bottom: 1px solid var(--line); }
   .sec:last-child { border-bottom: 0; }
@@ -80,6 +87,9 @@
   .links { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
   .links button { background: none; border: 0; padding: 0; color: #8A8A8A; font: inherit; font-size: 12px; cursor: pointer; }
   .links button:hover { color: var(--gold); }
+  .tlinks { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-content: start; }
+  .tlinks button { border: 1px solid #222; border-radius: 8px; padding: 8px 10px; text-align: left; font-size: 13px; }
+  .tlinks button:hover { border-color: rgba(240,180,67,.5); }
   .switch { flex: none; width: 44px; height: 24px; border-radius: 12px; border: 0; padding: 3px; cursor: pointer; display: flex; align-items: center; background: #2A2A2A; justify-content: flex-start; }
   .switch.on { background: var(--gold); justify-content: flex-end; }
   .switch span { width: 18px; height: 18px; border-radius: 50%; background: var(--text); display: block; }
@@ -92,11 +102,11 @@
   .radio.on { border-color: var(--gold); background: radial-gradient(var(--gold) 40%, transparent 45%); }
   .radio:disabled { cursor: default; opacity: .35; }
   .tag { white-space: nowrap; font-size: 10px; padding: 1px 6px; border-radius: 4px; margin-left: 6px; }
-  .tag.auto { background: rgba(93,202,165,.12); color: var(--ok); } .tag.chosen { background: rgba(240,180,67,.14); color: var(--gold); } .tag.miss { background: rgba(226,75,74,.12); color: var(--crit); }
+  .tag.auto { background: rgba(93,202,165,.12); color: var(--ok); } .tag.chosen { background: rgba(240,180,67,.14); color: var(--gold); } .tag.miss { background: #1C1C1C; color: #9A9A9A; }
   .path { font: 11px "JetBrains Mono", Consolas, monospace; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
   /* 0.18.0: Home with info boxes, and Voice as its own tab (mockup "7Hills Voice – mockup", A). */
   .tabs { display: flex; align-self: stretch; gap: 2px; margin-left: 18px; }
-  .tabs button { display: flex; align-items: center; gap: 7px; padding: 0 14px; background: none; border: 0; border-bottom: 2px solid transparent; color: #A3A3A3; cursor: pointer; font: 600 14px "Barlow Condensed", sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+  .tabs button { display: flex; align-items: center; gap: 7px; padding: 0 clamp(7px, 1.4vw, 14px); background: none; border: 0; border-bottom: 2px solid transparent; color: #A3A3A3; cursor: pointer; font: 600 14px "Barlow Condensed", sans-serif; letter-spacing: .06em; text-transform: uppercase; }
   .tabs button:hover { color: var(--text); }
   .tabs button.on { color: var(--gold); border-bottom-color: var(--gold); }
   .tdot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
@@ -104,11 +114,14 @@
   .card { border: 1px solid #222; border-radius: 12px; background: #111; }
   .pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line2); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--text); }
   .pill .bub { width: 7px; height: 7px; box-shadow: none; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 12px; }
-  /* 0.40.0: the front's tiles sorted in categories; a heading takes a whole row. */
-  .tcat { grid-column: 1 / -1; margin: 6px 0 -4px; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
-  .tcat:first-child { margin-top: 0; }
-  .tile { position: relative; border: 1px solid #222; border-radius: 12px; background: #111; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-height: 118px; }
+  /* 0.46.0: the categories stand side by side, as many as fit, so the front is one window without scrolling. --n is how many tiles a category has. */
+  .tiles { display: flex; flex-wrap: wrap; gap: 12px; }
+  .tgroup { flex: var(--n) 1 calc(var(--n) * 200px + (var(--n) - 1) * 12px); max-width: calc(var(--n) * 360px); min-width: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); grid-template-rows: auto 1fr; gap: 6px 12px; }
+  .tcat { grid-column: 1 / -1; margin: 0; font-size: 11px; line-height: 15px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sline { display: flex; align-items: center; gap: 12px; padding: 9px 16px; min-height: 52px; }
+  .sline h1 { font-size: 20px; white-space: nowrap; }
+  .sline #subline { min-width: 0; flex: 1 1 200px; }
+  .tile { position: relative; border: 1px solid #222; border-radius: 12px; background: #111; padding: 9px 13px 10px; display: flex; flex-direction: column; gap: 4px; min-height: 100px; }
   .tile.open { border-color: rgba(240,180,67,.5); }
   .thead { display: flex; align-items: center; gap: 8px; }
   .thead svg { width: 15px; height: 15px; fill: none; stroke: #9A9A9A; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -119,7 +132,7 @@
   .tile .switch { width: 40px; height: 22px; } .tile .switch span { width: 16px; height: 16px; }
   .info { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #333; background: transparent; color: var(--mute); font: 600 11px Barlow, sans-serif; cursor: pointer; padding: 0; }
   .info:hover, .info[aria-expanded="true"] { border-color: var(--gold); color: var(--gold); background: rgba(240,180,67,.12); }
-  .pop { position: absolute; z-index: 5; top: 40px; left: 10px; right: 10px; min-width: 240px; background: #1A1A1A; border: 1px solid #3A3A3A; border-radius: 10px; padding: 12px 14px; box-shadow: 0 12px 28px rgba(0,0,0,.55); font-size: 12px; line-height: 1.5; color: #C9C9C9; }
+  .pop { position: absolute; z-index: 5; top: 40px; left: 10px; right: 10px; min-width: 300px; background: #1A1A1A; border: 1px solid #3A3A3A; border-radius: 10px; padding: 12px 14px; box-shadow: 0 12px 28px rgba(0,0,0,.55); font-size: 12px; line-height: 1.5; color: #C9C9C9; }
   .pop b { display: block; font: 600 14px "Barlow Condensed", sans-serif; color: var(--text); margin-bottom: 4px; }
   .seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line2); border-radius: 7px; overflow: hidden; margin-top: auto; }
   .seg .mode { border: 0; border-left: 1px solid var(--line2); border-radius: 0; background: transparent; color: var(--mute); padding: 6px 0; font-size: 12px; text-align: center; }
@@ -128,6 +141,9 @@
   .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line2); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: #C9C9C9; white-space: nowrap; }
   .chip.me { border-color: var(--gold); background: rgba(240,180,67,.1); color: var(--gold); font-weight: 600; }
   .chip.talk { border-color: rgba(93,202,165,.5); color: var(--text); }
+  /* 0.46.0: one line of channels; the ones that do not fit are counted (fitChips). */
+  #vChips { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; }
+  #vChips > * { flex: none; }
   .bars { width: 12px; height: 12px; fill: none; stroke: var(--ok); stroke-width: 2.4; stroke-linecap: round; }
   .tag2 { display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; font: 700 12px "Barlow Condensed", sans-serif; flex: none; }
   .vgrid { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
@@ -200,12 +216,13 @@
   .pbtn:hover { background: rgba(255,255,255,.06); }
   .pbtn .cdot { width: 14px; height: 14px; }
   /* You are Offline · Go online (0.32.1): in place of the dot while Hidden, Offline or Do not disturb. */
-  .ponl { display: inline-flex; align-items: stretch; border-radius: 999px; overflow: hidden; border: 1px solid rgba(255,255,255,.2); background: #151515; }
+  .ponl { display: flex; min-width: 0; align-items: stretch; border-radius: 999px; overflow: hidden; border: 1px solid rgba(255,255,255,.2); background: #151515; }
   .ponl.dnd { border-color: rgba(242,85,90,.5); }
-  .ponl .pw { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: none; border: 0; color: var(--text); font: 14px Barlow, 'Segoe UI', sans-serif; cursor: pointer; white-space: nowrap; }
+  .ponl .pw { min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: none; border: 0; color: var(--text); font: 14px Barlow, 'Segoe UI', sans-serif; cursor: pointer; white-space: nowrap; }
   .ponl .pw:hover { background: rgba(255,255,255,.05); }
   .ponl .pw .cdot { width: 11px; height: 11px; }
-  .ponl .pgo { padding: 0 14px; background: var(--gold); color: #111; border: 0; font: 700 13px 'Barlow Condensed', sans-serif; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
+  .ponl .pw > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .ponl .pgo { flex: none; white-space: nowrap; padding: 0 12px; background: var(--gold); color: #111; border: 0; font: 700 13px 'Barlow Condensed', sans-serif; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
   .ponl .pgo:disabled { opacity: .6; }
   .pmenu { position: absolute; right: 0; top: 40px; z-index: 30; width: 290px; background: #1B1B1B; border: 1px solid rgba(255,255,255,.15); border-radius: 8px; padding: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
   .pmenu .pitem { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: 14px Barlow, sans-serif; text-align: left; cursor: pointer; }
@@ -230,7 +247,11 @@
   .cmenu hr { width: 100%; height: 1px; margin: 4px 0; border: 0; background: rgba(255,255,255,.1); }
   .cshare { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid rgba(240,180,67,.5); border-radius: 10px; background: rgba(240,180,67,.1); color: var(--text); font: 13.5px Barlow, sans-serif; text-align: left; cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
   .cshare b { color: var(--gold); font-weight: 600; white-space: nowrap; }
-  .cmsgs { display: flex; flex-direction: column; gap: 8px; height: min(52vh, 460px); min-height: 220px; overflow-y: auto; padding: 4px 2px; }
+  /* 0.46.0: Chat and AI fill the window; the messages scroll and the line you write in stays at the bottom. */
+  #chatView .page, #aiView .page { height: 100%; min-height: 0; } #chatView .cgrid { flex: 1; min-height: 0; flex-wrap: nowrap; align-items: stretch; }
+  #chatView .ppanel { min-height: 0; } #cList { flex: 1; min-height: 0; } #cChat:not(.hidden) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #aiView .ppanel { flex: 1; min-height: 0; }
+  .cmsgs { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow-y: auto; padding: 4px 2px; }
   .cmsg { max-width: 84%; display: flex; flex-direction: column; gap: 1px; align-self: flex-start; }
   .cmsg.mine { align-self: flex-end; align-items: flex-end; }
   .cmsg .cwho { font-size: 11px; color: #8C8C8C; }
@@ -261,13 +282,20 @@
   .ckrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; }
   /* Mute comms on: a red frame round the whole window and a pill in the header */
   .app.cmuted::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--crit); pointer-events: none; z-index: 60; }
-  .cmpill { font: 600 11px "Barlow Condensed", sans-serif; letter-spacing: .1em; color: var(--crit); border: 1px solid rgba(226,75,74,.55); border-radius: 4px; padding: 3px 8px; background: rgba(226,75,74,.08); cursor: pointer; }
+  .cmpill { white-space: nowrap; font: 600 11px "Barlow Condensed", sans-serif; letter-spacing: .1em; color: var(--crit); border: 1px solid rgba(226,75,74,.55); border-radius: 4px; padding: 3px 8px; background: rgba(226,75,74,.08); cursor: pointer; }
   .cmpill:hover { background: rgba(226,75,74,.16); }
   /* A talk button pressed while muted (0.30.2): nothing was sent, the pill blinks to say why */
   .cmpill.blink { animation: cmblink .25s steps(2, start) 6; }
   @keyframes cmblink { to { background: var(--crit); color: #fff; } }
   #vDeafen.on { color: var(--crit); border-color: rgba(226,75,74,.55) !important; }
   /* Game tab (0.27.0, mockup "7Hills Link Game tab – mockup"): joysticks, installs, backup (moved from 7Bind), the binding editor. */
+  /* 0.46.0: parts of a tab (Game, Assist): one shown at a time. */
+  .subtabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .subtabs button.st { font: 600 14px "Barlow Condensed", sans-serif; letter-spacing: .08em; text-transform: uppercase; min-height: 32px; padding: 0 16px; border-radius: 6px; border: 1px solid #2A2A2A; background: #111; color: var(--mute); cursor: pointer; }
+  .subtabs button.st:hover { color: #fff; }
+  .subtabs button.st[aria-selected="true"] { border-color: var(--gold); background: rgba(240,180,67,.1); color: var(--gold); }
+  .subtabs .bub { margin-left: 7px; }
+  .gtable tr > :first-child { padding-left: 16px; } .gtable tr > :last-child { padding-right: 16px; }
   .gcard { border: 1px solid #222; border-radius: 12px; background: #111; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
   .ghead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .ghead h2 { font: 600 20px "Barlow Condensed", sans-serif; letter-spacing: .02em; margin: 0; flex: 1; min-width: 160px; }
@@ -358,15 +386,17 @@
   .bdpick .bda .tag { margin-left: auto; font-size: 11px; color: var(--dim); white-space: nowrap; }
   .ppin { flex: 1; min-width: 0; background: var(--bg); border: 1px solid #333; color: inherit; font: inherit; font-size: 13px; padding: 7px 10px; border-radius: 6px; }
   /* 0.36.0: the Voice tab. A status bar, and rows with four things each; the rest behind the row's ⋯. */
-  .vbar { display: flex; align-items: center; gap: 14px; border: 1px solid var(--line2); border-radius: 10px; background: #111; padding: 10px 16px; }
+  .vbar { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line2); border-radius: 10px; background: #111; padding: 7px 14px; }
   .vbar.on { border-color: rgba(93,202,165,.4); background: rgba(93,202,165,.05); }
   .vbar.muted { border-color: rgba(226,75,74,.55); background: rgba(226,75,74,.07); }
   .vgroup { font: 600 12px "Barlow Condensed", sans-serif; letter-spacing: .14em; color: var(--gold); padding: 8px 2px 0; }
   .vrow { display: block; padding: 0; }
-  .vmain { display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(0, 124px) minmax(0, 186px) 44px 34px 34px; gap: 10px; align-items: center; padding: 7px 10px 7px 12px; min-height: 50px; }
-  .vrow .key { max-width: 134px; font: 500 12px Barlow, sans-serif; }
-  .klabel { font-size: 12px; color: var(--mute); margin-right: 4px; }
-  .vmorebtn { width: 34px; height: 30px; border: 1px solid #2A2A2A; border-radius: 6px; background: transparent; color: var(--text); font-size: 16px; line-height: 1; cursor: pointer; padding: 0; }
+  /* 0.46.0: the name gets the room. Who talks (else how many are in voice), the talk button, on, mute, more; a line of headings over them. */
+  .vmain { display: grid; grid-template-columns: 28px minmax(0, 1fr) minmax(0, 104px) minmax(0, 134px) 40px 30px 30px; gap: 8px; align-items: center; padding: 5px 8px 5px 10px; min-height: 44px; }
+  .vrow .switch { width: 40px; height: 22px; } .vrow .switch span { width: 16px; height: 16px; }
+  #vList { gap: 4px !important; } .vhead { min-height: 0; padding-top: 0; padding-bottom: 0; }
+  .vrow .key { max-width: 116px; font: 500 12px Barlow, sans-serif; }
+  .vmorebtn { width: 30px; height: 28px; border: 1px solid #2A2A2A; border-radius: 6px; background: transparent; color: var(--text); font-size: 16px; line-height: 1; cursor: pointer; padding: 0; }
   .vmutebtn { display: flex; align-items: center; justify-content: center; }
   .vmutebtn.on, .vmutebtn.on:hover { border-color: rgba(226,75,74,.7); background: rgba(226,75,74,.12); color: var(--crit); }
   .vrow.sil { border-color: rgba(226,75,74,.35); }
@@ -378,8 +408,7 @@
   .ear.wide button { width: auto; padding: 5px 10px; font: 600 12px Barlow, sans-serif; }
   span.actbtn { display: inline-block; line-height: 16px; }
   @container nets (max-width: 560px) {
-    .vmain { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 150px) 44px 34px 34px; }
-    .vmain > :nth-child(3) { display: none; }
+    .vmain { grid-template-columns: 28px minmax(0, 1fr) minmax(0, 74px) minmax(0, 118px) 40px 30px 30px; }
   }
   .spane select { width: 100%; background: #141414; color: var(--text); border: 1px solid #2A2A2A; border-radius: 6px; padding: 7px 10px; font: 13px Barlow, sans-serif; }
   #spVoice .vactive { background: #111; }
@@ -411,7 +440,7 @@
     </nav>
     <!-- Who talks now (0.37.0): up to three, and each stays a few seconds after its talk ended. -->
     <div class="talkrow" id="talkRow" role="status" aria-label="Talking now"></div>
-    <button type="button" class="cmpill hidden" id="cmPill" onclick="voiceDeafen()" title="Comms are muted: nothing is sent and nothing others say is heard. Click to unmute">COMMS MUTED</button>
+    <button type="button" class="cmpill hidden" id="cmPill" onclick="voiceDeafen()" title="Comms are muted: nothing is sent and nothing others say is heard. Click to unmute"><span class="long">COMMS MUTED</span><span class="short">MUTED</span></button>
     <!-- Own status (0.28.0, 7Net migration 235): the dot on every view; the same choices as the account menu on 7Net. -->
     <div style="position:relative" id="pWrap">
       <button type="button" class="pbtn" id="pBtn" onclick="togglePresenceMenu()" aria-haspopup="menu" aria-expanded="false" aria-label="Your status" title="Your status"><span class="cdot on" id="cMeDot" aria-hidden="true"></span></button>
@@ -466,22 +495,20 @@
 
   <div class="view" id="mainView">
     <div class="page">
-    <div class="notice gold hidden" id="updCard" style="margin:0">
-      <div class="row"><div class="grow"><div id="updTitle"></div><div class="dim" style="font-size:12px" id="updText"></div></div><button class="btn small" id="updBtn" onclick="updAction()"></button></div>
+    <div class="notice gold hidden" id="updCard" style="margin:0;padding:8px 10px 8px 16px">
+      <div class="row"><div class="grow" style="display:flex;align-items:baseline;gap:2px 12px;flex-wrap:wrap"><b id="updTitle" style="white-space:nowrap"></b><span class="dim" style="font-size:12.5px" id="updText"></span></div><button class="btn small" id="updBtn" onclick="updAction()"></button></div>
     </div>
 
     <section class="notice gold hidden" id="dispCard" aria-label="Org Command asks you to help" aria-live="polite" style="margin:0"></section>
 
-    <section class="card" aria-label="Status" style="padding:14px 16px">
-      <div class="row" style="gap:16px;flex-wrap:wrap">
-        <div style="width:44px;height:44px;border-radius:50%;background:#1A1A1A;color:var(--gold);display:flex;align-items:center;justify-content:center;font:600 15px 'Barlow Condensed'" id="ini">?</div>
-        <div class="grow" style="flex:1 1 220px">
-          <div class="row" style="gap:9px"><span class="bub big" id="headBub"></span><h1 class="display" style="font-size:22px" id="headline">Starting…</h1></div>
-          <div class="mute" style="font-size:12px;margin-top:2px" id="subline"></div>
-        </div>
+    <section class="card" aria-label="Status">
+      <div class="sline">
+        <div style="flex:none;width:32px;height:32px;border-radius:50%;background:#1A1A1A;color:var(--gold);display:flex;align-items:center;justify-content:center;font:600 13px 'Barlow Condensed'" id="ini">?</div>
+        <span class="bub big" id="headBub"></span><h1 class="display" id="headline">Starting…</h1>
+        <div class="mute" style="font-size:12.5px" id="subline"></div>
+        <div class="mute hidden" style="font-size:12px;text-align:right" id="screenLine"></div>
       </div>
-      <div class="mute hidden" style="font-size:12px;margin-top:8px" id="screenLine"></div>
-      <div class="mute hidden" style="font-size:12px;margin-top:4px" id="teleLine">No telemetry from the game: your place and blueprints are still sent. Health, seat and ship state are not.</div>
+      <div class="mute hidden" style="font-size:12.5px;padding:0 16px 10px" id="teleLine">No telemetry from the game: your place and blueprints are still sent. Health, seat and ship state are not.</div>
     </section>
 
       <section class="card hidden" id="guideCard" aria-label="Get started" style="padding:12px 16px">
@@ -498,7 +525,7 @@
       <div class="notice hidden" id="gameCard">
         <div class="display" style="font-size:19px">Star Citizen not found</div>
         <p class="mute" style="margin:4px 0 12px;font-size:13px">Start the game once and press Scan again, or pick StarCitizen.exe under Settings → Game.</p>
-        <button class="btn outline small" onclick="call('rescan')">Scan again</button> <button class="btn outline small" onclick="showView('game')">Pick the game</button>
+        <button class="btn outline small" onclick="call('rescan')">Scan again</button> <button class="btn outline small" onclick="showView('game'); gPart('inst')">Pick the game</button>
       </div>
       <div class="notice red hidden" id="cfgCard">
         <div class="display" style="font-size:19px">Switch on game telemetry</div>
@@ -520,11 +547,10 @@
       </div>
       <div class="notice hidden" id="restartCard"><b>Restart Star Citizen</b> <span class="mute">so it picks up the new settings. Quit the RSI Launcher fully (tray icon → Quit) and start it again.</span></div>
 
-    <section class="card" aria-label="Voice" id="vStrip" style="padding:9px 12px 9px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+    <section class="card" aria-label="Voice" id="vStrip" style="padding:7px 10px 7px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F0B443" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="5" height="7" rx="1.5"/><rect x="16" y="14" width="5" height="7" rx="1.5"/></svg>
       <span class="display" style="font-size:16px;margin-right:6px">Voice</span>
-      <span id="vChips" style="display:contents"></span>
-      <span class="grow"></span>
+      <span id="vChips"></span>
       <button type="button" class="icon" id="vDeafen" onclick="voiceDeafen()" aria-label="Mute comms" title="Mute comms: nothing sent, nothing heard" style="width:36px;height:36px;border:1px solid var(--line2);border-radius:8px;justify-content:center;align-items:center"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg></button>
       <button type="button" class="btn small hidden" id="vJoin" onclick="call('voice_on', true)">Join voice</button>
       <button type="button" class="btn outline small" onclick="showView('voice')">Open Voice</button>
@@ -533,10 +559,10 @@
 
     <section class="tiles" aria-label="What this PC shares">
 
-      <h3 class="tcat">Share</h3>
+      <div class="tgroup" style="--n:2"><h3 class="tcat">Share</h3>
       <div class="tile" id="tShare">
         <div class="thead"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="ttl">Sharing</span><button type="button" class="info" aria-label="About Sharing" aria-expanded="false" onclick="toggleInfo('tShare')">i</button></div>
-        <div class="tval" id="shareVal">—</div>
+        <div class="tsub" id="shareVal" style="margin:0">—</div>
         <div class="seg" id="modes" role="radiogroup" aria-label="Share with Org Command">
           <button type="button" class="mode" role="radio" data-mode="off" onclick="setMode('off')">Off</button>
           <button type="button" class="mode" role="radio" data-mode="online" onclick="setMode('online')">Online</button>
@@ -552,7 +578,28 @@
         <div class="pop hidden" role="dialog" aria-label="About Exact position"><b>Share exact position</b>With the debug text on screen (<span class="mono">r_displayinfo 3</span>), where you are on a planet or moon and which way you are heading is worked out on this PC and sent with your place, so the map shows a dot where you are and can point you to a waypoint. In open space your position in the solar system is sent too, so you can save a bookmark there and get the nearest quantum travel point. Seen by those who see your place: your party and, while you share Full, Org Command. Only the latest position is kept.</div>
       </div>
 
-      <h3 class="tcat">Record</h3>
+      </div>
+
+      <!-- 0.46.0: the Edge window from the front: open it here, and whether it opens with Link -->
+      <div class="tgroup" style="--n:2"><h3 class="tcat">Screens and devices</h3>
+      <div class="tile" id="tEdge">
+        <div class="thead"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="10" rx="1.5"/><path d="M8 20h8"/></svg><span class="ttl">Edge screen</span><button type="button" class="info" aria-label="About the Edge screen" aria-expanded="false" onclick="toggleInfo('tEdge')">i</button></div>
+        <div class="tval" id="edgeVal">—</div>
+        <div class="row" style="gap:8px;margin-top:auto"><label class="tsub grow" style="margin:0;display:flex;align-items:center;gap:7px;cursor:pointer"><input type="checkbox" id="edgeStart" onchange="togglePref('edge_window')" style="margin:0;width:14px;height:14px;accent-color:var(--gold)">Opens with Link</label><button type="button" class="btn small" id="edgeOpen" onclick="call(S && S.edge && S.edge.open ? 'close_edge' : 'open_edge')">Open</button></div>
+        <div class="pop hidden" role="dialog" aria-label="About the Edge screen"><b>Edge screen</b>A second window beside the game: Flight, On foot, Crew, Chat, Nav, Map, Reach, Mining, Blueprints and more. It fills a wide touch screen such as the Corsair Xeneon Edge, and is an ordinary window on any other screen: drag it where you want it and give it the shape you like.</div>
+      </div>
+      <div class="tile" id="tDeck">
+        <div class="thead"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="5" height="5" rx="1"/><rect x="10" y="5" width="5" height="5" rx="1"/><rect x="17" y="5" width="4" height="5" rx="1"/><rect x="3" y="13" width="5" height="5" rx="1"/><rect x="10" y="13" width="5" height="5" rx="1"/><rect x="17" y="13" width="4" height="5" rx="1"/></svg><span class="ttl">Stream Deck</span><button type="button" class="info" aria-label="About Stream Deck" aria-expanded="false" onclick="toggleInfo('tDeck')">i</button><button class="switch" id="prefDeck" onclick="call('set_deck', !(S && S.prefs && S.prefs.deck_feed))" aria-label="Feed my Stream Deck"><span></span></button></div>
+        <div class="tval"><span class="bub" id="deckPlugBub" style="vertical-align:3px;margin-right:6px"></span><span id="deckPlug">Not connected</span></div>
+        <div class="tsub" id="deckBoxes"><span id="deckView">No party</span> · <span id="deckAct">Off</span></div>
+        <div class="pop hidden" role="dialog" aria-label="About Stream Deck"><b>Feed my Stream Deck</b>The 7Hills Deck plugin reads from this app on this PC only. Your own data comes straight from the game; the ship you sit in comes from 7Net, with the same rules as your party view. Not in a party: the keys show only your own ship and body. <button class="link" style="font-size:12px" onclick="api('open_link','deck_plugin')">Get the plugin</button>
+          <div style="margin-top:8px"><span class="bub" id="deckViewBub"></span> Ship view: <span id="deckViewSub"></span></div>
+          <div><span class="bub" id="deckActBub"></span> Ship actions: <span id="deckActSub"></span></div>
+          <div class="mute" id="deckPlugSub" style="margin-top:4px"></div></div>
+      </div>
+      </div>
+
+      <div class="tgroup" style="--n:3"><h3 class="tcat">Record</h3>
       <div class="tile" id="tBp">
         <div class="thead"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg><span class="ttl">Blueprints</span><button type="button" class="info" aria-label="About Blueprints" aria-expanded="false" onclick="toggleInfo('tBp')">i</button><button class="switch" id="prefBp" onclick="call('set_blueprints', !(S && S.prefs && S.prefs.blueprints))" aria-label="Add my blueprints to 7Net"><span></span></button></div>
         <div class="tval" id="bpVal">—</div>
@@ -574,7 +621,18 @@
         <div class="pop hidden" role="dialog" aria-label="About Black box"><b>Black box</b>Keeps the last 5 minutes of your ship and body in memory on this PC. When you die, go down or lose the ship you fly, the last 2 minutes go to 7Net, where you and your crew can replay them. Nothing is sent while you play.</div>
       </div>
 
-      <h3 class="tcat">Assist · Link presses for you</h3>
+      </div>
+
+      <div class="tgroup" style="--n:1"><h3 class="tcat">Crew</h3>
+      <div class="tile" id="tCrew">
+        <div class="thead"><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg><span class="ttl">Ship control</span><button type="button" class="info" aria-label="About Ship control" aria-expanded="false" onclick="toggleInfo('tCrew')">i</button><button class="switch" id="prefCrew" onclick="setCrewControl()" aria-label="Let crew control my ship"><span></span></button></div>
+        <div class="tval" id="crewVal">—</div>
+        <div class="tsub" id="crewSub"></div>
+        <div class="pop hidden" role="dialog" aria-label="About Ship control"><b>Let crew control my ship</b>Crewmates with the engineer role who sit in a crew seat of the ship you fly can use ship actions on it from their own 7Hills Link: the Edge screen and the Stream Deck. Engineers are trusted, so this is on unless you switch it off. Off: their 7Hills Link refuses ship actions while you sit in the pilot seat, and tells them why. Your own keys and buttons always work. Saved on 7Net, so it holds on every PC you link.</div>
+      </div>
+      </div>
+
+      <div class="tgroup" style="--n:2"><h3 class="tcat">In the game</h3>
       <div class="tile" id="tCo">
         <div class="thead"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg><span class="ttl">Callouts</span><button type="button" class="info" aria-label="About Callouts" aria-expanded="false" onclick="toggleInfo('tCo')">i</button><button class="switch" id="coOn" onclick="call('set_callouts', !(S && S.callouts && S.callouts.on))" aria-label="Voice callouts"><span></span></button></div>
         <div class="tval" id="coVal">—</div>
@@ -589,36 +647,20 @@
         <div class="pop hidden" role="dialog" aria-label="About Auto drop-out"><b>Leave quantum at the snare spot</b>For setting a quantum snare. Pick the route on the Snare tab of the Edge screen, or of 7hills.space/live opened here, and arm one jump there. Link presses the quantum button once when you are inside the stretch, and checks that the ship left quantum. On means Link may press; it presses only for a jump you have armed, and never for a jump toward another place. The arming is for one jump and is gone after ten minutes.</div>
       </div>
 
-      <h3 class="tcat">Devices</h3>
-      <div class="tile" id="tDeck">
-        <div class="thead"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="5" height="5" rx="1"/><rect x="10" y="5" width="5" height="5" rx="1"/><rect x="17" y="5" width="4" height="5" rx="1"/><rect x="3" y="13" width="5" height="5" rx="1"/><rect x="10" y="13" width="5" height="5" rx="1"/><rect x="17" y="13" width="4" height="5" rx="1"/></svg><span class="ttl">Stream Deck</span><button type="button" class="info" aria-label="About Stream Deck" aria-expanded="false" onclick="toggleInfo('tDeck')">i</button><button class="switch" id="prefDeck" onclick="call('set_deck', !(S && S.prefs && S.prefs.deck_feed))" aria-label="Feed my Stream Deck"><span></span></button></div>
-        <div class="tval"><span class="bub" id="deckPlugBub" style="vertical-align:3px;margin-right:6px"></span><span id="deckPlug">Not connected</span></div>
-        <div class="tsub" id="deckBoxes"><span id="deckView">No party</span> · <span id="deckAct">Off</span></div>
-        <div class="pop hidden" role="dialog" aria-label="About Stream Deck"><b>Feed my Stream Deck</b>The 7Hills Deck plugin reads from this app on this PC only. Your own data comes straight from the game; the ship you sit in comes from 7Net, with the same rules as your party view. Not in a party: the keys show only your own ship and body. <button class="link" style="font-size:12px" onclick="api('open_link','deck_plugin')">Get the plugin</button>
-          <div style="margin-top:8px"><span class="bub" id="deckViewBub"></span> Ship view: <span id="deckViewSub"></span></div>
-          <div><span class="bub" id="deckActBub"></span> Ship actions: <span id="deckActSub"></span></div>
-          <div class="mute" id="deckPlugSub" style="margin-top:4px"></div></div>
       </div>
 
-      <h3 class="tcat">Crew</h3>
-      <div class="tile" id="tCrew">
-        <div class="thead"><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg><span class="ttl">Ship control</span><button type="button" class="info" aria-label="About Ship control" aria-expanded="false" onclick="toggleInfo('tCrew')">i</button><button class="switch" id="prefCrew" onclick="setCrewControl()" aria-label="Let crew control my ship"><span></span></button></div>
-        <div class="tval" id="crewVal">—</div>
-        <div class="tsub" id="crewSub"></div>
-        <div class="pop hidden" role="dialog" aria-label="About Ship control"><b>Let crew control my ship</b>Crewmates with the engineer role who sit in a crew seat of the ship you fly can use ship actions on it from their own 7Hills Link: the Edge screen and the Stream Deck. Engineers are trusted, so this is on unless you switch it off. Off: their 7Hills Link refuses ship actions while you sit in the pilot seat, and tells them why. Your own keys and buttons always work. Saved on 7Net, so it holds on every PC you link.</div>
+      <div class="tgroup" style="--n:2"><h3 class="tcat">7Hills</h3>
+        <div class="links tlinks">
+          <button onclick="api('open_link','site')">7hills.space</button>
+          <button onclick="api('open_link','discord')">Discord</button>
+          <button onclick="api('open_link','youtube')">YouTube</button>
+          <button onclick="api('open_link','spotify')">Spotify</button>
+          <button onclick="api('open_link','apple')">Apple Music</button>
+          <button onclick="api('open_link','rsi')">RSI org</button>
+        </div>
       </div>
 
     </section>
-
-    <div class="links" style="padding-top:2px">
-      <span class="label">7Hills</span>
-      <button onclick="api('open_link','site')">7hills.space</button>
-      <button onclick="api('open_link','discord')">Discord</button>
-      <button onclick="api('open_link','youtube')">YouTube</button>
-      <button onclick="api('open_link','spotify')">Spotify</button>
-      <button onclick="api('open_link','apple')">Apple Music</button>
-      <button onclick="api('open_link','rsi')">RSI org</button>
-    </div>
     </div>
   </div>
 
@@ -653,18 +695,16 @@
 
   <div class="view hidden" id="aiView">
     <div class="page">
-      <section class="card ppanel" aria-labelledby="aH" style="max-width:760px">
+      <section class="card ppanel" aria-labelledby="aH">
         <div class="row" style="gap:10px;flex-wrap:wrap">
-          <h1 class="display" id="aH" style="font-size:20px;flex:1">7Net AI</h1>
-          <span class="mute" style="font-size:12px">Read answers aloud</span>
-          <button class="switch" id="aSound" onclick="call('set_pref', 'ai_sound', !(S.ai && S.ai.sound))" aria-label="Read answers aloud"><span></span></button>
-        </div>
-        <div class="row" style="gap:10px;flex-wrap:wrap">
+          <h1 class="display" id="aH" style="font-size:20px;margin-right:8px">7Net AI</h1>
           <span class="mute" style="font-size:12.5px">Talk key</span>
           <span class="keycell"><button type="button" class="key" id="aKey" style="max-width:220px" onclick="aiLearn()"></button><button type="button" class="btn outline small grey hidden" id="aKeyClear" onclick="call('voice_unbind', 'ai:talk')">Clear</button></span>
           <span class="mute" id="aPhase" style="font-size:12.5px" role="status"></span>
           <span class="grow"></span>
           <button type="button" class="btn outline small hidden" id="aStop" onclick="call('ai_stop')">Stop</button>
+          <span class="mute" style="font-size:12px">Read answers aloud</span>
+          <button class="switch" id="aSound" onclick="call('set_pref', 'ai_sound', !(S.ai && S.ai.sound))" aria-label="Read answers aloud"><span></span></button>
         </div>
         <div class="err" id="aKeyErr" style="margin:0"></div>
         <div class="row hidden" id="aMeter" style="gap:12px">
@@ -678,7 +718,7 @@
           <button type="submit" class="btn small" id="aSendBtn">Send</button>
         </form>
         <div class="err" id="aErr" style="margin:0"></div>
-        <div class="mute" style="font-size:11.5px">Hold the talk key in the game, ask, and let go. The answer is short and is read in your headphones. 7Net already knows your ship and seat, so "my ship" needs no name. Nothing is recorded while the key is up. The microphone and headphones are the ones picked under Settings → Voice; Voice does not have to be on.</div>
+        <details class="smore"><summary>How it works</summary>Hold the talk key in the game, ask, and let go. The answer is short and is read in your headphones. 7Net already knows your ship and seat, so "my ship" needs no name. Nothing is recorded while the key is up. The microphone and headphones are the ones picked under Settings → Voice; Voice does not have to be on.</details>
       </section>
     </div>
   </div>
@@ -688,7 +728,7 @@
     <div class="page">
       <div class="vbar" id="vBar">
         <span class="bub big" id="vBarBub"></span>
-        <div class="grow"><div class="display" id="vBarTitle" style="font-size:19px">Voice</div><div class="sd" id="vBarSub"></div></div>
+        <div class="grow" style="display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap"><span class="display" id="vBarTitle" style="font-size:19px">Voice</span><span class="sd" id="vBarSub"></span></div>
         <button type="button" class="btn outline small" id="vDeafen2" onclick="voiceDeafen()">Mute comms</button>
         <span style="font-size:13px">Voice</span>
         <button class="switch" id="vOn" onclick="call('voice_on', !(S && S.voice && S.voice.on))" aria-label="Voice on"><span></span></button>
@@ -748,10 +788,15 @@
       <span class="grow" style="font-size:13px"><b>Your bindings may have been reset.</b> <span id="gResetWhy"></span> The backup from just before Link wrote is ready to put back.</span>
       <button class="btn small" onclick="gRestoreReset()">Restore…</button><button class="btn outline small grey" onclick="call('game_clear_reset', G.ch)">Dismiss</button>
     </div>
+    <!-- 0.46.0: three parts instead of one long page -->
+    <div class="subtabs">
+      <div role="tablist" aria-label="Game" style="display:flex;gap:6px"><button type="button" class="st" role="tab" id="gTabSticks" onclick="gPart('sticks')">Sticks<span class="bub y hidden" id="gSticksDot"></span></button><button type="button" class="st" role="tab" id="gTabBackup" onclick="gPart('backup')">Backup</button><button type="button" class="st" role="tab" id="gTabInst" onclick="gPart('inst')">Installs<span class="bub r hidden" id="gInstDot"></span></button></div>
+      <span class="grow"></span><span id="gChBox" style="display:flex;align-items:center;gap:8px"><label class="glab" for="gCh">Channel</label><select id="gCh" class="gsel" onchange="gSetChannel(this.value)"></select></span>
+    </div>
+    <div id="gPaneSticks" style="display:flex;flex-direction:column;gap:12px">
     <section class="gcard" aria-labelledby="gJoyH">
       <div class="ghead">
         <h2 id="gJoyH">Joysticks</h2>
-        <label class="glab" for="gCh">Channel</label><select id="gCh" class="gsel" onchange="gSetChannel(this.value)"></select>
         <button class="btn outline small" onclick="gSheet()">Bindings sheet</button>
         <button class="btn outline small" onclick="gSub('flight')">Flight check</button>
         <button class="btn small" onclick="gOpenEditor()">Edit bindings</button>
@@ -762,13 +807,19 @@
       <div class="notice hidden" id="gLockAll" style="margin-top:0"></div>
       <div class="jgrid" id="gSticks"></div>
       <p class="dim hidden" id="gNoSticks" style="margin:0;font-size:13px">No sticks in this channel's settings yet. Start the game once with your sticks plugged in, then close it.</p>
-      <p class="dim" style="margin:0;font-size:12px">The lock keeps a stick on its number: when Windows numbers it differently, Link shows the game's console command that swaps it back. <span id="gLiveNote"></span></p>
+      <p class="dim hidden" style="margin:0;font-size:12px" id="gLiveNote"></p>
+      <div class="row" style="gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px">
+        <h3 id="gFdH" style="font:600 13.5px Barlow,sans-serif;margin:0">What does this button do?</h3>
+        <div class="grow dim" id="gFdOut" style="font-size:12.5px;flex:1 1 260px" role="status">A key, a mouse button or a stick button, in the game or out of it.</div>
+        <button type="button" class="btn outline small" id="gFdBtn" onclick="gFind()">Press and see</button>
+      </div>
     </section>
-    <section class="gcard" aria-labelledby="gInstH">
-      <div class="ghead"><h2 id="gInstH" class="glab" style="font:inherit;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#8A8A8A;font-weight:600">Installs · the dot marks the channel Link reads from</h2><button class="btn outline small" onclick="call('rescan')">Scan again</button></div>
-      <div id="channels"></div>
-      <p class="err" id="pathErr"></p>
+    <section class="gcard" aria-labelledby="gCfH">
+      <h2 id="gCfH" class="glab">Buttons that do two things</h2>
+      <div id="gConflicts"></div>
     </section>
+    </div>
+    <div id="gPaneBackup" class="hidden">
     <section class="gcard" aria-labelledby="gBkH" style="padding:0;gap:0">
       <div class="ghead" style="padding:14px 16px 10px">
         <h2 id="gBkH">Backup</h2>
@@ -777,26 +828,25 @@
         <button class="btn outline small" onclick="gOpenRestore()">Restore…</button>
         <button class="btn small" onclick="gOpenName()">Back up now</button>
       </div>
-      <div class="srow" style="padding:0 16px 10px;border:0"><button class="switch" id="gAuto" onclick="call('game_pref', 'game_backup', !(S && S.prefs && S.prefs.game_backup))" aria-label="Back up when the game closes"><span></span></button>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 20px;padding:0 16px 12px"><div class="srow" style="padding:0;border:0;align-items:flex-start"><button class="switch" id="gAuto" onclick="call('game_pref', 'game_backup', !(S && S.prefs && S.prefs.game_backup))" aria-label="Back up when the game closes"><span></span></button>
         <div class="grow"><div>Back up when the game closes</div><div class="dim" style="font-size:12px">Bindings, curves, game settings, saved control profiles and user.cfg. Identical files are never stored twice, nothing is deleted, about 5 KB each.</div></div></div>
-      <div class="srow" style="padding:0 16px 12px;border:0"><button class="switch" id="gCloud" onclick="call('game_pref', 'game_cloud', !(S && S.prefs && S.prefs.game_cloud))" aria-label="Send backups to 7hills.space"><span></span></button>
-        <div class="grow"><div>Send backups to 7hills.space</div><div class="dim" style="font-size:12px" id="gCloudLine">Needed to restore on another PC or after a reinstall. Only you see them, under Profile → Game settings.</div></div></div>
+      <div class="srow" style="padding:0;border:0;align-items:flex-start"><button class="switch" id="gCloud" onclick="call('game_pref', 'game_cloud', !(S && S.prefs && S.prefs.game_cloud))" aria-label="Send backups to 7hills.space"><span></span></button>
+        <div class="grow"><div>Send backups to 7hills.space</div><div class="dim" style="font-size:12px" id="gCloudLine">Needed to restore on another PC or after a reinstall. Only you see them, under Profile → Game settings.</div></div></div></div>
       <div style="overflow-x:auto"><table class="gtable"><thead><tr><th scope="col">Backup</th><th scope="col">Channel</th><th scope="col">Version</th><th scope="col">Saved</th><th scope="col">What changed</th></tr></thead><tbody id="gBackups"></tbody></table></div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px 12px;border-top:1px solid var(--line);font-size:12px;color:#8A8A8A">
         <span id="gBkCount"></span><button class="link" style="font-size:12px" onclick="api('open_link', 'game_settings')">All backups on 7hills.space ↗</button>
       </div>
     </section>
-    <section class="gcard" aria-labelledby="gCfH">
-      <h2 id="gCfH" class="glab">Buttons that do two things</h2>
-      <div id="gConflicts"></div>
+    </div>
+    <div id="gPaneInst" class="hidden">
+    <section class="gcard" aria-labelledby="gInstH">
+      <div class="ghead"><h2 id="gInstH">Installs</h2><button class="btn outline small" onclick="call('rescan')">Scan again</button></div>
+      <p class="dim" style="margin:-4px 0 0;font-size:12.5px">The dot marks the channel Link reads from.</p>
+      <div id="channels"></div>
+      <details class="smore hidden" id="chMiss"><summary id="chMissH"></summary><div id="channelsMissing" style="margin-top:6px"></div></details>
+      <p class="err" id="pathErr"></p>
     </section>
-    <section class="gcard" aria-labelledby="gFdH">
-      <h2 id="gFdH" class="glab">What does this button do?</h2>
-      <div class="row" style="gap:12px;padding:4px 16px 14px;flex-wrap:wrap">
-        <button type="button" class="btn small" id="gFdBtn" onclick="gFind()">Press and see</button>
-        <div class="grow" id="gFdOut" style="font-size:13px" role="status">Press a key, a mouse button or a stick button, in the game or out of it. Link listens for 12 seconds and stops at the first one.</div>
-      </div>
-    </section>
+    </div>
    </div>
 
    <!-- the binding editor -->
@@ -967,20 +1017,15 @@
   <div class="view hidden" id="assistView">
     <div class="sec" style="max-width:1000px">
       <div class="shead"><h2>Assist</h2><span>What Link may press in the game for you. Everything is off until you switch it on.</span></div>
-      <div class="row" style="gap:6px;margin-bottom:14px"><button type="button" class="btn outline small" id="asTabHelmet" onclick="asTab('helmet')">Helmet</button><button type="button" class="btn outline small grey" id="asTabBind" onclick="asTab('bind')">Bindings</button></div>
+      <div class="subtabs" role="tablist" aria-label="Assist" style="margin-bottom:14px"><button type="button" class="st" role="tab" aria-selected="true" id="asTabHelmet" onclick="asTab('helmet')">Helmet</button><button type="button" class="st" role="tab" aria-selected="false" id="asTabBind" onclick="asTab('bind')">Bindings</button></div>
       <div id="asPaneHelmet">
       <div class="sg"><div class="sgl">Main</div><div class="scard">
         <div class="srow"><div class="grow"><div>Let Link press buttons in the game</div><div class="sd" id="asLine">Off = Link only reads and warns, as today.</div></div><button class="switch" id="asOn" onclick="setAssist()" aria-label="Let Link press buttons in the game"><span></span></button></div>
       </div></div>
       <p class="err" id="asErr" style="margin:0 0 10px"></p>
       <div class="sg"><div class="sgl">Helmet</div><div class="scard">
-        <div class="srow"><div class="grow"><div>Put my helmet on when I can't breathe</div><div class="sd">When your oxygen is gone, Link puts your helmet on. Link never takes it off.</div></div><button class="switch" id="asHelmet" onclick="call('set_pref', 'assist_helmet', !(S && S.prefs && S.prefs.assist_helmet))" aria-label="Put my helmet on when I can't breathe"><span></span></button></div>
-        <div class="srow"><div class="grow"><div>1 · Pressure lost</div><div class="sd">Link says "Pressure lost" at once, on foot and in a seat. Nothing is pressed.</div></div><span class="mono">warning only</span></div>
-        <div class="srow"><div class="grow"><div>2 · Oxygen gone</div><div class="sd">Link says "Warning. You are suffocating" and presses the helmet button once.</div></div><span class="mono">warning + helmet</span></div>
-        <div class="srow"><div class="grow"><div>Helmet already on</div><div class="sd">Your oxygen stays up without pressure, so Link presses nothing.</div></div><span class="mono">nothing pressed</span></div>
-        <div class="srow"><div class="grow"><div>How fast</div><div class="sd">The helmet takes about 3 seconds to come on and costs about 24 health. Under about 25 health it comes too late.</div></div><span class="mono">measured once</span></div>
+        <div class="srow"><div class="grow"><div>Put my helmet on when I can't breathe</div><div class="sd">Pressure lost: Link warns, on foot and in a seat. Oxygen gone: Link warns and presses the helmet button once. It never takes the helmet off.</div><details class="smore"><summary>More</summary>The helmet takes about 3 seconds to come on and costs about 24 health; under about 25 health it comes too late (measured once). With the helmet already on, your oxygen stays up without pressure and Link presses nothing. The game has one helmet button for both on and off, and does not tell Link whether the helmet is on: Link reads it from your oxygen, presses once per event and never a second time.</details></div><button class="switch" id="asHelmet" onclick="call('set_pref', 'assist_helmet', !(S && S.prefs && S.prefs.assist_helmet))" aria-label="Put my helmet on when I can't breathe"><span></span></button></div>
         <div class="srow"><div class="grow"><div>Spoken warnings and confirmation</div><div class="sd">The two warnings and "Helmet on" are switched with the other callouts.</div></div><button class="btn outline small" onclick="toggleSettings('callouts')">Open Callouts</button></div>
-        <div class="notice" style="margin:2px 0 14px;font-size:12.5px">The game has one helmet button for both on and off, and does not tell Link whether the helmet is on. Link reads it from your oxygen: gone means the helmet is off. It presses once per event and never a second time.</div>
       </div></div>
       <div class="sg"><div class="sgl">What Link pressed</div><div class="scard" id="asLog" style="padding:8px 16px"></div><div class="sd" style="margin:6px 2px 0">Kept on this PC only.</div></div>
       </div>
@@ -1211,6 +1256,7 @@
       if (v === key) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current')
     }
     closeInfo()
+    if (v === 'home') fitChips()
     if (v === 'voice' && S) paintVoice(S, true)
     if (v === 'chat' && S) paintChats(S)
     if (v === 'game' && S) paintGame(S)
@@ -1227,6 +1273,12 @@
     const open = pop.classList.contains('hidden')
     closeInfo(open ? pop : undefined)
     pop.classList.toggle('hidden', !open); tile.classList.toggle('open', open); btn.setAttribute('aria-expanded', open ? 'true' : 'false')
+    if (!open) return
+    // Kept inside the window: from the right edge at the right side, upwards at the bottom (0.46.0).
+    pop.style.left = pop.style.right = pop.style.top = pop.style.bottom = ''
+    const p = pop.getBoundingClientRect(), v = tile.closest('.view').getBoundingClientRect(), t = tile.getBoundingClientRect()
+    if (p.right > v.right - 10) { pop.style.left = 'auto'; pop.style.right = '10px' }
+    if (p.bottom > v.bottom - 8 && t.top - v.top > p.height + 10) { pop.style.top = 'auto'; pop.style.bottom = 'calc(100% + 6px)' }
   }
   function toggleInfoEl(id, btn) {
     const open = $(id).classList.contains('hidden')
@@ -1240,7 +1292,10 @@
     const open = typeof section === 'string' || $('settingsView').classList.contains('hidden')
     if (!open) { showView(VIEW); return }
     closeInfo()
-    show('settingsView', true); show('mainView', false); show('voiceView', false); show('chatView', false); show('assistView', false)
+    show('settingsView', true)
+    for (const v of ['mainView', 'voiceView', 'chatView', 'aiView', 'gameView', 'assistView']) show(v, false)
+    api('ai_open', false); api('game_watch', false)
+    document.querySelectorAll('#tabs .on').forEach(t => { t.classList.remove('on'); t.removeAttribute('aria-current') })
     $('gearBtn').classList.add('on')
     $('gearBtn').blur(); $('settingsView').focus({ preventScroll: true })
     sShow(typeof section === 'string' ? (S_OLD[section] || section) : S_SEC)
@@ -1439,7 +1494,7 @@
   function asTab(t) {
     AS_TAB = t
     show('asPaneHelmet', t === 'helmet'); show('asPaneBind', t === 'bind')
-    $('asTabHelmet').classList.toggle('grey', t !== 'helmet'); $('asTabBind').classList.toggle('grey', t !== 'bind')
+    $('asTabHelmet').setAttribute('aria-selected', t === 'helmet'); $('asTabBind').setAttribute('aria-selected', t === 'bind')
   }
   async function setBindings() {
     $('bdErr').textContent = ''
@@ -1828,7 +1883,10 @@
     setSwitch('prefEdgeCapture', !!pr.edge_hide_capture)
     setSwitch('prefEdgeDemo', !!pr.edge_demo)
     setSwitch('prefEdgeBanner', !!pr.edge_banner)
-    $('edgeBtn').textContent = e.open ? 'Close' : 'Open'
+    $('edgeBtn').textContent = $('edgeOpen').textContent = e.open ? 'Close' : 'Open'
+    $('edgeOpen').classList.toggle('outline', !!e.open)
+    $('edgeVal').textContent = e.error ? 'Could not open' : e.open ? (e.mode === 'fill' ? 'Open, full screen' : 'Open, own window') : 'Closed'
+    $('edgeStart').checked = !!pr.edge_window
     $('edgeWhere').textContent = e.error ? 'Could not open: ' + e.error : e.open ? (e.mode === 'fill' ? 'Open, full screen' : 'Open as a floating window') : ''
   }
   async function testBanner() {
@@ -1979,13 +2037,13 @@
   function netState(n) {
     if (n.me) return '<span style="color:var(--gold);font-weight:600">● You</span>'
     // 0.39.6: this one channel is muted for you; who talks there is still shown, greyed.
-    if (n.silenced && n.state === 'connected') return '<span style="color:var(--crit)">Muted for you</span>' + ((n.talking || []).length ? ' <span class="mute">· ' + esc(n.talking.join(', ')) + '</span>' : '')
+    if (n.silenced && n.state === 'connected') return '<span style="color:var(--crit)">Muted' + ((n.talking || []).length ? '' : ' for you') + '</span>' + ((n.talking || []).length ? ' <span class="mute">· ' + esc(n.talking.join(', ')) + '</span>' : '')
     // Mute comms (0.30.0): you hear nobody here; who talks is still shown, greyed.
     if (S && S.voice && S.voice.deaf && n.state === 'connected') return '<span style="color:var(--crit)">Muted</span>' + ((n.talking || []).length ? ' <span class="mute">· ' + esc(n.talking.join(', ')) + '</span>' : '')
     if ((n.talking || []).length) return '<span style="color:var(--ok);display:inline-flex;align-items:center;gap:5px">' + BARS + esc(n.talking.join(', ')) + '</span>'
     const st = { off: 'Off', idle: '<span title="Opens when you are aboard a ship with others">Not aboard yet</span>', waiting: '—', connecting: 'Connecting…', reconnecting: 'Reconnecting…', disconnected: 'Reconnecting…', failed: 'Could not connect', leaving: '—' }[n.state]
     if (st) return '<span' + (n.state === 'failed' ? ' style="color:var(--warn)" title="' + esc(n.error || '') + '"' : '') + '>' + st + '</span>'
-    return n.can_talk ? 'Quiet' : 'Listening'
+    return n.type === 'direct' ? 'Listening' : n.people + ' in voice'
   }
   // All squads (0.24.0): for the lead and co-hosts of an event. One talk button heard in every squad
   // of the event; sending only, so there is no volume, ear or switch on the row.
@@ -1997,7 +2055,7 @@
       '<span class="tag2" style="width:30px;height:30px;background:rgba(240,180,67,.14)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#F0B443" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6"/><path d="M18 6a8 8 0 0 1 0 12"/></svg></span>' +
       '<div style="min-width:0"><div class="vname"' + (a.me ? ' style="color:var(--gold)"' : '') + '>' + esc(a.label) + (a.role ? ' <span class="badge2">' + esc(a.role) + '</span>' : '') + '</div><div class="vsub">' + esc(sub) + '</div></div>' +
       '<div class="vstate">' + state + '</div>' +
-      '<span class="keycell"><span class="klabel">Talk</span><button type="button" class="key' + (learning ? ' learn' : a.binding ? '' : ' unset') + '" data-act="learn" data-key="' + esc(a.key) + '" aria-label="All squads talk button: ' + esc(a.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(a.binding || 'Set')) + '</button>' +
+      '<span class="keycell"><button type="button" class="key' + (learning ? ' learn' : a.binding ? '' : ' unset') + '" data-act="learn" data-key="' + esc(a.key) + '" aria-label="All squads talk button: ' + esc(a.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(a.binding || 'Set')) + '</button>' +
       (a.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(a.key) + '" aria-label="Remove All squads talk button" title="Remove talk button">✕</button>' : '') + '</span>' +
       '<span></span><span></span></div></div>'
   }
@@ -2016,10 +2074,10 @@
       (n.active ? ' <span class="actbtn on" title="The active talk button talks here">Active</span>' : '') +
       (n.pin && n.pin !== '00000' ? ' <span class="badge2" title="Only those on the same PIN hear each other">PIN</span>' : '')
     const sub = [n.type === 'event_squad' ? 'Event squad · ' + n.sub : n.type === 'squadron_leads' && roleOf ? 'You lead ' + roleOf : n.sub, n.type === 'command' && roleOf ? roleOf : '',
-      n.type === 'direct' ? '' : n.state === 'connected' ? n.people + ' in voice' + (n.members ? ' of ' + n.members : '') : (n.members ? n.members + ' members' : '')].filter(Boolean).join(' · ')
-    const key = n.type === 'direct' ? '<span class="vstate" title="Sends to you. To send, use Send to them or a group in People">No talk button needed</span>'
+      n.type !== 'direct' && n.members ? n.members + ' members' : ''].filter(Boolean).join(' · ')
+    const key = n.type === 'direct' ? '<span class="vstate" title="Sends to you. To send, use Send to them or a group in People">Not needed</span>'
       : !n.can_talk ? '<span class="vstate" title="Your rank listens only here">Listen only</span>'
-      : '<span class="keycell"><span class="klabel">Talk</span><button type="button" class="key' + (learning ? ' learn' : n.binding ? '' : ' unset') + '" data-act="learn" data-key="' + esc(n.bind_key) + '" aria-label="' + esc(n.label) + ' talk button: ' + esc(n.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(n.binding || 'Set')) + '</button>' +
+      : '<span class="keycell"><button type="button" class="key' + (learning ? ' learn' : n.binding ? '' : ' unset') + '" data-act="learn" data-key="' + esc(n.bind_key) + '" aria-label="' + esc(n.label) + ' talk button: ' + esc(n.binding || 'not set') + '. Change">' + (learning ? 'Press…' : esc(n.binding || 'Set')) + '</button>' +
         (n.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(n.bind_key) + '" aria-label="Remove ' + esc(n.label) + ' talk button" title="Remove talk button">✕</button>' : '') + '</span>'
     const more = !open ? '' : '<div class="vmore">' +
       '<label>Volume <input type="range" min="0" max="150" step="1" value="' + Math.round((n.volume ?? 1) * 100) + '" data-act="vol" aria-label="' + esc(n.label) + ' volume"' + (n.on ? '' : ' disabled') + '></label>' +
@@ -2134,7 +2192,7 @@
       $('pOnl').className = 'ponl' + (st === 'dnd' ? ' dnd' : '')
       $('pOnlDot').className = 'cdot ' + ({ hidden: 'hid', offline: 'off', dnd: 'dnd' }[st])
       const until = c.me_until ? (() => { const d = new Date(c.me_until), now = new Date(); return 'until ' + (d.toDateString() === now.toDateString() ? '' : 'tomorrow ') + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })() : 'until you change it'
-      $('pOnlText').textContent = st === 'dnd' ? 'Do not disturb · ' + until : st === 'hidden' ? 'You are Hidden' : 'You are Offline'
+      $('pOnlText').innerHTML = st === 'dnd' ? '<span class="long">Do not disturb · ' + esc(until) + '</span><span class="short">DND</span>' : st === 'hidden' ? 'You are Hidden' : 'You are Offline'
       $('pOnlGo').textContent = st === 'dnd' ? 'End' : 'Go online'
     }
     $('pBtn').title = 'Your status: ' + PRESENCE_NAME[st] + ' · others see ' + LAMP_NAME[lamp]
@@ -2346,6 +2404,15 @@
   })
 
   let vDrawn = '', vDevDrawn = ''
+  // Home's voice line: hides the channels that do not fit and counts them.
+  function fitChips() {
+    const box = $('vChips'), all = [...box.querySelectorAll('.chip')]
+    box.querySelector('.cmore')?.remove(); all.forEach(c => c.classList.remove('hidden'))
+    if (!all.length || box.scrollWidth <= box.clientWidth) return
+    const more = document.createElement('span'); more.className = 'cmore mute'; more.style.fontSize = '12px'; box.appendChild(more)
+    let n = 0
+    for (const c of all.slice().reverse()) { if (box.scrollWidth <= box.clientWidth) break; c.classList.add('hidden'); more.textContent = '+' + ++n }
+  }
   function paintVoice(s, force) {
     const v = s.voice || {}, nets = v.nets || []
     show('vTabDot', nets.some(n => (n.talking || []).length || n.me))
@@ -2364,9 +2431,9 @@
     const offNote = 'Off' + (meDnd ? ' · Do not disturb' : v.with_game ? ' · joins when Star Citizen starts' : '')
     show('vJoin', !!v.available && !!s.linked && !v.on)
     const note = !v.available ? 'Not in this build' : !s.linked ? 'Link this PC first' : !v.on ? offNote : !(v.server || {}).enabled ? ((v.server || {}).reason === 'not_configured' ? 'Not set up on 7Net yet' : 'Off on 7Net') : !nets.length ? 'No channels right now' : ''
-    const chipHtml = note ? '<span class="mute" style="font-size:12px">' + esc(note) + '</span>' : chips.slice(0, 5).join('') + (chips.length > 5 ? '<span class="mute" style="font-size:12px">+' + (chips.length - 5) + '</span>' : '')
+    const chipHtml = note ? '<span class="mute" style="font-size:12px">' + esc(note) + '</span>' : chips.join('')
     // Only when it changed: a chip rewritten under the mouse swallows the click on its key.
-    if ($('vChips').dataset.sig !== chipHtml) { $('vChips').innerHTML = chipHtml; $('vChips').dataset.sig = chipHtml }
+    if ($('vChips').dataset.sig !== chipHtml) { $('vChips').innerHTML = chipHtml; $('vChips').dataset.sig = chipHtml; fitChips() }
     const learnNet = v.learning ? nets.find(n => n.bind_key === v.learning) : null
     // Going live (0.31.0): why voice came on, or stayed off, by itself.
     const an = v.auto_note, AUTO_TEXT = {
@@ -2425,7 +2492,8 @@
     const secLine = !sections.length ? '' : '<button type="button" class="link" data-act="sections" aria-expanded="' + secShown + '" style="font-size:13px;align-self:flex-start;padding:4px 2px">' +
       (secShown ? (V_SECT ? 'Hide the ship sections' : '') : 'Show ' + sections.length + ' ship sections: ' + esc(sections.map(n => n.label).join(', '))) + '</button>'
     const part = (title, html) => html ? '<div class="vgroup">' + title + '</div>' + html : ''
-    $('vList').innerHTML = part('Right now', now.map(n => netRow(n, v)).join('') + all) +
+    const heads = '<div class="vmain vhead" aria-hidden="true"><span></span><span class="glab">Channel</span><span class="glab">Talking</span><span class="glab">Talk button</span><span class="glab">On</span><span class="glab">Mute</span><span></span></div>'
+    $('vList').innerHTML = heads + part('Right now', now.map(n => netRow(n, v)).join('') + all) +
       part('Your groups', groups.map(n => netRow(n, v)).join('')) +
       part('Always on', always.map(n => netRow(n, v)).join('')) +
       part('Your ship', ship.concat(secShown ? sections : []).map(n => netRow(n, v)).join('') + secLine) +
@@ -2642,8 +2710,10 @@
     let n = Math.min(T_MAX, list.length)
     draw(n)
     while (n > 0 && row.scrollWidth > row.clientWidth) draw(--n)
+    if (row.scrollWidth > row.clientWidth) row.innerHTML = ''
   }
-  window.addEventListener('resize', () => { if (S) paintTalkers(S.talkers || []) })
+  window.addEventListener('resize', () => { fitChips(); if (S) paintTalkers(S.talkers || []) })
+  document.fonts?.ready.then(fitChips)
 
   function render(s) {
     S = s
@@ -2673,7 +2743,9 @@
     // 0.42.1: the same in the header, top left, as soon as a new version is on its way. Clicking
     // it does what the button above does: asks first while the game runs, else restarts into it.
     show('hdrUpd', u.state === 'downloading' || u.state === 'ready' || u.state === 'installing')
-    $('hdrUpd').textContent = u.state === 'ready' ? 'Update to v' + u.latest : u.state === 'installing' ? 'Updating…' : 'Downloading v' + u.latest
+    $('hdrUpd').innerHTML = u.state === 'installing' ? 'Updating…' : '<span class="long">' + (u.state === 'ready' ? 'Update to v' : 'Downloading v') + esc(u.latest) + '</span><span class="short">' + (u.state === 'ready' ? 'Update' : 'Downloading') + '</span>'
+    // Something more than usual in the header: the app's name gives way to it in a window of ordinary width.
+    document.querySelector('header').classList.toggle('busy', u.state === 'downloading' || u.state === 'ready' || u.state === 'installing' || !!(s.voice && s.voice.deaf) || ((s.chats || {}).me_status || 'auto') !== 'auto')
     $('hdrUpd').disabled = u.state !== 'ready'
     $('hdrUpd').title = u.state === 'ready' ? 'Restart 7Hills Link into v' + u.latest : ''
 
@@ -2757,8 +2829,7 @@
       b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); b.disabled = !s.linked
     })
     show('shareLinkHint', !s.linked)
-    $('shareVal').textContent = !s.linked ? 'Not linked' : { off: 'Off', online: 'Online only', full: 'Full' }[mode] || '—'
-    $('shareVal').style.color = s.linked && mode === 'full' ? 'var(--gold)' : ''
+    $('shareVal').textContent = !s.linked ? 'Link this PC first' : { off: 'Org Command does not see you', online: 'Org Command sees that you are in game', full: 'Org Command sees ship, health and place' }[mode] || '—'
     const posOn = !!(s.prefs && s.prefs.exact_position)
     const placeParts = String(s.where || '').split(' › ').filter(Boolean)
     $('posVal').textContent = !posOn ? 'Off' : placeParts.length ? placeParts[placeParts.length - 1] : 'On'
@@ -2802,16 +2873,21 @@
     const byCh = {}; (s.installs || []).forEach(i => { byCh[i.channel] = i })
     const known = s.channels_known || []
     const chans = known.concat(Object.keys(byCh).filter(c => !known.includes(c)))
-    $('channels').innerHTML = chans.map(c => {
+    const chRow = c => {
       const i = byCh[c], on = i && c === s.channel
-      const tag = !i ? '<span class="tag miss">not found</span>' : i.source === 'chosen' ? '<span class="tag chosen">chosen</span>' : '<span class="tag auto">found</span>'
+      const tag = !i ? '<span class="tag miss">not installed</span>' : i.source === 'chosen' ? '<span class="tag chosen">chosen</span>' : '<span class="tag auto">found</span>'
       const q = '\'' + esc(c) + '\''
       return '<div class="chrow"><button class="radio' + (on ? ' on' : '') + '"' + (i ? '' : ' disabled') + ' aria-label="Read from ' + esc(c) + '" onclick="call(\'set_channel\',' + q + ')"></button>' +
         '<div>' + esc(c) + tag + '</div><div class="path" title="' + esc(i ? i.exe : '') + '">' + (i ? '&lrm;' + esc(i.exe) : '—') + '</div>' +
         '<div style="display:flex;gap:6px"><button class="btn outline small" onclick="browseGame(' + q + ')">Browse</button>' +
         (i && i.source === 'chosen' ? '<button class="btn outline small" style="color:var(--dim);border-color:var(--line2)" onclick="call(\'reset_game_path\',' + q + ')">Reset</button>' : '') + '</div></div>'
-    }).join('')
-    $('pathErr').textContent = s.path_error || ''
+    }
+    // Channels that are not on this PC are no fault: folded, one line that names them.
+    const miss = chans.filter(c => !byCh[c])
+    $('channels').innerHTML = chans.filter(c => byCh[c]).map(chRow).join('') || '<div class="dim" style="font-size:13px">Star Citizen not found on this PC. Start the game once and press Scan again, or pick StarCitizen.exe below.</div>'
+    show('chMiss', !!miss.length); $('chMissH').textContent = 'Not on this PC: ' + miss.join(', '); $('channelsMissing').innerHTML = miss.map(chRow).join('')
+    if (miss.length === chans.length) $('chMiss').open = true
+    $('pathErr').textContent = s.path_error || ''; show('gInstDot', !!s.path_error)
     $('acctText').textContent = s.linked ? 'Linked as ' + (name || 'this PC') : 'Not linked'
     paintSettings(s)
     show('unlinkBtn', s.linked)
@@ -2865,6 +2941,13 @@
     if (v === 'flight') { gFlightPoll(); G.flightT = setInterval(gFlightPoll, 250) }
     if (S) paintGame(S)
   }
+  // 0.46.0: Game's three parts. Copy, restore and put back come back to the part they were opened from.
+  function gPart(p) {
+    G.part = p
+    for (const [k, pane, tab] of [['sticks', 'gPaneSticks', 'gTabSticks'], ['backup', 'gPaneBackup', 'gTabBackup'], ['inst', 'gPaneInst', 'gTabInst']]) { show(pane, k === p); $(tab).setAttribute('aria-selected', k === p) }
+    show('gChBox', p !== 'inst')
+  }
+  gPart('sticks')
   function gSetChannel(ch) { gStopListen(); G.ch = ch; G.input = null; G.uses = []; G.pick = null; G.pv = null; G.pvR = null; call('game_view', ch, true) }
   function paintGameDot(s) {
     const g = s.game || {}, e = g.editor || {}, j = g.joysticks || {}
@@ -2908,7 +2991,7 @@
     const j = g.joysticks || {}, list = j.sticks || []
     G.rows = list
     show('gNoSticks', !list.length)
-    $('gLiveNote').textContent = j.live_error ? j.live_error + '.' : ''
+    $('gLiveNote').textContent = j.live_error ? j.live_error + '.' : ''; show('gLiveNote', !!j.live_error)
     const lock = d => '<svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="' + d + '"/></svg>'
     $('gSticks').innerHTML = list.map((st, i) => {
       if (st.ghost) {
@@ -2946,8 +3029,8 @@
     // 0.35.0: sticks that are not locked to their numbers yet
     const open = list.filter(st => !st.ghost && !st.lock && st.plugged !== false)
     show('gLockAll', open.length >= 2)
-    if (open.length >= 2) $('gLockAll').innerHTML = '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="grow">' + open.length + ' sticks are not locked to their numbers (' + open.map(st => 'JS' + st.js).join(', ') +
-      '). Locked, Link tells you when the game numbers them differently.</span><button class="btn outline small" onclick="gLockAll()">Lock all</button></div>'
+    if (open.length >= 2) $('gLockAll').innerHTML = '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="grow">' + open.length + ' sticks are not locked to their numbers' + (open.length < list.length ? ' (' + open.map(st => 'JS' + st.js).join(', ') + ')' : '') +
+      '. Locked, Link has the console command that swaps them back when the game numbers them differently.</span><button class="btn outline small" onclick="gLockAll()">Lock all</button></div>'
     // This session (0.34.2): the order the game gave the sticks when it started (Game.log), while it runs.
     const ses = j.session || {}, ssw = ses.swaps || []
     const sw = ssw.length ? ssw : (j.swaps || []), moved = ssw.length ? [] : (j.moved || [])
@@ -2968,6 +3051,7 @@
     // A stick that dropped off USB while the game runs (0.34.2).
     const lost = j.lost || []
     show('gLost', !!lost.length)
+    show('gSticksDot', !!(sw.length || moved.length || lost.length))
     if (lost.length) $('gLost').innerHTML = lost.map(l => '<div><b style="color:var(--crit)">' + esc(l.name) + ' disconnected</b> <span class="dim">' + new Date(l.since * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '</span> · ' +
       (l.labels && l.labels.length ? esc(l.labels.slice(0, 3).join(', ')) + (l.bindings > 3 ? ' and ' + (l.bindings - 3) + ' more' : '') + ' are on it. ' : '') + 'Plug it back in. If it stays dead, the game may need a restart.</div>').join('')
   }

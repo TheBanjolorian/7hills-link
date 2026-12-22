@@ -97,11 +97,25 @@ def test_double_tap_is_one_press():
 
 
 def test_pick_screen():
-    S = lambda w, h: SimpleNamespace(width=w, height=h, x=0, y=0)
-    main, edge = S(2560, 1440), S(2560, 720)
+    S = lambda w, h, x=0, y=1440: SimpleNamespace(width=w, height=h, x=x, y=y)
+    main, edge = S(2560, 1440, 0, 0), S(2560, 720)
     assert edgewin.pick_screen([main, edge]) is edge
     assert edgewin.pick_screen([main, S(1920, 1080)]) is None
     assert edgewin.pick_screen([main, S(3440, 1440)]) is None
+
+
+def test_the_main_screen_is_never_taken_by_itself():
+    """0.46.0: a 32:9 monitor the game is on is as wide as an Edge screen."""
+    S = lambda w, h, x=0, y=0: SimpleNamespace(width=w, height=h, x=x, y=y)
+    wide, side, edge = S(5120, 1440), S(1920, 1080, 5120), S(2560, 720, 0, 1440)
+    assert edgewin.pick_screen([wide]) is None
+    assert edgewin.pick_screen([wide, side]) is None
+    assert edgewin.pick_screen([wide, edge]) is edge                       # an Edge screen beside it still is
+    assert edgewin.pick_chosen([wide, side], edgewin.screen_id(wide)) is wide    # picked by hand: used
+    # A tab in a window of its own opens where the game is, on whatever shape of screen.
+    assert edgewin.main_screen([side, wide]) is wide
+    assert edgewin.main_screen([edge, side]) is side
+    assert edgewin.main_screen([]) is None
 
 
 def test_game_answers():

@@ -169,7 +169,8 @@ class DeckFeed:
         if co is None:
             return None
         last = co.last_said
-        says = next((c.get("says") for c in co.published if last and c.get("key") == last[0]), None) if last else None
+        from .voice import words
+        says = next((words(c.get("says")) or None for c in co.published if last and c.get("key") == last[0]), None) if last else None
         return {"on": co.on, "whole_ship": co.whole_ship,
                 "last": {"key": last[0], "says": says, "at": round(last[1], 1)} if last else None}
 

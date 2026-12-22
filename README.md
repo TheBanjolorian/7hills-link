@@ -259,6 +259,16 @@ Nothing new to see; three things Link did more often than it needed to.
 - **7Net**: calls share a few connections that stay open. Before, every call (up to five a second while flying) made a new encrypted connection.
 - **Is the game running?**: the three loops that watch for Star Citizen starting and closing share one look at the process list, and on Windows that look reads names only. Anything that decides whether a file may be written still looks for itself.
 
+## The window's layout (0.46.0)
+
+Reviewed tab by tab at 980 × 720 (the size it opens in), 760 × 560 (the smallest) and 1400 × 940, with every pill the header can hold.
+
+- **Header:** never wider than the window. The page's grid has one column of `minmax(0, 1fr)`; the talk pills give way first (`paintTalkers`), then the app's name (`header.busy`, set while an update waits, comms are muted or the status is not Online), then the words of the status (`.long` / `.short`, under 900 px).
+- **Home:** the boxes stand in groups (`.tgroup`, `--n` is how many boxes a group has) that share a row as long as they fit. The voice line shows the channels there is room for and counts the rest (`fitChips`). *Edge screen* opens and closes the Edge window and holds the same setting as Settings → Startup.
+- **Game:** Sticks, Backup and Installs are parts (`gPart`); editing, copying and restoring come back to the part they were opened from. What Link has to tell about the bindings stands over all three.
+- **Settings** hides every tab under it and stops what they do (`ai_open`, `game_watch`).
+- **The Edge window and the main screen:** `pick_screen` never takes Windows' main screen by itself (`is_main_screen`, its corner is 0, 0). A 32:9 monitor is as wide as an Edge screen, and the window lay over the game there. A screen picked by hand is still used.
+
 ## Edge on any screen, in any shape (0.45.0)
 
 The Edge window may stand on any screen (decided 2026-12-21). `/edge` lays itself out for the window it gets: wide, standard or upright.

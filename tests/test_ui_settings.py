@@ -69,3 +69,44 @@ def test_update_button_in_the_header_uses_the_same_action():
     assert 'id="hdrUpd"' in head and 'onclick="updAction()"' in head
     assert head.index('class="name"') < head.index('id="hdrUpd"') < head.index('id="tabs"')
     assert _ids().count("hdrUpd") == 1
+
+
+# ---- 0.46.0: the layout
+
+
+def test_settings_leaves_no_tab_open_or_lit_under_it():
+    body = HTML[HTML.index("function toggleSettings(section) {"):HTML.index("const S_SECS = ")]
+    for v in re.findall(r'<div class="view hidden" id="([a-zA-Z]+View)"', HTML):
+        if v not in ("settingsView", "installView"):
+            assert "'%s'" % v in body, v
+    assert "api('ai_open', false)" in body and "api('game_watch', false)" in body and "#tabs .on" in body
+
+
+def test_the_edge_window_can_be_opened_from_home():
+    home = HTML[HTML.index('id="mainView"'):HTML.index('id="chatView"')]
+    tile = home[home.index('id="tEdge"'):home.index('id="tDeck"')]
+    assert "'close_edge'" in tile and "'open_edge'" in tile and "togglePref('edge_window')" in tile
+    assert _ids().count("edgeOpen") == _ids().count("edgeVal") == _ids().count("edgeStart") == 1
+
+
+def test_every_box_on_home_stands_in_a_group_that_says_how_many_it_has():
+    home = HTML[HTML.index('<section class="tiles"'):HTML.index('id="chatView"')]
+    groups = home.split('<div class="tgroup"')[1:]
+    assert len(groups) == 6
+    for g in groups:
+        n, boxes = int(re.match(r' style="--n:(\d)"', g).group(1)), g.count('<div class="tile"')
+        assert boxes == n or (boxes == 0 and "tlinks" in g), g[:80]
+
+
+def test_game_has_three_parts_and_nothing_was_lost_in_the_move():
+    game = HTML[HTML.index('id="gMain"'):HTML.index('id="gEdit"')]
+    at = [game.index('id="%s"' % i) for i in ("gPaneSticks", "gPaneBackup", "gPaneInst")]
+    assert at == sorted(at)
+    sticks, backup, inst = game[at[0]:at[1]], game[at[1]:at[2]], game[at[2]:]
+    for part, ids in ((sticks, ["gMoved", "gLost", "gLockAll", "gSticks", "gNoSticks", "gLiveNote", "gFdBtn", "gFdOut", "gConflicts"]),
+                      (backup, ["gAuto", "gCloud", "gCloudLine", "gBackups", "gBkCount"]), (inst, ["channels", "channelsMissing", "pathErr"])):
+        for i in ids:
+            assert part.count('id="%s"' % i) == 1 and _ids().count(i) == 1, i
+    # What Link has to tell about the bindings is over all three.
+    for i in ("gWatch", "gKeep", "gPatch", "gKnown", "gLast", "gReset"):
+        assert game.index('id="%s"' % i) < at[0], i
