@@ -623,3 +623,11 @@ def test_shield_light_with_the_shields_shot_down_is_not_the_generator():
     r = Run(DMG)
     _fly(r, 50, faces=[1.0, 1.0, 1.0, 1.0])
     assert _fly(r, 20, shields=0.75, faces=[0.0, 1.0, 1.0, 1.0], lights={"shld": "MAJOR_ON"}) == []   # one face down
+
+
+def test_the_list_shows_the_words_without_the_pauses_in_them():
+    """0.46.0: 7Net writes pauses into the text, "Missile [60] missile"; people read it without them."""
+    from sevenhills_link.voice import words
+    assert words("Missile [60] missile") == "Missile missile"
+    assert words("Pull up. [60] Pull up") == "Pull up. Pull up"
+    assert words(None) == "" and words("Sink rate") == "Sink rate"

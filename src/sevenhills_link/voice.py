@@ -46,6 +46,12 @@ LOOP_RESEND_S = 2.0    # a looping tone is told to the output again this often (
 WEAPON_RETRY_S = 3600  # a gun 7Net had no sound for is asked about again after this long
 WEAPON_MAX_AGE_S = 7 * 86400   # a gun's sound is fetched again after a week (the voice may have changed)
 _WEAPON = re.compile(r"^[A-Za-z0-9_]{2,80}$")
+_PAUSE = re.compile(r"\s*\[\d{1,4}\]")
+
+
+def words(says) -> str:
+    """A callout's text as it is read: without the pauses 7Net writes in it ("Missile [60] missile")."""
+    return _PAUSE.sub("", str(says or "")).strip()
 
 
 def scaled(src: Path, dst: Path, volume: float) -> float:
@@ -664,11 +670,11 @@ class Callouts:
             sounds: dict[str, list[dict]] = {}
             for c in self.published:
                 if c.get("says"):
-                    says.setdefault(str(c.get("family")), []).append(str(c["says"]))
+                    says.setdefault(str(c.get("family")), []).append(words(c["says"]))
                 # Every sound of the family with its own switch (0.38.0). `when` is 7Net's line
                 # about when it is said; a tone has no words, so that line is all it shows.
                 sounds.setdefault(str(c.get("family")), []).append({
-                    "key": str(c["key"]), "says": str(c.get("says") or ""), "when": str(c.get("when") or ""),
+                    "key": str(c["key"]), "says": words(c.get("says")), "when": str(c.get("when") or ""),
                     "tone": c.get("kind") == "tone", "on": self.key_on(c), "ready": str(c["key"]) in self._seconds})
             return {
                 "on": self.on,
