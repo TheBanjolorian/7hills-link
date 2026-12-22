@@ -44,7 +44,9 @@ Only the place id from places.json is sent to 7Net, with how sure it is, the sha
 the game's location number, the jurisdiction's name, the route's two ends as place
 ids and one short line about the newest event. Never log lines, never another
 player's name. The exact position on a planet or moon (position.py, read from the
-screen) goes with it only when the member turned on "Share exact position".
+screen) goes with it only when the member turned on "Share exact position". While the
+debug text is on screen, the game server's number, the players on it and on the shard and
+its frames a second go too (serverline.py).
 """
 
 from __future__ import annotations
@@ -70,6 +72,10 @@ POS_STALE_S = 15.0      # an exact position read from the screen counts for this
 # on, with when it was read, for this long. 7Net draws it as "radio shadow · last known".
 POS_KEEP_S = 300.0      # on a planet or moon
 SPACE_KEEP_S = 120.0    # in open space, where a ship is far away after two minutes
+# The game server (serverline.py). The numbers on its line are new at every look, and each change
+# would be an upload of its own: on the same server they are sent on this often.
+SERVER_EVERY_S = 30.0
+SERVER_KEEP_S = 600.0   # how long the last reading counts once the line can no longer be read; its age goes with it
 
 RE_TS = re.compile(r"^<(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?)Z>")
 RE_JOIN = re.compile(r"<Join PU>.*?shard\[([^\]]+)\]")
@@ -645,6 +651,9 @@ class Tracker:
         # inside it, seated or on foot. Sent with the place so 7Net can tell who is aboard the
         # same ship also when the game sends no telemetry.
         self.screen_ship: dict | None = None
+        # The game server the debug text shows (serverline.py): {"n", "shard", "srv", "fps", "at"}.
+        # A shard is run by many of them, and Game.log never says which one you are on.
+        self.server: dict | None = None
         # Ships Game.log has named this run, by entity number: the log's spelling is the one
         # sent, a reading of the screen can have a letter of the name wrong.
         self._entities: dict[str, str] = {}
@@ -1131,7 +1140,25 @@ class Tracker:
             elif ls and self.clock() - ls["at"] <= LOG_SHIP_KEEP_S and RE_ENTITY.fullmatch(ls["name"]):
                 out["ship"] = ls["name"]
                 out["ship_src"] = "log"
+            # The game server, with when its line was read: core.py turns that into its age.
+            sv = self.server
+            if sv and time.time() - sv["at"] <= SERVER_KEEP_S:
+                out["server"] = {"n": sv["n"], "shard": sv["shard"], "srv": sv["srv"], "fps": sv["fps"], "read_at": round(sv["at"], 1)}
             return out
+
+    def seen_server(self, got: dict, now: float | None = None) -> None:
+        """The game server the screen shows, once two looks agree on it (screen.py). Another
+        server counts at once, new numbers for the same one every SERVER_EVERY_S. A reading
+        without the frames a second waits twice as long before it takes the place of one that
+        has them: that line has a colour of its own and is now and then the harder one to read."""
+        now = time.time() if now is None else now
+        with self._lock:
+            was = self.server
+            if was and was["n"] == got["n"]:
+                poorer = got.get("fps") is None and was["fps"] is not None
+                if now - was["at"] < SERVER_EVERY_S * (2 if poorer else 1):
+                    return
+            self.server = {"n": got["n"], "shard": got["shard"], "srv": got["srv"], "fps": got.get("fps"), "at": now}
 
     # The screen (screen.py) sets these. Each reading is also kept for the radio shadow.
     @property
@@ -1155,9 +1182,10 @@ class Tracker:
             self._space_kept = (dict(v), getattr(self, "_log_pid", None))
 
     def forget_kept(self) -> None:
-        """No radio shadow: the member switched screen reading off."""
+        """No radio shadow and no server: the member switched screen reading off."""
         with self._lock:
             self._pos_kept = self._space_kept = None
+            self.server = None
 
     def _fresh_or_kept(self, now_value: dict | None, kept: tuple[dict, str | None] | None,
                        log_pid: str, keep_s: float) -> tuple[dict | None, bool]:

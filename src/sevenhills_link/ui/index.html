@@ -1146,7 +1146,7 @@
             </div>
           </div>
           <div class="sg"><div class="sgl">Position</div><div class="scard">
-            <div class="srow"><div class="grow"><div>Place from the screen</div><div class="sd">Reads the debug text in the top-right corner on this PC. Only the place goes to 7Net.</div><details class="smore"><summary>More</summary>While you share Full and the game window is in front, the debug text in the top-right corner (<span class="mono">r_displayinfo 3</span> in the game console) is read on this PC.</details></div><button class="btn outline small" id="scrBtn" onclick="toggleScreenTest()">Test screen reading</button></div>
+            <div class="srow"><div class="grow"><div>Place from the screen</div><div class="sd">Reads the debug text in the top-right corner on this PC. The place and the game server go to 7Net, never a picture.</div><details class="smore"><summary>More</summary>While you share Full and the game window is in front, the debug text in the top-right corner (<span class="mono">r_displayinfo 3</span> in the game console) is read on this PC. Of the game server its number, how many players are on it and on the shard, and its FPS are sent: 7Net shows them on the dashboard.</details></div><button class="btn outline small" id="scrBtn" onclick="toggleScreenTest()">Test screen reading</button></div>
             <div class="mono hidden" id="scrReport" style="font-size:12px;line-height:1.6;margin:0 0 10px;padding:10px 12px;border:1px solid #2a2a2a;border-radius:6px;white-space:pre-wrap;word-break:break-word"></div>
             <div id="scrCopyRow" style="margin:0 0 12px;display:none;gap:10px;align-items:center"><button class="btn outline small" id="scrCopy" onclick="copyScreenTest()">Copy text</button><span class="dim" style="font-size:12px" id="scrCopied"></span></div>
           </div></div>
@@ -1817,6 +1817,10 @@
     lines.push(p ? 'Position: ' + deg(p.lat, 'N', 'S') + ', ' + deg(p.lon, 'E', 'W') + ', ' + (p.alt >= 1000 ? (p.alt / 1000).toFixed(1) + ' km' : p.alt + ' m') + ' above the radius' + radius + agl + ' · checked against: ' + (p.checked || []).join(', ') + ' · ' + (p.hdg != null ? 'course ' + p.hdg + '° · ' : '') + (sending ? 'shared' : 'not shared (Share exact position is off)')
       : 'Position: none that checks out on this look (it needs the planet\'s Zone line and the Radius line, both read without a wrong digit)')
     const sp = l.space
+    // The game server's line (0.47.0). "NO AUTHORITY" in the game: between two servers, no number to show.
+    const sv = l.server
+    lines.push(sv ? 'Game server: ' + (sv.n != null ? sv.n : 'none right now') + ' · ' + sv.srv + ' players on it, ' + sv.shard + ' on the shard · ' + (sv.fps != null ? sv.fps.toFixed(1) + ' FPS' : 'its FPS line not read') + ' · sent after two readings that agree'
+      : 'Game server: its line was not read on this look')
     lines.push(sp ? 'In the solar system: ' + sp.x + ' km, ' + sp.y + ' km, ' + sp.z + ' km' + ((sp.checked || []).length ? ' · checked against: ' + sp.checked.join(', ') : '') + ' · ' + (sending ? 'shared after two readings that agree' : 'not shared (Share exact position is off)')
       : 'In the solar system: no SolarSystem line read on this look')
     return lines.join('\n')

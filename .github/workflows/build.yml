@@ -151,6 +151,10 @@ jobs:
             if ($pos.body -ne 'stanton/crusader/yela' -or [math]::Abs($pos.lat + 20) -gt 0.02 -or [math]::Abs($pos.lon + 148) -gt 0.02 -or [math]::Abs($pos.alt - 502) -gt 20) {
               Write-Error "$($size[1])p: the position was read as $($pos.body) $($pos.lat) $($pos.lon) $($pos.alt) m, not Yela -20 -148 502 m"; exit 1
             }
+            # The game server's two lines (0.47.0, serverline.py), drawn the way the game draws them.
+            $m = $t.Result.matched
+            Write-Host "$($size[1])p: server line [$($m.server)] its FPS [$($m.server_fps)] in $($m.server_ms) ms"
+            if (-not $m.server -or -not $m.server_fps) { Write-Error "$($size[1])p: the server lines were not read"; exit 1 }
           }
           # Bright pictures behind the text (0.10.4): a daylight sky and a cyan nebula, as on two PTU 5.0
           # screens where the client read a place and no numbers. The place and the position must be read.
@@ -161,6 +165,7 @@ jobs:
             if ($t.Code -ne 0 -or -not $t.Result.ok) { Write-Error "${backdrop}: the screen test failed (exit code $($t.Code)): $($t.Result.error)"; exit 1 }
             Write-Host "${backdrop}: read with [$($t.Result.box) x$($t.Result.scale) $($t.Result.prepared)] place [$($t.Result.place)]"
             if (-not $t.Result.block) { Write-Error "${backdrop}: the debug block was not found in the picture"; exit 1 }
+            if (-not $t.Result.matched.server -or -not $t.Result.matched.server_fps) { Write-Error "${backdrop}: the server lines were not read"; exit 1 }
             if ($t.Result.place -notlike 'stanton/crusader/yela*') { Write-Error "${backdrop}: the debug text was read as '$($t.Result.place)', not Yela"; exit 1 }
             $pos = $t.Result.position
             if (-not $pos) { Write-Error "${backdrop}: no position was read from the debug text (ways that gave one: $($t.Result.position_ways))"; exit 1 }
