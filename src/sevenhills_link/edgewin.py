@@ -279,13 +279,26 @@ def pick_chosen(screens: list, choice: str) -> object | None:
     return pick_screen(screens)
 
 
+def is_main_screen(s) -> bool:
+    """Windows' main screen: its corner is where the desktop's coordinates start."""
+    return (getattr(s, "x", None), getattr(s, "y", None)) == (0, 0)
+
+
+def main_screen(screens: list) -> object | None:
+    """The screen the game is most likely on: Windows' main one, else the first that is not an Edge screen."""
+    return next((s for s in screens or [] if is_main_screen(s)), None) \
+        or next((s for s in screens or [] if not is_edge_screen(s)), None)
+
+
 def pick_screen(screens: list) -> object | None:
     """The Edge screen: the widest one for its height, if it is at least 3:1 (32:9 is 3.56).
-    None when there is no such screen; the window then opens as a normal window."""
+    None when there is no such screen; the window then opens as a normal window.
+    Never Windows' main screen (0.46.0): a 32:9 monitor is as wide as an Edge screen, and the window
+    lay over the game there. Whoever wants it there picks that screen in the window's top bar."""
     best, best_ratio = None, 0.0
     for s in screens or []:
         w, h = getattr(s, "width", 0) or 0, getattr(s, "height", 0) or 0
-        if h <= 0:
+        if h <= 0 or is_main_screen(s):
             continue
         r = w / h
         if r >= 3.0 and r > best_ratio:
@@ -745,7 +758,7 @@ class EdgeApi:
         choice = load_choice()
         return {
             "screens": [{"id": screen_id(s), "n": i + 1, "width": getattr(s, "width", 0), "height": getattr(s, "height", 0),
-                         "x": getattr(s, "x", 0), "y": getattr(s, "y", 0), "edge": is_edge_screen(s)} for i, s in enumerate(screens)],
+                         "x": getattr(s, "x", 0), "y": getattr(s, "y", 0), "edge": is_edge_screen(s) and not is_main_screen(s)} for i, s in enumerate(screens)],
             "current": choice["screen"],
             "mode": choice["mode"],
         }
@@ -1130,7 +1143,7 @@ class EdgeWindow:
         name, panel = split_key(tab) or (tab, None)
         url = SITE + PATH + "?tab=" + name + ("&panel=" + panel if panel else "") + "&solo=1"
         try:
-            main = next((s for s in webview.screens if not is_edge_screen(s)), None)
+            main = main_screen(list(webview.screens))
         except Exception:
             main = None
         holder: dict = {}
