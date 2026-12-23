@@ -1,16 +1,16 @@
-"""The bindings window (0.48.0): your joysticks drawn as they look, with what every button does in the game.
+"""The member's bindings in the game: the joysticks drawn as they look, all that is set as a list, and a new one.
 
-A window of its own beside Link's, opened with "Joysticks and bindings" on the Assist and Game tabs. The
-page is ui/bindings.html with the drawings in ui/joysticks.js; what is on the buttons comes from
-game/layout.py. Link knows the joystick by its USB ids, so there is nothing to choose.
+One page, ui/bindings.html, in two places: Assist › Bindings in Link's main window (0.50.0), and a window of
+its own (0.48.0), opened with "Own window" there. The drawings are in ui/joysticks.js and the search in
+ui/bindfind.js; what is on the buttons comes from game/layout.py, the lists from game/bindlist.py. Link knows
+the joystick by its USB ids, so there is nothing to choose.
 
-It is an ordinary window: it takes the keyboard, stands in the taskbar and is where it was left the next
-time. While it is open the sticks are read, so a press shows which button it is; closed or minimized,
-nothing is read and the page asks for nothing.
+The window is an ordinary one: it takes the keyboard, stands in the taskbar and is where it was left the next
+time. While the page shows, the sticks are read, so a press shows which button it is; closed, minimized or on
+another tab, nothing is read and the page asks for nothing.
 
-Changes to the game's bindings go the same way as in the editor on the Game tab, through the same check,
-backup and lock (game/editor.py, guard.py, writer.py). Link's own buttons are Link's own setting and work at
-once.
+What is changed is the game's own file, through one check, backup and lock (game/editor.py, guard.py,
+writer.py). Link's own buttons are Link's own setting and work at once.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ import threading
 import time
 
 from . import edgekit
-from .game import editor, layout, ops, writer
+from .game import bindlist, editor, layout, ops, writer
 from .paths import data_dir, resource
 
 log = logging.getLogger("sevenhills")
@@ -61,7 +61,8 @@ def home_screen(rect: tuple[int, int, int, int], screens: list[dict]) -> tuple[i
 
 
 class BindApi:
-    """What the page can call. Names with an underscore are not handed to it."""
+    """What the page can call, from its own window (owner) or through Link's main one (app.JsApi.bind). Names
+    with an underscore are not handed to it."""
 
     def __init__(self, core, owner=None) -> None:
         self._core, self._owner = core, owner
@@ -92,23 +93,50 @@ class BindApi:
 
     def _layout(self, channel: str) -> dict:
         out = layout.layout(self._core.game, channel, self._names())
-        return out | {"revision": self._revision(channel), "can_undo": bool(out["changes"])}
+        last = self._core.game.store.latest(channel.upper())
+        return out | {"revision": self._revision(channel), "can_undo": bool(out["changes"]), "backup_at": (last or {}).get("created_at")}
 
     def _revision(self, channel: str) -> str:
         return layout.revision(self._core.game, channel, self._names())
 
-    def beat(self, channel, since=0):
-        """Asked for a few times a second: has anything changed, and what was pressed since then?"""
+    def beat(self, channel, since=0, kinds=None):
+        """Asked for a few times a second: has anything changed, and what was pressed since then? With kinds
+        ("button", "hat", "axis") it is the first of those instead of the last: a new binding waits for one
+        press, and a joystick that moves on its own afterwards changes nothing."""
         if self._owner is not None and self._owner.asleep:
             return {"asleep": True}
+        ch, at = str(channel), float(since or 0)
         try:
-            return {"revision": self._revision(str(channel)), "press": layout.last_press(self._core.game, str(channel), float(since or 0))}
+            press = self._first(ch, at, [str(k) for k in kinds]) if kinds else layout.last_press(self._core.game, ch, at)
+            return {"revision": self._revision(ch), "press": press}
         except Exception as e:  # noqa: BLE001 - the next one is a moment away
             log.debug("bindings window: beat: %s", e)
             return {}
 
-    def actions(self, channel):
-        return _answer(layout.actions, self._core.game, str(channel))
+    def _first(self, channel: str, since: float, kinds: list[str]) -> dict | None:
+        p = self._core.game.pressed_input(channel, since, kinds)
+        if not p or p.get("unknown"):
+            return p and {"unknown": True, "at": p["at"]}
+        stick, _, inp = p["input"].partition("_")
+        return {"stick": stick, "input": inp, "at": p["at"]}
+
+    def bound(self, channel):
+        """My bindings: everything that is set in the game, on every device."""
+        return _answer(bindlist.bound, self._core.game, str(channel), self._names())
+
+    def choices(self, channel):
+        """New binding: the game's own list to pick from."""
+        return _answer(bindlist.choices, self._core.game, str(channel))
+
+    def look(self, channel, actionmap, action, raw, kind=None):
+        """New binding, before it is added: what is on that button or key, and what one press would then do."""
+        return _answer(bindlist.look, self._core.game, str(channel), str(actionmap), str(action), str(raw), str(kind) if kind else None, self._names())
+
+    def find(self, channel, do="look"):
+        """Press a key, a mouse button or a joystick button and see what it does (game/keyfind.py): "start",
+        "look" while it listens, "stop"."""
+        g = self._core.game
+        return _answer(g.find_again if do == "start" else lambda ch: g.find_press(ch, do != "stop"), str(channel))
 
     def refresh(self, channel):
         """The game's own list of actions again from 7Net."""
@@ -130,12 +158,23 @@ class BindApi:
             del trail[:-UNDO_STEPS]
         return r
 
+    def undo_line(self, channel, actionmap, action, prefix):
+        """One line that is not saved yet, as it was."""
+        return self._one(self._undo_line, str(channel).upper(), (str(actionmap), str(action), str(prefix)))
+
+    def _undo_line(self, channel: str, line: tuple) -> bool:
+        g = self._core.game
+        now = list(g.pending.draft.get(channel) or [])
+        g.pending.put_draft(channel, [c for c in now if (c.actionmap, c.action, c.prefix) != line])
+        self._before.pop(channel, None)         # the steps kept for Undo do not fit any more: one at a time from here
+        return True
+
     def undo(self, channel):
         return self._one(self._undo, str(channel).upper())
 
     def _undo(self, channel: str) -> bool:
-        """One step back. Changes this window did not make (in the editor on the Game tab, or before Link was
-        restarted) go one at a time, the newest first."""
+        """One step back. Changes that were not made here (in the other window, or before Link was restarted)
+        go one at a time, the newest first."""
         g, trail = self._core.game, self._before.setdefault(channel, [])
         now = list(g.pending.draft.get(channel) or [])
         if trail and trail[-1][1] == [c.id for c in now]:
@@ -159,7 +198,8 @@ class BindApi:
         return {"written": r["written"], "waiting": r["waiting"]}
 
     def unlock(self, yes):
-        return _answer(self._core.game.unlock_live, yes is True)
+        """LIVE can be written until Link closes, or until it is locked again."""
+        return _answer(self._core.game.unlock_live, True) if yes is True else _answer(self._core.game.lock_live)
 
     def drop_waiting(self, channel):
         return self._one(lambda c: bool(self._core.game.drop_waiting(c)), str(channel))
@@ -219,19 +259,40 @@ class BindApi:
         """The wrong button lit up: how this stick's buttons are numbered (joysticks.clean_numbers)."""
         return self._one(lambda: self._core.game.choices.set_numbers(str(key), value) or True)
 
-    def backups(self):
-        """Game › Backup in Link's main window."""
+    def name(self, key, nick=None):
+        return self._one(lambda: self._core.game.choices.set_nick(str(key), nick) or True)
+
+    def lock(self, key, js=None):
+        """The number this joystick should have. When the game gives it another one, Link has the console
+        command that swaps them back (joysticks.swap_commands). None: not locked."""
+        return self._one(lambda: self._core.game.choices.set_lock(str(key), int(js) if js else None) or True)
+
+    def lock_all(self, channel):
+        return self._one(self._core.game.lock_all, str(channel))
+
+    # ---- backup, and what is in Link's main window
+
+    def backup_now(self):
+        """Every channel whose game is closed. Which of them were saved: a channel the game has never run in has nothing."""
+        return _answer(lambda: [x["channel"] for x in self._core.game.backup_now(None) if x["result"] == "saved"])
+
+    def sheet(self, channel):
+        """All bindings as a page to print and a CSV beside it (game/export.py), opened in the browser."""
+        return _answer(lambda ch: bool(self._core.game.export_sheet(None, ch)), str(channel))
+
+    def main(self, part="backup"):
+        """A part of Assist that is only in Link's main window: "backup", "restore", "copy" or "flight"."""
         if self._owner is not None:
-            self._owner.show_backups()
+            self._owner.show_main(str(part))
         return {"ok": True}
 
 
 class BindingsWindow:
     """Opens, closes and places the window. pywebview allows windows to be made after start()."""
 
-    def __init__(self, core, on_backups=None) -> None:
+    def __init__(self, core, on_main=None) -> None:
         self._core = core
-        self._on_backups = on_backups
+        self._on_main = on_main             # (part) -> shows it in Link's main window
         self._window = None
         self._later: threading.Timer | None = None
         self.asleep = False                 # minimized: the sticks are let go and the page asks for nothing
@@ -241,9 +302,9 @@ class BindingsWindow:
     def is_open(self) -> bool:
         return self._window is not None
 
-    def show_backups(self) -> None:
-        if self._on_backups:
-            self._on_backups()
+    def show_main(self, part: str) -> None:
+        if self._on_main:
+            self._on_main(part)
 
     def _listen(self, on: bool) -> None:
         self.asleep = not on
@@ -344,12 +405,15 @@ class BindingsWindow:
 
 _SAYS = """JSON.stringify({url: location.pathname, sticks: L ? L.sticks.map(s => s.name) : [], title: document.querySelector('#title').textContent,
  lit: document.querySelectorAll('#stage .hit').length, size: innerWidth + 'x' + innerHeight, font: document.fonts.check('13px Barlow')})"""
+# The same question to the page under Assist, which is a frame in Link's main window.
+_INSIDE = "(() => { try { return document.getElementById('bindFrame').contentWindow.eval(%s) } catch (e) { return '' } })()" % json.dumps(_SAYS)
 
 
 def selftest(path) -> int:
-    """`7HillsLink.exe --bindings-test`: open this window beside Link's own, the way the app does, with two
-    joysticks made up here, and write down what the page says it drew, where the window stands and whether it
-    lets go of the sticks while it is minimized. Exit code 0 drawn, 1 not. Nothing is read or changed."""
+    """`7HillsLink.exe --bindings-test`: Link's main window on Assist › Bindings and the window of its own beside it,
+    the way the app does, with two joysticks made up here. Writes down what both pages say they drew, where the
+    window stands and whether it lets go of the sticks while it is minimized. Exit code 0 both drawn, 1 not.
+    Nothing is read or changed."""
     import os
     import sys
     from types import SimpleNamespace
@@ -357,6 +421,7 @@ def selftest(path) -> int:
     import webview
 
     from . import api
+    from .app import JsApi
     from .game.manager import GameSettings
 
     def stick(n: int, name: str, vendor: int, product: int, buttons: int, axes: str) -> dict:
@@ -364,25 +429,46 @@ def selftest(path) -> int:
                 "product": product, "buttons": buttons, "axes": axes.split(), "hats": 0, "via": "dinput"}
     game = GameSettings(token=lambda: None, installs=list, prefs=SimpleNamespace(get=lambda k: None), on_refused=lambda e: None,
                         owner=lambda: None, telemetry_ok=lambda ch: None, base="", user_agent="", api_module=api)
-    heard: list[bool] = []
-    game.live = SimpleNamespace(want=True, error=None, via="dinput", events=[], watch=lambda on, who: heard.append(on), sticks=[
+    heard: list = []
+    game.live = SimpleNamespace(want=True, error=None, via="dinput", events=[], watch=lambda on, who: heard.append([who, on]), sticks=[
         stick(1, "RIGHT VPC Stick WarBRD", 0x3344, 0x40CC, 31, "x y z rotx roty slider1"), stick(2, "T.16000M", 0x044F, 0xB10A, 16, "x y rotz slider1")])
     core = SimpleNamespace(game=game, bindings=SimpleNamespace(items={}), voice=SimpleNamespace(own_keys=list, button_of=lambda k: None))
+
+    class Main(JsApi):
+        def status(self):       # the rest of Link is not running here
+            return None
+
+        def ai_open(self, on):
+            return None
+
     out: dict = {"ok": False, "error": None}
     window = BindingsWindow(core)
-    webview.create_window("7Hills Link", url=str(resource("ui", "index.html")), hidden=True)
+    main = webview.create_window("7Hills Link", url=str(resource("ui", "index.html")), js_api=Main(core, False), width=929, height=874)
+
+    def says(w, question: str) -> dict:
+        try:
+            return json.loads(w.evaluate_js(question) or "{}") if w and w.events.loaded.is_set() else {}
+        except Exception as e:  # noqa: BLE001 - the page is not there yet
+            out["said"] = str(e)[:200]
+            return {}
 
     def run() -> None:
         try:
             t0 = time.time()
+            while time.time() - t0 < 45 and not (out.get("inside") or {}).get("lit"):
+                time.sleep(0.25)
+                if main.events.loaded.is_set():
+                    main.evaluate_js("if (VIEW !== 'assist') { asTab('bind'); showView('assist') }")
+                    out["inside"] = says(main, _INSIDE)
+            out["inside_ms"] = round((time.time() - t0) * 1000)
+            t0 = time.time()
             window.open()
             out["error"] = window.error
-            while window.is_open and time.time() - t0 < 45 and not out["ok"]:
+            while window.is_open and time.time() - t0 < 45 and not out.get("lit"):
                 time.sleep(0.25)
-                w = window._window
-                got = json.loads(w.evaluate_js(_SAYS) or "{}") if w and w.events.loaded.is_set() else {}
-                out.update(got, ok=bool(got.get("lit")), ms=round((time.time() - t0) * 1000))
-            if out["ok"]:
+                out.update(says(window._window, _SAYS), ms=round((time.time() - t0) * 1000))
+            out["ok"] = bool(out.get("lit") and out["inside"].get("lit"))
+            if out.get("lit"):
                 time.sleep(1.5)
                 at, screens = edgekit.window_rect(edgekit.find_window(TITLE)), edgekit.monitors()
                 work = home_screen(at, screens) if at else None

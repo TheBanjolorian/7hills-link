@@ -1,4 +1,4 @@
-"""What every joystick does in the game, button by button, for the bindings window (bindwin.py, 0.48.0).
+"""What every joystick does in the game, button by button, for Assist › Bindings (bindwin.py, 0.48.0).
 
 layout() answers one question for every stick at once: what is on this button now? Four sources:
 
@@ -9,10 +9,10 @@ layout() answers one question for every stick at once: what is on this button no
 - a button held together with another one ("button3+button1"), listed under the last of them and left
   alone: Link does not make or change those yet.
 
-change() is the way back: put an action on a button, take one off, or give it another press type. It is
-the editor's own path (editor.py writes, guard.py checks, manager.py keeps and saves), only started from
-the button instead of from the action. Nothing is written before Save, and a flight control that would
-lose its stick still needs its word typed.
+change() is the way back, for the drawing and for the lists (bindlist.py): put an action on a button or a
+key, take one off, let the game's own count again, or give it another press type. editor.py writes, guard.py
+checks, manager.py keeps and saves. Nothing is written before Save, and a flight control that would lose its
+stick still needs its word typed.
 """
 
 from __future__ import annotations
@@ -84,7 +84,7 @@ def _with(data: bytes, changes: list) -> actionmaps.Profile:
     return actionmaps.parse(editor.apply(data, changes) if changes else data)
 
 
-def _profiles(m, ch: str) -> tuple:
+def profiles(m, ch: str) -> tuple:
     """(as the file is, with what waits for the game to close, with what is not saved yet, why not)."""
     try:
         data = m._current(ch)
@@ -138,7 +138,7 @@ def _hints(items: list[dict]) -> None:
             x["hint"] = press.WORDS[k].lower()
 
 
-def _note(items: list[dict], modes: set[str], known: bool = True) -> dict:
+def note(items: list[dict], modes: set[str], known: bool = True) -> dict:
     """What a press on this button really does, in a sentence, and the way out when it does too much.
     known: the game's own list is here; without it Link does not know how an action is pressed."""
     out: dict = {"clash": "", "note": "", "note2": "", "fix": None}
@@ -205,6 +205,7 @@ def _item(m, ch: str, kinds, actionmap: str, action: str, inp: str, mode, taps, 
     return {"map": actionmap, "action": action, "short": short(action, full), "full": full, "area": area(actionmap),
             "kind": kinds(actionmap, action, mode, taps), "own_kind": kinds(actionmap, action, None, None), "src": src,
             "with": held, "axis_input": on_axis, "input": main, "js": js, "key": None,
+            "wrong": on_axis and guard.takes_axis(entry) is False,      # an axis on something that takes none: it does nothing
             "inverted": bool(dev and any(actionmaps._norm(t) == a for t in dev.inverted))}
 
 
@@ -215,13 +216,18 @@ def _defaults(m, ch: str, prof, kinds) -> list[dict]:
     out = []
     for a in m.catalogue.rows(ch):
         key = ((a.get("defaults") or {}).get("js") or "").strip().lower()
-        if not key or not a.get("ui", True) or not _for_sticks(a["name"]) or (a["map"], a["name"]) in changed:
+        if not key or not a.get("ui", True) or not for_sticks(a["name"]) or (a["map"], a["name"]) in changed:
             continue
         out.append(_item(m, ch, kinds, a["map"], a["name"], "js1_" + key, None, None, "default", prof))
     return out
 
 
-def _for_sticks(action: str) -> bool:
+def axis_of(entry: dict) -> int:
+    """2 it is an axis (Pitch), 1 it takes one too (Strafe up), 0 it takes none."""
+    return 2 if guard.axis_only(entry) and not entry.get("mode") else 1 if guard.takes_axis(entry) else 0
+
+
+def for_sticks(action: str) -> bool:
     """The game has a separate action for the mouse and the gamepad here and there (v_pitch_mouse, gp_jump)."""
     return not action.endswith("_mouse") and not action.startswith("gp_")
 
@@ -234,7 +240,7 @@ def _saved_at(m, ch: str) -> float | None:
         return None
 
 
-def _live(m, game: list[dict]) -> tuple[bool, dict, dict]:
+def live_sticks(m, game: list[dict]) -> tuple[bool, dict, dict]:
     """(are the sticks being read, DirectInput id -> stick, DirectInput id -> the game's number)."""
     if not m.live.want or m.live.error:
         return False, {}, {}
@@ -242,9 +248,17 @@ def _live(m, game: list[dict]) -> tuple[bool, dict, dict]:
     return True, {s["dev"]: s for s in now}, joysticks.match(now, game)
 
 
-def _links(m, ch: str, live: dict, match: dict) -> list[tuple[str, dict]]:
+def _gremlin(m, dev) -> dict | None:
+    """A virtual joystick has no buttons of its own: whether Joystick Gremlin runs, and the vJoy devices its log
+    says it cannot find. None when Gremlin is not on this PC."""
+    g = m.gremlin_status()
+    return g and {"running": g.get("running"), "vjoy_missing": g.get("vjoy_missing") or [],
+                  "this_vjoy": dev if isinstance(dev, str) and dev.startswith("{") else None}
+
+
+def links(m, ch: str, live: dict, match: dict) -> list[tuple[str, dict]]:
     """Link's own stick buttons as (stick id, item). By the very stick when it is plugged in, else by its
-    USB ids, as the Game tab does it."""
+    USB ids."""
     out = []
     for it in m._link_inputs(ch):
         guid = str(it.get("guid") or "")
@@ -263,17 +277,17 @@ def _links(m, ch: str, live: dict, match: dict) -> list[tuple[str, dict]]:
         out.append((sid, {"map": "", "action": "", "short": name, "full": name, "area": OWN, "kind": press.WHILE,
                           "own_kind": press.WHILE, "src": "link", "with": ["another"] if it.get("combo") else [],
                           "axis_input": False, "input": f"button{int(it['button'])}", "js": it.get("js"), "key": it["key"],
-                          "inverted": False}))
+                          "wrong": False, "inverted": False}))
     return out
 
 
 def layout(m, channel: str, names: dict[str, str] | None = None) -> dict:
     """Every stick of a channel with what is on it. names: better names for Link's own buttons, by key."""
     ch = str(channel).upper()
-    now, after, prof, why = _profiles(m, ch)
+    now, after, prof, why = profiles(m, ch)
     kinds = m.kinds(ch) or press.kinds_from(lambda am, act: None)
     game = joysticks.game_sticks(prof)
-    reading, live, match = _live(m, game)
+    reading, live, match = live_sticks(m, game)
     dev_of = {js: dev for dev, js in match.items()}
     sticks: dict[str, dict] = {}
 
@@ -286,7 +300,7 @@ def layout(m, channel: str, names: dict[str, str] | None = None) -> dict:
                        "virtual": bool(s.get("virtual")) or "vjoy" in (s.get("name") or "").lower(), "ghost": ghost,
                        "plugged": (dev in live) if reading else None, "dev": dev if dev in live else None,
                        "buttons": here.get("buttons"), "axes": here.get("axes"), "hats": here.get("hats"),
-                       "numbers": m.choices.numbers.get(key), "n": 0, "inputs": {}}
+                       "numbers": m.choices.numbers.get(key), "lock": m.choices.locks.get(key), "n": 0, "inputs": {}}
 
     for s in game:
         stick(f"js{s['js']}", s["js"], s, dev_of.get(s["js"]))
@@ -303,7 +317,7 @@ def layout(m, channel: str, names: dict[str, str] | None = None) -> dict:
     for dev, s in live.items():
         if dev not in match:
             stick(f"dev:{dev}", None, s, dev)
-    items += _links(m, ch, live, match)
+    items += links(m, ch, live, match)
     if "js1" in sticks and not sticks["js1"]["ghost"] and prof:
         items += [("js1", x) for x in _defaults(m, ch, prof, kinds)]
     unsaved = {(c.actionmap, c.action) for c in m.pending.draft.get(ch) or [] if c.prefix == "js"}
@@ -318,10 +332,12 @@ def layout(m, channel: str, names: dict[str, str] | None = None) -> dict:
         sticks[sid]["n"] += x["src"] != "default"
     rank = {"mine": 0, "link": 1, "default": 2}
     for st in sticks.values():
+        if st["virtual"] and not st["ghost"]:
+            st["gremlin"] = _gremlin(m, st["dev"])
         for inp, xs in st["inputs"].items():
             xs.sort(key=lambda x: (rank[x["src"]], bool(x["with"]), AREAS.index(x["area"]), x["short"].lower()))
             _hints(xs)
-            st["inputs"][inp] = {"items": xs, **_note(xs, modes, m.catalogue.has(ch))}
+            st["inputs"][inp] = {"items": xs, **note(xs, modes, m.catalogue.has(ch))}
     w = m.last_write(ch)
     return {
         "channel": ch, "channels": [{"channel": c["channel"], "version": (c.get("game") or {}).get("version")} for c in m.channel_cards()],
@@ -338,11 +354,12 @@ def layout(m, channel: str, names: dict[str, str] | None = None) -> dict:
 def revision(m, channel: str, names: dict[str, str] | None = None) -> str:
     """Changes when layout() would: asked several times a second, so it reads no more than it must."""
     ch = str(channel).upper()
-    links = [(it["key"], str(it.get("guid")), it.get("button"), it.get("name")) for it in m._link_inputs(ch)]
+    own = [(it["key"], str(it.get("guid")), it.get("button"), it.get("name")) for it in m._link_inputs(ch)]
     live = [(str(s.get("dev")), s.get("buttons"), len(s.get("axes") or [])) for s in m.live.sticks] if m.live.want else None
+    virtual = _gremlin(m, None) if any("vjoy" in (s.get("name") or "").lower() for s in m.live.sticks) else None
     what = [ch, _saved_at(m, ch), [c.id for c in m.pending.draft.get(ch) or []], [c.id for c in m.pending.waiting(ch)],
-            m.game_running(ch), m.live_unlocked(), m.pending.edit_error, m.live.error, live, links, sorted((names or {}).items()),
-            m.catalogue.info(ch), m.catalogue.error, m.choices.numbers, m.choices.nicks]
+            m.game_running(ch), m.live_unlocked(), m.pending.edit_error, m.live.error, live, virtual, own, sorted((names or {}).items()),
+            m.catalogue.info(ch), m.catalogue.error, m.choices.numbers, m.choices.nicks, m.choices.locks, (m.store.latest(ch) or {}).get("id")]
     return hashlib.md5(json.dumps(what, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
 
@@ -357,29 +374,13 @@ def last_press(m, channel: str, since: float) -> dict | None:
     return {"stick": f"js{js}" if js else f"dev:{ev['dev']}", "input": ev["input"], "at": ev["at"]}
 
 
-def actions(m, channel: str) -> list[dict]:
-    """Everything the game lets you put on a joystick, for the list to choose from. ax: 2 it is an axis
-    (Pitch), 1 it takes one too (Strafe up), 0 it takes none."""
-    ch = str(channel).upper()
-    kinds = m.kinds(ch)
-    out = []
-    for a in m.catalogue.rows(ch):
-        if not a.get("ui", True) or not _for_sticks(a["name"]):
-            continue
-        full = clean(a.get("label") or a["name"])
-        pure = guard.axis_only(a) and not a.get("mode")
-        out.append({"map": a["map"], "action": a["name"], "label": full, "short": short(a["name"], full), "area": area(a["map"]),
-                    "kind": kinds(a["map"], a["name"], None, None), "ax": 2 if pure else 1 if guard.takes_axis(a) else 0,
-                    "flight": guard.is_flight(a["map"], a["name"])})
-    return out
-
-
 # ------------------------------------------------------------------ changing it
 
-def _own_press(m, ch: str, actionmap: str, action: str) -> tuple[str | None, int | None]:
-    """The press type the player has given this action, so that a move to another button does not lose it."""
-    prof = _profiles(m, ch)[2]
-    b = next((b for b in (prof.bindings if prof else []) if b.kind == "joystick" and not b.removed
+def own_press(m, ch: str, actionmap: str, action: str, prefix: str = "js") -> tuple[str | None, int | None]:
+    """The press type the player has given this action on that kind of device, so that a move to another
+    button or key does not lose it."""
+    prof = profiles(m, ch)[2]
+    b = next((b for b in (prof.bindings if prof else []) if (b.input or "")[:2].lower() == prefix and not b.removed
               and (b.actionmap, b.action) == (actionmap, action)), None)
     known = m._modes(ch)            # one the game no longer has goes back to the action's own
     return (b.activation, b.multitap) if b and not (b.activation and known and b.activation not in known) else (None, None)
@@ -388,8 +389,12 @@ def _own_press(m, ch: str, actionmap: str, action: str) -> tuple[str | None, int
 def _change_of(m, ch: str, step: dict) -> editor.Change:
     am, act = str(step.get("map") or ""), str(step.get("action") or "")
     label = short(act, clean(m.label_of(ch)(am, act)))
-    if step.get("do") == "off":
-        return editor.Change(am, act, f"js{int(step['js'])}_ ", label=label, note="removed")
+    if step.get("do") in ("off", "game"):
+        # Off a joystick by its number, off a key or a mouse button by what it is on. "game": what the player did
+        # goes away instead, and the game's own button counts again.
+        where = str(step.get("input") or f"js{int(step.get('js') or 1)}_").lower()
+        return editor.Change(am, act, where.split("_", 1)[0] + "_ ", label=label, note="removed" if step["do"] == "off" else "",
+                             remove=step["do"] == "game")
     mode, taps, want = None, None, step.get("kind")
     if want:
         kinds = m.kinds(ch)
@@ -398,13 +403,14 @@ def _change_of(m, ch: str, step: dict) -> editor.Change:
         # The action's own press type needs no attribute: the game's default counts, also after a patch.
         mode = None if kinds(am, act, None, None) == want else press.MODES[want]
     elif not guard.is_axis(str(step.get("input") or "")):
-        mode, taps = _own_press(m, ch, am, act)
+        mode, taps = own_press(m, ch, am, act, str(step.get("input") or "")[:2].lower())
     return editor.Change(am, act, str(step.get("input") or ""), mode, taps, label=label)
 
 
 def change(m, channel: str, steps: list[dict], typed: dict | None = None) -> dict:
-    """Do these together, as unsaved changes: {"do": "on", "map", "action", "input": "js4_button14", "kind"?}
-    or {"do": "off", "map", "action", "js"}. Answers {"done": True}, or {"ask": {...}} when a line needs the
+    """Do these together, as unsaved changes: {"do": "on", "map", "action", "input": "js4_button14" or "kb1_n",
+    "kind"?}, {"do": "off", "map", "action", "js": 4 or "input": "kb1_n"}, or {"do": "game", ...} with the same as
+    off, which lets the game's own count again. Answers {"done": True}, or {"ask": {...}} when a line needs the
     player's yes first; the same call with typed = {ask key: the word, or True} then goes through."""
     ch = str(channel).upper()
     new = [_change_of(m, ch, s) for s in steps or []]

@@ -1,5 +1,5 @@
-"""The Game tab's engine: settings backups (moved here from 7Bind), copy and restore, the
-joystick view and the binding editor. Runs in its own thread inside 7Hills Link.
+"""The engine behind Assist: settings backups (moved here from 7Bind), copy and restore, the joysticks
+and the bindings, changed through one check (layout.py, guard.py). Runs in its own thread inside 7Hills Link.
 
 When a channel's game closes (and its files have settled):
   1. the settings are backed up (when "Back up when the game closes" is on),
@@ -238,37 +238,6 @@ class GameSettings:
         self._last_sync = 0
         self.log(f"{channel}: {kind} · {len(changes)} binding(s) written")
         return {"written": True, "waiting": False, "write": entry["id"] if entry else None}
-
-    def _changes_for(self, channel: str, actionmap: str, action: str, inp: str, mode=None, multitap=None,
-                     replace: bool = False) -> list:
-        c = editor.Change(actionmap, action, inp, mode or None, int(multitap) if multitap else None,
-                          label=actionmaps.action_label(action))
-        editor.validate(c, self._modes(channel))
-        out = []
-        if replace:
-            for u in self.uses(channel, inp, link=False):
-                if (u["actionmap"], u["action"]) == (actionmap, action):
-                    continue
-                unbound = f"{inp.split('_', 1)[0]}_ "
-                out.append(editor.Change(u["actionmap"], u["action"], unbound, label=u["label"], note="removed"))
-        out.append(c)
-        return out
-
-    def preview(self, channel: str, actionmap: str, action: str, inp: str, mode=None, replace: bool = False) -> dict:
-        """What adding this change would do, checked the way Save will check it."""
-        channel = channel.upper()
-        new_changes = self._changes_for(channel, actionmap, action, inp, mode, None, replace)
-        mine = {(x.actionmap, x.action, x.prefix) for x in new_changes}
-        draft = [x for x in (self.pending.draft.get(channel) or []) if (x.actionmap, x.action, x.prefix) not in mine]
-        allc = self.pending.waiting(channel) + draft + new_changes
-        old = self._current(channel)
-        rep = self._assess(channel, old, editor.apply(old, allc), allc)
-        from dataclasses import asdict
-        issues = [asdict(i) for i in rep.issues if (i.actionmap, i.action, i.prefix) in mine]
-        return {"stops": [i for i in issues if i["level"] == "stop"],
-                "confirms": [i for i in issues if i["level"] == "confirm"],
-                "infos": [t for t in rep.infos],
-                "rows": [asdict(r) for r in rep.rows if (r.actionmap, r.action, r.prefix) in mine]}
 
     def check(self, channel: str) -> dict:
         """Check before saving: every waiting and unsaved change against the file as it is now."""
@@ -834,15 +803,15 @@ class GameSettings:
                 "lost": self.lost_list() if running else []}
 
     def pressed_input(self, channel: str, since: float | None = None, kinds: list | None = None) -> dict | None:
-        """(0.35.0: kinds may include "axis" when DirectInput reads the sticks: the editor listens
+        """(0.35.0: kinds may include "axis" when DirectInput reads the sticks: a new binding waits
         for an axis when the action takes one.)"""
         if kinds and "axis" in kinds and self.live.via != "dinput":
             kinds = [k for k in kinds if k != "axis"]
         return self._pressed_input(channel, since, kinds)
 
     def _pressed_input(self, channel: str, since: float | None = None, kinds: list | None = None) -> dict | None:
-        """The last stick input, as the game names it (js4_button14), for the editor. With `since`
-        (0.34.2, the editor's listening window): the FIRST input after that moment of those kinds."""
+        """The last stick input, as the game names it (js4_button14). With `since` (0.34.2, a new binding
+        waits for one press): the FIRST input after that moment of those kinds."""
         if since is not None:
             ev = self.live.first_since(float(since), set(kinds or ("button", "hat")))
             if not ev:
@@ -969,43 +938,6 @@ class GameSettings:
                                 "press": "hold", "source": "link"})
         return out
 
-    def add_change(self, channel: str, actionmap: str, action: str, inp: str, mode: str | None = None,
-                   multitap: int | None = None, replace: bool = False, acks: list | None = None) -> dict:
-        """Adds the change, and with Replace the removals it brings, after the same check Save makes:
-        a stop is refused, a confirmation needs the player's yes for that line (acks)."""
-        channel = channel.upper()
-        pv = self.preview(channel, actionmap, action, inp, mode, replace)
-        if pv["stops"]:
-            raise editor.EditError("Stopped: " + pv["stops"][0]["text"])
-        acks = [str(a) for a in (acks or [])]
-        need = [i for i in pv["confirms"] if i["key"] not in acks and guard.ALL not in acks]
-        if need:
-            raise editor.EditError("Needs your yes first: " + "; ".join(i["text"] for i in need[:3]))
-        for c in self._changes_for(channel, actionmap, action, inp, mode, multitap, replace):
-            c.acks = list(acks)
-            self.pending.add(channel, c)
-        return self.editor_status(channel)
-
-    def unbind(self, channel: str, actionmap: str, action: str, prefix_instance: str, acks: list | None = None) -> dict:
-        channel = channel.upper()
-        c = editor.Change(actionmap, action, f"{prefix_instance}_ ", label=actionmaps.action_label(action), note="removed",
-                          acks=[str(a) for a in (acks or [])])
-        editor.validate(c, None)
-        mine = (c.actionmap, c.action, c.prefix)
-        draft = [x for x in (self.pending.draft.get(channel) or []) if (x.actionmap, x.action, x.prefix) != mine]
-        allc = self.pending.waiting(channel) + draft + [c]
-        old = self._current(channel)
-        rep = self._assess(channel, old, editor.apply(old, allc), allc)
-        need = [i for i in rep.missing(c.acks) if (i.actionmap, i.action, i.prefix) == mine]
-        if need:
-            raise editor.EditError("Needs your yes first: " + need[0].text)
-        self.pending.add(channel, c)
-        return self.editor_status(channel)
-
-    def undo(self, channel: str, change_id: str | None = None) -> dict:
-        self.pending.undo(channel.upper(), change_id)
-        return self.editor_status(channel)
-
     def drop_waiting(self, channel: str) -> dict:
         self.pending.drop_waiting(channel.upper())
         return self.editor_status(channel)
@@ -1072,21 +1004,6 @@ class GameSettings:
             "catalogue_error": self.catalogue.error,
             "modes": self.catalogue.modes(channel),
         }
-
-    def search(self, channel: str, query: str) -> list[dict]:
-        channel = channel.upper()
-        prof = self.profile(channel)
-        mine: dict[tuple, list] = {}
-        if prof:
-            for b in prof.bindings:
-                mine.setdefault((b.actionmap, b.action), []).append(b.input)
-        out = []
-        for a in self.catalogue.search(channel, query):
-            out.append({"actionmap": a["map"], "action": a["name"], "label": a.get("label") or a["name"],
-                        "where": " › ".join(x for x in (a.get("category"), a.get("map_label")) if x),
-                        "mode": a.get("mode") or "", "defaults": a.get("defaults") or {},
-                        "mine": mine.get((a["map"], a["name"]), []), "axis": bool(a.get("axis"))})
-        return out
 
     # ---------------------------------------------------------------- 7Bind
 

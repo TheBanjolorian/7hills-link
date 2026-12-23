@@ -26,9 +26,9 @@
                        tab and the talk buttons read them, list them with their axes in the game's
                        names, and for 8 seconds print every button, hat and axis moved. Written to
                        sticks-test.json in the data folder. Exit code 0 read, 1 DirectInput failed.
-  --bindings-test      (0.48.0) open the bindings window beside a hidden main window, on two joysticks that
-                       are made up, and write what it drew to bindings-test.json in the data folder.
-                       Exit code 0 drawn, 1 not. No bindings are read or changed.
+  --bindings-test      (0.48.0) open Link's window on Assist › Bindings and the bindings window beside it, on
+                       two joysticks that are made up, and write what both drew to bindings-test.json in the
+                       data folder. Exit code 0 both drawn, 1 not. No bindings are read or changed.
   --version
 """
 

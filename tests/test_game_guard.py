@@ -6,9 +6,9 @@ The first tests replay what happened on Costas's PC on 2026-12-15: the editor pu
 
 import pytest
 
-from sevenhills_link.game import actionmaps, backup, devwatch, editor, gamefiles, guard, joysticks, writer
+from sevenhills_link.game import actionmaps, backup, devwatch, editor, gamefiles, guard, joysticks, layout, writer
 from gamefix import fixture_bytes, game, home  # noqa: F401 - fixtures
-from test_game_editor import _manager
+from test_game_editor import _manager, off, on
 
 AM = gamefiles.ACTIONMAPS
 MOVE = "spaceship_movement"
@@ -65,34 +65,30 @@ def test_tonights_change_is_stopped_by_the_check():
 
 def test_the_editor_refuses_an_axis_on_a_button_action(home, game, monkeypatch):
     m = _m(game, monkeypatch)
-    pv = m.preview("LIVE", MISSILES, RESET, "js4_y", replace=True)
-    assert pv["stops"] and "takes no axis" in pv["stops"][0]["text"]
     with pytest.raises(editor.EditError, match="takes no axis"):
-        m.add_change("LIVE", MISSILES, RESET, "js4_y", replace=True)
+        layout.change(m, "LIVE", [off(MOVE, "v_pitch", 4), on(MISSILES, RESET, "js4_y")])
     assert not m.pending.draft.get("LIVE")
 
 
 def test_a_flight_control_needs_its_own_yes(home, game, monkeypatch):
     m = _m(game, monkeypatch)
-    # Pitch onto the left stick's Y axis: Replace would take it from Throttle - Forward / Back.
-    pv = m.preview("LIVE", MOVE, "v_pitch", "js2_y", replace=True)
-    keys = [i["key"] for i in pv["confirms"]]
-    assert keys == ["fc:spaceship_movement:v_strafe_longitudinal:js"]
-    assert pv["confirms"][0]["word"] == "THROTTLE"
-    assert "Pitch moves from JS4 Y axis to JS2 Y axis" in pv["infos"]
-    with pytest.raises(editor.EditError, match="Needs your yes"):
-        m.add_change("LIVE", MOVE, "v_pitch", "js2_y", replace=True)
-    st = m.add_change("LIVE", MOVE, "v_pitch", "js2_y", replace=True, acks=keys)
-    assert {(c["action"], c["input"]) for c in st["draft"]} == {("v_pitch", "js2_y"), ("v_strafe_longitudinal", "js2_ ")}
+    # Pitch onto the left stick's Y axis, in the place of Throttle - Forward / Back.
+    steps = [off(MOVE, "v_strafe_longitudinal", 2), on(MOVE, "v_pitch", "js2_y")]
+    ask = layout.change(m, "LIVE", steps)["ask"]
+    assert (ask["key"], ask["word"]) == ("fc:spaceship_movement:v_strafe_longitudinal:js", "THROTTLE")
+    assert not m.pending.draft.get("LIVE")          # nothing happens before the yes
+    assert layout.change(m, "LIVE", steps, {ask["key"]: "throttle"}) == {"done": True}
+    assert {(c.action, c.input) for c in m.pending.draft["LIVE"]} == {("v_pitch", "js2_y"), ("v_strafe_longitudinal", "js2_ ")}
     chk = m.check("LIVE")
     assert chk["stops"] == 0 and chk["missing"] == []
+    assert "Pitch moves from JS4 Y axis to JS2 Y axis" in chk["infos"]
 
 
 def test_save_checks_again_and_many_removals_need_a_yes(home, game, monkeypatch):
     m = _m(game, monkeypatch, "LIVE", "PTU")
     for inp in ("js1_button7", "js1_button11", "js1_button12", "js1_button10"):
         for u in m.uses("PTU", inp, link=False):
-            m.unbind("PTU", u["actionmap"], u["action"], "js1")
+            layout.change(m, "PTU", [off(u["actionmap"], u["action"], 1)])
     chk = m.check("PTU")
     if len([r for r in chk["rows"] if r["before"] and not r["after"]]) > guard.MANY:
         assert any(i["key"] == "many" for i in chk["missing"])
@@ -117,8 +113,8 @@ def test_remove_change_gives_the_default_back_and_nothing_else():
 def test_every_write_is_logged_and_undo_puts_it_back(home, game, monkeypatch):
     m = _m(game, monkeypatch, "LIVE", "PTU")
     before = _rb(game["PTU"] / AM)
-    m.add_change("PTU", MOVE, "v_space_brake", "js4_button30")
-    m.add_change("PTU", MISSILES, RESET, "js4_button21")
+    layout.change(m, "PTU", [on(MOVE, "v_space_brake", "js4_button30")])
+    layout.change(m, "PTU", [on(MISSILES, RESET, "js4_button21")])
     assert m.save("PTU")["written"]
     lw = m.last_write("PTU")
     assert lw["kind"] == "editor" and lw["n"] == 2
