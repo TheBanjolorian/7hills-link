@@ -46,6 +46,9 @@ class Catalogue:
         self.lock = threading.RLock()
         self.data: dict[str, dict] = {}          # channel -> catalogue
         self.index: dict[str, dict] = {}         # channel -> {action: entry with "map"}
+        # 0.48.0: channel -> {(action map, action): entry}. The game has some actions in two maps (Pitch in
+        # the ship and in a ground vehicle), each with its own default; index holds only the first.
+        self.pairs: dict[str, dict] = {}
         self.fetched: dict[str, float] = {}
         self.error: str | None = None
         for p in self.root.glob("*.json"):
@@ -60,14 +63,18 @@ class Catalogue:
         if not isinstance(data, dict) or data.get("format") != 1 or not isinstance(data.get("maps"), list):
             raise ValueError("not a bindings catalogue")
         idx: dict[str, dict] = {}
+        pairs: dict[tuple[str, str], dict] = {}
         for m in data["maps"]:
             for a in m.get("actions") or []:
                 if a.get("name"):
-                    idx.setdefault(a["name"], {**a, "map": m.get("name"), "map_label": m.get("label") or m.get("name"),
-                                                "category": m.get("category") or ""})
+                    row = {**a, "map": m.get("name"), "map_label": m.get("label") or m.get("name"),
+                           "category": m.get("category") or ""}
+                    idx.setdefault(a["name"], row)
+                    pairs.setdefault((m.get("name") or "", a["name"]), row)
         with self.lock:
             self.data[channel] = data
             self.index[channel] = idx
+            self.pairs[channel] = pairs
 
     def load(self, data: dict, channel: str = "LIVE") -> None:
         """For tests and for a catalogue handed over by other code."""
@@ -111,6 +118,14 @@ class Catalogue:
 
     def action(self, channel: str, name: str) -> dict | None:
         return self.index.get(channel.upper(), {}).get(name)
+
+    def entry(self, channel: str, actionmap: str, name: str) -> dict | None:
+        """The row of an action in that action map, else the action wherever it is first."""
+        return self.pairs.get(channel.upper(), {}).get((actionmap, name)) or self.action(channel, name)
+
+    def rows(self, channel: str) -> list[dict]:
+        """Every action of every action map, in the game's order."""
+        return list(self.pairs.get(channel.upper(), {}).values())
 
     def label(self, channel: str, name: str) -> str | None:
         a = self.action(channel, name)

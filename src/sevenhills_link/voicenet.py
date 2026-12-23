@@ -491,7 +491,7 @@ class VoiceNets:
         }
 
     def comms_status(self) -> dict:
-        """For 7hills.space (/live, /mobile) and the Edge window: muted or not, the level, and lately."""
+        """For 7hills.space (/live, /mobile) and Cockpit: muted or not, the level, and lately."""
         with self._lock:
             return {"muted": self.deaf, "voices": self.p["voices"], "on": bool(self.p["on"]) and self._sock is not None,
                     "log": [dict(e) for e in self.comms_log]}
@@ -516,6 +516,42 @@ class VoiceNets:
                 self.p["bind"][c["key"]] = c["binding"]
                 self._save()
         self._send_bindings()
+
+    def set_button(self, key: str, binding: dict, take: bool = False) -> dict:
+        """One of Link's own buttons put on a stick button that was picked on the drawing in the bindings
+        window (0.48.0), so nothing has to be pressed. The rule is the one for a learned button: one that
+        already does something else of Link's is only taken over with a yes. Works at once."""
+        from .pttinput import same
+        with self._lock:
+            if key not in self._names() and not key.startswith(GAME):
+                return {"error": "7Hills Link has no such button any more"}
+            other = next((k for k, v in self.p["bind"].items() if k != key and same(v, binding)), None)
+            if other and not take:
+                return {"taken": other, "name": self._label_of(other)}
+            if other:
+                self.p["bind"].pop(other, None)
+            self.p["bind"][key] = dict(binding)
+            self._save()
+        log.info("talk button: %s for %s, from the bindings window", binding.get("label"), key)
+        self._send_bindings()
+        if key == EVENT_ALL:
+            self._wake.set()                    # join the squads' rooms now, not at the next round
+        return {"ok": True}
+
+    def put_buttons(self, was: dict[str, dict | None]) -> None:
+        """Give these keys back the button they had (None: none), for Undo in the bindings window."""
+        with self._lock:
+            for key, b in was.items():
+                if isinstance(b, dict):
+                    self.p["bind"][key] = dict(b)
+                else:
+                    self.p["bind"].pop(key, None)
+            self._save()
+        self._send_bindings()
+
+    def button_of(self, key: str) -> dict | None:
+        b = self.p["bind"].get(key)
+        return dict(b) if isinstance(b, dict) else None
 
     def clash_status(self) -> dict | None:
         c = self.clash
@@ -569,7 +605,7 @@ class VoiceNets:
         return [net_id]
 
     def ptt(self, net_id: str, down: bool) -> None:
-        """A touch talk button on the Edge page (edgewin.py): held as long as the finger is on it."""
+        """A touch talk button in Cockpit (edgewin.py): held as long as the finger is on it."""
         for room in self._ptt_rooms(str(net_id)):
             self._send({"op": "ptt", "net": room, "down": bool(down)})
 
@@ -1466,11 +1502,7 @@ class VoiceNets:
         """7Hills Link's own stick buttons (talk, AI, comms), for the Game tab's check against the
         game's bindings (0.34.2): key, a name, the stick's SDL GUID and the button number."""
         with self._lock:
-            names = dict(ACTIVE_LABELS) | dict(COMMS_LABELS) | {AI_TALK: "Talk to the 7Net AI", EVENT_ALL: "Talk to all squads"}
-            for n in list(self.nets) + self._stand_ins():
-                names[bind_key(n)] = "Talk on " + (n.get("label") or n.get("id") or "a net")
-            for g in self.people.get("groups") or []:
-                names["group:" + str(g.get("id"))] = "Talk to " + (g.get("name") or "a group")
+            names = self._names()
             out = []
             for key, b in (self.p.get("bind") or {}).items():
                 if not isinstance(b, dict):
@@ -1480,8 +1512,29 @@ class VoiceNets:
                     if isinstance(part, dict) and part.get("kind") == "joy" and part.get("id") and part.get("button"):
                         out.append({"key": key, "name": names.get(key) or ("Talk to " + key[len(SEND):] if key.startswith(SEND) else key),
                                     "guid": str(part["id"]), "button": int(part["button"]), "device": part.get("name") or "",
-                                    "label": b.get("label"), "vid": part.get("vid"), "pid": part.get("pid")})
+                                    "label": b.get("label"), "vid": part.get("vid"), "pid": part.get("pid"),
+                                    # Two or three held together (0.16.1): each of them is listed.
+                                    "combo": len(parts or []) > 1})
             return out
+
+    def _names(self) -> dict[str, str]:
+        """Every button of Link's own that can be set now, by bind key. Call with the lock held."""
+        names = dict(ACTIVE_LABELS) | {AI_TALK: "Talk to the 7Net AI"} | dict(COMMS_LABELS)
+        for n in list(self.nets) + self._stand_ins():
+            if n.get("type") != "direct":           # your inbox: nobody talks there
+                names[bind_key(n)] = "Talk on " + (n.get("label") or n.get("id") or "a net")
+        names[EVENT_ALL] = "Talk to all squads"
+        for b in self.bindings_list():              # your groups, and one button for one or more people
+            names[b["key"]] = "Talk to " + (b.get("name") or ("a group" if b["kind"] == "group" else "a friend"))
+        return names
+
+    def own_keys(self) -> list[dict]:
+        """For the bindings window (0.48.0): each of those with the button it has now. All squads is
+        there while you lead an event, or while it has a button."""
+        with self._lock:
+            has = {k: str(b.get("label") or "?") for k, b in self.p["bind"].items() if isinstance(b, dict)}
+            return [{"key": k, "name": v, "button": has.get(k)} for k, v in self._names().items()
+                    if k != EVENT_ALL or self._event_all() or k in has]
 
     def status(self) -> dict:
         with self._lock:
@@ -1595,7 +1648,7 @@ class VoiceNets:
         nets = [{k: n.get(k) for k in ("id", "type", "label", "tag", "color", "home", "can_talk", "me", "talking", "on",
                                        "pan", "state", "people", "sub", "active", "silenced")}
                 for n in s["nets"] if n.get("type") != "direct" and not n.get("placeholder")]
-        # Each send binding is a talk key of its own on the deck and the Edge page; it lights up
+        # Each send binding is a talk key of its own on the deck and in Cockpit; it lights up
         # when one of its people talks to you.
         for b in s["bindings"]:
             if b["kind"] != "send":

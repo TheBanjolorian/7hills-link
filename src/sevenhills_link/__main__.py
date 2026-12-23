@@ -26,6 +26,9 @@
                        tab and the talk buttons read them, list them with their axes in the game's
                        names, and for 8 seconds print every button, hat and axis moved. Written to
                        sticks-test.json in the data folder. Exit code 0 read, 1 DirectInput failed.
+  --bindings-test      (0.48.0) open the bindings window beside a hidden main window, on two joysticks that
+                       are made up, and write what it drew to bindings-test.json in the data folder.
+                       Exit code 0 drawn, 1 not. No bindings are read or changed.
   --version
 """
 
@@ -99,6 +102,11 @@ def main(argv: list[str] | None = None) -> int:
         from .game import dinput
         from .paths import data_dir
         return dinput.selftest(data_dir() / "sticks-test.json")
+
+    if "--bindings-test" in argv:
+        from .bindwin import selftest
+        from .paths import data_dir
+        return selftest(data_dir() / "bindings-test.json")
 
     if "--voice-selftest" in argv:
         # For the build: LiveKit and the sound library load inside the exe (voice-test.json).

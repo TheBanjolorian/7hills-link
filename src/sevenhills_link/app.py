@@ -10,6 +10,7 @@ import webbrowser
 from . import cockpit, edgekit
 from . import install as installer
 from . import instance, passphrase, updater
+from .bindwin import BindingsWindow
 from .core import Core
 from .edgewin import EdgeWindow
 from .paths import data_dir, resource
@@ -42,6 +43,7 @@ class JsApi:
         self._install_error: str | None = None
         self._quit = None      # set by run_window
         self._cockpit: cockpit.Cockpit | None = None   # set by run_window
+        self._bindings: BindingsWindow | None = None   # set by run_window
 
     def status(self):
         s = self._core.status()
@@ -599,6 +601,12 @@ class JsApi:
             self._cockpit.show() if on else self._cockpit.hide()
         return self.status()
 
+    # The bindings window (bindwin.py, 0.48.0): Assist and Game › Joysticks and bindings.
+    def open_bindings(self):
+        if self._bindings:
+            self._bindings.open()
+        return {"ok": bool(self._bindings and self._bindings.is_open), "error": self._bindings.error if self._bindings else None}
+
     def open_dashboard(self):
         webbrowser.open(SITE + "/live")
 
@@ -651,9 +659,18 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
         ui_hidden(False)
         side.link_shown()
 
+    def show_backups():
+        """Copy and back up, in the bindings window: Game › Backup here."""
+        show_window()
+        tell_page("showView('game'); gSub('main'); gPart('backup')")
+
+    bindings = BindingsWindow(core, show_backups)
+    js_api._bindings = bindings
+
     def quit_app():
         quitting.set()
         side.quit()
+        bindings.close()
         tray.stop()
         core.stop()
         try:
@@ -736,9 +753,13 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
         if ev is not None:
             ev += on_restored
     window.events.closing += on_closing
-    # Closed for good ("Minimize to tray" is off, or Windows shuts down) it takes Cockpit with it: a
-    # window left behind, perhaps a hidden one, would keep Link running with nothing to show.
-    window.events.closed += lambda *_: side.quit()
+
+    def on_closed(*_):
+        # Closed for good ("Minimize to tray" is off, or Windows shuts down) it takes its other windows with
+        # it: one left behind, perhaps a hidden one, would keep Link running with nothing to show.
+        side.quit()
+        bindings.close()
+    window.events.closed += on_closed
     second.keep_link(window)
 
     def install(new_exe):

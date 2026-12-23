@@ -1,0 +1,857 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>7Hills Link · Bindings</title>
+<link href="fonts/fonts.css" rel="stylesheet">
+<!-- The bindings window (0.48.0, bindwin.py). Mockup "7Hills Link – Bindings och joystickar", 2026-12-23.
+     The drawings and what is known about each joystick: joysticks.js. What is on the buttons: game/layout.py. -->
+<style>
+  :root { --gold:#F0B443; --gold2:#F5C35A; --bg:#0D0D0D; --line:#1C1C1C; --text:#E8E8E8; --mute:#A3A3A3; --ok:#5DCAA5; --warn:#EF9F27; --red:#FF8A82; --dim:#A58B4E; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 Barlow, "Segoe UI", sans-serif; overflow: hidden; }
+  button, input, select { font-family: inherit; }
+  button { cursor: pointer; }
+  button:focus-visible, input:focus-visible, select:focus-visible, path:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .hidden { display: none !important; }
+  .disp { font-family: "Barlow Condensed", "Segoe UI", sans-serif; font-weight: 600; margin: 0; }
+  .mono { font: 500 11px/1 "JetBrains Mono", Consolas, monospace; }
+  .lab { font: 600 12px/1 "Barlow Condensed", "Segoe UI", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
+  .mute { color: var(--mute); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--gold); color: var(--bg); border: 1px solid var(--gold); border-radius: 4px; padding: 9px 14px; font: 700 13px/1 "Barlow Condensed", "Segoe UI", sans-serif; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+  .btn:hover { background: var(--gold2); }
+  .btn.ol { background: transparent; color: var(--gold); border-color: rgba(240,180,67,.4); } .btn.ol:hover { background: rgba(240,180,67,.1); }
+  .btn.sm { padding: 6px 10px; font-size: 12px; }
+  .btn:disabled { opacity: .4; cursor: default; background: var(--gold); }
+  .t2 { border: 0; background: none; color: var(--gold); padding: 4px 0; font: 500 13px/1.25 Barlow, "Segoe UI", sans-serif; text-align: left; } .t2:hover { color: var(--gold2); text-decoration: underline; }
+  .inp { width: 100%; background: var(--bg); border: 1px solid #2E2E2E; border-radius: 6px; color: var(--text); font: 400 13.5px/1.2 Barlow, "Segoe UI", sans-serif; padding: 9px 11px; }
+  .sel { background: #1A1A1A; border: 1px solid #2E2E2E; border-radius: 5px; color: var(--text); font: 400 12.5px/1.2 Barlow, "Segoe UI", sans-serif; padding: 4px 6px; }
+  .scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3A3A3A transparent; }
+  .box { border: 1px solid #262626; border-radius: 10px; background: #111; padding: 12px 13px; display: flex; flex-direction: column; gap: 9px; flex: none; }
+
+  #app { height: 100%; display: grid; grid-template-rows: 58px minmax(0, 1fr) 34px; }
+  header { display: flex; align-items: center; gap: 14px; padding: 0 20px; border-bottom: 1px solid var(--line); min-width: 0; }
+  header h1 { font-size: 24px; line-height: 1; letter-spacing: .03em; white-space: nowrap; }
+  .chans { display: flex; border: 1px solid #262626; border-radius: 7px; overflow: hidden; flex: none; }
+  .chans button { border: 0; background: transparent; color: var(--mute); padding: 8px 14px; font: 600 12.5px/1 Barlow, "Segoe UI", sans-serif; white-space: nowrap; }
+  .chans button + button { border-left: 1px solid #262626; }
+  .chans button[aria-pressed=true] { background: rgba(240,180,67,.14); color: var(--gold); }
+  .find { position: relative; flex: 0 1 330px; min-width: 180px; }
+  .hits { position: absolute; z-index: 9; top: 42px; left: 0; width: 440px; background: #1B1B1B; border: 1px solid #3A3A3A; border-radius: 8px; padding: 5px; box-shadow: 0 12px 28px rgba(0,0,0,.55); }
+  .act { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; border-radius: 6px; background: transparent; color: var(--text); padding: 6px 8px; text-align: left; font: 400 13.5px/17px Barlow, "Segoe UI", sans-serif; } .act:hover { background: rgba(240,180,67,.12); }
+  .act > :first-child { flex: 1; min-width: 0; } .act .w { font-size: 12px; color: #9A9A9A; white-space: nowrap; }
+
+  #one { display: grid; grid-template-columns: 236px minmax(0, 1fr) 300px; min-height: 0; }
+  nav { border-right: 1px solid var(--line); padding: 16px 12px; display: flex; flex-direction: column; gap: 7px; min-height: 0; }
+  #sticks { display: flex; flex-direction: column; gap: 7px; min-height: 0; }
+  .dev { display: flex; align-items: center; gap: 10px; width: 100%; border: 1px solid #222; border-radius: 10px; padding: 6px 9px 6px 6px; text-align: left; color: var(--text); background: #111; flex: none; }
+  .dev:hover { border-color: rgba(240,180,67,.5); } .dev[aria-pressed=true] { border-color: var(--gold); background: rgba(240,180,67,.08); }
+  .pic { flex: none; width: 44px; height: 56px; border-radius: 7px; background: var(--bg); display: flex; align-items: center; justify-content: center; }
+  .dev .nm { display: block; font: 600 14.5px/18px "Barlow Condensed", "Segoe UI", sans-serif; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dev .md { display: flex; align-items: center; gap: 5px; font-size: 12px; line-height: 16px; color: #C9C9C9; white-space: nowrap; overflow: hidden; }
+  .dev .md span { overflow: hidden; text-overflow: ellipsis; }
+  .dev .ct { display: block; font-size: 12px; line-height: 17px; color: var(--mute); } .dev .ct b { font: 600 13.5px/1 "Barlow Condensed", "Segoe UI", sans-serif; letter-spacing: .03em; color: var(--gold); }
+  .off .pic svg { opacity: .45; }
+  #ear { display: flex; gap: 9px; padding: 11px 12px; border: 1px solid rgba(93,202,165,.35); border-radius: 10px; background: rgba(93,202,165,.05); font-size: 12.5px; line-height: 17px; color: #C9C9C9; margin-top: auto; flex: none; }
+  #ear.ask { border-color: rgba(240,180,67,.55); background: rgba(240,180,67,.07); } #ear.deaf { border-color: #2A2A2A; background: #111; }
+  #ear i { flex: none; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--ok); } #ear.ask i { background: var(--gold); } #ear.deaf i { background: #5B5F66; }
+  #ear .t2 { display: block; font-size: 12.5px; padding: 7px 0 1px; }
+
+  #mid { min-width: 0; min-height: 0; padding: 14px 20px 10px; display: flex; flex-direction: column; background: radial-gradient(ellipse 46% 52% at 50% 50%, #1D1F23 0%, #141518 45%, #0D0D0D 100%); }
+  .mhead { min-height: 50px; flex: none; display: flex; align-items: flex-start; gap: 14px; padding-bottom: 6px; }
+  .chips { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+  .chip { border: 1px solid #2A2A2A; border-radius: 999px; padding: 5px 9px; font: 500 12px/1 Barlow, "Segoe UI", sans-serif; white-space: nowrap; background: transparent; color: #C9C9C9; }
+  .chip[aria-pressed=true] { background: rgba(240,180,67,.14); color: var(--gold); border-color: var(--gold); }
+  #stage { flex: 1; min-height: 0; position: relative; overflow-x: hidden; }
+  .board { position: relative; }
+  /* The drawing lies in layers: what never changes is painted once and kept, the light between is cheap to repaint. */
+  .board > svg { position: absolute; left: 0; top: 0; display: block; pointer-events: none; } .board > svg.st { will-change: transform; }
+  .flip text { transform: scaleX(-1); transform-box: fill-box; transform-origin: center; }
+  .grp { position: absolute; }
+  .grp .lab { height: 19px; line-height: 16px; padding: 0 5px; font-size: 11.5px; white-space: nowrap; }
+  .rw { display: flex; align-items: flex-start; gap: 7px; width: 100%; border: 0; border-radius: 4px; padding: 1px 5px 2px; text-align: left; font: 400 13px/17px Barlow, "Segoe UI", sans-serif; background: transparent; color: var(--text); }
+  button.rw:hover { box-shadow: inset 0 0 0 1px rgba(240,180,67,.5); }
+  .rw .n { flex: none; min-width: 17px; line-height: 17px; font-size: 11.5px; } .rw.r { flex-direction: row-reverse; text-align: right; } .rw.r .n { text-align: right; } .rw.tag .n { min-width: 24px; }
+  .rw svg { flex: none; } .rw .t { min-width: 0; overflow-wrap: anywhere; } .rw .t > span { display: block; } .rw .h { color: var(--mute); white-space: nowrap; } .rw .g { color: #A9A9A9; }
+  .rw.on { background: var(--gold); } .rw.on, .rw.on .h, .rw.on .g, .rw.on .n { color: var(--bg) !important; }
+  .rw.dimmed, .lab.dimmed { opacity: .3; }
+  .tight .rw { font-size: 12px; line-height: 15px; padding-bottom: 1px; } .tight .rw .n { line-height: 15px; font-size: 11px; } .tight .grp .lab { height: 16px; line-height: 14px; }
+  .hit { pointer-events: all; fill: #FFF; fill-opacity: 0; stroke: #FFF; stroke-opacity: 0; cursor: pointer; } .hit:hover, .hit:focus-visible { fill-opacity: .13; stroke-opacity: .9; stroke-width: 1.3; }
+  .teach .hit { cursor: crosshair; }
+  .cards { flex: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin-top: 8px; }
+  .axc { display: flex; align-items: center; gap: 10px; border: 1px solid #222; border-radius: 9px; background: #111; color: var(--text); padding: 7px 12px; text-align: left; min-width: 0; }
+  .axc:hover { border-color: rgba(240,180,67,.5); } .axc[aria-pressed=true] { border-color: #FFF; background: rgba(240,180,67,.12); }
+  .axc .k { font-size: 12px; color: var(--mute); white-space: nowrap; } .axc b { font-weight: 600; font-size: 13.5px; flex: 1; min-width: 0; } .axc b .k { white-space: normal; }
+  .modes { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .modes button { display: flex; align-items: baseline; gap: 7px; border: 1px solid #222; border-radius: 9px; background: #111; color: var(--text); padding: 7px 13px; } .modes button[aria-pressed=true] { border-color: var(--gold); background: rgba(240,180,67,.1); color: var(--gold); }
+  .numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; align-content: start; padding: 2px; }
+  .num { display: flex; gap: 9px; align-items: flex-start; border: 1px solid #222; border-radius: 9px; background: #111; color: var(--text); padding: 8px 10px; text-align: left; min-height: 40px; font: 400 13px/17px Barlow, "Segoe UI", sans-serif; }
+  .num:hover { border-color: rgba(240,180,67,.5); } .num[aria-pressed=true] { border-color: #FFF; background: rgba(240,180,67,.12); } .num .mono { line-height: 17px; min-width: 24px; }
+
+  aside { border-left: 1px solid var(--line); padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  #look, #pick, #ask { display: flex; flex-direction: column; gap: 12px; min-height: 0; } #look, #pick { flex: 1 1 auto; } #look { margin: 0 -8px; padding: 0 8px; }
+  .sibs { display: flex; flex-wrap: wrap; gap: 5px; }
+  .sib { min-width: 36px; height: 30px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 7px; border: 1px solid #2A2A2A; background: transparent; } .sib[aria-pressed=true] { background: var(--gold); border-color: var(--gold); }
+  .card { border: 1px solid #262626; border-radius: 9px; background: #111; padding: 10px 12px; } .card.bad { border-color: rgba(255,138,130,.5); }
+  .card .own { font-size: 12px; line-height: 16px; color: #8F8F8F; margin-top: 1px; }
+  .say { font-size: 13px; line-height: 18px; color: #C9C9C9; }
+  #shelf { flex: 1; min-height: 0; margin: 0 -8px; } #shelf .lab { padding: 0 8px 5px; font-size: 11.5px; color: var(--mute); }
+  .warnbox { border: 1px solid rgba(239,159,39,.5); border-radius: 10px; background: rgba(239,159,39,.07); padding: 14px; display: flex; flex-direction: column; gap: 11px; }
+  .errline { font-size: 13px; line-height: 18px; color: var(--red); }
+
+  footer { border-top: 1px solid var(--line); display: flex; align-items: center; gap: 20px; padding: 0 20px; font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; }
+  footer span.k { display: flex; align-items: center; gap: 7px; } footer i { width: 9px; height: 9px; border-radius: 50%; }
+  #saved { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+
+  #dlg { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.62); display: flex; align-items: center; justify-content: center; }
+  #dlg > div { width: 660px; max-width: calc(100vw - 40px); max-height: calc(100vh - 40px); background: #141414; border: 1px solid #333; border-radius: 14px; padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.6); }
+  .diff { display: grid; grid-template-columns: 38fr 29fr 33fr; gap: 12px; border-top: 1px solid #262626; padding: 9px 0; font-size: 13.5px; line-height: 18px; } .diff.h { border-top: 0; color: var(--mute); font-size: 12.5px; padding: 0 0 6px; }
+  @media (max-width: 1240px) {
+    .mhead { flex-direction: column; gap: 5px; } .chips { flex: none; justify-content: flex-start; gap: 4px; } .chip { padding: 4px 8px; font-size: 11.5px; }
+    .cards { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); } #modes > span { display: none; }
+  }
+  #toast { position: fixed; z-index: 30; left: 50%; bottom: 52px; transform: translateX(-50%); max-width: 560px; background: #1B1B1B; border: 1px solid #3A3A3A; border-radius: 8px; padding: 10px 16px; font-size: 13.5px; box-shadow: 0 12px 28px rgba(0,0,0,.55); } #toast.err { border-color: rgba(255,138,130,.6); }
+
+  /* All on one page: every joystick at once, for a second screen or for paper */
+  #all { padding: 16px 24px 20px; min-height: 0; }
+  #sheets { display: grid; grid-template-columns: repeat(auto-fit, minmax(620px, 1fr)); gap: 22px 28px; align-items: start; }
+  #sheets section { break-inside: avoid; min-width: 0; }
+  #sheets h2 { display: flex; align-items: baseline; gap: 9px; font-size: 17px; line-height: 26px; margin: 0 0 4px; white-space: nowrap; } #sheets h2 b { font-weight: 700; letter-spacing: .04em; color: var(--gold); } #sheets h2 small { font: 400 12.5px/1 Barlow, "Segoe UI", sans-serif; color: var(--mute); overflow: hidden; text-overflow: ellipsis; }
+  #sheets .axc { padding: 6px 12px; }
+  .plist { columns: 260px; column-gap: 18px; } .plist .rw { break-inside: avoid; }
+  /* On paper: as large as one page allows (forPaper), dark words on white. */
+  #paperHead { display: none; }
+  #all.paper { padding: 0; overflow: visible; } #all.paper #paperHead { display: block; font-size: 13px; line-height: 18px; padding-bottom: 8px; color: var(--mute); }
+  @media print {
+    @page { size: landscape; margin: 9mm; }
+    :root { color-scheme: light; --text:#111; --mute:#555; --gold:#7A5200; --dim:#7A6A45; --ok:#0B6B4C; --red:#B3261E; --line:#CCC; }
+    html, body { height: auto; overflow: visible; background: #FFF; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    header, footer, #toast, #dlg, #one { display: none !important; }
+    #app { display: block; } #all.paper { zoom: var(--z, .74); }
+    .rw .g { color: #555; } #sheets .axc { background: #FFF; border-color: #BBB; color: #111; }
+  }
+</style>
+</head>
+<body>
+<svg id="art" width="0" height="0" aria-hidden="true" style="position:absolute"></svg>
+<div id="app">
+  <header>
+    <button type="button" class="t2 hidden" id="oneBtn" onclick="showAll(false)">← One joystick at a time</button>
+    <h1 class="disp" id="h1">Bindings</h1>
+    <div class="chans" id="chans" role="group" aria-label="Channel"></div>
+    <div class="find" id="findBox"><input class="inp" id="q" type="text" aria-label="Where is it?" placeholder="Where is it? e.g. landing gear" autocomplete="off" spellcheck="false" oninput="paintHits()"><div class="hits hidden" id="hits"></div></div>
+    <span class="mute hidden" id="allNote" style="font-size:13px">Your own bindings, without the game's defaults.</span>
+    <span style="flex:1"></span>
+    <button type="button" class="btn ol" id="allBtn" onclick="showAll(true)">All on one page</button>
+    <button type="button" class="btn ol" id="backBtn" onclick="api('backups')">Copy and back up</button>
+    <button type="button" class="btn hidden" id="printBtn" onclick="window.print()">Print or PDF</button>
+  </header>
+
+  <div id="one">
+    <nav aria-label="Joysticks">
+      <span class="lab" style="padding:0 2px 5px">Joysticks</span>
+      <div id="sticks" class="scroll"></div>
+      <div id="ear" aria-live="polite"><i aria-hidden="true"></i><div style="min-width:0"><span id="earText"></span><div id="earDoes"></div></div></div>
+    </nav>
+    <div id="mid">
+      <div class="mhead">
+        <div style="flex:none"><div class="disp" id="title" style="font-size:20px;line-height:22px;letter-spacing:.02em"></div><div style="display:flex;align-items:center;gap:6px;font-size:12.5px;line-height:20px;color:#C9C9C9"><span id="model" style="display:flex;align-items:center;gap:6px"></span><span class="mono" id="usb" style="color:#8F8F8F;margin-left:4px"></span></div></div>
+        <div class="chips" id="chips" role="group" aria-label="Show"></div>
+      </div>
+      <div class="say hidden" id="intro" style="max-width:640px;padding-bottom:12px"></div>
+      <div id="stage" class="scroll"></div>
+      <div class="cards hidden" id="cards"></div>
+      <div class="modes hidden" id="modes"></div>
+    </div>
+    <aside aria-label="Selected button">
+      <div id="look" class="scroll"></div>
+      <div id="pick" class="hidden">
+        <div><button type="button" class="t2" onclick="view('look')">← Back</button><div class="disp" id="pickHead" style="font-size:21px;line-height:25px;margin-top:6px"></div><div class="mute" id="pickSub" style="font-size:12.5px"></div></div>
+        <input class="inp" id="aq" type="text" aria-label="Search actions" autocomplete="off" spellcheck="false" oninput="paintShelf()">
+        <div id="shelf" class="scroll"></div>
+      </div>
+      <div id="ask" class="hidden"></div>
+      <div id="foot" style="display:flex;flex-direction:column;gap:10px;flex:none"></div>
+    </aside>
+  </div>
+
+  <div id="all" class="scroll hidden"><div id="paperHead"></div><div id="sheets"></div></div>
+
+  <footer>
+    <span id="saved"></span>
+    <span class="k"><i style="background:#F0B443"></i>In the game</span><span class="k" id="kDef"><i style="background:#A58B4E"></i>Game default</span>
+    <span class="k"><i style="background:#5DCAA5"></i>7Hills Link's own</span><span class="k"><i style="background:#FF8A82"></i>Two at once</span><span class="k" id="kFree"><i style="background:#5B5F66"></i>Free</span>
+  </footer>
+</div>
+<div id="dlg" class="hidden"></div>
+<div id="toast" class="hidden" role="status"></div>
+
+<script src="joysticks.js"></script>
+<script>
+  const $ = id => document.getElementById(id), show = (id, on) => $(id).classList.toggle('hidden', !on)
+  const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+  const GOLD = '#F0B443', GREEN = '#5DCAA5', RED = '#FF8A82', GREY = '#5B5F66', DIM = '#A58B4E', OWN = '7Hills Link'
+  const BEAT_MS = 200, SLEEP_MS = 2000
+  // Up, down, right, left, press, press again, first stage, second stage, an axis across and one up and down
+  const GLYPH = { u: 'M5 1.6L9 8H1Z', d: 'M5 8.4L1 2h8Z', r: 'M8.4 5L2 9V1Z', l: 'M1.6 5L8 1v8Z', p: 'M5 1.8a3.2 3.2 0 1 0 0 6.4a3.2 3.2 0 1 0 0-6.4Z', q: 'M5 1a4 4 0 1 0 0 8a4 4 0 1 0 0-8ZM5 3a2 2 0 1 1 0 4a2 2 0 1 1 0-4Z', a: 'M1 4h8v2H1Z', b: 'M1 2h8v2H1ZM1 6h8v2H1Z', x: 'M.5 5L3 2.6v1.6h4V2.6L9.5 5L7 7.4V5.8H3v1.6Z', y: 'M5 .5L7.4 3H5.8v4h1.6L5 9.5L2.6 7h1.6V3H2.6Z' }
+  const glyph = (g, c, h) => '<svg width="10" height="' + h + '" viewBox="0 ' + (10 - h) / 2 + ' 10 ' + h + '" aria-hidden="true"><path d="' + GLYPH[g] + '" style="fill:' + c + '" fill-rule="evenodd"/></svg>'
+  const TICK = '<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true" style="flex:none"><path d="M2 6.3L4.8 9L10 3.2" fill="none" stroke="#5DCAA5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+
+  // L: the layout from Link (game/layout.py). ACT: the game's own list of actions, per channel. MINE: Link's own buttons.
+  // U: what the member looks at and does here; nothing in it is saved.
+  let L = null, MINE = []
+  const ACT = {}
+  const U = { ch: 'LIVE', stick: null, input: null, cat: 'All', view: 'look', slot: null, mode: 1, ask: null, teach: false, heard: null, said: '', own: '', all: false, since: 0 }
+
+  // ------------------------------------------------------------ Link
+  const api = (name, ...a) => window.pywebview ? window.pywebview.api[name](...a) : Promise.resolve(null)
+  async function call(name, ...a) {
+    const r = await api(name, ...a)
+    if (r && r.error) { toast(r.error, true); return null }
+    return r ? r.ok : null
+  }
+  let toastT = null
+  function toast(text, err) {
+    const t = $('toast'); t.textContent = text; t.classList.toggle('err', !!err); show('toast', true)
+    clearTimeout(toastT); toastT = setTimeout(() => show('toast', false), err ? 7000 : 4000)
+  }
+  let asked = 0
+  async function load() {
+    const n = ++asked, [r, o] = await Promise.all([api('layout', U.ch), api('own')])
+    if (n !== asked || !r) return
+    if (r.error) return toast(r.error, true)
+    L = r.ok; MINE = (o && o.ok) || []
+    settleIn()
+    paint()
+    const ch = L.channel, id = L.list_id
+    if (!L.has_list || (ACT[ch] && ACT[ch].id === id)) return
+    const a = await api('actions', ch)
+    if (a && a.ok) { ACT[ch] = { id, list: a.ok }; if (U.view === 'pick') paintShelf() }
+  }
+  /** Something to look at when the window opens: what needs a look first, else the first button that does something. */
+  function settleIn() {
+    const list = L.sticks
+    if (!list.some(s => s.id === U.stick)) {
+      const best = list.find(s => Object.values(s.inputs).some(v => v.clash)) || list.find(s => s.n && drawn(s)) || list.find(s => s.n) || list[0]
+      U.stick = best ? best.id : null; U.input = null; U.cat = 'All'
+    }
+    const s = now()
+    if (s && !U.input) {
+      const bad = Object.entries(s.inputs).find(([, v]) => v.clash), own = Object.entries(s.inputs).filter(([k, v]) => /^button/.test(k) && v.items.some(x => x.src !== 'default')).map(([k]) => k).sort(byNumber)
+      U.input = bad ? bad[0] : own[0] || Object.keys(s.inputs)[0] || (drawn(s) ? drawn(s).w.of(JOY.places(drawn(s).key)[0][0], 1) : null)
+      toMode(s, U.input)
+    }
+  }
+  let tried = ''
+  async function beat() {
+    let wait = BEAT_MS
+    try {
+      const r = document.hidden ? { asleep: true } : await api('beat', U.ch, U.since)
+      if (r && r.asleep) wait = SLEEP_MS
+      if (r && r.press) hear(r.press)
+      // Once for each new state, so a reading that fails is not asked for again five times a second.
+      if (r && r.revision && r.revision !== (L ? L.revision : '') && r.revision !== tried) { tried = r.revision; await load() }
+    } catch (e) { wait = SLEEP_MS }
+    setTimeout(beat, wait)
+  }
+
+  // ------------------------------------------------------------ the joysticks
+  const now = () => L && L.sticks.find(s => s.id === U.stick)
+  const byNumber = (a, b) => (parseInt(a.replace(/\D/g, ''), 10) || 0) - (parseInt(b.replace(/\D/g, ''), 10) || 0) || a.localeCompare(b)
+  /** Its drawing and how that is wired to the game's inputs, or null. */
+  function drawn(s) {
+    if (!s) return null
+    if (!s.x || s.x.numbers !== s.numbers) {
+      const key = !s.virtual && JOY.drawing(s)
+      s.x = { numbers: s.numbers, is: key ? { key, d: JOY.DEV[key], w: JOY.wiring(key, s) } : null }
+    }
+    return s.x.is
+  }
+  const items = (s, input) => (s.inputs[input] || { items: [] }).items
+  const isAxis = input => /^(x|y|z|rot[xyz]|slider\d)$/.test(input || '')
+  function words(input) {
+    let m
+    if ((m = /^button(\d+)$/.exec(input))) return 'Button ' + m[1]
+    if ((m = /^slider(\d)$/.exec(input))) return 'Slider ' + m[1]
+    if ((m = /^rot([xyz])$/.exec(input))) return m[1].toUpperCase() + ' rotation'
+    if ((m = /^hat(\d+)_(\w+)$/.exec(input))) return (m[1] === '1' ? 'Hat ' : 'Hat ' + m[1] + ' ') + m[2]
+    return /^[xyz]$/.test(input) ? input.toUpperCase() + ' axis' : input
+  }
+  /** Where an input sits: the control on the drawing, its row there, the mode, and the words for it. */
+  function where(s, input) {
+    const x = drawn(s), at = x && x.w.at(input)
+    if (!at) return { part: null, row: null, mode: 0, name: words(input) }
+    for (const p of x.d.parts) {
+      const row = p.rows.find(r => String(r[0]) === at.place)
+      if (row) return { part: p, row, mode: at.mode, name: p.name + (at.mode ? ', mode ' + at.mode : '') + (row[2] ? ', ' + row[2] : '') }
+    }
+    const whole = (JOY.WHOLE[JOY.base(x.key)] || []).find(w => w[1] === at.place)
+    return { part: null, row: null, mode: 0, name: whole ? whole[0] : words(input), whole: !!whole }
+  }
+  const tag = s => s.js ? 'JS' + s.js : ''
+  /** Short, for lists: "JS1 T5 up", "JS4 button 12", "JS4 Y axis". */
+  function spot(s, input) {
+    const p = where(s, input), t = p.part && p.part.short
+    const w = t ? t + (p.mode ? ' mode ' + p.mode : p.row[2] ? ' ' + p.row[2] : '') : words(input).replace(/^Button/, 'button').replace(/^Hat/, 'hat').replace(/^Slider/, 'slider')
+    return (tag(s) || s.name) + ' ' + w
+  }
+  /** The same for an input as the game writes it: "js4_button12", "kb1_n", "". */
+  function spotOf(raw, text) {
+    const m = /^js(\d+)_(.+)$/.exec(raw || '')
+    if (!raw) return ''
+    const s = m && L.sticks.find(z => z.id === 'js' + m[1])
+    return s && !m[2].includes('+') ? spot(s, m[2]) : text
+  }
+  const tone = v => !v || !v.items.length ? GREY : v.clash ? RED : v.items.some(x => x.src === 'link') ? GREEN : v.items.every(x => x.src === 'default') ? DIM : GOLD
+  // The same colour for words: a name, so that paper can have a darker one.
+  const INK = { [GOLD]: 'var(--gold)', [GREEN]: 'var(--ok)', [RED]: 'var(--red)', [DIM]: 'var(--dim)', [GREY]: 'var(--mute)' }, ink = v => INK[tone(v)]
+  const fits = v => U.cat === 'All' || (U.cat === 'Free' ? !v || !v.items.length : !!v && v.items.some(x => x.area === U.cat))
+  function toMode(s, input) { const p = s && input ? where(s, input) : null; if (p && p.mode) U.mode = p.mode }
+  function go(stick, input, more) {
+    Object.assign(U, { stick, input, view: 'look', slot: null, ask: null, own: '' }, more || {})
+    toMode(now(), input)
+    paint()
+  }
+  function pickStick(id) { U.input = null; U.cat = 'All'; U.said = ''; U.teach = false; U.stick = id; settleIn(); go(id, U.input) }
+
+  // ------------------------------------------------------------ painting
+  function paint() {
+    if (!L) return
+    paintHead(); paintNav(); paintMid(); paintLook(); paintFoot(); paintHits()
+    if (U.view === 'pick') paintShelf()
+    if (U.all) paintAll()
+  }
+  function when(t) {
+    if (!t) return ''
+    const d = new Date(t * 1000), today = new Date().toDateString() === d.toDateString()
+    return (today ? 'today ' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ') + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  }
+  function paintHead() {
+    const list = L.channels.length ? L.channels : [{ channel: L.channel, version: '' }]
+    $('chans').innerHTML = list.map(c => '<button type="button" aria-pressed="' + (c.channel === L.channel) + '" data-ch="' + esc(c.channel) + '">' + esc(c.channel + (c.version ? ' ' + c.version : '')) + '</button>').join('')
+    $('saved').textContent = !L.saved_at ? 'No bindings saved by the game in ' + L.channel + ' yet. Start it once with your joysticks plugged in, then close it.'
+      : 'From the game\'s own file, saved ' + when(L.saved_at) + (L.game_running ? '. The game is running: what you change there shows here once it closes.' : '')
+  }
+  function setChannel(ch) { if (ch === U.ch) return; U.ch = ch; U.view = 'look'; U.slot = null; U.own = ''; closeDialog(); load() }
+
+  /** Every drawing that is needed goes in one hidden picture once; the small ones are taken from there. */
+  let artHas = ''
+  function paintArt() {
+    const keys = [...new Set(L.sticks.map(s => (drawn(s) || {}).key).filter(Boolean))].sort()
+    if (keys.join() === artHas) return
+    artHas = keys.join()
+    $('art').innerHTML = JOY.DEFS.replace('</defs>', '') + keys.map(k => { const l = JOY.layers(k); return '<g id="t-' + k + '">' + l.back + l.body + l.front + '</g>' }).join('') + '</defs>'
+  }
+  function thumb(s, w, h) {
+    const x = drawn(s)
+    if (x) return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + x.d.w + ' ' + x.d.h + '" aria-hidden="true"><g' + (x.d.left ? ' transform="translate(' + x.d.w + ' 0) scale(-1 1)"' : '') + '><use href="#t-' + x.key + '"/></g></svg>'
+    if (s.virtual) return '<svg width="30" height="36" viewBox="0 0 30 36" aria-hidden="true" fill="none" stroke="#6A6E75" stroke-width="1.6"><rect x="4" y="4" width="22" height="28" rx="4" stroke-dasharray="4 3"/><path d="M15 12v12M9 18h12" stroke-linecap="round"/></svg>'
+    return '<svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" fill="none" stroke="#6A6E75" stroke-width="1.4">' + [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => '<rect x="' + (3 + (i % 3) * 8.5) + '" y="' + (3 + Math.floor(i / 3) * 8.5) + '" width="6.5" height="6.5" rx="1.5"/>').join('') + '</svg>'
+  }
+  const modelOf = s => { const x = drawn(s); return x ? JOY.title(x.key) : s.virtual ? 'Virtual, from Joystick Gremlin' : s.ghost ? 'Nothing is ' + tag(s) + ' on this PC' : 'No drawing yet' }
+  function paintNav() {
+    paintArt()
+    $('sticks').innerHTML = L.sticks.map(s => {
+      const known = !!drawn(s), out = s.plugged === false && !s.ghost && !s.virtual
+      const model = out ? 'Unplugged' : modelOf(s).replace(/^(Virpil|Thrustmaster|VKB) /, '').replace(', from Joystick Gremlin', '').replace(' hand', '')
+      return '<button type="button" class="dev' + (out ? ' off' : '') + '" aria-pressed="' + (s.id === U.stick) + '" data-stick="' + esc(s.id) + '" title="' + esc(s.name + (s.nick ? ' “' + s.nick + '”' : '')) + '"><span class="pic">' + thumb(s, 44, 52) + '</span>' +
+        '<span style="min-width:0;flex:1"><span class="nm">' + esc(s.nick || s.name) + '</span><span class="md">' + (known && !out ? TICK : '') + '<span>' + esc(model) + '</span></span>' +
+        '<span class="ct">' + (s.js ? '<b>' + tag(s) + '</b> · ' : '') + (s.js ? s.n + (s.n === 1 ? ' binding' : ' bindings') : 'Not in the game yet') + '</span></span></button>'
+    }).join('') || '<div class="say" style="padding:4px 2px">No joysticks in ' + esc(L.channel) + ' yet. Plug them in, start the game once and close it.</div>'
+    reach($('sticks'), '[aria-pressed=true]')
+    paintEar()
+  }
+
+  // ---- the drawing with its words. One function for the window and for the page to print.
+  function rowsOf(s, x, part, o) {
+    const out = []
+    for (const r of part.rows) {
+      const place = String(r[0]), key = /^K\d$/.test(place)
+      for (const mode of !key ? [0] : o.mode ? [o.mode] : x.d.modes.K.map((_, i) => i + 1)) {
+        const input = x.w.of(place, mode)
+        if (!input || out.some(z => z.input === input)) continue
+        const v = s.inputs[input], list = v ? v.items.filter(z => !o.still || z.src !== 'default') : []
+        if (list.length || (!o.still && input === U.input)) out.push({ input, v, list, glyph: r[1], words: r[2], lead: key && !o.mode ? 'Mode ' + mode + ': ' : '' })
+      }
+    }
+    return out
+  }
+  const heldWith = x => x.src === 'link' ? 'with another button held' : 'with ' + x.with.map(h => words(h).replace(/^Button /, 'B')).join(' and ') + ' held'
+  function lines(list, brief) {
+    // Brief: the player's own only, and the rest as a number at the end of the line.
+    const mine = brief ? list.filter(x => x.src !== 'default') : list, all = mine.length ? mine : list
+    const few = brief ? all.slice(0, mine.length ? 2 : 1) : all.length > 3 ? all.slice(0, 2) : all, more = list.length - few.length
+    const hint = x => x.with.length ? heldWith(x) : x.hint
+    return few.map((x, i) => '<span class="' + (x.src === 'default' ? 'g' : '') + '">' + esc(x.short) + (hint(x) ? '<span class="h"> · ' + esc(hint(x)) + '</span>' : '') +
+      (brief && more && i === few.length - 1 ? '<span class="h"> + ' + more + '</span>' : '') + '</span>').join('') + (more && !brief ? '<span class="g">+ ' + more + ' more</span>' : '')
+  }
+  const say = list => list.map(x => x.short).join(', ') || 'free'
+  function rowHtml(r, o) {
+    const on = !o.still && r.input === U.input, c = ink(r.list.length ? r.v : null), el = o.still ? 'div' : 'button type="button"'
+    const n = o.short || (/^button/.test(r.input) ? r.input.slice(6) : '')
+    return '<' + el + ' class="rw' + (o.short ? ' tag' : '') + (o.right ? ' r' : '') + (on ? ' on' : '') + (!o.still && !on && !fits(r.v) ? ' dimmed' : '') + '"' + (o.still ? '' : ' data-input="' + esc(r.input) + '" aria-label="' + esc((o.name + ' ' + r.words).trim() + ': ' + say(r.list)) + '"') + '>' +
+      '<span class="mono n" style="color:' + c + '">' + esc(n) + '</span>' + (o.short && o.single ? '' : glyph(r.glyph, on ? 'var(--bg)' : c, o.lh)) +
+      '<span class="t">' + (r.list.length ? (r.lead ? '<span class="h">' + esc(r.lead) + '</span>' : '') + lines(r.list, o.brief) : '<span class="g">free</span>') + '</span></' + el.split(' ')[0] + '>'
+  }
+  /** Puts the words at the height of their control, pushes them apart, and back up from the bottom. */
+  function settle(gs, H, gap) {
+    gs.sort((a, b) => a.want - b.want || a.x - b.x)
+    let y = 0
+    for (const g of gs) { g.at = Math.max(g.want - g.lift, y); y = g.at + g.h + gap }
+    let floor = H
+    for (let i = gs.length - 1; i >= 0; i--) { gs[i].at = Math.max(0, Math.min(gs[i].at, floor - gs[i].h)); floor = gs[i].at - gap }
+  }
+  const f1 = x => Math.round(x * 10) / 10
+  // Too much to say for the height there is: smaller words, then a smaller drawing (which gives the words more room), then fewer words.
+  const STEPS = [{}, { tight: 1 }, { tight: 1, small: .88 }, { tight: 1, brief: 1 }, { tight: 1, brief: 1, small: .86 }, { tight: 1, brief: 1, small: .74 }, { tight: 1, brief: 1, small: .62 }]
+  function board(el, s, x, o) {
+    const { d } = x, W = o.W, step = o.step || 0
+    let H = o.H, k = Math.min(H / d.h, (W - 2 * o.col) / d.w, o.max) * (o.small || 1)
+    const X0 = (W - d.w * k) / 2, Y0 = o.still ? 0 : Math.max(0, (H - d.h * k) / 2 - 4), colW = Math.max(120, Math.min(X0 - 14, 300)), L0 = X0 - 14 - colW, R0 = W - L0, tight = !!o.tight
+    el.className = 'board' + (tight ? ' tight' : '') + (U.teach && !o.still ? ' teach' : '')
+    if (!el.firstElementChild) el.innerHTML = '<svg class="st"></svg><svg></svg><svg class="st"></svg><div></div><svg></svg>'
+    const [back, low, front, text, top] = el.children
+    // the words first, so their real height is known
+    const gs = d.parts.map(p => ({ p, rows: rowsOf(s, x, p, o) })).filter(g => g.rows.length)
+    text.innerHTML = gs.map(g => {
+      const p = g.p, some = o.still || g.rows.some(r => fits(r.v)), on = !o.still && g.rows.some(r => r.input === U.input)
+      return '<div class="grp" style="left:' + f1(p.side ? R0 - colW : L0) + 'px;width:' + f1(colW) + 'px">' + (p.short ? '' : '<div class="lab' + (some || on ? '' : ' dimmed') + '" style="color:' + (on ? 'var(--text)' : 'var(--mute)') + '">' + esc(p.name) + '</div>') +
+        g.rows.map(r => rowHtml(r, { still: o.still, short: p.short, single: p.rows.length < 2, brief: o.brief, right: !!p.short && !p.side, name: p.name, lh: tight ? 15 : 17 })).join('') + '</div>'
+    }).join('')
+    const els = [...text.children]
+    gs.forEach((g, i) => { const p = g.p; g.el = els[i]; g.h = els[i].offsetHeight; g.x = X0 + p.at[0] * k; g.y = Y0 + p.at[1] * k; g.vx = p.via && X0 + p.via[0] * k; g.vy = p.via && Y0 + p.via[1] * k; g.want = p.via ? g.vy : g.y; g.lift = p.short ? g.h / 2 : 18 })
+    const gap = d.parts.some(p => p.short) ? 4 : tight ? 6 : 9
+    const need = Math.max(...[0, 1].map(side => { const z = gs.filter(g => g.p.side === side); return z.reduce((t, g) => t + g.h, 0) + gap * Math.max(0, z.length - 1) }), 0)
+    if (need > H && step + 1 < (o.still ? 2 : STEPS.length)) return board(el, s, x, { ...o, ...STEPS[step + 1], step: step + 1 })
+    H = Math.max(H, need, Y0 + d.h * k)
+    for (const side of [0, 1]) settle(gs.filter(g => g.p.side === side), H, gap)
+    let path = ''
+    gs.forEach(g => {
+      g.el.style.top = f1(g.at) + 'px'
+      if (g.p.short) return
+      const on = !o.still && g.rows.some(r => r.input === U.input), some = o.still || g.rows.some(r => fits(r.v)), c = on ? '#FFF' : some ? '#7A6433' : '#2A2A2A'
+      const ly = f1(g.at + (tight ? 15 : 17)), x0 = g.p.side ? R0 : L0, x1 = g.p.side ? R0 - colW - 2 : L0 + colW + 2
+      path += '<path d="M' + x0 + ' ' + ly + 'H' + f1(x1) + (g.p.via ? 'L' + f1(g.vx) + ' ' + f1(g.vy) : '') + 'L' + f1(g.x) + ' ' + f1(g.y) + '" fill="none" stroke="' + c + '" stroke-width="' + (on ? 1.7 : 1.2) + '" stroke-linejoin="round"/><circle cx="' + f1(g.x) + '" cy="' + f1(g.y) + '" r="2.6" fill="' + c + '"/>'
+    })
+    // what lights: the drawing in three layers, with the light between them
+    const lit = lights(s, x, o), dial = d.parts.find(p => p.mode && p.arm), mode = o.mode || 1
+    const at = 'translate(' + f1(X0) + ' ' + f1(Y0) + ') scale(' + Math.round(k * 1e4) / 1e4 + ')' + (d.left ? ' translate(' + d.w + ' 0) scale(-1 1)' : ''), here = '<g' + (d.left ? ' class="flip"' : '') + ' transform="' + at + '">'
+    const size = '0 0 ' + W + ' ' + f1(H), still = x.key + at + size + mode
+    for (const v of [back, low, front, top]) { v.setAttribute('width', W); v.setAttribute('height', f1(H)); v.setAttribute('viewBox', size) }
+    if (el.dataset.still !== still) {
+      const l = JOY.layers(x.key)
+      el.dataset.still = still
+      back.innerHTML = here + l.back + '</g>'
+      front.innerHTML = here + l.body + l.front + (dial ? '<g transform="' + JOY.turn(dial.arm, mode) + '">' + dial.arm.svg + '</g>' : '') + '</g>'
+      front.setAttribute('role', 'img'); front.setAttribute('aria-label', 'Drawing of the ' + JOY.title(x.key) + '. What is bound is lit.')
+    }
+    low.innerHTML = here + lit.low + '</g>'
+    top.innerHTML = here + lit.top + '</g>' + path + (o.still ? '' : here + lit.touch + '</g>')
+    el.style.width = W + 'px'; el.style.height = f1(H) + 'px'
+    return H
+  }
+  function lights(s, x, o) {
+    const used1 = i => !!i && items(s, i).some(y => y.src !== 'default')
+    const inputOf = place => o.still && /^K/.test(place) ? x.d.modes.K.map((_, i) => x.w.of(place, i + 1)).find(used1) || null : x.w.of(place, o.mode || 1)
+    const all = x.d.parts.flatMap(p => p.lit.map(z => { const place = String(z[0]), dial = /^M\d$/.test(place); return { place, dial, input: dial ? null : inputOf(place), d: z[1], k: z[2], hit: z[3] || z[1], low: !!p.back } }))
+    const has = z => !!z.input && items(s, z.input).some(y => !o.still || y.src !== 'default')
+    // One shape can stand for two inputs (a trigger with two stages, a hat that can be a mini stick): the chosen one shows, then the one in use.
+    const rank = z => !o.still && z.input && z.input === U.input ? 0 : has(z) ? 1 : z.input ? 2 : 3, best = {}
+    all.forEach(z => { if (!best[z.d] || rank(z) < rank(best[z.d])) best[z.d] = z })
+    const shown = all.filter(z => best[z.d] === z)
+    const draw = z => {
+      if (z.dial) return '<path d="' + z.d + '" fill="' + (+z.place[1] === (o.mode || 1) && !o.still ? GOLD : GREY) + '"/>'
+      if (!z.input) return ''
+      const v = s.inputs[z.input], used = has(z), on = !o.still && z.input === U.input, c = on ? '#FFF' : used ? tone(v) : GREY, ok = o.still || on || fits(v), want = !o.still && U.cat === 'Free' && !used
+      const full = z.k === 'blade' || z.k === 'cap' || z.k === 'key' || z.k === 'red'
+      if (full && !used && !on && !want) return ''
+      if (z.k === 'blade') return '<path d="' + z.d + '" fill="' + (want ? '#FFF' : c) + '" fill-opacity="' + (on ? .62 : ok ? want ? .3 : .6 : .14) + '" stroke="' + (want ? '#FFF' : c) + '" stroke-width="' + (ok ? 1.6 : .6) + '"/>'
+      if (full) return '<path d="' + z.d + '" fill="' + (want ? '#FFF' : c) + '" fill-opacity="' + (on ? .88 : !ok ? .12 : want ? .5 : z.k === 'red' ? .28 : .66) + '"/>'
+      return '<path d="' + z.d + '" fill="' + (want ? '#FFF' : c) + '" fill-opacity="' + (ok ? 1 : .22) + '" fill-rule="evenodd" stroke="#0A0B0C" stroke-width="' + (z.k === 'ring' ? 0 : .8) + '"/>'
+    }
+    const seen = {}
+    const touch = o.still ? '' : shown.filter(z => { const k = z.place + z.hit; if (seen[k] || (z.k === 'ring' && all.some(y => y.place === z.place && y.k !== 'ring')) || (!z.input && !z.dial && !U.teach)) return false; seen[k] = 1; return true }).map(z => {
+      const name = z.dial ? 'Mode ' + z.place[1] : z.input ? where(s, z.input).name + ': ' + say(items(s, z.input)) : 'Link does not know this one\'s number'
+      return '<path class="hit" d="' + z.hit + '" role="button" tabindex="0" data-place="' + z.place + '"' + (z.input ? ' data-input="' + z.input + '"' : '') + ' aria-label="' + esc(name) + '"><title>' + esc(name) + '</title></path>'
+    }).join('')
+    return { low: shown.filter(z => z.low).map(draw).join(''), top: shown.filter(z => !z.low).map(draw).join(''), touch }
+  }
+
+  function paintMid() {
+    const s = now()
+    if (!s) { for (const id of ['title', 'model', 'usb', 'chips', 'stage']) $(id).textContent = ''; show('cards', false); show('modes', false); show('intro', false); return }
+    const x = drawn(s), st = $('stage')
+    $('title').textContent = (s.js ? tag(s) + ' · ' : '') + s.name + (s.nick ? ' “' + s.nick + '”' : '')
+    $('model').innerHTML = (x ? TICK : '') + '<span>' + esc(modelOf(s)) + '</span>'
+    $('usb').textContent = s.usb
+    const used = Object.entries(s.inputs).filter(([, v]) => v.items.length), areas = new Set(used.flatMap(([, v]) => v.items.map(i => i.area)))
+    const free = x ? JOY.places(x.key).map(p => x.w.of(p[0], p[1])).filter(i => i && /^button/.test(i) && !items(s, i).length).length : 0
+    const cats = ['All', ...L.areas.filter(a => areas.has(a) && a !== 'Other'), ...(free && !JOY.LOOSE.includes(s.usb) ? ['Free'] : [])]
+    if (!cats.includes(U.cat)) U.cat = 'All'
+    $('chips').innerHTML = cats.map(c => '<button type="button" class="chip" aria-pressed="' + (U.cat === c) + '" data-cat="' + esc(c) + '">' + esc(c === 'Free' ? 'Free ' + free : c === OWN ? 'Link\'s own' : c) + '</button>').join('')
+    const intro = !s.js ? 'Star Citizen has not seen this joystick yet. Start the game once with it plugged in and close it, then its buttons can be bound here. 7Hills Link\'s own buttons work on it already.'
+      : s.ghost ? 'No joystick on this PC is ' + tag(s) + ', so these go nowhere. Move them to a joystick that is here, or remove them.'
+      : s.virtual ? 'A virtual joystick has no buttons to draw. What it sends comes from Joystick Gremlin.'
+      : !x ? 'Link has no drawing of this joystick yet, so here it is by its numbers. Press a button on it and it lights up.' + (s.buttons ? '' : ' Plug it in to see the free ones too.')
+      : JOY.LOOSE.includes(s.usb) ? 'Link does not know yet which axis is which on these. What is bound stands below, by the name the game has for it.' : ''
+    $('intro').textContent = intro; show('intro', !!intro)
+    paintCards(s, x); paintModes(s, x)
+    if (!x) { paintNumbers(st, s); reach(st, '[aria-pressed=true]'); return }
+    if (!st.firstElementChild || !st.firstElementChild.classList.contains('board')) st.innerHTML = '<div class="board"></div>'
+    const r = st.getBoundingClientRect()
+    if (r.width > 50 && r.height > 50) board(st.firstElementChild, s, x, { W: Math.floor(r.width), H: Math.floor(r.height) - 2, col: 150, max: 1.6, mode: U.mode })
+    reach(st, '.rw.on')
+  }
+  /** Scrolls a list so that the chosen one is in sight, and leaves it alone when it already is. */
+  function reach(box, sel) {
+    const el = box.querySelector(sel)
+    if (!el) return
+    const a = box.getBoundingClientRect(), b = el.getBoundingClientRect()
+    if (b.top < a.top) box.scrollTop -= a.top - b.top + 24
+    else if (b.bottom > a.bottom) box.scrollTop += b.bottom - a.bottom + 24
+  }
+  /** Under the drawing: what moves as a whole, and what is bound but has no place on the drawing. */
+  function cardsOf(s, x, still) {
+    const out = []
+    if (!x) return out
+    if (!JOY.LOOSE.includes(s.usb)) (JOY.WHOLE[JOY.base(x.key)] || []).forEach(([name, place]) => { const i = x.w.of(place, 0); if (i) out.push([name, i]) })
+    Object.keys(s.inputs).sort(byNumber).forEach(i => { if (!x.w.at(i) && items(s, i).some(z => z.src !== 'default')) out.push([words(i), i]) })
+    return out.filter(([, i]) => !still || items(s, i).some(z => z.src !== 'default'))
+  }
+  const cardHtml = (s, name, i, still) => {
+    const every = items(s, i).filter(z => !still || z.src !== 'default'), mine = every.filter(z => z.src !== 'default'), list = mine.length ? mine : every, more = every.length - Math.min(2, list.length), el = still ? 'div' : 'button type="button"'
+    return '<' + el + ' class="axc"' + (still ? '' : ' aria-pressed="' + (U.input === i) + '" data-input="' + esc(i) + '"') + '><span class="k">' + esc(name) + '</span><b style="color:' + (s.inputs[i] && s.inputs[i].clash ? 'var(--red)' : list.length ? 'inherit' : 'var(--mute)') + '">' + esc(say(list.slice(0, 2))).replace(/^free$/, 'Free') + (more > 0 ? ' <span class="k">+ ' + more + ' more</span>' : '') + '</b>' + (name === words(i) ? '' : '<span class="mono mute">' + esc(words(i).replace(' axis', '').replace('Button ', 'B').replace(' rotation', ' rot')) + '</span>') + '</' + el.split(' ')[0] + '>'
+  }
+  function paintCards(s, x) {
+    const c = cardsOf(s, x)
+    show('cards', !!c.length)
+    $('cards').innerHTML = c.map(([n, i]) => cardHtml(s, n, i)).join('')
+  }
+  function paintModes(s, x) {
+    const m = x && x.d.modes
+    show('modes', !!m)
+    if (!m) return
+    $('modes').innerHTML = '<span style="font-size:13px;color:#C9C9C9;margin-right:6px">B1–B6 do something new in each mode:</span>' + m.K.map((_, i) => {
+      const n = [1, 2, 3, 4, 5, 6].filter(k => items(s, x.w.of('K' + k, i + 1)).length).length
+      return '<button type="button" aria-pressed="' + (U.mode === i + 1) + '" onclick="setMode(' + (i + 1) + ')"><b class="disp" style="font-size:15px;line-height:1">Mode ' + (i + 1) + '</b><span class="mute" style="font-size:12px">' + (n ? n + ' of 6' : 'free') + '</span></button>'
+    }).join('')
+  }
+  function setMode(n) { const s = now(), x = drawn(s); U.mode = n; go(s.id, x.w.of('K1', n)) }
+  function paintNumbers(el, s) {
+    const own = Object.keys(s.inputs).filter(i => s.js !== 1 || items(s, i).some(z => z.src !== 'default') || (s.axes || []).includes(i) || /^button/.test(i))
+    const top = Math.max(s.buttons || 0, ...own.filter(i => /^button/.test(i)).map(i => +i.slice(6)), 0)
+    const buttons = Array.from({ length: Math.min(top, 128) }, (_, i) => 'button' + (i + 1)).filter(i => (s.buttons && !s.virtual) || items(s, i).length)
+    const hats = Array.from({ length: s.hats || 0 }, (_, i) => ['up', 'right', 'down', 'left'].map(z => 'hat' + (i + 1) + '_' + z)).flat()
+    const all = [...new Set([...(s.axes || []), ...own.filter(isAxis), ...hats, ...own.filter(i => /^hat/.test(i)), ...buttons])]
+    el.innerHTML = '<div class="numbers">' + all.map(i => {
+      const v = s.inputs[i], list = items(s, i), c = list.length ? tone(v) : '#8F8F8F'
+      return '<button type="button" class="num" aria-pressed="' + (U.input === i) + '" data-input="' + esc(i) + '"' + (fits(v) ? '' : ' style="opacity:.35"') + '><span class="mono" style="color:' + c + '">' + esc(/^button/.test(i) ? i.slice(6) : words(i).replace(' axis', '')) + '</span><span style="min-width:0;color:' + (list.length ? 'inherit' : '#8F8F8F') + '">' + (list.length ? esc(say(list.slice(0, 2)) + (list.length > 2 ? ' + ' + (list.length - 2) + ' more' : '')) : 'free') + '</span></button>'
+    }).join('') + '</div>'
+  }
+
+  // ------------------------------------------------------------ the chosen button
+  function view(v) { U.view = v; if (v === 'look') { U.slot = null; U.ask = null } show('look', v === 'look'); show('pick', v === 'pick'); show('ask', v === 'ask'); if (v === 'look') paintLook(); paintFoot() }
+  function paintLook() {
+    show('look', U.view === 'look'); show('pick', U.view === 'pick'); show('ask', U.view === 'ask')
+    const s = now()
+    if (!s || !U.input) { $('look').innerHTML = ''; return }
+    const v = s.inputs[U.input] || { items: [], clash: '', note: '', note2: '', fix: null }, at = where(s, U.input), x = drawn(s)
+    const sibs = at.part && at.part.rows.length > 1 ? at.part.rows.map(r => ({ r, i: x.w.of(String(r[0]), at.mode || U.mode) })).filter((z, n, a) => z.i && a.findIndex(y => y.i === z.i) === n) : []
+    const axis = isAxis(U.input), own = v.items.filter(it => it.src !== 'default')
+    const stack = list => '<div style="display:flex;flex-direction:column;gap:8px">' + list.map(it => cardOf(it, v.items.indexOf(it), v, axis)).join('') + '</div>'
+    $('look').innerHTML = '<div><div class="disp" style="font-size:23px;line-height:26px">' + esc(at.whole ? 'Whole stick, ' + at.name.toLowerCase() : at.name) + '</div><div class="mono mute" style="margin-top:5px;font-size:12px">' + esc((tag(s) ? tag(s) + ' · ' : '') + words(U.input)) + '</div></div>' +
+      (sibs.length > 1 ? '<div class="sibs" role="group" aria-label="On the same control">' + sibs.map(z => { const on = z.i === U.input, l = items(s, z.i), c = on ? '#0D0D0D' : l.length ? tone(s.inputs[z.i]) : '#A3A3A3'
+        return '<button type="button" class="sib" aria-pressed="' + on + '" data-input="' + esc(z.i) + '" aria-label="' + esc(at.part.name + ' ' + z.r[2] + ': ' + say(l)) + '">' + glyph(z.r[1], c, 10) + '<span class="mono" style="color:' + c + '">' + esc(/^button/.test(z.i) ? z.i.slice(6) : '') + '</span></button>' }).join('') + '</div>' : '') +
+      (v.items.length ? own.length ? stack(own) : '' : '<div class="say">Free. Nothing on it, in the game or in 7Hills Link.</div>') +
+      (s.ghost ? '' : '<div><button type="button" class="btn' + (v.items.length ? ' ol sm' : '') + '" onclick="openPick(null)">' + (v.items.length ? 'Add another action' : 'Put something here') + '</button></div>') +
+      (v.note ? '<div class="say"' + (v.clash ? ' style="color:var(--red)"' : '') + '>' + esc(v.note) + (v.fix ? '<button type="button" class="t2" style="display:block;padding:7px 0 0" onclick="useFix()">' + esc(v.fix.text) + '</button>' : '') + '</div>' : '') +
+      (v.note2 ? '<div class="say mute" style="font-size:12.5px;line-height:17px">' + esc(v.note2) + '</div>' + stack(v.items.filter(it => it.src === 'default')) : '')
+  }
+  function cardOf(it, n, v, axis) {
+    const link = it.src === 'link', held = it.with.length > 0, std = it.src === 'default'
+    const kinds = L.kinds.includes(it.kind) ? L.kinds : [it.kind, ...L.kinds]
+    const heldWords = held ? heldWith(it).replace(/^w/, 'W') : ''
+    const sub = link ? '7Hills Link\'s own' : it.area + (it.inverted ? ' · inverted' : '') + (std ? ' · default' : '') + (it.draft ? ' · not saved' : '')
+    return '<div class="card' + (v.clash && !std && !held ? ' bad' : '') + '"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1;min-width:0;font-weight:600;font-size:15px;line-height:19px;color:' + (std ? '#C9C9C9' : 'inherit') + '">' + esc(it.short) + '</b>' +
+      (link || held || axis || !L.kinds.length ? '' : '<select class="sel" aria-label="How to press it" onchange="setKind(' + n + ', this.value)">' + kinds.map(k => '<option value="' + k + '"' + (k === it.kind ? ' selected' : '') + '>' + esc(L.words[k]) + '</option>').join('') + '</select>') + '</div>' +
+      (it.full.toLowerCase() !== it.short.toLowerCase() ? '<div class="own">' + esc(it.full) + '</div>' : '') +
+      '<div style="display:flex;align-items:center;gap:14px;margin-top:4px"><span style="flex:1;font-size:12.5px;color:' + (link ? 'var(--ok)' : 'var(--mute)') + '">' + esc(heldWords || sub) + '</span>' +
+      (held || now().ghost ? '' : '<button type="button" class="t2" onclick="openPick(' + n + ')" aria-label="Change ' + esc(it.short) + '">Change</button>') +
+      (held ? '' : '<button type="button" class="t2" onclick="takeOff(' + n + ')" aria-label="Remove ' + esc(it.short) + '">Remove</button>') + '</div>' +
+      (held ? '<div class="own">Two buttons together are changed ' + (link ? 'in Link\'s main window.' : 'in the game.') + '</div>' : '') + '</div>'
+  }
+
+  // ---- changing it. What the member asked for is kept in U.ask, so it can go again with the word typed.
+  const itemAt = n => items(now(), U.input)[n]
+  const onStick = it => ({ do: 'on', map: it.map, action: it.action, input: now().id + '_' + U.input })
+  const offStick = it => ({ do: 'off', map: it.map, action: it.action, js: it.js || 1 })
+  async function change(steps, typed, said, then) {
+    const r = await call('change', U.ch, steps, typed || {})
+    if (!r) return
+    if (r.ask) { U.ask = { ...r.ask, steps, typed: typed || {}, said, then }; return paintAsk() }
+    U.own = ''
+    if (then) await then()
+    await done()
+  }
+  /** Back to the button, with what is on it now. */
+  async function done() { U.view = 'look'; U.slot = null; U.ask = null; await load() }
+  function setKind(n, kind) { const it = itemAt(n); change([{ ...onStick(it), kind }]) }
+  function useFix() { const f = now().inputs[U.input].fix; change([{ do: 'on', map: f.map, action: f.action, input: now().id + '_' + U.input, kind: f.kind }]) }
+  async function takeOff(n) {
+    const it = itemAt(n)
+    if (it.src !== 'link') return change([offStick(it)])
+    if (await call('own_off', it.key)) { U.own = it.short + ' has no button now.'; await load() }
+  }
+  function paintAsk() {
+    const a = U.ask
+    view('ask')
+    $('ask').innerHTML = '<div class="warnbox"><div class="disp" style="font-size:19px;line-height:23px">' + (a.word ? 'You fly with this one' : 'Are you sure?') + '</div><div style="font-size:13.5px;line-height:19px">' + esc((a.said ? a.said + ' ' : '') + a.text + '.') + '</div>' +
+      (a.word ? '<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:#C9C9C9"><span>Type <b class="mono" style="font-size:13px;color:var(--warn)">' + esc(a.word) + '</b> to change it</span><input class="inp" id="word" type="text" autocomplete="off" spellcheck="false" oninput="$(\'askGo\').disabled = !askOk()" onkeydown="if (event.key === \'Enter\' && askOk()) askGo()"></label>' : '') +
+      '<div style="display:flex;gap:8px"><button type="button" class="btn" id="askGo" onclick="askGo()"' + (a.word ? ' disabled' : '') + '>Change it</button><button type="button" class="btn ol" onclick="view(\'look\')">Cancel</button></div></div>'
+    const w = $('word'); if (w) w.focus()
+  }
+  const askOk = () => !!U.ask && (!U.ask.word || $('word').value.trim().toUpperCase() === U.ask.word)
+  function askGo() { const a = U.ask; if (a.take) return putOwn(a.key, true); if (askOk()) change(a.steps, { ...a.typed, [a.key]: a.word || true }, a.said, a.then) }
+
+  // ---- every action to choose from
+  function openPick(slot) {
+    const s = now(), it = slot === null ? null : itemAt(slot)
+    U.slot = it ? { map: it.map, action: it.action, key: it.key, src: it.src, js: it.js, short: it.short } : null
+    $('aq').value = ''; $('aq').placeholder = isAxis(U.input) ? 'Search what an axis can do' : 'Search every action'
+    $('pickHead').textContent = it ? 'Instead of ' + it.short : items(s, U.input).length ? 'Also on this ' + (isAxis(U.input) ? 'axis' : 'button') : 'Put it on this ' + (isAxis(U.input) ? 'axis' : 'button')
+    $('pickSub').textContent = where(s, U.input).name + ' · ' + spot(s, U.input)
+    view('pick'); paintShelf(); $('aq').focus()
+  }
+  function shelfList() {
+    const s = now(), axis = isAxis(U.input), q = $('aq').value.trim().toLowerCase(), here = items(s, U.input)
+    const list = !s.js || s.ghost ? [] : ((ACT[L.channel] || {}).list || []).filter(a => axis ? a.ax === 2 || (q && a.ax === 1) : a.ax < 2)
+    const own = /^button/.test(U.input) && !s.ghost ? MINE.map(m => ({ key: m.key, label: m.name, short: m.name, area: OWN, own: true })) : []
+    const match = a => !q || q.split(/\s+/).every(w => (a.label + ' ' + a.short + ' ' + a.area + ' ' + (a.action || '')).toLowerCase().includes(w))
+    return [...list, ...own].filter(a => match(a) && !here.some(z => z.src !== 'default' && (a.own ? z.key === a.key : z.map === a.map && z.action === a.action)))
+  }
+  function paintShelf() {
+    const at = {}, seen = {}
+    L.sticks.forEach(s => Object.entries(s.inputs).forEach(([i, v]) => v.items.forEach(x => { if (x.src !== 'default') at[x.key || x.map + '|' + x.action] = spot(s, i) })))
+    const all = shelfList()
+    all.forEach(a => { const k = a.area + a.label; seen[k] = (seen[k] || 0) + 1 })
+    U.shelf = L.areas.flatMap(t => all.filter(a => a.area === t).sort((a, b) => a.label.localeCompare(b.label)))
+    let last = '', html = ''
+    U.shelf.forEach((a, n) => {
+      if (a.area !== last) { last = a.area; html += '<div class="lab" style="padding-top:8px' + (a.own ? ';color:var(--ok)' : '') + '">' + esc(a.own ? '7Hills Link\'s own' : a.area) + '</div>' }
+      html += '<button type="button" class="act" data-n="' + n + '"><span>' + esc(a.label) + (seen[a.area + a.label] > 1 ? ' <span class="mute" style="font-size:12px">' + esc(a.action.replace(/_/g, ' ')) + '</span>' : '') + '</span><span class="w">' + esc(at[a.key || a.map + '|' + a.action] || '') + '</span></button>'
+    })
+    const none = !L.has_list && now().js ? '<div class="say" style="padding:8px">The game\'s list of actions for ' + esc(L.channel) + ' is not here yet' + (L.list_error ? ' (' + esc(L.list_error) + ')' : '') + '. <button type="button" class="t2" onclick="refreshList()">Try again</button></div>' : ''
+    $('shelf').innerHTML = none + (html || (none ? '' : '<div class="say" style="padding:8px">No action with that name.</div>'))
+  }
+  async function refreshList() { if (await call('refresh', U.ch) !== null) await load() }
+  function choose(n) {
+    const a = U.shelf[n], old = U.slot, s = now()
+    if (a.own) return putOwn(a.key, false)
+    const steps = [{ do: 'on', map: a.map, action: a.action, input: s.id + '_' + U.input }]
+    if (old && old.src !== 'link') steps.unshift({ do: 'off', map: old.map, action: old.action, js: old.js || 1 })
+    const said = old ? a.short + ' takes the place of ' + old.short + ' on ' + spot(s, U.input) + '.' : a.short + ' moves to ' + spot(s, U.input) + '.'
+    change(steps, null, said, old && old.src === 'link' ? () => call('own_off', old.key) : null)
+  }
+  /** One of Link's own on this button. It works at once: there is nothing to save. */
+  async function putOwn(key, take) {
+    const s = now(), old = U.slot, m = MINE.find(z => z.key === key) || { name: key }
+    const r = await call('own_set', U.ch, s.id, +U.input.slice(6), key, take, old && old.src === 'link' ? old.key : null)
+    if (!r) return
+    if (r.taken) { U.ask = { take: true, key, text: spot(s, U.input) + ' is already "' + r.taken + '" in 7Hills Link. That one then has no button' }; return paintAsk() }
+    // In the place of something of the game's: that one goes off, as an unsaved change like any other.
+    const tell = () => { U.own = m.name + ' is on ' + spot(s, U.input) + ' now.' }
+    tell()
+    if (old && old.src !== 'link') return change([{ do: 'off', map: old.map, action: old.action, js: old.js || 1 }], null, old.short + ' goes off ' + spot(s, U.input) + '.', tell)
+    await done()
+  }
+  async function undoOwn() { if (await call('own_undo') !== null) { U.own = ''; await load() } }
+
+  // ------------------------------------------------------------ what is not saved yet
+  const both = (spotText, press, other) => esc(spotText || 'nothing') + (press && press !== other ? ', ' + esc(press.toLowerCase()) : '')
+  const fromTo = c => { const same = c.before === c.after; return [both(spotOf(c.before, c.before_text), c.before_press, same ? '' : c.before_press), both(spotOf(c.after, c.after_text), c.after_press, same ? '' : c.after_press)] }
+  function paintFoot() {
+    const c = L.changes, w = L.waiting, busy = U.view === 'pick'
+    let h = ''
+    if (U.own) h += '<div class="box" style="border-color:rgba(93,202,165,.4);background:rgba(93,202,165,.06);font-size:13px;line-height:18px;display:block">' + esc(U.own) + ' <span class="mute">7Hills Link\'s own work at once.</span> <button type="button" class="t2" style="padding:0" onclick="undoOwn()">Undo</button></div>'
+    if (L.error) h += '<div class="errline">' + esc(L.error) + '</div>'
+    if (L.write_error) h += '<div class="errline">The last save did not go through: ' + esc(L.write_error) + '</div>'
+    if (c.length) h += '<div class="box" style="border-color:rgba(240,180,67,.45);background:#15130D"><div style="display:flex;align-items:center"><span class="lab" style="flex:1">' + (c.length === 1 ? '1 change, not saved' : c.length + ' changes, not saved') + '</span><button type="button" class="t2" onclick="undo()">Undo</button></div>' +
+      (busy ? '' : '<div style="display:flex;flex-direction:column;gap:6px">' + c.slice(0, 4).map(z => { const [a, b] = fromTo(z); return '<div style="font-size:13px;line-height:17px"><b style="font-weight:600">' + esc(z.label) + '</b><span class="mute" style="display:block;font-size:12.5px">' + a + ' → <span style="color:' + (z.after ? 'var(--gold)' : 'var(--red)') + '">' + b + '</span></span></div>' }).join('') + (c.length > 4 ? '<div class="mute" style="font-size:12.5px">and ' + (c.length - 4) + ' more</div>' : '') + '</div>') +
+      (w.length ? '<div class="mute" style="font-size:12.5px;line-height:17px">' + w.length + ' saved before ' + (w.length === 1 ? 'is' : 'are') + ' written when the game closes.</div>' : '') +
+      '<button type="button" class="btn" onclick="openCheck()">Check and save ' + c.length + '</button></div>'
+    else if (w.length) h += '<div class="box" style="border-color:rgba(93,202,165,.4);background:rgba(93,202,165,.06);font-size:13px;line-height:18px;display:block"><b style="font-weight:600;color:var(--ok)">Saved.</b> ' + (w.length === 1 ? '1 change is' : w.length + ' changes are') + ' written to ' + esc(L.channel) + ' as soon as the game closes, with a backup first. <button type="button" class="t2" style="padding:0" onclick="dropWaiting()">Take ' + (w.length === 1 ? 'it' : 'them') + ' back</button></div>'
+    else if (U.wrote && L.last_write && L.last_write.id === U.wrote) h += '<div class="box" style="border-color:rgba(93,202,165,.4);background:rgba(93,202,165,.06);font-size:13px;line-height:18px;display:block"><b style="font-weight:600;color:var(--ok)">Saved.</b> Start ' + esc(L.channel) + ' to use them. A backup was taken first. <button type="button" class="t2" style="padding:0" onclick="undoWrite()">Undo</button></div>'
+    $('foot').innerHTML = h
+  }
+  async function undo() { if (await call('undo', U.ch) !== null) { if (U.view === 'ask') view('look'); await load() } }
+  async function dropWaiting() { if (await call('drop_waiting', U.ch) !== null) await load() }
+  async function undoWrite() { const r = await call('undo_write', U.wrote); if (r) { U.wrote = null; toast(r.waiting ? 'Put back when the game closes.' : 'Put back as it was.'); await load() } }
+
+  // ---- check and save: every line that will be written, and what still needs a yes
+  let CK = null
+  async function openCheck() {
+    const r = await call('check', U.ch)
+    if (r) { CK = { ...r, yes: {} }; paintCheck() }
+  }
+  function paintCheck() {
+    const all = [...L.waiting.filter(w => !L.changes.some(c => c.map === w.map && c.action === w.action && c.prefix === w.prefix)), ...L.changes], n = L.changes.length, locked = L.channel === 'LIVE' && !L.live_unlocked
+    const stop = CK.issues.filter(i => i.level === 'stop')
+    show('dlg', true)
+    $('dlg').innerHTML = '<div role="dialog" aria-modal="true" aria-label="Check and save"><div style="display:flex;align-items:baseline;gap:12px"><h2 class="disp" style="flex:1;font-size:23px;line-height:1.2">Check and save</h2><span class="mute" style="font-size:13px">' + esc(L.channel) + (L.game_running ? ' · game running' : ' · game closed') + '</span></div>' +
+      '<div class="scroll" style="min-height:0"><div class="diff h" aria-hidden="true"><span>Action</span><span>Now</span><span>After</span></div>' + all.map(c => { const [a, b] = fromTo(c); return '<div class="diff"><span><b style="font-weight:600">' + esc(c.label) + '</b>' + (c.flight ? '<span class="mute" style="display:block;font-size:12.5px">flight control</span>' : '') + '</span><span style="color:#C9C9C9">' + a + '</span><span style="color:' + (c.after ? 'var(--gold)' : 'var(--red)') + '">' + b + '</span></div>' }).join('') + '</div>' +
+      stop.map(i => '<div class="errline">' + esc(i.text) + '. Undo it first.</div>').join('') +
+      CK.missing.map((m, i) => '<label style="display:flex;align-items:center;gap:10px;font-size:13.5px">' + (m.word ? '<span style="flex:1">' + esc(m.text) + '. Type <b class="mono" style="font-size:13px;color:var(--warn)">' + esc(m.word) + '</b></span><input class="inp" style="width:150px" autocomplete="off" oninput="ckYes(' + i + ', this.value.trim().toUpperCase() === CK.missing[' + i + '].word)">' : '<input type="checkbox" style="accent-color:#F0B443" onchange="ckYes(' + i + ', this.checked)"><span>' + esc(m.text) + '. I mean it</span>') + '</label>').join('') +
+      (locked ? '<div class="warnbox" style="flex-direction:row;align-items:center;gap:14px;padding:12px 14px"><span style="flex:1;font-size:13.5px;line-height:19px"><b style="font-weight:600">LIVE is locked.</b> These are the bindings you play with every day. Unlock it to save. It locks itself again when Link closes.</span><button type="button" class="btn ol" onclick="unlockLive()">Unlock LIVE</button></div>' : '') +
+      '<div class="say">Only these lines change. A backup is taken first. ' + (L.game_running ? 'Star Citizen is running, so they are written as soon as it closes.' : 'They work the next time you start the game.') + '</div>' +
+      '<div style="display:flex;justify-content:flex-end;gap:9px"><button type="button" class="btn ol" onclick="closeDialog()">Not yet</button><button type="button" class="btn" id="ckSave" onclick="save()">Save ' + n + '</button></div></div>'
+    ckState()
+  }
+  function ckYes(i, on) { CK.yes[i] = on; ckState() }
+  function ckState() { const locked = L.channel === 'LIVE' && !L.live_unlocked; $('ckSave').disabled = locked || CK.issues.some(i => i.level === 'stop') || !CK.missing.every((m, i) => CK.yes[i]) }
+  function closeDialog() { CK = null; show('dlg', false); $('dlg').innerHTML = '' }
+  async function unlockLive() { await call('unlock', true); await load(); if (CK) paintCheck() }
+  async function save() {
+    const r = await call('save', U.ch, CK.missing.filter((m, i) => CK.yes[i]).map(m => m.key))
+    closeDialog()
+    await load()
+    if (r && r.written && L.last_write) { U.wrote = L.last_write.id; paintFoot() }
+  }
+
+  // ------------------------------------------------------------ what is pressed, and the wrong button
+  function hear(p) {
+    U.since = p.at
+    const s = L && L.sticks.find(z => z.id === p.stick)
+    if (!s) return
+    U.heard = { stick: p.stick, input: p.input }
+    // Not while the member is choosing, typing or saving; and showing Link where a button sits is about that button.
+    if (U.teach) { if (p.stick === U.stick) paintEar(); return }
+    if (U.view !== 'look' || CK || U.all || $('q').value || (p.stick === U.stick && p.input === U.input)) return
+    U.said = ''
+    go(p.stick, p.input, p.stick === U.stick ? {} : { cat: 'All' })
+  }
+  function paintEar() {
+    const s = now(), x = s && drawn(s), e = $('ear'), heard = U.heard && s && U.heard.stick === s.id && /^button/.test(U.heard.input) ? U.heard.input.slice(6) : null
+    let text = U.said || 'Listening. Press a button on any joystick and it lights up here.', does = []
+    e.className = ''
+    if (!L.reading) { e.className = 'deaf'; text = L.read_error ? L.read_error + '.' : 'Joysticks cannot be read here, so a press does not light up.' }
+    else if (U.teach) {
+      e.className = 'ask'
+      text = heard ? 'You pressed button ' + heard + ' on ' + (tag(s) || s.name) + '. Click where it sits on the drawing.' : 'Press the button on ' + (tag(s) || s.name) + ' that lights up wrong.'
+      does = [['Never mind', 'setTeach(false)']]
+    } else {
+      if (x && !U.said && !JOY.LOOSE.includes(s.usb) && s.plugged) does.push(['Wrong button lights up?', 'setTeach(true)'])
+      if (s && s.numbers) does.push(['Put the buttons back', 'forget()'])
+    }
+    $('earText').textContent = text
+    $('earDoes').innerHTML = does.map(([t, fn]) => '<button type="button" class="t2" onclick="' + fn + '">' + t + '</button>').join('')
+  }
+  function setTeach(on) { U.teach = on; U.said = ''; if (on) { U.heard = null; view('look') } paintNav(); paintMid() }
+  async function teach(place) {
+    const s = now(), x = drawn(s)
+    if (!U.heard || U.heard.stick !== s.id || !/^button/.test(U.heard.input)) return
+    const r = JOY.teach(x.key, s, place, /^K/.test(place) ? U.mode : 0, U.heard.input), n = U.heard.input.slice(6), who = tag(s) || s.name
+    if (r.how !== 'same' && await call('numbers', s.key, r.numbers) === null) return
+    s.numbers = r.numbers; U.teach = false
+    const p = where(s, U.heard.input), spotName = (p.part && p.part.short) || !p.part ? p.name : 'the ' + p.name.charAt(0).toLowerCase() + p.name.slice(1)
+    U.said = r.how === 'same' ? 'Button ' + n + ' is already ' + spotName + '. Nothing moved.'
+      : r.how === 'swap' ? 'Button ' + n + ' is now ' + spotName + '. Link remembers it for this joystick.'
+      : r.numbers.as === 'newer' ? 'Button ' + n + ' is ' + spotName + '. That is how Virpil\'s newer software counts, so every button on ' + who + ' moved with it.'
+      : 'Button ' + n + ' is ' + spotName + '. Every button on ' + who + ' is back where the drawing has it.'
+    go(s.id, U.heard.input)
+  }
+  async function forget() { const s = now(); if (await call('numbers', s.key, null) !== null) { s.numbers = null; U.said = ''; go(s.id, U.input) } }
+
+  // ------------------------------------------------------------ finding something
+  function paintHits() {
+    const q = $('q').value.trim().toLowerCase(), hits = []
+    if (q && L) for (const s of L.sticks) for (const [i, v] of Object.entries(s.inputs)) for (const x of v.items)
+      if (hits.length < 8 && q.split(/\s+/).every(w => (x.short + ' ' + x.full + ' ' + x.area).toLowerCase().includes(w))) hits.push([s, i, x])
+    show('hits', !!q)
+    U.hits = hits
+    $('hits').innerHTML = hits.map(([s, i, x], n) => '<button type="button" class="act" data-hit="' + n + '"><span>' + esc(x.short) + (x.src === 'default' ? ' <span class="mute" style="font-size:12px">default</span>' : '') + '</span><span class="w">' + esc(spot(s, i)) + '</span></button>').join('') ||
+      '<div class="say" style="padding:8px 9px">Not on any of your joysticks. Click a free button on the drawing to put it there.</div>'
+  }
+
+  // ------------------------------------------------------------ all on one page
+  function showAll(on) {
+    U.all = on
+    show('one', !on); show('all', on); show('oneBtn', on); show('allBtn', !on); show('backBtn', !on); show('printBtn', on); show('findBox', !on); show('allNote', on); show('kDef', !on); show('kFree', !on)
+    $('h1').textContent = on ? 'All on one page' : 'Bindings'
+    if (on) paintAll(); else paint()
+  }
+  function paintAll(high) {
+    const own = s => Object.entries(s.inputs).filter(([, v]) => v.items.some(z => z.src !== 'default'))
+    const placed = s => !!drawn(s) && !JOY.LOOSE.includes(s.usb), list = L.sticks.filter(s => own(s).length).sort((a, b) => placed(b) - placed(a))
+    $('sheets').innerHTML = list.map(s => '<section aria-label="' + esc(tag(s) || s.name) + '"><h2 class="disp">' + (s.js ? '<b>' + tag(s) + '</b>' : '') + '<span>' + esc(s.nick || s.name) + '</span><small>' + esc(modelOf(s)) + '</small></h2><div class="body"></div></section>').join('') || '<div class="say">Nothing is bound in ' + esc(L.channel) + ' yet.</div>'
+    ;[...$('sheets').querySelectorAll('.body')].forEach((el, n) => {
+      const s = list[n], x = drawn(s), W = Math.floor(el.clientWidth)
+      if (placed(s)) {
+        el.innerHTML = '<div></div>' + (cardsOf(s, x, true).length ? '<div class="cards">' + cardsOf(s, x, true).map(([a, i]) => cardHtml(s, a, i, true)).join('') + '</div>' : '')
+        board(el.firstElementChild, s, x, { W, H: Math.min(high || 470, x.d.h * .8), col: 170, max: .8, still: true })
+      } else el.innerHTML = '<div class="plist">' + own(s).sort(([a], [b]) => isAxis(b) - isAxis(a) || byNumber(a, b)).map(([i, v]) => { const l = v.items.filter(z => z.src !== 'default')
+        return '<div class="rw"><span class="mono n" style="min-width:66px;color:' + ink(v) + '">' + esc(words(i).replace('Button ', 'B')) + '</span><span class="t">' + lines(l) + '</span></div>' }).join('') + '</div>'
+    })
+  }
+
+  /** Before it is printed: the largest words that still get everything on one page. With too much for that, more pages. */
+  const PAPER = [980, 715]            // what both A4 and Letter have room for, lying down, inside the margins
+  function forPaper() {
+    if (!U.all) return
+    const all = $('all'), sheets = $('sheets'), v = (L.channels.find(c => c.channel === L.channel) || {}).version
+    const n = Math.max(1, [...L.sticks].filter(s => drawn(s) && s.n).length)
+    $('paperHead').textContent = '7Hills Link · ' + L.channel + (v ? ' ' + v : '') + ' · ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+    all.classList.add('paper')
+    const lay = (z, cols, high) => { all.style.setProperty('--z', z); all.style.width = PAPER[0] / z + 'px'; sheets.style.gridTemplateColumns = 'repeat(' + cols + ', 1fr)'; paintAll(high); return all.scrollHeight * z <= PAPER[1] }
+    for (const z of [.95, .86, .78, .72, .66]) for (const cols of [1, 2, 3]) for (const high of [470, 420, 380]) {
+      if ((PAPER[0] / z - 28 * (cols - 1)) / cols < 600 || cols > n || Math.ceil(n / cols) * (high + 60) * z > PAPER[1]) continue
+      if (lay(z, cols, high)) return
+    }
+    lay(.72, Math.min(2, n), 420)
+  }
+  function fromPaper() { const all = $('all'); if (!all.classList.contains('paper')) return; all.classList.remove('paper'); all.style.width = ''; $('sheets').style.gridTemplateColumns = ''; if (U.all) paintAll() }
+  window.addEventListener('beforeprint', forPaper)
+  window.addEventListener('afterprint', fromPaper)
+
+  // ------------------------------------------------------------ clicks, keys and size
+  function press(el, byKey) {
+    if (el.dataset.place && U.teach) return teach(el.dataset.place)
+    if (/^M\d$/.test(el.dataset.place || '')) return setMode(+el.dataset.place[1])
+    if (!el.dataset.input) return
+    const same = (el.classList.contains('hit') ? '.hit' : '.' + el.classList[0]) + '[data-input="' + el.dataset.input + '"]'
+    U.said = ''
+    go(U.stick, el.dataset.input)
+    if (byKey) { const e = document.querySelector(same); if (e) e.focus({ preventScroll: true }) }
+  }
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-input],[data-place],[data-cat],[data-n],[data-hit],[data-ch],[data-stick]')
+    if (!e.target.closest('#findBox')) show('hits', false)
+    if (!el) return
+    if (el.dataset.ch) return setChannel(el.dataset.ch)
+    if (el.dataset.stick) return pickStick(el.dataset.stick)
+    if (el.dataset.cat) { U.cat = el.dataset.cat; paintMid(); return }
+    if (el.dataset.n !== undefined) return choose(+el.dataset.n)
+    if (el.dataset.hit !== undefined) return pickHit(+el.dataset.hit)
+    press(el, !e.detail)
+  })
+  const pickHit = n => { const [s, i] = U.hits[n]; $('q').value = ''; $('q').blur(); go(s.id, i, { cat: 'All' }) }
+  $('q').addEventListener('focus', () => paintHits())
+  $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && U.hits.length) pickHit(0) })
+  $('aq').addEventListener('keydown', e => { if (e.key === 'Enter' && U.shelf.length === 1) choose(0) })
+  document.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('hit')) { e.preventDefault(); press(e.target, true) }
+    if (e.key !== 'Escape') return
+    if (CK) closeDialog(); else if ($('q').value) { $('q').value = ''; paintHits() } else if (U.teach) setTeach(false); else if (U.view !== 'look') view('look'); else if (U.all) showAll(false)
+  })
+  let sizeT = null
+  window.addEventListener('resize', () => { clearTimeout(sizeT); sizeT = setTimeout(() => { if (L) { if (U.all) paintAll(); else paintMid() } }, 80) })
+  window.addEventListener('pywebviewready', async () => {
+    const r = await api('start')
+    if (r && r.channel) U.ch = r.channel
+    U.since = Date.now() / 1000
+    await load()
+    beat()
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (L) paint() })
+  })
+</script>
+</body>
+</html>

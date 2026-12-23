@@ -34,7 +34,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .. import detect
-from . import actionmaps, backup, devwatch, editor, export, flight, gamefiles, gremlin, guard, joysticks, keyfind, ops, putback, version, writer
+from . import (actionmaps, backup, devwatch, editor, export, flight, gamefiles, gremlin, guard, joysticks, keyfind, ops, press,
+               putback, version, writer)
 from .catalogue import Catalogue, mode_label
 from .paths import sub
 from .store import Store, decode
@@ -158,6 +159,11 @@ class GameSettings:
     def lookup(self, channel: str):
         ch = str(channel).upper()
         return lambda name: self.catalogue.action(ch, name)
+
+    def kinds(self, channel: str):
+        """How each binding is pressed, from the game's own list (press.py), or None while Link has no list."""
+        ch = str(channel).upper()
+        return press.kinds_from(lambda am, act: self.catalogue.entry(ch, am, act)) if self.catalogue.has(ch) else None
 
     def label_of(self, channel: str):
         ch = str(channel).upper()
@@ -730,14 +736,14 @@ class GameSettings:
             meta = {"channel": inst.channel, "game_version": v["version"], "game_build": v["build"],
                     "created_at": time.strftime("%Y-%m-%dT%H:%M")}
             files = gamefiles.read_channel(inst.folder)
-        out = export.write_exports(files, meta or {}, self._owner())
+        out = export.write_exports(files, meta or {}, self._owner(), self.kinds(str((meta or {}).get("channel") or "LIVE")))
         export.open_path(out["html"])
         return out
 
     # ---------------------------------------------------------------- joysticks
 
-    def watch_sticks(self, on: bool) -> None:
-        self.live.watch(on)
+    def watch_sticks(self, on: bool, who: str = "game") -> None:
+        self.live.watch(on, who)
 
     def sticks(self, channel: str) -> dict:
         channel = channel.upper()
@@ -868,13 +874,13 @@ class GameSettings:
             f.stop()
         elif f.state in ("idle", "timeout") or (f.state == "found" and time.time() - (f.found or {}).get("at", 0) > keyfind.SHOW_S):
             self._find_channel = str(channel or "LIVE").upper()
-            if not self.live.want:
+            if not self._find_watch:
                 self._find_watch = True
-                self.live.watch(True)
+                self.live.watch(True, "find")
             f.start()
         if f.state != "listening" and self._find_watch:
             self._find_watch = False
-            self.live.watch(False)
+            self.live.watch(False, "find")
         out: dict = {"state": f.state, "left": max(0, round(f.until - time.time())) if f.state == "listening" else 0}
         if f.found:
             inp = f.found.get("input")
@@ -902,15 +908,17 @@ class GameSettings:
         return " + ".join(words.get(k) or (k.upper() if len(k) <= 3 else k.capitalize()) for k in key.split("+") if k)
 
     def clashes(self, channel: str) -> list[dict]:
-        """The player's own binds with two or more actions on one input, in words, for the Edge screen.
+        """The player's own binds with two or more actions on one press, in words, for the Edge screen.
         Two actions that never work at the same time (on foot and in the ship) are no clash."""
-        prof = self.profile(channel)
+        prof, kinds = self.profile(channel), self.kinds(channel)
         out = []
-        for c in actionmaps.conflicts(prof) if prof else []:
+        for c in actionmaps.conflicts(prof, kinds) if prof else []:
             here = [b for b in prof.active if b.input.lower() == c["input"].lower() and b.action in c["actions"]]
             maps = sorted({b.actionmap for b in here})
             out.append({"input": c["input"], "label": self._input_words(c["input"]), "press": c["press"] or "",
-                        "actions": c["labels"], "modes": [mode_label(m) for m in maps], "same_mode": len(maps) < len(here)})
+                        "actions": c["labels"], "modes": [mode_label(m) for m in maps],
+                        # With the game's list only what one press really does together is in here (0.48.0).
+                        "same_mode": kinds is not None or len(maps) < len(here)})
         return sorted(out, key=lambda c: (not c["same_mode"], c["input"]))
 
     # ---------------------------------------------------------------- editor
@@ -1219,7 +1227,7 @@ class GameSettings:
 
     def stop(self) -> None:
         self._stop.set()
-        self.live.watch(False)
+        self.live.stop()
 
     # ---------------------------------------------------------------- status
 
@@ -1386,7 +1394,7 @@ class GameSettings:
                 "backup_count": len(backups),
                 "events": self.events[:8],
                 "groups": gamefiles.GROUPS,
-                "conflicts": actionmaps.conflicts(prof) if prof else [],
+                "conflicts": actionmaps.conflicts(prof, self.kinds(self.view_channel)) if prof else [],
                 "joysticks": self.sticks(self.view_channel),
                 "editor": self.editor_status(self.view_channel),
                 # 0.34.2: the safety layer.

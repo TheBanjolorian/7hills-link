@@ -126,6 +126,24 @@ jobs:
           Write-Host "exit code $($p.ExitCode): $text"
           if (-not $text) { throw 'the exe wrote no sticks-test.json' }
           if ($p.ExitCode -ne 0) { throw 'DirectInput does not work in the exe' }
+      # 0.48.0: the bindings window (bindwin.py) is a second window made while the app runs. Its page, the
+      # drawings and the bridge must work inside the exe, and it must let go of the sticks when minimized.
+      - name: Bindings window test
+        shell: pwsh
+        run: |
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'bindingstest'
+          New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+          $p = Start-Process dist/7HillsLink.exe -ArgumentList '--bindings-test' -PassThru
+          $null = $p.Handle
+          $p | Wait-Process -Timeout 90 -ErrorAction SilentlyContinue
+          if (-not $p.HasExited) { $p | Stop-Process -Force; throw 'the bindings window test did not finish in a minute and a half' }
+          $text = Get-Content "$env:LOCALAPPDATA\7HillsLink\bindings-test.json" -Raw -ErrorAction SilentlyContinue
+          Write-Host "exit code $($p.ExitCode): $text"
+          if (-not $text) { throw 'the exe wrote no bindings-test.json' }
+          $r = $text | ConvertFrom-Json
+          if ($p.ExitCode -ne 0) { throw "the bindings window drew nothing: $($r.error)" }
+          if (-not $r.placed) { throw "the bindings window stands at $($r.stands -join ', '), outside the free part of the screen" }
+          if (-not $r.minimized -or -not $r.restored) { throw 'the bindings window does not notice being minimized and opened again' }
       # The screen reading (screen.py) can only be tried on Windows, so the build does it: the exe
       # just made reads a drawn stand-in for a game screenshot with Windows' own text
       # recognition, in the client's own way and in every other way the corner could be
