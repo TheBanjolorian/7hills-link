@@ -54,7 +54,8 @@ DEFAULTS = {
     "voices": 0.85, "off": {}, "volume": {}, "bind": {}, "pan": {},
     # Send bindings: id -> the profile ids one talk button sends to (bind key "send:<id>").
     "sends": {},
-    # The active channel (0.22.0): the bind_key of the net "Talk on active channel" talks in.
+    # The active channel (0.22.0): the bind_key of the net "Talk on active channel" talks in, and from
+    # 0.51.0 in no other. None: nothing picked yet.
     "active": None,
     # The active channel's name is said when it changes (0.22.1): a tick of its own.
     "say_names": True,
@@ -219,6 +220,9 @@ class VoiceNets:
         self._muted_press_at = 0.0         # a talk button pressed while muted, when (0.30.2)
         self._mute_fetched = False
         self._joined: dict[str, tuple] = {}      # net id -> (version, can_talk, token time)
+        # Nothing picked as active, and the net the button talked in by itself has closed (0.51.0): that
+        # net's bind_key, and those of the nets that were open beside it. For this run only.
+        self._active_left: tuple[str, set[str]] | None = None
         # Direct sends and own groups (7Net migration 193)
         self.people: dict = {"me": None, "dnd": False, "people": [], "groups": []}
         self.people_error: str | None = None
@@ -471,6 +475,9 @@ class VoiceNets:
         s = self.status()
         keys = {k["key"]: k.get("binding") for k in s.get("comms_keys") or []}
         act = s.get("active") or {}
+        # Silent because its channel is closed (0.51.0): the card says which one, not "Off".
+        waits = act.get("waits") or {}
+        active = act.get("label") or ((waits.get("label") or "Your channel") + (" (off)" if waits.get("off") else " (closed)") if waits else None)
         nets = [{"id": n.get("id"), "type": n.get("type"), "label": n.get("label"), "tag": n.get("tag"), "color": n.get("color"),
                  "sub": n.get("sub"), "people": n.get("people") or 0, "talking": list(n.get("talking") or [])[:6],
                  "me": bool(n.get("me")), "on": bool(n.get("on")), "binding": n.get("binding"), "state": n.get("state")}
@@ -481,7 +488,7 @@ class VoiceNets:
             "on": bool(s.get("on")) and bool(s.get("running")),
             "muted": bool(s.get("deaf")), "voices": s.get("voices"),
             "keys": {"mute": keys.get(COMMS_MUTE), "down": keys.get(COMMS_DOWN), "up": keys.get(COMMS_UP)},
-            "active": {"label": act.get("label") if act.get("on") else None,
+            "active": {"label": active if act.get("on") else None,
                        "keys": {k["key"].split(":", 1)[1]: k.get("binding") for k in act.get("keys") or []}},
             "nets": nets,
             "sending": any(n["me"] for n in nets),
@@ -781,13 +788,43 @@ class VoiceNets:
         return {"ok": True}
 
     def active_net(self) -> dict | None:
-        """The net the active talk button talks in: the one picked, else the first you can talk in.
-        None while the member has the active channel switched off (0.22.2)."""
+        """The net the active talk button talks in: the one picked, or with nothing picked yet the first
+        you can talk in. None while the member has the active channel switched off (0.22.2).
+
+        None too while that net is closed or switched off (0.51.0): the button is silent until it opens
+        again or another is picked. Before, it went on to the first in the list, so when a party ended
+        the whole Org heard what was meant for the party. With nothing picked it still goes to a net
+        that opens (your next party, a ship you board), never on to one that was open all along."""
         with self._lock:
             if not self.p["active_on"]:
                 return None
             cycle = self._cycle()
-            return next((n for n in cycle if bind_key(n) == self.p["active"]), None) or (cycle[0] if cycle else None)
+            if self.p["active"]:
+                return next((n for n in cycle if bind_key(n) == self.p["active"]), None)
+            beside = self._active_left[1] if self._active_left else ()
+            return next((n for n in cycle if bind_key(n) not in beside), None)
+
+    def _take_nets(self, fresh: list[dict]) -> None:
+        """A new list from 7Net. With nothing picked, note when the net the active button talked in by
+        itself is gone from it, and which others were open then (active_net). Call with the lock held."""
+        was, beside = self.active_net(), {bind_key(n) for n in self._cycle()}
+        self.nets = fresh
+        have = {bind_key(n) for n in fresh}
+        if was and not self.p["active"] and bind_key(was) not in have:
+            self._active_left = (bind_key(was), beside - {bind_key(was)})
+        if self._active_left:
+            self._active_left[1].intersection_update(have)      # one that closes counts as new when it opens again
+
+    def _active_waits(self) -> dict | None:
+        """The net the active talk button waits for while it is silent (0.51.0), for the window: its
+        bind_key, its name (None: 7Net no longer lists it, a squadron you left) and whether it is the
+        member who has it switched off. None while the button talks somewhere, or has nothing to wait for."""
+        key = self.p["active"] or (self._active_left[0] if self._active_left else None)
+        if not key or not self.p["on"] or not self.server.get("enabled") or not self.p["active_on"] or self.active_net():
+            return None
+        row = next((n for n in self._rows() if bind_key(n) == key), None)
+        return {"key": key, "label": self._label_of(key) if key in BY_KIND else row["label"] if row else None,
+                "off": bool(row and not row.get("placeholder") and not self._is_on(row))}
 
     def set_active(self, net_id: str) -> bool:
         """A click on a row's Make active button."""
@@ -916,7 +953,7 @@ class VoiceNets:
                 return None
             cur = self.active_net()
             i = next((i for i, n in enumerate(cycle) if cur and n["id"] == cur["id"]), -1)
-            net = cycle[(i + step) % len(cycle)] if i >= 0 else cycle[0]
+            net = cycle[(i + step) % len(cycle)] if i >= 0 else cycle[0 if step > 0 else -1]
             self.p["active"] = bind_key(net)
             self._save()
         self._send_bindings()
@@ -1422,7 +1459,7 @@ class VoiceNets:
             if [n["id"] for n in fresh] != [n.get("id") for n in self.nets]:
                 log.info("voice: nets from 7Net (enabled=%s): %s", bool(got.get("enabled")),
                          ", ".join(f"{n['id']} {n.get('label')!r}" for n in fresh) or "none")
-            self.nets = fresh
+            self._take_nets(fresh)
             d = got.get("direct") or {}
             self.direct = {"can_send": bool(d.get("can_send")), "dnd": bool(d.get("dnd"))}
             ea = [e for e in (got.get("event_all") or []) if isinstance(e, dict) and e.get("rooms")]
@@ -1553,6 +1590,7 @@ class VoiceNets:
             nets = []
             names = {p["id"]: p.get("name") for p in self.people.get("people") or []}
             act = self.active_net()
+            waits = self._active_waits()
             cycle = {n["id"] for n in self._cycle()} if self.p["active_on"] else set()
             # Party and Ship are always listed, so their talk buttons can be set before a party and
             # before boarding. Until 7Net puts you in one they are stand-ins that join nothing.
@@ -1582,6 +1620,8 @@ class VoiceNets:
                     "error": st.get("error"),
                     # The active channel: this one, and whether it can be made it (on, yours to talk in).
                     "active": bool(act and act["id"] == n["id"]), "can_active": n["id"] in cycle,
+                    # 0.51.0: the active talk button is silent and waits for this one.
+                    "waits": bool(waits and waits["key"] == bind_key(n)),
                 })
             return {
                 "available": available(),
@@ -1614,7 +1654,7 @@ class VoiceNets:
                 "send_errors": dict(self.send_errors),
                 "bindings": self.bindings_list(),
                 "event_all": self._event_all_status(states),
-                "active": {"net": act["id"] if act else None, "label": act.get("label") if act else None,
+                "active": {"net": act["id"] if act else None, "label": act.get("label") if act else None, "waits": waits,
                            "on": bool(self.p["active_on"]), "say": bool(self.p["say_names"]), "pan": self.p["active_pan"],
                            "keys": [{"key": k, "name": ACTIVE_LABELS[k], "binding": (self.p["bind"].get(k) or {}).get("label")}
                                     for k in (ACTIVE_TALK, ACTIVE_NEXT, ACTIVE_PREV)]},
