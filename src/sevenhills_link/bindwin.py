@@ -276,7 +276,8 @@ class BindingsWindow:
                 event += fn
             except Exception:  # noqa: BLE001 - an event this version of pywebview does not have
                 pass
-        # Not on "shown": the window can be up before create_window returns, and then nobody hears it.
+        # Not on "shown": it can have passed before anybody listens, and then the window stands where Windows
+        # put it. The build saw that once.
         threading.Thread(target=self._put, args=(kept,), name="bindings-place", daemon=True).start()
 
     def close(self) -> None:
@@ -395,12 +396,6 @@ def selftest(path) -> int:
                 out["restored"] = not window.asleep
                 window.close()
                 out["listened"] = heard
-                # Is "shown" heard by one who asks for it after create_window, as edgewin.py does? Only told here.
-                late: list[bool] = []
-                probe = webview.create_window("7Hills Link test", html="<p>test</p>")
-                probe.events.shown += lambda: late.append(True)
-                time.sleep(2)
-                out["shown_heard"] = bool(late)
         except Exception as e:  # noqa: BLE001
             out["error"] = f"{type(e).__name__}: {e}"
         try:
