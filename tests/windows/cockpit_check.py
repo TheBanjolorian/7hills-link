@@ -15,6 +15,7 @@ Exit code 0 when all is well, 1 when something is not, 3 when it did not get thr
 
 import ctypes
 import http.server
+import logging
 import os
 import secrets
 import subprocess
@@ -33,6 +34,7 @@ from sevenhills_link import api, app, cockpit, core as core_mod, edgekit, edgewi
 
 u = ctypes.windll.user32
 WM_CLOSE = 0x0010
+logging.basicConfig(level=logging.INFO, format="     %(relativeCreated)6d %(name)s: %(message)s", stream=sys.stdout)
 
 
 # ------------------------------------------------------------------ what stands in for 7Net
@@ -139,6 +141,35 @@ def title(hwnd):
 
 def front():
     return u.GetForegroundWindow()
+
+
+class ThreadInfo(ctypes.Structure):
+    _fields_ = [("size", ctypes.c_uint32), ("flags", ctypes.c_uint32), *((n, ctypes.c_void_p) for n in ("active", "focus", "capture", "menu", "moving", "caret")),
+                ("rect", ctypes.c_long * 4)]
+
+
+def typing_goes_to():
+    """The window that has the keyboard: its class, which tells whether it is the page or the frame around it."""
+    i = ThreadInfo()
+    i.size = ctypes.sizeof(i)
+    u.GetGUIThreadInfo(0, ctypes.byref(i))
+    b = ctypes.create_unicode_buffer(200)
+    u.GetClassNameW(ctypes.c_void_p(i.focus), b, 200)
+    return b.value or "nothing"
+
+
+def family(hwnd):
+    """The windows inside this one, with their styles."""
+    out = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+    def each(child, _):
+        b = ctypes.create_unicode_buffer(200)
+        u.GetClassNameW(ctypes.c_void_p(child), b, 200)
+        out.append(f"{b.value} {u.GetWindowLongPtrW(ctypes.c_void_p(child), -20) & 0xFFFFFFFF:#x}")
+        return 1
+    u.EnumChildWindows(hwnd, each, 0)
+    return out
 
 
 def style(hwnd):
@@ -304,9 +335,14 @@ def window(rig):
     picture("1-beside")
 
     a, b, c, d = home = edgekit.window_rect(rig.cock)
-    click((a + c) // 2, b + 40 + (d - b - 40) * 3 // 4)
-    keys("hej")
-    ok("without the game it can be typed in", rig.site.typed == "hej" and front() == rig.cock, (rig.site.typed, title(front())))
+    print("    ", family(rig.cock), flush=True)
+    for n in (1, 2):
+        click((a + c) // 2, b + 40 + (d - b - 40) * 3 // 4)
+        print("     click", n, "the keyboard goes to", typing_goes_to(), "and the page says",
+              rig.page("document.hasFocus() + ' ' + document.activeElement.tagName", edgewin.TITLE), flush=True)
+        keys("hej")
+        print("     typed:", repr(rig.site.typed), flush=True)
+    ok("without the game it can be typed in", rig.site.typed == "hejhej" and front() == rig.cock, (rig.site.typed, title(front())))
 
     first = rig.cock
     u.PostMessageW(first, WM_CLOSE, 0, 0)
