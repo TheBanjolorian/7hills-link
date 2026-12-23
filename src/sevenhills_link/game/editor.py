@@ -294,16 +294,8 @@ class Pending:
             lst.append(c)
             self._write()
 
-    def undo(self, channel: str, change_id: str | None = None) -> None:
-        with self.lock:
-            if change_id is None:
-                self.draft[channel] = []
-            else:
-                self.draft[channel] = [x for x in self.draft.get(channel, []) if x.id != change_id]
-            self._write()
-
     def put_draft(self, channel: str, changes: list[Change]) -> None:
-        """The unsaved changes as they were a step ago, for Undo in the bindings window (0.48.0)."""
+        """The unsaved changes as they were a step ago, for Undo (0.48.0), or without one line of them."""
         with self.lock:
             self.draft[channel] = list(changes)
             self._write()

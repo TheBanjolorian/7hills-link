@@ -1299,6 +1299,9 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
   }
   const title = (key) => NAMES[base(key)] + (HANDED.includes(base(key)) ? (DEV[key].left ? ', left hand' : ', right hand') : '')
 
+  /** One word for it, where there is no room for its name. */
+  const word = (key) => (HANDED.includes(base(key)) ? (DEV[key].left ? 'Left' : 'Right') : { t16000: 'Stick', twcs: 'Throttle', mongoos: 'Throttle', vmax: 'Throttle', pedals: 'Pedals' }[base(key)] || 'Panel')
+
   /** Every place on a drawing that sends something: [place, mode]. Keys that count anew in each mode are there once per mode. */
   function places(key) {
     const d = DEV[key], out = []
@@ -1376,6 +1379,6 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
   }
   const turn = (a, mode) => `translate(${a.x} ${a.y}) rotate(${a.a0 + (mode - 1) * a.step})`
 
-  return { DEV, DEFS, USB, NEWER, WHOLE, LOOSE, GAME, AXES, base, drawing, title, places, plain, guess, wiring, teach, layers, turn }
+  return { DEV, DEFS, USB, NEWER, WHOLE, LOOSE, GAME, AXES, base, drawing, title, word, places, plain, guess, wiring, teach, layers, turn }
 })()
 if (typeof module !== 'undefined') module.exports = JOY

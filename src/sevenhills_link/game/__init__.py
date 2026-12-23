@@ -1,1 +1,1 @@
-"""The Game tab: settings backups, copy and restore, joysticks and the binding editor."""
+"""The game's settings: the bindings and joysticks, backups, copy and restore (Assist in the window)."""

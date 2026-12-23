@@ -5,9 +5,9 @@ Data/Libs/Config/defaultProfile.xml and Data/Localization/english/global.ini) an
 with the rest of the dump at /api/sc-data/<channel>/bindings.json. Link keeps the last one
 per channel in %LOCALAPPDATA%\\7HillsLink\\catalogue\\ and asks again twice a day.
 
-Without a catalogue the Game tab still works: names fall back to actionmaps.action_label and
-the editor offers no press types beyond the action's default (it never writes a mode it does
-not know the game has).
+Without a catalogue the bindings still show: names fall back to actionmaps.action_label, there is no
+list to pick a new one from, and no press type is offered beyond the action's default (Link never writes
+a mode it does not know the game has).
 
 Format (version 1):
   {"format": 1, "channel": "live", "version": "4.10.3-LIVE.123", "build": "4.10.201.48085",

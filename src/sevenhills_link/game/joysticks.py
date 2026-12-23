@@ -154,7 +154,7 @@ def stick_key(s: dict) -> str:
 
 
 class LiveSticks:
-    """Reads the sticks while the Game tab is open, and (0.35.0) a few times a second while the
+    """Reads the sticks while Assist shows the bindings, and (0.35.0) a few times a second while the
     game runs when a limiter lever is bound, for the limiter check. DirectInput, shared; SDL only
     while the tab is open and DirectInput cannot be used, as SDL takes each stick exclusively.
     One thread."""
@@ -162,7 +162,7 @@ class LiveSticks:
     def __init__(self) -> None:
         self.lock = threading.Lock()
         self.want = False                     # somebody looks (watchers): every 20 ms
-        self.watchers: set[str] = set()       # who does: the Game tab, the bindings window, "Press and see" (0.48.0)
+        self.watchers: set[str] = set()       # who does: Assist, the bindings window, "Press and see" (0.48.0)
         self.slow = False                     # the game runs and a limiter needs watching: 4 a second
         self.thread: threading.Thread | None = None
         self.sticks: list[dict] = []          # {dev, name, guid, vendor, product, buttons, axes, hats, via}
@@ -181,14 +181,14 @@ class LiveSticks:
         del self.events[:-64]
 
     def first_since(self, since: float, kinds: set[str]) -> dict | None:
-        """The first input after `since` of these kinds (the editor's listening window)."""
+        """The first input after `since` of these kinds (a new binding waits for one press)."""
         return next((e for e in list(self.events) if e["at"] > since and e["kind"] in kinds), None)
 
     def active(self) -> bool:
         return self.want or self.slow
 
     def watch(self, on: bool, who: str = "game") -> None:
-        """Counted per caller (0.48.0): leaving the Game tab must not stop the bindings window from hearing
+        """Counted per caller (0.48.0): leaving Assist must not stop the bindings window from hearing
         the sticks, nor the other way round."""
         with self.lock:
             (self.watchers.add if on else self.watchers.discard)(who)

@@ -588,7 +588,7 @@ def dispatch_answer(token: str, sos_id: str, answer: str) -> dict:
     return _call("POST", "/api/dispatch/answer", {"sos_id": sos_id, "answer": answer}, token=token, timeout=8)
 
 
-# ------------------------------------------------------------------ settings backups (Game tab)
+# ------------------------------------------------------------------ settings backups (game/manager.py)
 # The same 7Net endpoints 7Bind used (7Bind's docs/API.md): one gzip'd blob per backup.
 
 def _raw(method: str, path: str, data: bytes | None, token: str, content_type: str = "application/gzip",

@@ -190,7 +190,7 @@ ACTION_LABELS = {
 
 
 # The game's own names (catalogue.py), when Link has the list for the channel being read.
-# Set by the Game tab; a function name -> label or None.
+# Set by manager.py; a function name -> label or None.
 LABEL_SOURCE = None
 
 

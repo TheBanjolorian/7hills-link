@@ -62,7 +62,7 @@ def read_log(text: str) -> dict:
 
 
 class Status:
-    """Cached for a few seconds: the Game tab asks once a second."""
+    """Cached for a few seconds: the window asks once a second."""
 
     def __init__(self, where: Path | None = None) -> None:
         self.where = where

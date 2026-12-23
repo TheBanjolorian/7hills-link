@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import threading
 import re
@@ -10,7 +11,7 @@ import webbrowser
 from . import cockpit, edgekit
 from . import install as installer
 from . import instance, passphrase, updater
-from .bindwin import BindingsWindow
+from .bindwin import BindApi, BindingsWindow
 from .core import Core
 from .edgewin import EdgeWindow
 from .paths import data_dir, resource
@@ -22,7 +23,7 @@ SITE = "https://www.7hills.space"
 LINKS = {
     "site": SITE,
     "blueprints": SITE + "/blueprints",
-    "game_settings": SITE + "/profile?tab=game",   # the member's settings backups (Game tab)
+    "game_settings": SITE + "/profile?tab=game",   # the member's settings backups
     "discord": "https://discord.gg/7hills",
     "youtube": "https://www.youtube.com/@7hillsindustries",
     "spotify": "https://open.spotify.com/artist/2Y8asDjzVsVYEUFS1xnyk9",
@@ -44,6 +45,7 @@ class JsApi:
         self._quit = None      # set by run_window
         self._cockpit: cockpit.Cockpit | None = None   # set by run_window
         self._bindings: BindingsWindow | None = None   # set by run_window
+        self._bind_api: BindApi | None = None          # Assist › Bindings, made with the first call from it
 
     def status(self):
         s = self._core.status()
@@ -223,7 +225,8 @@ class JsApi:
                 self._cockpit.window.apply_capture()
         return self.status()
 
-    # ---------------------------------------------------------------- Game tab (game/manager.py)
+    # ---------------------------------------------------------------- the game's settings (game/manager.py): Assist
+    # What the bindings page asks for goes through bind() instead.
     # Each answers {"ok": ..., "error": text} or the result; errors from the engine become text
     # for the page, never an exception in the bridge.
 
@@ -275,17 +278,6 @@ class JsApi:
     def game_fetch_cloud(self, cloud_id):
         return self._game(self._core.game.fetch_cloud, str(cloud_id))
 
-    def game_sheet(self, backup_id=None, channel=None):
-        return self._game(self._core.game.export_sheet, backup_id, channel)
-
-    def game_nick(self, key, nick):
-        self._core.game.choices.set_nick(str(key), nick)
-        return self.status()
-
-    def game_lock(self, key, js):
-        self._core.game.choices.set_lock(str(key), int(js) if js else None)
-        return self.status()
-
     def game_dismiss_moved(self, channel):
         self._core.game.dismiss_moved(str(channel))
         return self.status()
@@ -294,43 +286,7 @@ class JsApi:
         """Put a console command on the clipboard (Windows)."""
         return {"ok": passphrase.write_clipboard(str(text)[:200])}
 
-    def game_unlock_live(self, acknowledged):
-        return self._game(self._core.game.unlock_live, acknowledged is True)
-
-    def game_lock_live(self):
-        self._core.game.lock_live()
-        return self.status()
-
-    def game_pressed(self, channel, since=None, kinds=None):
-        return self._core.game.pressed_input(str(channel), float(since) if since is not None else None,
-                                             list(kinds) if kinds else None)
-
-    def game_find(self, channel, on=True, again=False):
-        g = self._core.game
-        return self._game(g.find_again if again else lambda c: g.find_press(c, bool(on)), str(channel or "LIVE"))
-
-    def game_uses(self, channel, inp):
-        return self._game(self._core.game.uses, str(channel), str(inp))
-
-    def game_search(self, channel, query):
-        return self._game(self._core.game.search, str(channel), str(query or ""))
-
-    def game_add(self, channel, actionmap, action, inp, mode=None, multitap=None, replace=False, acks=None):
-        return self._game(self._core.game.add_change, str(channel), str(actionmap), str(action), str(inp),
-                          mode or None, multitap, bool(replace), [str(a) for a in (acks or [])])
-
-    def game_unbind(self, channel, actionmap, action, prefix_instance, acks=None):
-        return self._game(self._core.game.unbind, str(channel), str(actionmap), str(action), str(prefix_instance),
-                          [str(a) for a in (acks or [])])
-
     # 0.34.2: the safety layer (game/guard.py, manager.py).
-    def game_preview(self, channel, actionmap, action, inp, mode=None, replace=False):
-        return self._game(self._core.game.preview, str(channel), str(actionmap), str(action), str(inp), mode or None,
-                          bool(replace))
-
-    def game_check(self, channel):
-        return self._game(self._core.game.check, str(channel))
-
     def game_undo_write(self, write_id, keys=None):
         return self._game(self._core.game.undo_write, str(write_id), [str(k) for k in keys] if keys else None)
 
@@ -362,28 +318,9 @@ class JsApi:
         self._core.game.dismiss_patch_day(str(channel))
         return self.status()
 
-    def game_lock_all(self, channel):
-        return self._game(self._core.game.lock_all, str(channel))
-
-    def game_link_buttons(self, channel=None):
-        return self._game(self._core.game.link_buttons, str(channel or self._core.game.view_channel))
-
-    def game_undo(self, channel, change_id=None):
-        return self._game(self._core.game.undo, str(channel), change_id)
-
-    def game_save(self, channel, acks=None):
-        return self._game(self._core.game.save, str(channel), [str(a) for a in (acks or [])])
-
-    def game_drop_waiting(self, channel):
-        return self._game(self._core.game.drop_waiting, str(channel))
-
     def game_clear_reset(self, channel):
         self._core.game.pending.clear_reset(str(channel).upper())
         return self.status()
-
-    def game_refresh_catalogue(self, channel):
-        ok = self._core.game.catalogue.refresh(str(channel), force=True)
-        return {"ok": ok, "error": self._core.game.catalogue.error}
 
     # Voice callouts (voice.py)
     def set_callouts(self, on=None, volume=None, tone_volume=None):
@@ -601,7 +538,17 @@ class JsApi:
             self._cockpit.show() if on else self._cockpit.hide()
         return self.status()
 
-    # The bindings window (bindwin.py, 0.48.0): Assist and Game › Joysticks and bindings.
+    # Assist › Bindings (0.50.0) is ui/bindings.html in a frame. A frame has no bridge of its own, so what the page
+    # asks for comes through here, with its arguments as text: they are made in another page than this one's.
+    def bind(self, name, args="[]"):
+        if self._bind_api is None:
+            self._bind_api = BindApi(self._core)
+        fn = None if str(name).startswith("_") else getattr(self._bind_api, str(name), None)
+        if not callable(fn):
+            return {"error": "7Hills Link has no " + str(name)[:40]}
+        return fn(*json.loads(args or "[]"))
+
+    # The same page in a window of its own (bindwin.py, 0.48.0).
     def open_bindings(self):
         if self._bindings:
             self._bindings.open()
@@ -659,12 +606,12 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
         ui_hidden(False)
         side.link_shown()
 
-    def show_backups():
-        """Copy and back up, in the bindings window: Game › Backup here."""
+    def show_assist(part: str):
+        """From the bindings window: what only this one has, Assist › Backup and the flight check."""
         show_window()
-        tell_page("showView('game'); gSub('main'); gPart('backup')")
+        tell_page("openAssist(%s)" % json.dumps(part))
 
-    bindings = BindingsWindow(core, show_backups)
+    bindings = BindingsWindow(core, show_assist)
     js_api._bindings = bindings
 
     def quit_app():
@@ -703,7 +650,7 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
     side = cockpit.Cockpit(core, second, link, notify=tray.notify)
     js_api._cockpit = side
     core.on_linked, core.on_unlinked = side.linked, side.unlinked
-    # 0.34.2: the Game tab's watch tells through the tray (a flight control without its stick,
+    # 0.34.2: Assist's watch tells through the tray (a flight control without its stick,
     # sticks in another order this session, a stick that dropped off USB).
     core.game._notify = tray.notify
 

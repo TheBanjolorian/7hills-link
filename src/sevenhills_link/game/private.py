@@ -1,4 +1,4 @@
-"""The passphrase to the game's telemetry, in the files the Game tab copies (0.47.1).
+"""The passphrase to the game's telemetry, in the files Link backs up and copies (0.47.1).
 
 Two of those files hold it: user.cfg, on the line Link writes (passphrase.py), and attributes.xml,
 in the row the game writes (gameprofile.py). It is for programs on this PC only. So:

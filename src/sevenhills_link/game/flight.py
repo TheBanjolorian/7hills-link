@@ -1,6 +1,6 @@
 """The flight check and the limiter check (0.35.0).
 
-The flight check is a page on the Game tab: what each flight control gets from the sticks right
+The flight check is a page under Assist: what each flight control gets from the sticks right
 now, through the channel's bindings. Link only reads the sticks; nothing is sent to the game, and
 it works with the game closed. The limiter check uses the same numbers while the game runs: a
 Speed Limiter or Acceleration Limiter lever below a fifth of its travel while the player sits in

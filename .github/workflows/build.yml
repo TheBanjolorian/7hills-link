@@ -128,6 +128,7 @@ jobs:
           if ($p.ExitCode -ne 0) { throw 'DirectInput does not work in the exe' }
       # 0.48.0: the bindings window (bindwin.py) is a second window made while the app runs. Its page, the
       # drawings and the bridge must work inside the exe, and it must let go of the sticks when minimized.
+      # 0.50.0: the same page stands under Assist too, in a frame that asks through the main window's bridge.
       - name: Bindings window test
         shell: pwsh
         run: |
@@ -141,6 +142,7 @@ jobs:
           Write-Host "exit code $($p.ExitCode): $text"
           if (-not $text) { throw 'the exe wrote no bindings-test.json' }
           $r = $text | ConvertFrom-Json
+          if (-not $r.inside.lit) { throw "the bindings under Assist drew nothing: $($r.error) $($r.said)" }
           if ($p.ExitCode -ne 0) { throw "the bindings window drew nothing: $($r.error)" }
           if (-not $r.placed) { throw "the bindings window stands at $($r.stands -join ', '), outside the free part of the screen" }
           if (-not $r.minimized -or -not $r.restored) { throw 'the bindings window does not notice being minimized and opened again' }

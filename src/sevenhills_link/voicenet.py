@@ -1499,7 +1499,7 @@ class VoiceNets:
     # ------------------------------------------------------------ for the window and the deck
 
     def joy_buttons(self) -> list[dict]:
-        """7Hills Link's own stick buttons (talk, AI, comms), for the Game tab's check against the
+        """7Hills Link's own stick buttons (talk, AI, comms), for Assist's check against the
         game's bindings (0.34.2): key, a name, the stick's SDL GUID and the button number."""
         with self._lock:
             names = self._names()

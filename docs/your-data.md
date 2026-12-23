@@ -89,7 +89,7 @@
 <td>A replay of what broke first, and when.</td>
 <td>You and the crew of that ship. 90 days.</td>
 <td>No replay. Nothing else changes.</td></tr>
-<tr><th scope="row"><strong>Settings backup</strong> Key bindings, graphics, sound, control profiles and user.cfg, each time the game closes. The passphrase to the game's telemetry is taken out first. <span class="meta">Starts on, on the Game tab. <a href="../src/sevenhills_link/game/private.py#without..for_upload">Code</a></span></th>
+<tr><th scope="row"><strong>Settings backup</strong> Key bindings, graphics, sound, control profiles and user.cfg, each time the game closes. The passphrase to the game's telemetry is taken out first. <span class="meta">Starts on, under Assist, Backup. <a href="../src/sevenhills_link/game/private.py#without..for_upload">Code</a></span></th>
 <td>Your setup back after a reinstall, or on a new PC.</td>
 <td>Only you. No end date.</td>
 <td>The backup stays on this PC only. If the disk dies, it is gone.</td></tr>

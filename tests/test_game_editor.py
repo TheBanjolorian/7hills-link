@@ -3,7 +3,7 @@ import difflib
 import pytest
 
 from sevenhills_link import detect
-from sevenhills_link.game import actionmaps, editor, gamefiles, guard, joysticks, writer
+from sevenhills_link.game import actionmaps, editor, gamefiles, guard, joysticks, layout, writer
 from sevenhills_link.game.catalogue import Catalogue
 from gamefix import fixture_bytes, game, home  # noqa: F401 - fixtures
 
@@ -173,10 +173,18 @@ def _manager(game, monkeypatch, running=()):
     return m
 
 
+def on(actionmap: str, action: str, inp: str, kind: str | None = None) -> dict:
+    return {"do": "on", "map": actionmap, "action": action, "input": inp} | ({"kind": kind} if kind else {})
+
+
+def off(actionmap: str, action: str, js: int) -> dict:
+    return {"do": "off", "map": actionmap, "action": action, "js": js}
+
+
 def test_editor_save_ptu_writes_now_with_backup_first(home, game, monkeypatch):
     m = _manager(game, monkeypatch)
     m.catalogue.load(CATALOGUE, "PTU")
-    m.add_change("PTU", "spaceship_movement", "v_toggle_landing_system", "js4_button14", "hold")
+    assert layout.change(m, "PTU", [on("spaceship_movement", "v_toggle_landing_system", "js4_button14")]) == {"done": True}
     r = m.save("PTU")
     assert r["written"] and not r["waiting"]
     p = actionmaps.parse((game["PTU"] / AM).read_bytes())
@@ -186,7 +194,7 @@ def test_editor_save_ptu_writes_now_with_backup_first(home, game, monkeypatch):
 
 def test_editor_live_locked_then_waits_for_game_to_close(home, game, monkeypatch):
     m = _manager(game, monkeypatch, running=("LIVE",))
-    m.add_change("LIVE", "spaceship_general", "v_toggle_all_doorlocks", "js4_button14", "double_tap")
+    layout.change(m, "LIVE", [on("spaceship_general", "v_toggle_all_doorlocks", "js4_button14", "double")])
     with pytest.raises(writer.Refused):
         m.save("LIVE")
     m.unlock_live(True)
@@ -206,14 +214,14 @@ def test_editor_live_locked_then_waits_for_game_to_close(home, game, monkeypatch
     assert m.pending.after["LIVE"]["before"]
 
 
-def test_replace_unbinds_the_other_action(home, game, monkeypatch):
+def test_taking_the_place_of_two_is_three_changes(home, game, monkeypatch):
     m = _manager(game, monkeypatch)
     # In Costas's own file js1 button 11 already does two things (Autoland and the door locks).
     uses = m.uses("LIVE", "js1_button11")
     assert sorted(u["action"] for u in uses) == ["v_autoland", "v_toggle_all_doorlocks"]
-    st = m.add_change("LIVE", "spaceship_movement", "v_toggle_landing_system", "js1_button11", replace=True)
-    assert {(c["action"], c["input"]) for c in st["draft"]} == {("v_toggle_all_doorlocks", "js1_ "), ("v_autoland", "js1_ "),
-                                                                  ("v_toggle_landing_system", "js1_button11")}
+    layout.change(m, "LIVE", [off(u["actionmap"], u["action"], 1) for u in uses] + [on("spaceship_movement", "v_toggle_landing_system", "js1_button11")])
+    assert {(c.action, c.input) for c in m.pending.draft["LIVE"]} == {("v_toggle_all_doorlocks", "js1_ "), ("v_autoland", "js1_ "),
+                                                                       ("v_toggle_landing_system", "js1_button11")}
 
 
 def test_import_7bind_once(home, game, monkeypatch):

@@ -169,7 +169,7 @@ class Tray:
                 self.icon = None
 
     def notify(self, title: str, text: str) -> None:
-        """A Windows notification from the tray icon (0.34.2: the Game tab's watch). Quietly nothing
+        """A Windows notification from the tray icon (0.34.2: Assist's watch). Quietly nothing
         when the tray or the backend cannot show one."""
         if not self.icon:
             return

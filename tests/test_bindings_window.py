@@ -1,5 +1,6 @@
-"""The bindings window: what is on every button (game/layout.py), changing it, 7Hills Link's own buttons,
-the window (bindwin.py) and its page with the drawings (ui/bindings.html, ui/joysticks.js).
+"""The joysticks under Assist and in the bindings window: what is on every button (game/layout.py), changing it,
+7Hills Link's own buttons, the window (bindwin.py) and the page with the drawings (ui/bindings.html, ui/joysticks.js).
+The lists on the same page: test_bindlist.py.
 
 The bindings are Costas's own LIVE file (five Virpil devices); the game's list is the one in test_press.py."""
 
@@ -16,7 +17,7 @@ import pytest
 
 from gamefix import FIX, game, home  # noqa: F401 - the fixtures
 from sevenhills_link import api, app, bindwin, detect, voicenet
-from sevenhills_link.game import actionmaps, gamefiles, joysticks, layout
+from sevenhills_link.game import actionmaps, editor, gamefiles, joysticks
 from sevenhills_link.game.manager import GameSettings
 
 UI = Path(bindwin.__file__).parent / "ui"
@@ -230,8 +231,8 @@ def test_undo_goes_one_step_at_a_time_back_to_nothing(desk):
     assert desk.on("js2", "button13") == ["Landing gear"]
     desk.api.undo("LIVE")
     assert desk.api.layout("LIVE")["ok"]["changes"] == [] and desk.on("js2", "button17") == ["Landing gear"]
-    # A change made in the editor on the Game tab goes too, one at a time.
-    desk.m.add_change("LIVE", *GEAR, "js2_button13")
+    # A change made in the other window goes too, one at a time.
+    desk.m.pending.add("LIVE", editor.Change(*GEAR, "js2_button13"))
     desk.api.undo("LIVE")
     assert desk.api.layout("LIVE")["ok"]["changes"] == []
 
@@ -259,15 +260,6 @@ def test_while_the_game_runs_it_waits_and_can_be_taken_back(desk, monkeypatch):
     assert desk.on("js2", "button13") == ["Landing gear"]                   # shown as it will be
     desk.api.drop_waiting("LIVE")
     assert desk.api.layout("LIVE")["ok"]["waiting"] == [] and desk.on("js2", "button17") == ["Landing gear"]
-
-
-def test_the_list_to_choose_from(desk):
-    every = desk.api.actions("LIVE")["ok"]
-    by = {(a["map"], a["action"]): a for a in every}
-    assert by[ROLL]["ax"] == 2 and by[ROLL]["flight"] is True and by[GEAR]["ax"] == 0 and by[GEAR]["area"] == "Flight"
-    assert ("spaceship_movement", "v_pitch") in by and ("vehicle_driver", "v_pitch") in by       # one name, two places
-    assert not any(a["action"].endswith("_mouse") for a in every)
-    assert {a["area"] for a in every} <= set(layout.AREAS)
 
 
 # ------------------------------------------------------------------ 7Hills Link's own buttons
@@ -306,7 +298,7 @@ def test_an_own_button_needs_the_joystick_itself(desk):
 
 # ------------------------------------------------------------------ hearing the sticks
 
-def test_the_window_and_the_game_tab_listen_without_stopping_each_other(desk):
+def test_the_window_and_the_main_one_listen_without_stopping_each_other(desk):
     m = desk.m
     m.watch_sticks(True)
     m.watch_sticks(False, bindwin.WHO)
@@ -343,7 +335,7 @@ def test_how_a_joystick_is_numbered_is_remembered(desk):
     assert desk.api.numbers(key, {"as": "newer", "own": {"4": "5", "5": "4", "7": "7", "<b>": "1", "8": "x y"}}) == {"ok": True}
     assert desk.look()["js4"]["numbers"] == {"as": "newer", "own": {"4": "5", "5": "4"}}
     assert joysticks.Choices(desk.m.choices.path).numbers[key]["as"] == "newer"
-    desk.m.choices.set_nick(key, "Right hand")
+    desk.api.name(key, "Right hand")
     assert joysticks.Choices(desk.m.choices.path).numbers[key]["own"] == {"4": "5", "5": "4"}
     desk.api.numbers(key, None)
     assert desk.look()["js4"]["numbers"] is None and joysticks.Choices(desk.m.choices.path).nicks[key] == "Right hand"
@@ -388,7 +380,7 @@ def fake_webview(monkeypatch, fail=None):
 def test_the_window_opens_once_and_reads_the_sticks_only_while_it_is_seen(desk, monkeypatch):
     made = fake_webview(monkeypatch)
     desk.m.watch_sticks(False, bindwin.WHO)
-    w = bindwin.BindingsWindow(desk.core, lambda: made.append("backups"))
+    w = bindwin.BindingsWindow(desk.core, made.append)
     w.open()
     assert w.is_open and desk.m.live.want and made[0].title == bindwin.TITLE
     assert Path(made[0].kw["url"]).name == "bindings.html" and Path(made[0].kw["url"]).exists()
@@ -399,8 +391,8 @@ def test_the_window_opens_once_and_reads_the_sticks_only_while_it_is_seen(desk, 
     assert not desk.m.live.want and made[0].kw["js_api"].beat("LIVE", 0) == {"asleep": True}
     fire("restored")
     assert desk.m.live.want
-    made[0].kw["js_api"].backups()
-    assert made[-1] == "backups"
+    made[0].kw["js_api"].main("restore")                        # what only Link's main window has
+    assert made[-1] == "restore"
     fire("closed")
     assert not w.is_open and not desk.m.live.want
     w.open()
@@ -472,21 +464,13 @@ def test_every_part_of_the_page_that_is_painted_is_there():
     html = page()
     ids = set(re.findall(r'\bid="([\w-]+)"', html))
     used = set(re.findall(r"(?:\$|show)\('([\w-]+)'", html))
-    assert used <= ids | {"word", "askGo", "ckSave"}, used - ids
+    assert used <= ids | {"word", "askGo", "ckSave", "nick", "nPress", "nAdd"}, used - ids
     calls = set(re.findall(r'on(?:click|input|change)="(\w+)\(', html))
     assert all(re.search(r"function " + n + r"\(|const " + n + r" =", html) for n in calls), calls
     assert '<script src="joysticks.js"></script>' in html
     assert "7Net Link" not in html and "7Link" not in html
     # Nothing is loaded from the outside: the fonts are Link's own files, as in the main window (test_ui_offline.py).
     assert not re.findall(r'(?:src|href)="(https?://[^/"]+)', html) and 'href="fonts/fonts.css"' in html
-
-
-def test_the_button_is_in_assist_and_game_and_nowhere_else():
-    html = (UI / "index.html").read_text(encoding="utf-8")
-    views = re.split(r'(?=<div class="view)', html)
-    there = [re.search(r'id="(\w+)"', v).group(1) for v in views if 'onclick="openBindings()"' in v.split("<script")[0]]
-    assert there == ["gameView", "assistView"] and "api('open_bindings')" in html
-    assert callable(app.JsApi.open_bindings)
 
 
 # ------------------------------------------------------------------ the drawings (ui/joysticks.js), through node

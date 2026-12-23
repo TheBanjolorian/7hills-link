@@ -4,14 +4,16 @@
 <meta charset="utf-8">
 <title>7Hills Link · Bindings</title>
 <link href="fonts/fonts.css" rel="stylesheet">
-<!-- The bindings window (0.48.0, bindwin.py). Mockup "7Hills Link – Bindings och joystickar", 2026-12-23.
-     The drawings and what is known about each joystick: joysticks.js. What is on the buttons: game/layout.py. -->
+<!-- The member's bindings in the game (bindwin.py): the joysticks drawn, all that is set as a list, and a new one. Mockup
+     "7Hills Link – Bindings och joystickar", 2026-12-23. One page in two places: a frame under Assist (body.in, 0.50.0) and a
+     window of its own (0.48.0). The drawings and what is known about each joystick: joysticks.js. Finding an action: bindfind.js.
+     What is on the buttons: game/layout.py. The lists: game/bindlist.py. -->
 <style>
   :root { --gold:#F0B443; --gold2:#F5C35A; --bg:#0D0D0D; --line:#1C1C1C; --text:#E8E8E8; --mute:#A3A3A3; --ok:#5DCAA5; --warn:#EF9F27; --red:#FF8A82; --dim:#A58B4E; color-scheme: dark; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 Barlow, "Segoe UI", sans-serif; overflow: hidden; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 Barlow, "Segoe UI", sans-serif; overflow: hidden; user-select: none; }
   button, input, select { font-family: inherit; }
-  button { cursor: pointer; }
+  button { cursor: pointer; color: inherit; }
   button:focus-visible, input:focus-visible, select:focus-visible, path:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
   .hidden { display: none !important; }
   .disp { font-family: "Barlow Condensed", "Segoe UI", sans-serif; font-weight: 600; margin: 0; }
@@ -24,25 +26,30 @@
   .btn.sm { padding: 6px 10px; font-size: 12px; }
   .btn:disabled { opacity: .4; cursor: default; background: var(--gold); }
   .t2 { border: 0; background: none; color: var(--gold); padding: 4px 0; font: 500 13px/1.25 Barlow, "Segoe UI", sans-serif; text-align: left; } .t2:hover { color: var(--gold2); text-decoration: underline; }
-  .inp { width: 100%; background: var(--bg); border: 1px solid #2E2E2E; border-radius: 6px; color: var(--text); font: 400 13.5px/1.2 Barlow, "Segoe UI", sans-serif; padding: 9px 11px; }
+  .inp { width: 100%; background: var(--bg); border: 1px solid #2E2E2E; border-radius: 6px; color: var(--text); font: 400 14px/1.2 Barlow, "Segoe UI", sans-serif; padding: 10px 12px; user-select: text; } .inp::placeholder { color: #8F8F8F; }
   .sel { background: #1A1A1A; border: 1px solid #2E2E2E; border-radius: 5px; color: var(--text); font: 400 12.5px/1.2 Barlow, "Segoe UI", sans-serif; padding: 4px 6px; }
   .scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3A3A3A transparent; }
   .box { border: 1px solid #262626; border-radius: 10px; background: #111; padding: 12px 13px; display: flex; flex-direction: column; gap: 9px; flex: none; }
 
-  #app { height: 100%; display: grid; grid-template-rows: 58px minmax(0, 1fr) 34px; }
-  header { display: flex; align-items: center; gap: 14px; padding: 0 20px; border-bottom: 1px solid var(--line); min-width: 0; }
-  header h1 { font-size: 24px; line-height: 1; letter-spacing: .03em; white-space: nowrap; }
-  .chans { display: flex; border: 1px solid #262626; border-radius: 7px; overflow: hidden; flex: none; }
-  .chans button { border: 0; background: transparent; color: var(--mute); padding: 8px 14px; font: 600 12.5px/1 Barlow, "Segoe UI", sans-serif; white-space: nowrap; }
-  .chans button + button { border-left: 1px solid #262626; }
-  .chans button[aria-pressed=true] { background: rgba(240,180,67,.14); color: var(--gold); }
-  .find { position: relative; flex: 0 1 330px; min-width: 180px; }
-  .hits { position: absolute; z-index: 9; top: 42px; left: 0; width: 440px; background: #1B1B1B; border: 1px solid #3A3A3A; border-radius: 8px; padding: 5px; box-shadow: 0 12px 28px rgba(0,0,0,.55); }
-  .act { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; border-radius: 6px; background: transparent; color: var(--text); padding: 6px 8px; text-align: left; font: 400 13.5px/17px Barlow, "Segoe UI", sans-serif; } .act:hover { background: rgba(240,180,67,.12); }
-  .act > :first-child { flex: 1; min-width: 0; } .act .w { font-size: 12px; color: #9A9A9A; white-space: nowrap; }
+  #app { height: 100%; display: flex; flex-direction: column; }
+  #app > * { flex: none; } #one, #mine, #new, #all { flex: 1 !important; min-height: 0; }
+  header { display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 20px; border-bottom: 1px solid var(--line); min-width: 0; }
+  header h1 { font-size: 24px; line-height: 1; letter-spacing: .02em; white-space: nowrap; }
+  header .btn, header .t2 { flex: none; white-space: nowrap; }
+  .chans, .seg { display: flex; border: 1px solid #262626; border-radius: 7px; overflow: hidden; flex: none; }
+  .chans button, .seg button { border: 0; background: transparent; color: var(--mute); padding: 8px 14px; font: 600 12.5px/1 Barlow, "Segoe UI", sans-serif; white-space: nowrap; }
+  .chans button + button, .seg button + button { border-left: 1px solid #262626; }
+  .chans button[aria-pressed=true], .seg button[aria-pressed=true] { background: rgba(240,180,67,.14); color: var(--gold); }
+  .seg button { padding: 11px 16px; font-size: 14px; color: #C9C9C9; background: #111; } .seg b { font-weight: 600; opacity: .75; margin-left: 5px; }
+  .find { position: relative; flex: 1 1 200px; min-width: 130px; } .find.key .inp { padding-right: 86px; }
+  #keyBtn { position: absolute; right: 5px; top: 5px; bottom: 5px; border: 1px solid #2E2E2E; border-radius: 5px; background: #171717; color: #C9C9C9; padding: 0 10px; font: 500 12.5px/1 Barlow, "Segoe UI", sans-serif; } #keyBtn:hover { border-color: rgba(240,180,67,.6); color: var(--gold); } #keyBtn[aria-pressed=true] { background: var(--gold); border-color: var(--gold); color: var(--bg); }
+  .hits { position: absolute; z-index: 9; top: 44px; left: 0; width: 460px; max-width: calc(100vw - 60px); background: #1B1B1B; border: 1px solid #3A3A3A; border-radius: 8px; padding: 5px; box-shadow: 0 12px 28px rgba(0,0,0,.55); }
+  .act { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; border-radius: 6px; background: transparent; color: var(--text); padding: 6px 8px; text-align: left; font: 400 14px/18px Barlow, "Segoe UI", sans-serif; } .act:hover { background: rgba(240,180,67,.12); }
+  .act > :first-child { flex: 1; min-width: 0; } .act .w { font-size: 12.5px; color: #A3A3A3; white-space: nowrap; }
 
-  #one { display: grid; grid-template-columns: 236px minmax(0, 1fr) 300px; min-height: 0; }
-  nav { border-right: 1px solid var(--line); padding: 16px 12px; display: flex; flex-direction: column; gap: 7px; min-height: 0; }
+  /* ---- one joystick at a time: the joysticks, the drawing, and what is on the chosen button */
+  #one { display: grid; grid-template: "sticks mid look" minmax(0, 1fr) "ear mid look" auto / 236px minmax(0, 1fr) 300px; }
+  nav { grid-area: sticks; border-right: 1px solid var(--line); padding: 16px 12px 0; display: flex; flex-direction: column; gap: 7px; min-height: 0; min-width: 0; }
   #sticks { display: flex; flex-direction: column; gap: 7px; min-height: 0; }
   .dev { display: flex; align-items: center; gap: 10px; width: 100%; border: 1px solid #222; border-radius: 10px; padding: 6px 9px 6px 6px; text-align: left; color: var(--text); background: #111; flex: none; }
   .dev:hover { border-color: rgba(240,180,67,.5); } .dev[aria-pressed=true] { border-color: var(--gold); background: rgba(240,180,67,.08); }
@@ -52,16 +59,19 @@
   .dev .md span { overflow: hidden; text-overflow: ellipsis; }
   .dev .ct { display: block; font-size: 12px; line-height: 17px; color: var(--mute); } .dev .ct b { font: 600 13.5px/1 "Barlow Condensed", "Segoe UI", sans-serif; letter-spacing: .03em; color: var(--gold); }
   .off .pic svg { opacity: .45; }
-  #ear { display: flex; gap: 9px; padding: 11px 12px; border: 1px solid rgba(93,202,165,.35); border-radius: 10px; background: rgba(93,202,165,.05); font-size: 12.5px; line-height: 17px; color: #C9C9C9; margin-top: auto; flex: none; }
-  #ear.ask { border-color: rgba(240,180,67,.55); background: rgba(240,180,67,.07); } #ear.deaf { border-color: #2A2A2A; background: #111; }
+  #ear { grid-area: ear; border-right: 1px solid var(--line); padding: 12px; }
+  #ear > div { display: flex; gap: 9px; padding: 11px 12px; border: 1px solid rgba(93,202,165,.35); border-radius: 10px; background: rgba(93,202,165,.05); font-size: 12.5px; line-height: 17px; color: #C9C9C9; }
+  #ear.ask > div { border-color: rgba(240,180,67,.55); background: rgba(240,180,67,.07); } #ear.deaf > div { border-color: #2A2A2A; background: #111; }
   #ear i { flex: none; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--ok); } #ear.ask i { background: var(--gold); } #ear.deaf i { background: #5B5F66; }
   #ear .t2 { display: block; font-size: 12.5px; padding: 7px 0 1px; }
 
-  #mid { min-width: 0; min-height: 0; padding: 14px 20px 10px; display: flex; flex-direction: column; background: radial-gradient(ellipse 46% 52% at 50% 50%, #1D1F23 0%, #141518 45%, #0D0D0D 100%); }
+  #mid { grid-area: mid; min-width: 0; min-height: 0; padding: 14px 20px 10px; display: flex; flex-direction: column; background: radial-gradient(ellipse 46% 52% at 50% 50%, #1D1F23 0%, #141518 45%, #0D0D0D 100%); }
   .mhead { min-height: 50px; flex: none; display: flex; align-items: flex-start; gap: 14px; padding-bottom: 6px; }
+  #known { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; font-size: 12.5px; line-height: 20px; color: #C9C9C9; } #known .t2 { padding: 0; font-size: 12.5px; }
   .chips { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
   .chip { border: 1px solid #2A2A2A; border-radius: 999px; padding: 5px 9px; font: 500 12px/1 Barlow, "Segoe UI", sans-serif; white-space: nowrap; background: transparent; color: #C9C9C9; }
-  .chip[aria-pressed=true] { background: rgba(240,180,67,.14); color: var(--gold); border-color: var(--gold); }
+  .chip:hover { border-color: rgba(240,180,67,.5); } .chip[aria-pressed=true] { background: rgba(240,180,67,.14); color: var(--gold); border-color: var(--gold); }
+  .chip.red { color: var(--red); border-color: rgba(255,138,130,.45); } .chip.red[aria-pressed=true] { background: rgba(255,138,130,.12); border-color: var(--red); }
   #stage { flex: 1; min-height: 0; position: relative; overflow-x: hidden; }
   .board { position: relative; }
   /* The drawing lies in layers: what never changes is painted once and kept, the light between is cheap to repaint. */
@@ -88,37 +98,91 @@
   .num { display: flex; gap: 9px; align-items: flex-start; border: 1px solid #222; border-radius: 9px; background: #111; color: var(--text); padding: 8px 10px; text-align: left; min-height: 40px; font: 400 13px/17px Barlow, "Segoe UI", sans-serif; }
   .num:hover { border-color: rgba(240,180,67,.5); } .num[aria-pressed=true] { border-color: #FFF; background: rgba(240,180,67,.12); } .num .mono { line-height: 17px; min-width: 24px; }
 
-  aside { border-left: 1px solid var(--line); padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
-  #look, #pick, #ask { display: flex; flex-direction: column; gap: 12px; min-height: 0; } #look, #pick { flex: 1 1 auto; } #look { margin: 0 -8px; padding: 0 8px; }
+  aside { grid-area: look; border-left: 1px solid var(--line); padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  #look, #ask { display: flex; flex-direction: column; gap: 12px; min-height: 0; } #look { flex: 1 1 auto; margin: 0 -8px; padding: 0 8px; }
   .sibs { display: flex; flex-wrap: wrap; gap: 5px; }
   .sib { min-width: 36px; height: 30px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 7px; border: 1px solid #2A2A2A; background: transparent; } .sib[aria-pressed=true] { background: var(--gold); border-color: var(--gold); }
   .card { border: 1px solid #262626; border-radius: 9px; background: #111; padding: 10px 12px; } .card.bad { border-color: rgba(255,138,130,.5); }
   .card .own { font-size: 12px; line-height: 16px; color: #8F8F8F; margin-top: 1px; }
   .say { font-size: 13px; line-height: 18px; color: #C9C9C9; }
-  #shelf { flex: 1; min-height: 0; margin: 0 -8px; } #shelf .lab { padding: 0 8px 5px; font-size: 11.5px; color: var(--mute); }
   .warnbox { border: 1px solid rgba(239,159,39,.5); border-radius: 10px; background: rgba(239,159,39,.07); padding: 14px; display: flex; flex-direction: column; gap: 11px; }
   .errline { font-size: 13px; line-height: 18px; color: var(--red); }
 
-  footer { border-top: 1px solid var(--line); display: flex; align-items: center; gap: 20px; padding: 0 20px; font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; }
+  /* ---- My bindings: the game's own file as a list, in the game's groups */
+  .dv { justify-self: start; display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 22px; border-radius: 5px; padding: 0 6px; background: rgba(240,180,67,.13); color: var(--gold); font: 700 14px/1 "Barlow Condensed", "Segoe UI", sans-serif; letter-spacing: .04em; flex: none; white-space: nowrap; }
+  .dv.link { background: rgba(93,202,165,.13); color: var(--ok); } .dv.plain { background: #1B1B1B; color: var(--mute); font: 500 12px/1 Barlow, "Segoe UI", sans-serif; letter-spacing: 0; }
+  .cap { display: inline-flex; align-items: center; font: 500 12px/1 "JetBrains Mono", Consolas, monospace; border: 1px solid #3A3A3A; border-bottom-width: 2px; border-radius: 5px; padding: 4px 7px; color: #D8D8D8; background: #181818; white-space: nowrap; flex: none; }
+  #mine { display: flex; flex-direction: column; gap: 11px; padding: 14px 20px 12px; }
+  #devs { flex: none; display: flex; flex-wrap: wrap; gap: 6px 5px; } #devs .chip { padding: 6px 10px; font-size: 13px; }
+  .frame { border: 1px solid #222; border-radius: 12px; background: #0F0F10; overflow: hidden; min-height: 0; }
+  #list { flex: 1; overflow-y: auto; }
+  .gh { display: flex; align-items: center; gap: 9px; padding: 14px 16px 7px; } .gh .lab { margin: 0; font-size: 12.5px; letter-spacing: .12em; } .gh .mute { font-size: 13px; }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) 72px 190px 104px 128px; gap: 10px; align-items: center; min-height: 38px; padding: 5px 16px; border-top: 1px solid #191919; font-size: 14px; line-height: 18px; }
+  .row.plain > :first-child { color: #B4B4B4; } .row.gone { background: rgba(255,138,130,.05); } .row.gone > :nth-child(-n+4) { opacity: .6; } .row.new { background: rgba(240,180,67,.05); } .row.lit { background: rgba(240,180,67,.2); }
+  .row .where { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; min-width: 0; color: #D0D0D0; } .row .how { color: var(--mute); } .row .mono { font-size: 12px; color: #8F8F8F; }
+  .row .do { display: flex; justify-content: flex-end; gap: 14px; } .row .t2 { font-size: 14px; } .row small { display: block; font-size: 12.5px; line-height: 16px; color: var(--mute); } .row small.red { color: var(--red); }
+
+  /* ---- New binding: where in the game's list, what it should do, which button */
+  #new { display: flex; flex-direction: column; padding: 14px 20px 12px; }
+  #pickers { flex: 1; display: grid; grid-template-columns: minmax(190px, 1fr) minmax(0, 1.75fr) minmax(280px, 1.3fr); max-width: 1500px; width: 100%; margin: 0 auto; }
+  #pickers > div { display: flex; flex-direction: column; min-height: 0; min-width: 0; } #pickers > div + div { border-left: 1px solid #1E1E1E; }
+  .ct2 { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-radius: 6px; background: transparent; padding: 7px 10px; text-align: left; font: 400 14px/17px Barlow, "Segoe UI", sans-serif; color: #D0D0D0; } .ct2:hover { background: #1A1A1A; } .ct2[aria-pressed=true] { background: rgba(240,180,67,.14); color: var(--gold); } .ct2 span:first-child { flex: 1; min-width: 0; } .ct2 .n { color: #8F8F8F; font-size: 13px; }
+  .ac { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-radius: 7px; background: transparent; padding: 8px 10px; text-align: left; font: 400 14.5px/18px Barlow, "Segoe UI", sans-serif; color: var(--text); min-height: 36px; } .ac:hover { background: #1A1A1A; } .ac[aria-pressed=true] { background: rgba(240,180,67,.16); }
+  .ac .w { flex: 1; min-width: 0; } .ac .c { display: block; font-size: 12.5px; line-height: 16px; color: #9A9A9A; } .ac b { color: var(--gold); font-weight: 600; }
+  #nDo { background: #111; padding: 15px 16px 14px; gap: 13px; } #nDo > div { display: flex; flex-direction: column; gap: 7px; }
+  .pill { border: 1px solid #2E2E2E; border-radius: 6px; background: #141414; padding: 7px 10px; font: 500 13.5px/1.1 Barlow, "Segoe UI", sans-serif; color: #D0D0D0; text-align: left; } .pill:hover { border-color: rgba(240,180,67,.5); } .pill[aria-pressed=true] { border-color: var(--gold); background: rgba(240,180,67,.14); color: var(--gold); }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .press { width: 100%; border: 1.5px dashed rgba(240,180,67,.55); border-radius: 10px; background: rgba(240,180,67,.05); padding: 15px 14px; text-align: center; font: 500 14.5px/20px Barlow, "Segoe UI", sans-serif; color: var(--text); } .press:hover { background: rgba(240,180,67,.1); }
+  .press i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #5B5F66; margin-right: 8px; } .press.on i { background: var(--ok); } .press:focus { outline: 0; border-style: solid; border-color: var(--gold); background: rgba(240,180,67,.12); }
+  .got { border: 1px solid rgba(240,180,67,.5); border-radius: 10px; background: #15130D; padding: 11px 13px; display: flex; align-items: center; gap: 10px; }
+  .line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 14px; line-height: 19px; color: #D0D0D0; }
+
+  /* ---- what is not saved, what was, and the backup */
+  #strip { padding: 0 20px 12px; }
+  #strip > div { display: flex; align-items: center; gap: 10px; min-height: 54px; border: 1px solid #222; border-radius: 12px; background: #111; padding: 9px 12px 9px 16px; font-size: 14px; line-height: 19px; color: #C9C9C9; }
+  #strip .w { flex: 1; min-width: 0; } #strip b { font-weight: 600; color: var(--text); } #strip .hot { border-color: rgba(240,180,67,.5); background: #15130D; } #strip .hot b { color: var(--gold); }
+  #strip .ok { border-color: rgba(93,202,165,.45); background: rgba(93,202,165,.07); } #strip .ok b { color: var(--ok); } #strip .bad { border-color: rgba(255,138,130,.5); background: rgba(255,138,130,.06); } #strip .bad b { color: var(--red); }
+
+  footer { height: 34px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 20px; padding: 0 20px; font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; }
   footer span.k { display: flex; align-items: center; gap: 7px; } footer i { width: 9px; height: 9px; border-radius: 50%; }
-  #saved { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  footer .saved { overflow: hidden; text-overflow: ellipsis; flex: 1; }
 
   #dlg { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.62); display: flex; align-items: center; justify-content: center; }
-  #dlg > div { width: 660px; max-width: calc(100vw - 40px); max-height: calc(100vh - 40px); background: #141414; border: 1px solid #333; border-radius: 14px; padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.6); }
+  #dlg > div { width: 660px; max-width: calc(100vw - 40px); max-height: calc(100vh - 40px); background: #141414; border: 1px solid #333; border-radius: 14px; padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.6); } #dlg > .small { width: 440px; }
   .diff { display: grid; grid-template-columns: 38fr 29fr 33fr; gap: 12px; border-top: 1px solid #262626; padding: 9px 0; font-size: 13.5px; line-height: 18px; } .diff.h { border-top: 0; color: var(--mute); font-size: 12.5px; padding: 0 0 6px; }
-  @media (max-width: 1240px) {
-    .mhead { flex-direction: column; gap: 5px; } .chips { flex: none; justify-content: flex-start; gap: 4px; } .chip { padding: 4px 8px; font-size: 11.5px; }
-    .cards { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); } #modes > span { display: none; }
-  }
   #toast { position: fixed; z-index: 30; left: 50%; bottom: 52px; transform: translateX(-50%); max-width: 560px; background: #1B1B1B; border: 1px solid #3A3A3A; border-radius: 8px; padding: 10px 16px; font-size: 13.5px; box-shadow: 0 12px 28px rgba(0,0,0,.55); } #toast.err { border-color: rgba(255,138,130,.6); }
 
-  /* All on one page: every joystick at once, for a second screen or for paper */
-  #all { padding: 16px 24px 20px; min-height: 0; }
+  /* ---- All on one page: every joystick at once, for a second screen or for paper */
+  #all { padding: 16px 24px 20px; }
   #sheets { display: grid; grid-template-columns: repeat(auto-fit, minmax(620px, 1fr)); gap: 22px 28px; align-items: start; }
   #sheets section { break-inside: avoid; min-width: 0; }
   #sheets h2 { display: flex; align-items: baseline; gap: 9px; font-size: 17px; line-height: 26px; margin: 0 0 4px; white-space: nowrap; } #sheets h2 b { font-weight: 700; letter-spacing: .04em; color: var(--gold); } #sheets h2 small { font: 400 12.5px/1 Barlow, "Segoe UI", sans-serif; color: var(--mute); overflow: hidden; text-overflow: ellipsis; }
   #sheets .axc { padding: 6px 12px; }
   .plist { columns: 260px; column-gap: 18px; } .plist .rw { break-inside: avoid; }
+
+  @media (max-width: 1240px) {
+    .mhead { flex-direction: column; gap: 5px; } .chips { flex: none; justify-content: flex-start; gap: 4px; } .chip { padding: 4px 8px; font-size: 11.5px; }
+    .cards { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); } #modes > span { display: none; }
+  }
+  /* ---- in Link's main window, under Assist */
+  body.in { overflow-y: auto; }
+  .in #app { min-height: 480px; gap: 11px; padding: 3px 24px 0; } .in[data-page=one] #app { min-height: 742px; }
+  .in header { height: 38px; padding: 0; border: 0; gap: 10px; } .in header h1 { font-size: 26px; margin-right: 4px; }
+  #from { display: flex; align-items: center; gap: 14px; padding: 0; font-size: 14px; line-height: 20px; color: #C9C9C9; } #from .saved { flex: 1; min-width: 0; } #from .t2 { flex: none; font-size: 14px; padding: 0; }
+  .in #one { grid-template: "sticks sticks" auto "mid look" minmax(0, 1fr) "ear ear" auto / minmax(0, 1fr) 282px; row-gap: 11px; }
+  .in nav { border: 0; padding: 0; } .in nav > .lab { display: none; } .in #sticks { flex-direction: row; gap: 8px; overflow-x: auto; }
+  .in .dev { flex: 1 0 138px; width: auto; min-width: 0; padding: 5px 8px 5px 5px; gap: 8px; } .in .pic { width: 40px; height: 50px; } .in .dev .md { display: none; } .in .dev .ct { font-size: 12.5px; }
+  .in .dev .nm { font-size: 14px; line-height: 16px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .in #mid { border: 1px solid #222; border-radius: 12px 0 0 12px; padding: 12px 14px 10px; } .in aside { border: 1px solid #222; border-radius: 0 12px 12px 0; margin-left: -1px; padding: 14px 16px 12px; background: #111; }
+  .in .mhead { flex-direction: column; gap: 5px; min-height: 0; } .in .chips { flex: none; justify-content: flex-start; gap: 4px; } .in #chips .chip { padding: 5px 9px; font-size: 12px; } .in .cards { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); } .in #modes > span { display: none; }
+  .in #ear { padding: 0; border: 0; } .in #ear > div { padding: 0; border: 0; background: none; align-items: center; font-size: 13px; } .in #ear i { margin: 0; } .in #ear .words { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; } .in #ear .t2 { display: inline; padding: 0; margin-right: 14px; font-size: 13px; }
+  .in #mine, .in #new, .in #all { padding: 0; } .in #strip { padding: 0 0 12px; } .in #strip.stay { position: sticky; bottom: 0; z-index: 5; background: linear-gradient(rgba(13,13,13,0), #0D0D0D 10px); padding-top: 10px; margin-top: -10px; } .in footer { display: none; } .in #sheets { grid-template-columns: minmax(0, 1fr); padding-right: 10px; }
+  .in #pickers { grid-template-columns: 222px minmax(0, 1fr) 292px; }
+  body:not(.in) #from { display: none; } body:not(.in) #list, body:not(.in) #devs, body[data-page=mine]:not(.in) #strip > div { width: 100%; max-width: 1180px; margin: 0 auto; }
+  .in .many .ct span { display: none; }
+  @media (min-width: 1100px) { .in .row { grid-template-columns: minmax(0, 1.1fr) 72px minmax(190px, 1fr) 140px 128px; } }
+  @media (max-width: 860px) { .in .dev .ct span { display: none; } .in #pickers { grid-template-columns: 176px minmax(0, 1fr) 262px; } .row { grid-template-columns: minmax(0, 1fr) 58px 150px 88px 122px; gap: 8px; padding: 5px 12px; } .gh { padding-left: 12px; } .in #one { grid-template-columns: minmax(0, 1fr) 256px; } }
+
   /* On paper: as large as one page allows (forPaper), dark words on white. */
   #paperHead { display: none; }
   #all.paper { padding: 0; overflow: visible; } #all.paper #paperHead { display: block; font-size: 13px; line-height: 18px; padding-bottom: 8px; color: var(--mute); }
@@ -126,8 +190,8 @@
     @page { size: landscape; margin: 9mm; }
     :root { color-scheme: light; --text:#111; --mute:#555; --gold:#7A5200; --dim:#7A6A45; --ok:#0B6B4C; --red:#B3261E; --line:#CCC; }
     html, body { height: auto; overflow: visible; background: #FFF; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    header, footer, #toast, #dlg, #one { display: none !important; }
-    #app { display: block; } #all.paper { zoom: var(--z, .74); }
+    header, footer, #from, #strip, #toast, #dlg, #one, #mine, #new { display: none !important; }
+    #app { display: block; min-height: 0 !important; padding: 0 !important; } #all.paper { zoom: var(--z, .74); }
     .rw .g { color: #555; } #sheets .axc { background: #FFF; border-color: #BBB; color: #111; }
   }
 </style>
@@ -135,27 +199,33 @@
 <body>
 <svg id="art" width="0" height="0" aria-hidden="true" style="position:absolute"></svg>
 <div id="app">
+  <!-- What stands here goes by the view (data-on). In the frame the channel is chosen above it, in Link's own window. -->
   <header>
-    <button type="button" class="t2 hidden" id="oneBtn" onclick="showAll(false)">← One joystick at a time</button>
-    <h1 class="disp" id="h1">Bindings</h1>
-    <div class="chans" id="chans" role="group" aria-label="Channel"></div>
-    <div class="find" id="findBox"><input class="inp" id="q" type="text" aria-label="Where is it?" placeholder="Where is it? e.g. landing gear" autocomplete="off" spellcheck="false" oninput="paintHits()"><div class="hits hidden" id="hits"></div></div>
-    <span class="mute hidden" id="allNote" style="font-size:13px">Your own bindings, without the game's defaults.</span>
-    <span style="flex:1"></span>
-    <button type="button" class="btn ol" id="allBtn" onclick="showAll(true)">All on one page</button>
-    <button type="button" class="btn ol" id="backBtn" onclick="api('backups')">Copy and back up</button>
-    <button type="button" class="btn hidden" id="printBtn" onclick="window.print()">Print or PDF</button>
+    <div class="chans" id="chans" role="group" aria-label="Channel" data-on="one mine new"></div>
+    <div class="seg" role="group" aria-label="Show" data-on="one mine"><button type="button" id="segOne" onclick="openPage('one')">Joysticks</button><button type="button" id="segMine" onclick="openPage('mine')">My bindings<b id="mineN"></b></button></div>
+    <div class="find" id="findBox" data-on="one mine"><input class="inp" id="q" type="text" aria-label="Find an action, a button or a key" placeholder="Find an action, a button or a key" autocomplete="off" spellcheck="false" oninput="typed()"><button type="button" id="keyBtn" onclick="pressAndSee()" title="Press a key or a button and see what it does in the game">Press it</button><div class="hits hidden" id="hits"></div></div>
+    <button type="button" class="btn" id="newBtn" data-on="one mine" onclick="openNew()">New binding</button>
+    <button type="button" class="t2" data-own data-on="one mine" onclick="openPage('all')">All on one page</button>
+    <button type="button" class="t2" data-own data-on="one mine" onclick="toMain('backup')">Copy and back up</button>
+    <h1 class="disp" id="newHead" data-on="new">New binding</h1>
+    <div class="find" data-on="new"><input class="inp" id="nq" type="text" aria-label="Search every action in the game" placeholder="Search: gear, flares, quantum, lights… or a key" autocomplete="off" spellcheck="false" oninput="N.q = this.value; N.group = -1; paintMenu()" style="font-size:15px;border-color:rgba(240,180,67,.55)"></div>
+    <button type="button" class="btn ol" data-on="new" onclick="closeNew()">Close</button>
+    <button type="button" class="t2" data-on="all" onclick="openPage('one')">← One joystick at a time</button>
+    <h1 class="disp" data-on="all">All on one page</h1>
+    <span class="mute" data-on="all" style="font-size:13px;flex:1;min-width:0">Your own bindings, without the game's defaults.</span>
+    <button type="button" class="btn ol" data-on="all" onclick="sheet()">Sheet and CSV</button>
+    <button type="button" class="btn" data-on="all" onclick="window.print()">Print or PDF</button>
   </header>
+  <div id="from" data-on="one mine"><span class="saved"></span><button type="button" class="t2" data-on="one" onclick="toMain('flight')">Flight check</button><button type="button" class="t2" data-on="one" onclick="openPage('all')">All on one page</button><button type="button" class="t2" data-on="mine" onclick="sheet()">Sheet and CSV ↗</button><button type="button" class="t2" onclick="HOST.openBindings()">Own window ↗</button></div>
 
   <div id="one">
     <nav aria-label="Joysticks">
       <span class="lab" style="padding:0 2px 5px">Joysticks</span>
       <div id="sticks" class="scroll"></div>
-      <div id="ear" aria-live="polite"><i aria-hidden="true"></i><div style="min-width:0"><span id="earText"></span><div id="earDoes"></div></div></div>
     </nav>
     <div id="mid">
       <div class="mhead">
-        <div style="flex:none"><div class="disp" id="title" style="font-size:20px;line-height:22px;letter-spacing:.02em"></div><div style="display:flex;align-items:center;gap:6px;font-size:12.5px;line-height:20px;color:#C9C9C9"><span id="model" style="display:flex;align-items:center;gap:6px"></span><span class="mono" id="usb" style="color:#8F8F8F;margin-left:4px"></span></div></div>
+        <div style="min-width:0"><div class="disp" id="title" style="font-size:20px;line-height:22px;letter-spacing:.02em"></div><div id="known"><span id="model" style="display:flex;align-items:center;gap:6px"></span><span class="mono" id="usb" style="color:#8F8F8F"></span><span id="tools" style="display:flex;flex-wrap:wrap;gap:0 12px"></span></div></div>
         <div class="chips" id="chips" role="group" aria-label="Show"></div>
       </div>
       <div class="say hidden" id="intro" style="max-width:640px;padding-bottom:12px"></div>
@@ -165,28 +235,39 @@
     </div>
     <aside aria-label="Selected button">
       <div id="look" class="scroll"></div>
-      <div id="pick" class="hidden">
-        <div><button type="button" class="t2" onclick="view('look')">← Back</button><div class="disp" id="pickHead" style="font-size:21px;line-height:25px;margin-top:6px"></div><div class="mute" id="pickSub" style="font-size:12.5px"></div></div>
-        <input class="inp" id="aq" type="text" aria-label="Search actions" autocomplete="off" spellcheck="false" oninput="paintShelf()">
-        <div id="shelf" class="scroll"></div>
-      </div>
       <div id="ask" class="hidden"></div>
       <div id="foot" style="display:flex;flex-direction:column;gap:10px;flex:none"></div>
     </aside>
+    <div id="ear" aria-live="polite"><div><i aria-hidden="true"></i><div class="words" style="min-width:0"><span id="earText"></span><div id="earDoes"></div></div></div></div>
+  </div>
+
+  <div id="mine" class="hidden">
+    <div id="devs" role="group" aria-label="Show"></div>
+    <div id="list" class="frame scroll"></div>
+  </div>
+
+  <div id="new" class="hidden">
+    <div id="pickers" class="frame">
+      <div><div class="lab" id="nGroupHead" style="padding:15px 16px 9px"></div><div id="nGroups" class="scroll" style="padding:0 7px 10px"></div></div>
+      <div><div style="display:flex;align-items:center;padding:9px 14px 5px 17px;min-height:40px"><span class="lab" id="nListHead" style="flex:1"></span><button type="button" class="chip" id="nFree" style="padding:6px 11px;font-size:13px" onclick="N.free = !N.free; paintMenu()">Not on a joystick</button></div><div id="nList" class="scroll" style="padding:0 8px 10px"></div></div>
+      <div id="nDo" class="scroll" aria-live="polite"></div>
+    </div>
   </div>
 
   <div id="all" class="scroll hidden"><div id="paperHead"></div><div id="sheets"></div></div>
 
+  <div id="strip" class="hidden"></div>
   <footer>
-    <span id="saved"></span>
-    <span class="k"><i style="background:#F0B443"></i>In the game</span><span class="k" id="kDef"><i style="background:#A58B4E"></i>Game default</span>
-    <span class="k"><i style="background:#5DCAA5"></i>7Hills Link's own</span><span class="k"><i style="background:#FF8A82"></i>Two at once</span><span class="k" id="kFree"><i style="background:#5B5F66"></i>Free</span>
+    <span class="saved"></span>
+    <span class="k"><i style="background:#F0B443"></i>In the game</span><span class="k" data-on="one"><i style="background:#A58B4E"></i>Game default</span>
+    <span class="k"><i style="background:#5DCAA5"></i>7Hills Link's own</span><span class="k"><i style="background:#FF8A82"></i>Two at once</span><span class="k" data-on="one"><i style="background:#5B5F66"></i>Free</span>
   </footer>
 </div>
 <div id="dlg" class="hidden"></div>
 <div id="toast" class="hidden" role="status"></div>
 
 <script src="joysticks.js"></script>
+<script src="bindfind.js"></script>
 <script>
   const $ = id => document.getElementById(id), show = (id, on) => $(id).classList.toggle('hidden', !on)
   const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -197,19 +278,23 @@
   const glyph = (g, c, h) => '<svg width="10" height="' + h + '" viewBox="0 ' + (10 - h) / 2 + ' 10 ' + h + '" aria-hidden="true"><path d="' + GLYPH[g] + '" style="fill:' + c + '" fill-rule="evenodd"/></svg>'
   const TICK = '<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true" style="flex:none"><path d="M2 6.3L4.8 9L10 3.2" fill="none" stroke="#5DCAA5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 
-  // L: the layout from Link (game/layout.py). ACT: the game's own list of actions, per channel. MINE: Link's own buttons.
-  // U: what the member looks at and does here; nothing in it is saved.
-  let L = null, MINE = []
-  const ACT = {}
-  const U = { ch: 'LIVE', stick: null, input: null, cat: 'All', view: 'look', slot: null, mode: 1, ask: null, teach: false, heard: null, said: '', own: '', all: false, since: 0 }
+  // In Link's main window this page is a frame under Assist. A frame has no bridge of its own: it asks through the window around it.
+  const HOST = window.parent !== window ? window.parent : null
+  // L: the layout from Link (game/layout.py). B: everything that is set, as a list (game/bindlist.py). MINE: Link's own buttons.
+  // LIST: the game's own list to pick from, per channel. U: what the member looks at and does here; nothing in it is saved.
+  let L = null, B = null, MINE = [], AWAKE = !HOST
+  const LIST = {}
+  const U = { ch: 'LIVE', page: 'one', stick: null, input: null, cat: 'All', view: 'look', mode: 1, ask: null, teach: false, heard: null, said: '', own: '', wrote: null, since: 0 }
 
   // ------------------------------------------------------------ Link
-  const api = (name, ...a) => window.pywebview ? window.pywebview.api[name](...a) : Promise.resolve(null)
+  const api = (name, ...a) => HOST ? (HOST.pywebview ? HOST.pywebview.api.bind(name, JSON.stringify(a)) : Promise.resolve(null)) : window.pywebview ? window.pywebview.api[name](...a) : Promise.resolve(null)
   async function call(name, ...a) {
     const r = await api(name, ...a)
     if (r && r.error) { toast(r.error, true); return null }
     return r ? r.ok : null
   }
+  /** What only Link's main window has: "backup", "restore", "copy" or "flight". */
+  const toMain = part => HOST ? HOST.openAssist(part) : api('main', part)
   let toastT = null
   function toast(text, err) {
     const t = $('toast'); t.textContent = text; t.classList.toggle('err', !!err); show('toast', true)
@@ -217,18 +302,18 @@
   }
   let asked = 0
   async function load() {
-    const n = ++asked, [r, o] = await Promise.all([api('layout', U.ch), api('own')])
+    const n = ++asked, [r, o, b] = await Promise.all([api('layout', U.ch), api('own'), api('bound', U.ch)])
     if (n !== asked || !r) return
     if (r.error) return toast(r.error, true)
-    L = r.ok; MINE = (o && o.ok) || []
+    L = r.ok; MINE = (o && o.ok) || []; B = (b && b.ok) || { groups: [], rows: [] }
     settleIn()
     paint()
     const ch = L.channel, id = L.list_id
-    if (!L.has_list || (ACT[ch] && ACT[ch].id === id)) return
-    const a = await api('actions', ch)
-    if (a && a.ok) { ACT[ch] = { id, list: a.ok }; if (U.view === 'pick') paintShelf() }
+    if (!L.has_list || (LIST[ch] && LIST[ch].id === id)) return
+    const c = await api('choices', ch)
+    if (c && c.ok) { LIST[ch] = { ...c.ok, id, B: null }; if (U.page === 'new') paintNew() }
   }
-  /** Something to look at when the window opens: what needs a look first, else the first button that does something. */
+  /** Something to look at when the page opens: what needs a look first, else the first button that does something. */
   function settleIn() {
     const list = L.sticks
     if (!list.some(s => s.id === U.stick)) {
@@ -242,17 +327,21 @@
       toMode(s, U.input)
     }
   }
-  let tried = ''
+  let tried = '', triedAt = 0, beatT = null
   async function beat() {
+    clearTimeout(beatT)
+    if (!AWAKE) return
     let wait = BEAT_MS
     try {
-      const r = document.hidden ? { asleep: true } : await api('beat', U.ch, U.since)
+      const kinds = listensFor(), since = kinds ? N.since : U.since
+      const r = document.hidden ? { asleep: true } : await api('beat', U.ch, since, kinds)
       if (r && r.asleep) wait = SLEEP_MS
-      if (r && r.press) hear(r.press)
-      // Once for each new state, so a reading that fails is not asked for again five times a second.
-      if (r && r.revision && r.revision !== (L ? L.revision : '') && r.revision !== tried) { tried = r.revision; await load() }
+      if (r && r.press) { if (kinds) got(r.press, since); else hear(r.press) }
+      // Once for each new state: a reading that fails is asked for again after ten seconds, not five times a second.
+      if (r && r.revision && L && r.revision === L.revision) tried = ''
+      else if (r && r.revision && (r.revision !== tried || Date.now() - triedAt > 10000)) { tried = r.revision; triedAt = Date.now(); await load() }
     } catch (e) { wait = SLEEP_MS }
-    setTimeout(beat, wait)
+    clearTimeout(beatT); beatT = setTimeout(beat, wait)
   }
 
   // ------------------------------------------------------------ the joysticks
@@ -308,31 +397,49 @@
   const fits = v => U.cat === 'All' || (U.cat === 'Free' ? !v || !v.items.length : !!v && v.items.some(x => x.area === U.cat))
   function toMode(s, input) { const p = s && input ? where(s, input) : null; if (p && p.mode) U.mode = p.mode }
   function go(stick, input, more) {
-    Object.assign(U, { stick, input, view: 'look', slot: null, ask: null, own: '' }, more || {})
+    Object.assign(U, { stick, input, view: 'look', ask: null, own: '' }, more || {})
     toMode(now(), input)
-    paint()
+    if (U.page !== 'one') openPage('one'); else paint()
   }
   function pickStick(id) { U.input = null; U.cat = 'All'; U.said = ''; U.teach = false; U.stick = id; settleIn(); go(id, U.input) }
 
-  // ------------------------------------------------------------ painting
+  // ------------------------------------------------------------ the views
+  const PAGES = ['one', 'mine', 'new', 'all']
+  function openPage(p) {
+    if (U.page === 'new' && p !== 'new') { Object.assign(N, fresh()); U.since = Date.now() / 1000 }
+    U.page = p; U.teach = false; U.view = 'look'; U.ask = null
+    document.body.dataset.page = p
+    PAGES.forEach(k => show(k, k === p))
+    document.querySelectorAll('[data-on]').forEach(e => e.classList.toggle('hidden', !e.dataset.on.split(' ').includes(p) || (!!HOST && 'own' in e.dataset) || (!!HOST && e.id === 'chans')))
+    $('segOne').setAttribute('aria-pressed', p === 'one'); $('segMine').setAttribute('aria-pressed', p === 'mine')
+    show('hits', false)
+    paint()
+  }
   function paint() {
     if (!L) return
-    paintHead(); paintNav(); paintMid(); paintLook(); paintFoot(); paintHits()
-    if (U.view === 'pick') paintShelf()
-    if (U.all) paintAll()
+    paintHead(); paintStrip()
+    if (U.page === 'one') { paintNav(); paintMid(); paintLook(); paintFoot(); paintHits() }
+    if (U.page === 'mine') paintMine()
+    if (U.page === 'new') paintNew()
+    if (U.page === 'all') { paintArt(); paintAll() }
   }
   function when(t) {
     if (!t) return ''
-    const d = new Date(t * 1000), today = new Date().toDateString() === d.toDateString()
-    return (today ? 'today ' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ') + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+    const d = new Date(typeof t === 'number' ? t * 1000 : t), today = new Date().toDateString() === d.toDateString()
+    return isNaN(d) ? '' : (today ? 'today ' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ') + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   }
+  const savedWords = () => !L.saved_at ? 'No bindings saved by the game in ' + L.channel + ' yet. Start it once with your joysticks plugged in, then close it.'
+    : 'Read from Star Citizen\'s own file, saved ' + when(L.saved_at) + '. ' + (L.game_running ? 'The game is running: what you change there shows here once it closes.' : 'What you change is saved in the game.')
   function paintHead() {
     const list = L.channels.length ? L.channels : [{ channel: L.channel, version: '' }]
     $('chans').innerHTML = list.map(c => '<button type="button" aria-pressed="' + (c.channel === L.channel) + '" data-ch="' + esc(c.channel) + '">' + esc(c.channel + (c.version ? ' ' + c.version : '')) + '</button>').join('')
-    $('saved').textContent = !L.saved_at ? 'No bindings saved by the game in ' + L.channel + ' yet. Start it once with your joysticks plugged in, then close it.'
-      : 'From the game\'s own file, saved ' + when(L.saved_at) + (L.game_running ? '. The game is running: what you change there shows here once it closes.' : '')
+    document.querySelectorAll('.saved').forEach(e => { e.textContent = savedWords() })
+    const n = B.rows.filter(ownRow).length
+    $('mineN').textContent = n || ''
+    show('keyBtn', U.page === 'mine'); $('findBox').classList.toggle('key', U.page === 'mine')
+    $('newHead').textContent = N.slot ? 'Instead of ' + N.slot.short : N.line ? 'Change binding' : 'New binding'
   }
-  function setChannel(ch) { if (ch === U.ch) return; U.ch = ch; U.view = 'look'; U.slot = null; U.own = ''; closeDialog(); load() }
+  function setChannel(ch) { if (ch === U.ch) return; U.ch = ch; U.view = 'look'; U.own = ''; U.wrote = null; M.only = null; M.dev = 'All'; closeDialog(); if (U.page === 'new') openPage(N.from); load() }
 
   /** Every drawing that is needed goes in one hidden picture once; the small ones are taken from there. */
   let artHas = ''
@@ -354,10 +461,11 @@
     $('sticks').innerHTML = L.sticks.map(s => {
       const known = !!drawn(s), out = s.plugged === false && !s.ghost && !s.virtual
       const model = out ? 'Unplugged' : modelOf(s).replace(/^(Virpil|Thrustmaster|VKB) /, '').replace(', from Joystick Gremlin', '').replace(' hand', '')
-      return '<button type="button" class="dev' + (out ? ' off' : '') + '" aria-pressed="' + (s.id === U.stick) + '" data-stick="' + esc(s.id) + '" title="' + esc(s.name + (s.nick ? ' “' + s.nick + '”' : '')) + '"><span class="pic">' + thumb(s, 44, 52) + '</span>' +
+      return '<button type="button" class="dev' + (out ? ' off' : '') + '" aria-pressed="' + (s.id === U.stick) + '" data-stick="' + esc(s.id) + '" title="' + esc(s.name + (s.nick ? ' “' + s.nick + '”' : '') + ' · ' + modelOf(s)) + '"><span class="pic">' + thumb(s, 44, 52) + '</span>' +
         '<span style="min-width:0;flex:1"><span class="nm">' + esc(s.nick || s.name) + '</span><span class="md">' + (known && !out ? TICK : '') + '<span>' + esc(model) + '</span></span>' +
-        '<span class="ct">' + (s.js ? '<b>' + tag(s) + '</b> · ' : '') + (s.js ? s.n + (s.n === 1 ? ' binding' : ' bindings') : 'Not in the game yet') + '</span></span></button>'
+        '<span class="ct">' + (s.js ? '<b>' + tag(s) + '</b> · ' : '') + (!s.js ? HOST ? 'New' : 'Not in the game yet' : out && HOST ? 'unplugged' : s.n + '<span>' + (s.n === 1 ? ' binding' : ' bindings') + '</span>') + '</span></span></button>'
     }).join('') || '<div class="say" style="padding:4px 2px">No joysticks in ' + esc(L.channel) + ' yet. Plug them in, start the game once and close it.</div>'
+    $('sticks').classList.toggle('many', L.sticks.length > 5)
     reach($('sticks'), '[aria-pressed=true]')
     paintEar()
   }
@@ -479,29 +587,60 @@
 
   function paintMid() {
     const s = now()
-    if (!s) { for (const id of ['title', 'model', 'usb', 'chips', 'stage']) $(id).textContent = ''; show('cards', false); show('modes', false); show('intro', false); return }
+    if (!s) { for (const id of ['title', 'model', 'usb', 'tools', 'chips', 'stage']) $(id).textContent = ''; show('cards', false); show('modes', false); show('intro', false); return }
     const x = drawn(s), st = $('stage')
     $('title').textContent = (s.js ? tag(s) + ' · ' : '') + s.name + (s.nick ? ' “' + s.nick + '”' : '')
-    $('model').innerHTML = (x ? TICK : '') + '<span>' + esc(modelOf(s)) + '</span>'
+    $('model').innerHTML = (x ? TICK : '') + '<span>' + esc(modelOf(s)) + '</span>' + (s.plugged === false && !s.ghost && !s.virtual ? '<span style="color:var(--warn)">unplugged</span>' : '')
     $('usb').textContent = s.usb
+    $('tools').innerHTML = toolsOf(s)
     const used = Object.entries(s.inputs).filter(([, v]) => v.items.length), areas = new Set(used.flatMap(([, v]) => v.items.map(i => i.area)))
     const free = x ? JOY.places(x.key).map(p => x.w.of(p[0], p[1])).filter(i => i && /^button/.test(i) && !items(s, i).length).length : 0
     const cats = ['All', ...L.areas.filter(a => areas.has(a) && a !== 'Other'), ...(free && !JOY.LOOSE.includes(s.usb) ? ['Free'] : [])]
     if (!cats.includes(U.cat)) U.cat = 'All'
     $('chips').innerHTML = cats.map(c => '<button type="button" class="chip" aria-pressed="' + (U.cat === c) + '" data-cat="' + esc(c) + '">' + esc(c === 'Free' ? 'Free ' + free : c === OWN ? 'Link\'s own' : c) + '</button>').join('')
     const intro = !s.js ? 'Star Citizen has not seen this joystick yet. Start the game once with it plugged in and close it, then its buttons can be bound here. 7Hills Link\'s own buttons work on it already.'
-      : s.ghost ? 'No joystick on this PC is ' + tag(s) + ', so these go nowhere. Move them to a joystick that is here, or remove them.'
-      : s.virtual ? 'A virtual joystick has no buttons to draw. What it sends comes from Joystick Gremlin.'
+      : s.ghost ? 'No joystick on this PC is ' + tag(s) + ', so these go nowhere. Change one and press the button you want it on instead, or remove it.'
+      : s.virtual ? 'A virtual joystick has no buttons to draw. What it sends comes from Joystick Gremlin.' + gremlinSays(s)
       : !x ? 'Link has no drawing of this joystick yet, so here it is by its numbers. Press a button on it and it lights up.' + (s.buttons ? '' : ' Plug it in to see the free ones too.')
       : JOY.LOOSE.includes(s.usb) ? 'Link does not know yet which axis is which on these. What is bound stands below, by the name the game has for it.' : ''
     $('intro').textContent = intro; show('intro', !!intro)
     paintCards(s, x); paintModes(s, x)
     if (!x) { paintNumbers(st, s); reach(st, '[aria-pressed=true]'); return }
     if (!st.firstElementChild || !st.firstElementChild.classList.contains('board')) st.innerHTML = '<div class="board"></div>'
+    if (HOST) $('app').style.minHeight = ''
     const r = st.getBoundingClientRect()
-    if (r.width > 50 && r.height > 50) board(st.firstElementChild, s, x, { W: Math.floor(r.width), H: Math.floor(r.height) - 2, col: 150, max: 1.6, mode: U.mode })
+    if (r.width > 50 && r.height > 50) {
+      const lack = Math.ceil(board(st.firstElementChild, s, x, { W: Math.floor(r.width), H: Math.floor(r.height) - 2, col: 150, max: 1.6, mode: U.mode }) - r.height)
+      // In the frame the page grows with the drawing: one thing to scroll, not two.
+      if (HOST && lack > 0) $('app').style.minHeight = $('app').offsetHeight + lack + 'px'
+    }
     reach(st, '.rw.on')
   }
+  /** Whether Gremlin runs, and the vJoy device its log says it cannot find: then nothing it sends gets through. */
+  function gremlinSays(s) {
+    const g = s.gremlin
+    if (!g) return ''
+    const miss = g.vjoy_missing, other = miss.length && g.this_vjoy && !miss.includes(String(g.this_vjoy).toUpperCase())
+    return miss.length ? ' Gremlin ' + (g.running ? 'runs' : 'is not running') + ', and its log says it could not find this vJoy device.' + (other ? ' Its profile looks for ' + miss[0] + ', and this PC\'s vJoy is ' + g.this_vjoy + ': pick the vJoy device again in those mappings in Gremlin.' : '')
+      : g.running === false ? ' Gremlin is not running.' : g.running ? ' Gremlin runs.' : ''
+  }
+  /** Its name, and the number it should have. When the game gives it another one, Link has the command that swaps them back. */
+  function toolsOf(s) {
+    if (s.ghost) return ''
+    const open = L.sticks.filter(z => z.js && !z.ghost && !z.lock && z.plugged !== false).length, btn = (t, fn, why) => '<button type="button" class="t2" onclick="' + fn + '"' + (why ? ' title="' + why + '"' : '') + '>' + t + '</button>'
+    return btn(s.nick ? 'Rename' : 'Name it', 'nameIt()') + (!s.js ? '' : s.lock ? '<span' + (s.lock !== s.js ? ' style="color:var(--warn)"' : '') + '>Locked to JS' + s.lock + (s.lock !== s.js ? ', came up as JS' + s.js : '') + '</span>' + btn('Unlock', 'lockIt(null)')
+      : btn('Lock to JS' + s.js, 'lockIt(' + s.js + ')', 'When the game gives this joystick another number, Link has the console command that swaps them back') + (open > 1 ? btn('Lock all ' + open, 'lockAll()') : ''))
+  }
+  async function lockIt(js) { if (await call('lock', now().key, js) !== null) await load() }
+  async function lockAll() { const n = await call('lock_all', U.ch); if (n) { toast(n + ' joysticks are locked to the numbers they have now.'); await load() } }
+  function nameIt() {
+    const s = now()
+    show('dlg', true)
+    $('dlg').innerHTML = '<div class="small" role="dialog" aria-modal="true" aria-label="Name this joystick"><h2 class="disp" style="font-size:22px;line-height:1.2">Name this joystick</h2><div class="mute" style="font-size:13.5px">' + esc((tag(s) ? tag(s) + ' · ' : '') + s.name) + '</div>' +
+      '<input class="inp" id="nick" maxlength="24" placeholder="e.g. Left stick" aria-label="Name" value="' + esc(s.nick) + '" autocomplete="off" spellcheck="false" onkeydown="if (event.key === \'Enter\') saveName(); if (event.key === \'Escape\') closeDialog()"><div style="display:flex;justify-content:flex-end;gap:9px"><button type="button" class="btn ol" onclick="closeDialog()">Cancel</button><button type="button" class="btn" onclick="saveName()">Save</button></div></div>'
+    $('nick').focus(); $('nick').select()
+  }
+  async function saveName() { const key = now().key, nick = $('nick').value; closeDialog(); if (await call('name', key, nick) !== null) await load() }
   /** Scrolls a list so that the chosen one is in sight, and leaves it alone when it already is. */
   function reach(box, sel) {
     const el = box.querySelector(sel)
@@ -550,9 +689,9 @@
   }
 
   // ------------------------------------------------------------ the chosen button
-  function view(v) { U.view = v; if (v === 'look') { U.slot = null; U.ask = null } show('look', v === 'look'); show('pick', v === 'pick'); show('ask', v === 'ask'); if (v === 'look') paintLook(); paintFoot() }
+  function view(v) { U.view = v; if (v === 'look') U.ask = null; show('look', v === 'look'); show('ask', v === 'ask'); if (v === 'look') paintLook(); paintFoot() }
   function paintLook() {
-    show('look', U.view === 'look'); show('pick', U.view === 'pick'); show('ask', U.view === 'ask')
+    show('look', U.view === 'look'); show('ask', U.view === 'ask')
     const s = now()
     if (!s || !U.input) { $('look').innerHTML = ''; return }
     const v = s.inputs[U.input] || { items: [], clash: '', note: '', note2: '', fix: null }, at = where(s, U.input), x = drawn(s)
@@ -563,7 +702,7 @@
       (sibs.length > 1 ? '<div class="sibs" role="group" aria-label="On the same control">' + sibs.map(z => { const on = z.i === U.input, l = items(s, z.i), c = on ? '#0D0D0D' : l.length ? tone(s.inputs[z.i]) : '#A3A3A3'
         return '<button type="button" class="sib" aria-pressed="' + on + '" data-input="' + esc(z.i) + '" aria-label="' + esc(at.part.name + ' ' + z.r[2] + ': ' + say(l)) + '">' + glyph(z.r[1], c, 10) + '<span class="mono" style="color:' + c + '">' + esc(/^button/.test(z.i) ? z.i.slice(6) : '') + '</span></button>' }).join('') + '</div>' : '') +
       (v.items.length ? own.length ? stack(own) : '' : '<div class="say">Free. Nothing on it, in the game or in 7Hills Link.</div>') +
-      (s.ghost ? '' : '<div><button type="button" class="btn' + (v.items.length ? ' ol sm' : '') + '" onclick="openPick(null)">' + (v.items.length ? 'Add another action' : 'Put something here') + '</button></div>') +
+      (s.ghost || (!s.js && axis) ? '' : '<div><button type="button" class="btn' + (v.items.length ? ' ol sm' : '') + '" onclick="openNew({ stick: U.stick, input: U.input })">' + (v.items.length ? 'Add another action' : 'Put something here') + '</button></div>') +
       (v.note ? '<div class="say"' + (v.clash ? ' style="color:var(--red)"' : '') + '>' + esc(v.note) + (v.fix ? '<button type="button" class="t2" style="display:block;padding:7px 0 0" onclick="useFix()">' + esc(v.fix.text) + '</button>' : '') + '</div>' : '') +
       (v.note2 ? '<div class="say mute" style="font-size:12.5px;line-height:17px">' + esc(v.note2) + '</div>' + stack(v.items.filter(it => it.src === 'default')) : '')
   }
@@ -574,118 +713,459 @@
     const sub = link ? '7Hills Link\'s own' : it.area + (it.inverted ? ' · inverted' : '') + (std ? ' · default' : '') + (it.draft ? ' · not saved' : '')
     return '<div class="card' + (v.clash && !std && !held ? ' bad' : '') + '"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1;min-width:0;font-weight:600;font-size:15px;line-height:19px;color:' + (std ? '#C9C9C9' : 'inherit') + '">' + esc(it.short) + '</b>' +
       (link || held || axis || !L.kinds.length ? '' : '<select class="sel" aria-label="How to press it" onchange="setKind(' + n + ', this.value)">' + kinds.map(k => '<option value="' + k + '"' + (k === it.kind ? ' selected' : '') + '>' + esc(L.words[k]) + '</option>').join('') + '</select>') + '</div>' +
-      (it.full.toLowerCase() !== it.short.toLowerCase() ? '<div class="own">' + esc(it.full) + '</div>' : '') +
+      (it.full.toLowerCase() !== it.short.toLowerCase() ? '<div class="own">' + esc(it.full) + '</div>' : '') + (it.wrong ? '<div class="own" style="color:var(--red)">This takes no axis, so it does nothing here.</div>' : '') +
       '<div style="display:flex;align-items:center;gap:14px;margin-top:4px"><span style="flex:1;font-size:12.5px;color:' + (link ? 'var(--ok)' : 'var(--mute)') + '">' + esc(heldWords || sub) + '</span>' +
-      (held || now().ghost ? '' : '<button type="button" class="t2" onclick="openPick(' + n + ')" aria-label="Change ' + esc(it.short) + '">Change</button>') +
+      (held ? '' : '<button type="button" class="t2" onclick="changeCard(' + n + ')" aria-label="Change ' + esc(it.short) + '">Change</button>') +
       (held ? '' : '<button type="button" class="t2" onclick="takeOff(' + n + ')" aria-label="Remove ' + esc(it.short) + '">Remove</button>') + '</div>' +
       (held ? '<div class="own">Two buttons together are changed ' + (link ? 'in Link\'s main window.' : 'in the game.') + '</div>' : '') + '</div>'
   }
 
   // ---- changing it. What the member asked for is kept in U.ask, so it can go again with the word typed.
   const itemAt = n => items(now(), U.input)[n]
+  /** Something else on this button, in its place. On a number with no joystick behind it: the same on a button that is here. */
+  function changeCard(n) {
+    const it = itemAt(n), row = now().ghost && B.rows.find(r => r.map === it.map && r.action === it.action && r.device === U.stick && r.input === U.input)
+    openNew(row ? { line: row } : { stick: U.stick, input: U.input, slot: it })
+  }
   const onStick = it => ({ do: 'on', map: it.map, action: it.action, input: now().id + '_' + U.input })
   const offStick = it => ({ do: 'off', map: it.map, action: it.action, js: it.js || 1 })
   async function change(steps, typed, said, then) {
     const r = await call('change', U.ch, steps, typed || {})
     if (!r) return
     if (r.ask) { U.ask = { ...r.ask, steps, typed: typed || {}, said, then }; return paintAsk() }
-    U.own = ''
+    U.own = ''; U.wrote = null
     if (then) await then()
     await done()
   }
-  /** Back to the button, with what is on it now. */
-  async function done() { U.view = 'look'; U.slot = null; U.ask = null; await load() }
+  /** Back to what was looked at, with what is there now. */
+  async function done() { U.view = 'look'; U.ask = null; closeDialog(); await load() }
   function setKind(n, kind) { const it = itemAt(n); change([{ ...onStick(it), kind }]) }
   function useFix() { const f = now().inputs[U.input].fix; change([{ do: 'on', map: f.map, action: f.action, input: now().id + '_' + U.input, kind: f.kind }]) }
-  async function takeOff(n) {
-    const it = itemAt(n)
-    if (it.src !== 'link') return change([offStick(it)])
-    if (await call('own_off', it.key)) { U.own = it.short + ' has no button now.'; await load() }
-  }
+  function takeOff(n) { const it = itemAt(n); if (it.src === 'link') ownOff(it.key, it.short); else change([offStick(it)]) }
+  /** One of 7Hills Link's own: that works at once, there is nothing to save. */
+  async function ownOff(key, name) { if (await call('own_off', key)) { U.own = name + ' has no button now.'; await load() } }
+  async function undoOwn() { if (await call('own_undo') !== null) { U.own = ''; await load() } }
+  /** A line that needs the member's yes: beside the drawing, else over the list. */
   function paintAsk() {
-    const a = U.ask
-    view('ask')
-    $('ask').innerHTML = '<div class="warnbox"><div class="disp" style="font-size:19px;line-height:23px">' + (a.word ? 'You fly with this one' : 'Are you sure?') + '</div><div style="font-size:13.5px;line-height:19px">' + esc((a.said ? a.said + ' ' : '') + a.text + '.') + '</div>' +
+    const a = U.ask, here = U.page === 'one'
+    const h = '<div class="warnbox"' + (here ? '' : ' style="border:0;background:none;padding:0"') + '><div class="disp" style="font-size:19px;line-height:23px">' + (a.word ? 'You fly with this one' : 'Are you sure?') + '</div><div style="font-size:14px;line-height:20px">' + esc((a.said ? a.said + ' ' : '') + a.text + '.') + '</div>' +
       (a.word ? '<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:#C9C9C9"><span>Type <b class="mono" style="font-size:13px;color:var(--warn)">' + esc(a.word) + '</b> to change it</span><input class="inp" id="word" type="text" autocomplete="off" spellcheck="false" oninput="$(\'askGo\').disabled = !askOk()" onkeydown="if (event.key === \'Enter\' && askOk()) askGo()"></label>' : '') +
-      '<div style="display:flex;gap:8px"><button type="button" class="btn" id="askGo" onclick="askGo()"' + (a.word ? ' disabled' : '') + '>Change it</button><button type="button" class="btn ol" onclick="view(\'look\')">Cancel</button></div></div>'
-    const w = $('word'); if (w) w.focus()
+      '<div style="display:flex;gap:8px"><button type="button" class="btn" id="askGo" onclick="askGo()"' + (a.word ? ' disabled' : '') + '>Change it</button><button type="button" class="btn ol" onclick="askNo()">Cancel</button></div></div>'
+    if (here) { view('ask'); $('ask').innerHTML = h } else { show('dlg', true); $('dlg').innerHTML = '<div class="small" role="dialog" aria-modal="true" aria-label="Change it">' + h + '</div>' }
+    const w = $('word') || $('askGo'); if (w) w.focus()
   }
   const askOk = () => !!U.ask && (!U.ask.word || $('word').value.trim().toUpperCase() === U.ask.word)
-  function askGo() { const a = U.ask; if (a.take) return putOwn(a.key, true); if (askOk()) change(a.steps, { ...a.typed, [a.key]: a.word || true }, a.said, a.then) }
+  function askGo() { const a = U.ask; if (askOk()) change(a.steps, { ...a.typed, [a.key]: a.word || true }, a.said, a.then) }
+  function askNo() { U.ask = null; closeDialog(); if (U.page === 'one') view('look') }
 
-  // ---- every action to choose from
-  function openPick(slot) {
-    const s = now(), it = slot === null ? null : itemAt(slot)
-    U.slot = it ? { map: it.map, action: it.action, key: it.key, src: it.src, js: it.js, short: it.short } : null
-    $('aq').value = ''; $('aq').placeholder = isAxis(U.input) ? 'Search what an axis can do' : 'Search every action'
-    $('pickHead').textContent = it ? 'Instead of ' + it.short : items(s, U.input).length ? 'Also on this ' + (isAxis(U.input) ? 'axis' : 'button') : 'Put it on this ' + (isAxis(U.input) ? 'axis' : 'button')
-    $('pickSub').textContent = where(s, U.input).name + ' · ' + spot(s, U.input)
-    view('pick'); paintShelf(); $('aq').focus()
+  // ------------------------------------------------------------ My bindings: what the game's own file holds, as a list
+  // dev: which part of it. only: one button or key ("js2_button17"). more: the game's own on joystick 1 too.
+  const M = { dev: 'All', only: null, more: false, rows: [], key: null }
+  /** The member's own: set by them, also while it is on its way off. */
+  const ownRow = r => r.src === 'mine' && r.state !== 'gone'
+  const stickOf = r => L.sticks.find(s => s.id === r.device)
+  const onKeys = r => r.device === 'keyboard' || r.device === 'mouse'
+  /** A joystick in one word, for where there is no room for its name. */
+  function nickOf(s) { const x = drawn(s); return s.nick || (x ? JOY.word(x.key) : s.virtual ? 'vJoy' : s.ghost ? 'not here' : s.name.replace(/\s.*$/, '').slice(0, 12)) }
+  const devTag = r => { const s = stickOf(r); return onKeys(r) ? r.device[0].toUpperCase() + r.device.slice(1) : r.device === 'gamepad' ? 'Gamepad' : (s && tag(s)) || (s ? 'New' : r.device.toUpperCase()) }
+  /** Where a line sits, in words and in the game's number: ["Side rocker, up", "B19"]. */
+  function spotOfRow(r) {
+    const s = stickOf(r)
+    if (onKeys(r)) return ['', '']
+    if (r.device === 'gamepad') return [r.input.replace(/_/g, ' '), '']
+    const at = s ? where(s, r.input) : null, num = words(r.input).replace(/^Button /, 'B'), name = at && (at.part || at.whole) ? (at.part && at.part.short ? at.part.short + (at.mode ? ', mode ' + at.mode : at.row[2] ? ' ' + at.row[2] : '') : at.name) : ''
+    return [name || num, name && name !== num ? num : '']
   }
-  function shelfList() {
-    const s = now(), axis = isAxis(U.input), q = $('aq').value.trim().toLowerCase(), here = items(s, U.input)
-    const list = !s.js || s.ghost ? [] : ((ACT[L.channel] || {}).list || []).filter(a => axis ? a.ax === 2 || (q && a.ax === 1) : a.ax < 2)
-    const own = /^button/.test(U.input) && !s.ghost ? MINE.map(m => ({ key: m.key, label: m.name, short: m.name, area: OWN, own: true })) : []
-    const match = a => !q || q.split(/\s+/).every(w => (a.label + ' ' + a.short + ' ' + a.area + ' ' + (a.action || '')).toLowerCase().includes(w))
-    return [...list, ...own].filter(a => match(a) && !here.some(z => z.src !== 'default' && (a.own ? z.key === a.key : z.map === a.map && z.action === a.action)))
+  const placeText = r => onKeys(r) ? FIND.cap(r.input) : devTag(r) + ' ' + spotOfRow(r)[0]
+  const findRow = r => r.find || (r.find = FIND.make({ name: r.label, also: r.hint + ' ' + (r.action || '').replace(/_/g, ' '), group: r.group, keys: onKeys(r) ? [FIND.cap(r.input)] : [], on: onKeys(r) ? [] : [devTag(r) + ' ' + words(r.input).replace(/^Button /, 'b'), devTag(r) + ' ' + spotOfRow(r)[0]] }))
+  /** The parts one can look at, each with how many there are in it. */
+  function parts() {
+    const rows = B.rows, count = f => rows.filter(f).length, twos = new Set(rows.filter(r => r.clash).map(r => r.raw)).size
+    return [['All', 'All', count(ownRow)],
+      ...L.sticks.filter(s => rows.some(r => r.device === s.id && r.src === 'mine')).map(s => [s.id, (tag(s) || 'New') + ' ' + nickOf(s), count(r => r.device === s.id && ownRow(r))]),
+      ['keys', 'Keyboard, mouse', count(r => onKeys(r) && r.src !== 'off' && r.state !== 'gone')],
+      ['gamepad', 'Gamepad', count(r => r.device === 'gamepad' && ownRow(r))],
+      ['off', 'Taken off', count(r => r.src === 'off')], ['link', 'Link', count(r => r.src === 'link')], ['two', 'Two at once', twos]].filter(p => p[0] === 'All' || p[2] || (p[0] === M.dev && /^(js|dev)/.test(p[0])))
   }
-  function paintShelf() {
-    const at = {}, seen = {}
-    L.sticks.forEach(s => Object.entries(s.inputs).forEach(([i, v]) => v.items.forEach(x => { if (x.src !== 'default') at[x.key || x.map + '|' + x.action] = spot(s, i) })))
-    const all = shelfList()
-    all.forEach(a => { const k = a.area + a.label; seen[k] = (seen[k] || 0) + 1 })
-    U.shelf = L.areas.flatMap(t => all.filter(a => a.area === t).sort((a, b) => a.label.localeCompare(b.label)))
-    let last = '', html = ''
-    U.shelf.forEach((a, n) => {
-      if (a.area !== last) { last = a.area; html += '<div class="lab" style="padding-top:8px' + (a.own ? ';color:var(--ok)' : '') + '">' + esc(a.own ? '7Hills Link\'s own' : a.area) + '</div>' }
-      html += '<button type="button" class="act" data-n="' + n + '"><span>' + esc(a.label) + (seen[a.area + a.label] > 1 ? ' <span class="mute" style="font-size:12px">' + esc(a.action.replace(/_/g, ' ')) + '</span>' : '') + '</span><span class="w">' + esc(at[a.key || a.map + '|' + a.action] || '') + '</span></button>'
+  function inPart(r, finding) {
+    if (M.only) return r.raw === M.only
+    const d = M.dev
+    if (d === 'All') return r.src === 'mine' || !!r.state || finding
+    if (d === 'keys') return onKeys(r) && r.src !== 'off'
+    if (d === 'gamepad') return r.device === 'gamepad' && r.src === 'mine'
+    if (d === 'off') return r.src === 'off' || !!r.was_off || r.state === 'gone'
+    if (d === 'link') return r.src === 'link'
+    if (d === 'two') return !!r.clash
+    return r.device === d && (r.src === 'mine' || !!r.state || (M.more && r.src === 'default'))
+  }
+  function paintMine() {
+    const all = parts()
+    if (!all.some(p => p[0] === M.dev)) M.dev = 'All'
+    $('devs').innerHTML = all.map(([k, t, n]) => '<button type="button" class="chip' + (k === 'two' ? ' red' : '') + '" aria-pressed="' + (!M.only && M.dev === k) + '" data-dev="' + esc(k) + '">' + esc(t) + ' ' + n + '</button>').join('') +
+      (M.only ? '<button type="button" class="chip" aria-pressed="true" data-dev="" aria-label="Show everything again">Only ' + esc(M.onlyText) + ' ✕</button>' : '')
+    $('keyBtn').setAttribute('aria-pressed', !!M.key); $('keyBtn').textContent = M.key ? 'Listening ' + M.key.left + ' s' : 'Press it'
+    const text = $('q').value, w = FIND.split(text)
+    // What is called that comes first, then what only has it in its group or in the game's own word for it.
+    const far = new Map()
+    M.rows = B.rows.filter(r => { if (!inPart(r, w.length > 0)) return false; const n = w.length ? FIND.score(findRow(r), w, text) : 99; far.set(r, n / Math.max(1, w.length) < 9 ? 1 : 0); return n > 0 })
+    if (w.length) M.rows = [...M.rows.filter(r => !far.get(r)), ...M.rows.filter(r => far.get(r))]
+    const twin = r => M.pairs[r.raw].filter(x => x !== r && x.clash).map(x => x.label).join(', ')
+    M.pairs = {}; B.rows.forEach(r => { if (r.clash) (M.pairs[r.raw] = M.pairs[r.raw] || []).push(r) })
+    let last = null, html = ''
+    M.rows.forEach((r, i) => {
+      const head = far.get(r) + r.group
+      if (head !== last) { last = head; html += '<div class="gh"><h2 class="lab"' + (r.src === 'link' ? ' style="color:var(--ok)"' : '') + '>' + esc(r.group) + '</h2><span class="mute">' + M.rows.filter(x => far.get(x) + x.group === last).length + '</span></div>' }
+      const [name, num] = spotOfRow(r), off = r.src === 'off', gone = r.state === 'gone', plain = r.src === 'default' || off, held = r.with.length > 0
+      const how = gone ? 'Off, not saved' : r.state === 'back' ? 'Back, not saved' : off ? 'Taken off' : r.src === 'link' ? 'Link\'s own' : (r.axis ? 'Axis' : L.words[r.kind] || '') + (r.state ? ', not saved' : '')
+      const acts = r.state ? [['undo', 'Undo']] : off ? [['back', 'Put back']] : held ? [] : r.device === 'gamepad' ? [['off', 'Remove']] : [['change', 'Change'], ['off', 'Remove']]
+      html += '<div class="row' + (plain ? ' plain' : '') + (r.state ? gone ? ' gone' : ' new' : '') + '" data-raw="' + esc(r.raw) + '"><span>' + esc(r.label) + (r.hint ? '<small>' + esc(r.hint) + '</small>' : '') +
+        (r.clash && !gone ? '<small class="red">' + (r.clash === 'hold' ? 'Holding it also does ' : 'The same press also does ') + esc(twin(r)) + '</small>' : '') + (r.state === 'new' && r.was ? '<small>Was on ' + esc(rawText(r.was)) + '</small>' : '') + '</span>' +
+        '<span class="dv' + (r.src === 'link' ? ' link' : plain || r.device === 'gamepad' || onKeys(r) ? ' plain' : '') + '">' + esc(devTag(r)) + '</span>' +
+        '<span class="where">' + (onKeys(r) ? '<span class="cap">' + esc(FIND.cap(r.input)) + '</span>' : '<span>' + esc(name) + (held ? ' ' + esc(heldWith({ src: r.src, with: r.with })) : '') + '</span>' + (num ? '<span class="mono">' + esc(num) + '</span>' : '')) + '</span>' +
+        '<span class="how"' + (gone ? ' style="color:var(--red)"' : r.state ? ' style="color:var(--gold)"' : r.src === 'link' ? ' style="color:var(--ok)"' : '') + '>' + esc(how) + '</span>' +
+        '<span class="do">' + (held && !r.state ? '<small>Changed in ' + (r.src === 'link' ? 'Voice' : 'the game') + '</small>' : '') + acts.map(([k, t]) => '<button type="button" class="t2" data-act="' + k + '" data-row="' + i + '" aria-label="' + esc(t + ' ' + r.label) + '"' + (k === 'back' ? ' title="What Star Citizen itself has here counts again"' : '') + '>' + t + '</button>').join('') + '</span></div>'
     })
-    const none = !L.has_list && now().js ? '<div class="say" style="padding:8px">The game\'s list of actions for ' + esc(L.channel) + ' is not here yet' + (L.list_error ? ' (' + esc(L.list_error) + ')' : '') + '. <button type="button" class="t2" onclick="refreshList()">Try again</button></div>' : ''
-    $('shelf').innerHTML = none + (html || (none ? '' : '<div class="say" style="padding:8px">No action with that name.</div>'))
+    const s = L.sticks.find(z => z.id === M.dev), std = s && s.js === 1 && !M.only ? B.rows.filter(r => r.device === s.id && r.src === 'default').length : 0
+    if (std) html += '<div class="row plain" style="grid-template-columns:1fr"><span>Star Citizen itself has ' + std + ' more on joystick 1, until you change them. <button type="button" class="t2" onclick="M.more = !M.more; paintMine()">' + (M.more ? 'Hide them' : 'Show them') + '</button></span></div>'
+    const none = L.saved_at && !M.only && !w.length && M.dev === 'All', live = none && L.channel !== 'LIVE' && L.channels.some(c => c.channel === 'LIVE')
+    const nothing = !L.saved_at ? savedWords() : M.only ? 'Nothing is on ' + M.onlyText + ' in the game.' : w.length ? 'Nothing with that name' + (M.dev === 'All' ? '.' : ' here.') : 'You have not set any bindings of your own in ' + L.channel + '. What the game itself has is under Keyboard, mouse.'
+    const top = $('list').scrollTop
+    $('list').innerHTML = html || '<div style="padding:24px 18px;font-size:15px;color:#C9C9C9">' + esc(nothing) + (L.saved_at ? ' <button type="button" class="t2" style="font-size:15px" onclick="newFromHere()">Make a new binding</button>' + (live ? ' &ensp;<button type="button" class="t2" style="font-size:15px" onclick="toMain(\'copy\')">Copy them from LIVE</button>' : '') : '') + '</div>'
+    $('list').scrollTop = top
+  }
+  /** An input as the game writes it, in words: "js4_button27" -> "JS4 Thumb hat, right", "kb1_n" -> "N". */
+  function rawText(raw) {
+    const m = /^(js|kb|mo|gp|dev:[^_]*)(\d*)_(.+)$/.exec(raw || '')
+    if (!m) return ''
+    const js = m[1] === 'js', r = { device: js ? 'js' + m[2] : m[1].startsWith('dev') ? m[1] : m[1] === 'gp' ? 'gamepad' : /mouse|mwheel|maxis/.test(m[3]) ? 'mouse' : 'keyboard', input: js ? m[3].split('+').pop() : m[3] }
+    return placeText(r)
+  }
+  function rowDo(act, i) {
+    const r = M.rows[i], step = { map: r.map, action: r.action, input: r.raw }
+    if (act === 'change') return openNew({ line: r })
+    if (act === 'undo') return call('undo_line', U.ch, r.map, r.action, r.prefix).then(() => load())
+    if (act === 'back') return change([{ do: 'game', ...step }])
+    if (r.src === 'link') return ownOff(r.key, r.label)
+    change([{ do: 'off', ...step }], null, r.label + ' goes off ' + placeText(r) + '.')
+  }
+  function newFromHere() { const m = /^(js\d+)_(.+)$/.exec(M.only || ''); openNew(m ? { stick: m[1], input: m[2] } : M.only ? { raw: M.only } : {}); if (!M.only && $('q').value) { $('nq').value = N.q = $('q').value; paintMenu() } }
+  /** The next key or button pressed, wherever it is, and what it does in the game (game/keyfind.py). */
+  async function pressAndSee() {
+    if (M.key) { M.key = null; api('find', U.ch, 'stop'); return paintMine() }
+    M.key = { left: 12 }; M.only = null; $('q').value = ''
+    let r = await call('find', U.ch, 'start')
+    while (M.key && r && r.state === 'listening') {
+      if (M.key.left !== r.left) { M.key.left = r.left; paintMine() }
+      await new Promise(f => setTimeout(f, 200))
+      if (M.key) r = await call('find', U.ch, 'look')
+    }
+    if (!M.key) return
+    M.key = null
+    if (r && r.state === 'found' && r.unknown) toast('That joystick is not in the game\'s file yet. Start the game once with it plugged in.', true)
+    else if (r && r.state === 'found') { M.only = (r.input || '').toLowerCase(); M.onlyText = rawText(M.only) }
+    paintMine()
+  }
+
+  // ------------------------------------------------------------ New binding: where in the game's list, what it should do, which button
+  // row, kind: what it should do. own: one of Link's own instead. got: the button or key it goes on, { raw, stick, input } with stick null
+  // for a key. place: what is there now, from Link. how: how it is pressed, when the member chose it. swap: takes the place of what is there.
+  // line: the line in My bindings that is being changed. slot: what it takes the place of, from the drawing. from: the view it was opened
+  // from. about: it was opened for one button or one line there, and goes back when that is done.
+  const fresh = () => ({ q: '', group: -1, free: false, row: null, kind: 0, own: null, got: null, place: null, how: '', swap: null, line: null, slot: null, about: false, B: null, since: 0, held: [], list: [] })
+  const N = { ...fresh(), from: 'one' }
+  // What most want on a button. Picked by hand, in this order.
+  const COMMON = ['v_toggle_landing_system', 'v_autoland', 'v_atc_request', 'v_afterburner', 'v_space_brake', 'v_ifcs_vector_decoupling_toggle', 'v_master_mode_cycle', 'v_toggle_qdrive_engagement', 'v_weapon_preset_fire_guns0', 'v_weapon_preset_fire_guns1', 'v_weapon_launch_missile', 'v_weapon_countermeasure_decoy_launch', 'v_weapon_countermeasure_noise_launch', 'v_target_under_reticle', 'v_invoke_ping', 'v_lights', 'v_vtol_toggle', 'v_flightready', 'v_toggle_all_doors', 'v_emergency_exit', 'v_eject', 'v_brake', 'visor_wipe', 'foip_pushtotalk']
+  /** The game's list with what each line is found by, and where it is now. */
+  function menu() {
+    const c = LIST[L.channel]
+    if (!c) return null
+    if (c.B !== B) {
+      const at = {}, taken = new Set()
+      B.rows.forEach(r => { if (r.src === 'mine' && r.state !== 'gone') (at[r.map + '|' + r.action] = at[r.map + '|' + r.action] || []).push(r) })
+      c.rows.forEach((row, i) => {
+        row.i = i; row.on = row.kinds.flatMap(k => at[k.map + '|' + k.action] || [])
+        // The game has some in two groups (the lights of a ship and of a car): the first one is the common one.
+        row.common = Math.max(0, ...row.kinds.map(k => { const n = COMMON.indexOf(k.action); if (n < 0 || taken.has(k.action)) return 0; taken.add(k.action); return COMMON.length - n }))
+        row.find = FIND.make({ name: row.name, also: row.kinds.map(k => k.t + ' ' + k.action.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ')).join(' '), group: c.groups[row.g], keys: row.kinds.map(k => FIND.cap(k.keys)), first: row.common + (row.on.length ? 10 : 0),
+          on: row.on.flatMap(r => onKeys(r) ? [] : [devTag(r) + ' ' + words(r.input).replace(/^Button /, 'b')]) })
+        row.on.forEach(r => { if (onKeys(r)) row.find.keys.push(FIND.cap(r.input).toLowerCase()) })
+      })
+      c.B = B
+    }
+    return c
+  }
+  const chosen = () => { const c = N.row === null ? null : menu(); return c ? c.rows[N.row].kinds[N.kind] : null }
+  const pickName = () => N.own ? N.own.name : N.row === null ? '' : menu().rows[N.row].name + (menu().rows[N.row].kinds.length > 1 ? ', ' + chosen().t.toLowerCase() : '')
+  /** What the page waits for: an axis for Pitch, a button for the landing gear, either for a strafe. null: nothing. */
+  function listensFor() {
+    if (U.page !== 'new' || N.got || CK || U.ask || !L.reading) return null
+    const a = chosen(), ax = a ? a.ax : 0, dinput = L.via === 'dinput'
+    return ax === 2 ? dinput ? ['axis'] : null : ax === 1 && dinput ? ['button', 'hat', 'axis'] : ['button', 'hat']
+  }
+  /** o: { stick, input } or { raw } the button first, slot: what it takes the place of there, line: a line of My bindings to change. */
+  function openNew(o = {}) {
+    const from = U.page === 'new' ? N.from : U.page
+    Object.assign(N, fresh(), { from, slot: o.slot || null, line: o.line || null, about: !!(o.stick || o.raw || o.line) })
+    if (o.stick) N.got = { raw: (o.stick + '_' + o.input).toLowerCase(), stick: o.stick, input: o.input }
+    if (o.raw) N.got = { raw: o.raw, stick: null, input: o.raw.replace(/^\w\w\d+_/, '') }
+    $('nq').value = ''
+    if (o.line && !pickLine(o.line)) return toast('Link does not have the game\'s own list for ' + L.channel + ' yet, so this one is changed in the game for now.', true)
+    listen()
+    openPage('new')
+    if (N.row !== null) reach($('nList'), '[aria-pressed=true]')
+    if (N.row === null && !N.own) $('nq').focus(); else if ($('nPress')) $('nPress').focus({ preventScroll: true })
+  }
+  /** The place in the game's list of a line in My bindings. */
+  function pickLine(r) {
+    if (r.src === 'link') { N.own = MINE.find(m => m.key === r.key) || { key: r.key, name: r.label }; return true }
+    const c = menu()
+    if (!c) return false
+    const i = c.rows.findIndex(row => row.kinds.some(k => k.map === r.map && k.action === r.action))
+    if (i < 0) return false
+    N.row = i; N.kind = c.rows[i].kinds.findIndex(k => k.map === r.map && k.action === r.action); N.group = c.rows[i].g
+    return true
+  }
+  function closeNew() { openPage(N.from) }
+  /** Back to where it was opened from when it was about one thing there; else ready for the next one. */
+  function added(text) {
+    if (N.about) return openPage(N.from)
+    Object.assign(N, fresh(), { from: N.from })
+    toast(text); listen(); paintNew(); $('nq').focus()
+  }
+  function listen() { N.since = Date.now() / 1000; N.held = [] }
+
+  // ---- the two lists
+  function paintMenu() {
+    const c = menu(), box = $('nList'), text = N.q, w = FIND.split(text), finding = w.length > 0
+    $('nFree').setAttribute('aria-pressed', N.free)
+    if (!c) {
+      $('nGroupHead').textContent = 'As in the game'; $('nGroups').innerHTML = ''; $('nListHead').textContent = 'What it should do'
+      box.innerHTML = '<div style="padding:14px 10px;font-size:14.5px;line-height:20px;color:#C9C9C9">' + (L.has_list ? 'Reading the game\'s list…' : 'The game\'s list of actions for ' + esc(L.channel) + ' is not here yet' + (L.list_error ? ' (' + esc(L.list_error) + ')' : '') + '. <button type="button" class="t2" onclick="refreshList()">Try again</button>') + '</div>'
+      return
+    }
+    // A button in hand: only what a button can do. An axis in hand: only what an axis can do.
+    // A joystick the game has not seen yet takes only 7Hills Link's own.
+    const axis = N.got && isAxis(N.got.input), unseen = N.got && N.got.stick && !/^js\d/.test(N.got.stick), fit = r => !N.got ? true : unseen ? false : axis ? r.ax === 2 || (finding && r.ax === 1) : r.ax < 2
+    const all = c.rows.filter(r => fit(r) && (!N.free || !r.on.some(x => !onKeys(x))))
+    const own = MINE.filter(m => !axis && !(N.got && !N.got.stick)).map(m => ({ own: m, name: m.name, g: c.groups.length, on: B.rows.filter(r => r.src === 'link' && r.key === m.key), kinds: [], find: FIND.make({ name: m.name, group: OWN }) })).filter(r => !N.free || !r.on.length)
+    let hits = [...all, ...own]
+    if (finding) hits = hits.map(r => [FIND.score(r.find, w, text), r]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).map(x => x[1])
+    const groups = [...c.groups.map((g, i) => [i, g]), [c.groups.length, OWN]].map(([i, g]) => [i, g, hits.filter(r => r.g === i).length]).filter(x => x[2])
+    const common = hits.filter(r => r.common).length, every = finding || !common
+    const first = [-1, finding ? 'Everywhere' : common ? 'Common' : axis ? 'Every axis' : 'Everything', every ? hits.length : common]
+    if (N.group >= 0 && !groups.some(g => g[0] === N.group)) N.group = -1
+    const solo = !finding && groups.length === 1, at = solo ? groups[0][0] : N.group
+    $('nGroupHead').textContent = finding ? 'Found in' : 'As in the game'
+    $('nGroups').innerHTML = (solo ? groups : [first, ...groups]).map(([i, g, n]) => '<button type="button" class="ct2" aria-pressed="' + (at === i) + '" data-group="' + i + '"' + (g === OWN && at !== i ? ' style="color:var(--ok)"' : '') + '><span>' + esc(g) + '</span><span class="n">' + n + '</span></button>').join('')
+    // An axis in hand: what one flies with stands first, then the rest as in the game.
+    const flown = r => +r.kinds.some(k => k.flight)
+    const list = at >= 0 ? hits.filter(r => r.g === at) : finding ? hits : common ? hits.filter(r => r.common).sort((a, b) => b.common - a.common) : hits.sort((a, b) => flown(b) - flown(a))
+    const line = finding || at < 0
+    $('nListHead').textContent = finding ? list.length + (list.length === 1 ? ' action' : ' actions') : 'What it should do'
+    N.list = list
+    box.innerHTML = list.slice(0, 150).map((r, i) => {
+      const [a, b, z] = FIND.mark(r.name, w), on = r.own ? !!N.own && N.own.key === r.own.key : N.row === r.i && !N.own
+      const tags = [...new Set(r.on.filter(x => !onKeys(x)).map(devTag))], keys = r.on.filter(onKeys).map(x => FIND.cap(x.input)), std = r.kinds.map(k => FIND.cap(k.keys)).find(Boolean)
+      return '<button type="button" class="ac" aria-pressed="' + on + '" data-pick="' + i + '"><span class="w">' + esc(a) + (b ? '<b>' + esc(b) + '</b>' : '') + esc(z) + (r.hint || line ? '<span class="c">' + esc([r.hint, line ? r.own ? OWN : c.groups[r.g] : ''].filter(Boolean).join(' · ')) + '</span>' : '') + '</span>' +
+        (keys[0] || std ? '<span class="cap">' + esc(keys[0] || std) + '</span>' : '') + tags.map(t => '<span class="dv' + (r.own ? ' link' : '') + '">' + esc(t) + '</span>').join('') + '</button>'
+    }).join('') + (list.length > 150 ? '<div class="mute" style="padding:10px;font-size:13.5px">and ' + (list.length - 150) + ' more. Write another word, or pick a group.</div>' : '') ||
+      '<div style="padding:14px 10px;font-size:14.5px;line-height:20px;color:#C9C9C9">' + (finding ? 'Nothing in the game\'s list with that name' + (axis ? ' that an axis can do' : '') + '.' : 'Nothing here.') + '</div>'
   }
   async function refreshList() { if (await call('refresh', U.ch) !== null) await load() }
-  function choose(n) {
-    const a = U.shelf[n], old = U.slot, s = now()
-    if (a.own) return putOwn(a.key, false)
-    const steps = [{ do: 'on', map: a.map, action: a.action, input: s.id + '_' + U.input }]
-    if (old && old.src !== 'link') steps.unshift({ do: 'off', map: old.map, action: old.action, js: old.js || 1 })
-    const said = old ? a.short + ' takes the place of ' + old.short + ' on ' + spot(s, U.input) + '.' : a.short + ' moves to ' + spot(s, U.input) + '.'
-    change(steps, null, said, old && old.src === 'link' ? () => call('own_off', old.key) : null)
+  function pickAction(i) {
+    const r = N.list[i]
+    N.own = r.own || null; N.row = r.own ? null : r.i; N.how = ''; N.swap = null; N.place = null
+    if (!r.own) {       // the kind that is bound already, else the one the button in hand can have
+      const mine = r.kinds.findIndex(k => r.on.some(x => x.map === k.map && x.action === k.action)), axis = N.got && isAxis(N.got.input)
+      const fits = r.kinds.findIndex(k => !N.got || (axis ? k.ax > 0 : k.ax < 2))
+      N.kind = Math.max(0, mine >= 0 ? mine : fits)
+    }
+    if (!N.got) listen()
+    paintMenu(); paintDo(true); askPlace()
   }
-  /** One of Link's own on this button. It works at once: there is nothing to save. */
-  async function putOwn(key, take) {
-    const s = now(), old = U.slot, m = MINE.find(z => z.key === key) || { name: key }
-    const r = await call('own_set', U.ch, s.id, +U.input.slice(6), key, take, old && old.src === 'link' ? old.key : null)
-    if (!r) return
-    if (r.taken) { U.ask = { take: true, key, text: spot(s, U.input) + ' is already "' + r.taken + '" in 7Hills Link. That one then has no button' }; return paintAsk() }
-    // In the place of something of the game's: that one goes off, as an unsaved change like any other.
-    const tell = () => { U.own = m.name + ' is on ' + spot(s, U.input) + ' now.' }
-    tell()
-    if (old && old.src !== 'link') return change([{ do: 'off', map: old.map, action: old.action, js: old.js || 1 }], null, old.short + ' goes off ' + spot(s, U.input) + '.', tell)
-    await done()
-  }
-  async function undoOwn() { if (await call('own_undo') !== null) { U.own = ''; await load() } }
+  function pickKind(k) { N.kind = k; N.how = ''; N.swap = null; N.place = null; if (!N.got) listen(); paintDo(true); askPlace() }
 
-  // ------------------------------------------------------------ what is not saved yet
+  // ---- the button or key
+  /** The first press since the page began to wait. */
+  function got(p, since) {
+    if (U.page !== 'new' || N.got || since !== N.since) return
+    N.since = p.at
+    if (p.unknown) return toast('That joystick is not in the game\'s file yet. Start the game once with it plugged in.', true)
+    take({ raw: p.stick + '_' + p.input, stick: p.stick, input: p.input })
+  }
+  function take(g) { N.got = g; N.held = []; N.how = ''; N.swap = null; N.place = null; paintMenu(); paintDo(); askPlace() }
+  function another() { N.got = null; N.place = null; N.how = ''; N.swap = null; listen(); paintMenu(); paintDo(true) }
+  /** Link says what is there now, and what one press then does (bindlist.look). */
+  async function askPlace() {
+    const g = N.got, a = N.own ? { map: '', action: '' } : chosen()
+    if (!g || !a) return
+    const r = await call('look', U.ch, a.map, a.action, g.raw, N.own ? 'while' : N.how || null)
+    if (!r || N.got !== g || (N.own ? '' : (chosen() || {}).action) !== a.action) return
+    N.place = r
+    if (N.swap === null) N.swap = !!N.slot || !!r.clash
+    paintDo()
+  }
+  const sameSlot = x => N.slot.src === 'link' ? x.key === N.slot.key : x.map === N.slot.map && x.action === N.slot.action
+  /** What "Take its place" takes off: the one it is for, else what goes off with the same press, else what the member has there. */
+  function rivals() {
+    const on = N.place ? N.place.on : []
+    if (N.own) { const link = on.filter(x => x.src === 'link' && x.key !== N.own.key); if (link.length) return link }
+    if (N.slot && on.some(sameSlot)) return on.filter(sameSlot)
+    const hit = on.filter(x => x.meets)
+    return hit.length ? hit : on.filter(x => x.src !== 'default')
+  }
+  function typeKey(e) {
+    if (e.code === 'Escape') { N.held = []; $('nq').focus(); return }
+    if (FIND.HELD[e.code]) { const k = FIND.HELD[e.code]; if (!N.held.includes(k)) N.held.push(k); return paintPress() }
+    const a = chosen(), k = FIND.keyOf(e.code)
+    if (N.own) return toast('A key for this one is set on the Voice tab. Press a button on a joystick here.', true)
+    if (a && a.ax === 2) return toast(a.label + ' is an axis: move it on the joystick.', true)
+    if (!k) return toast('That key cannot be bound from here yet. Use a letter, a number, F1 to F12, the numpad or the arrows, or bind it in the game.', true)
+    const input = [...N.held, k].join('+')
+    take({ raw: 'kb1_' + input, stick: null, input })
+  }
+
+  // ---- the third column
+  function paintNew() {
+    if ($('nq').value !== N.q) $('nq').value = N.q
+    paintHead(); paintMenu(); paintDo()
+    if (N.B !== B) { N.B = B; askPlace() }
+  }
+  const list3 = l => l.length < 3 ? l.join(' and ') : l.slice(0, 2).join(', ') + ' and ' + (l.length - 2) + ' more'
+  function paintPress() {
+    const el = $('nPress')
+    if (!el) return
+    const a = chosen(), axis = a && a.ax === 2, on = document.activeElement === el, sticks = !!listensFor()
+    el.classList.toggle('on', sticks || on)
+    el.lastElementChild.textContent = N.held.length ? N.held.map(FIND.cap).join(' + ') + ' + …' : axis ? sticks ? 'Move the axis you want, all the way' : 'Bind this one in the game'
+      : !sticks ? on ? 'Press a key' : 'Click here and press a key' : N.own ? 'Press a button on a joystick' : (a && a.ax === 1 ? 'Press a button, move an axis' : 'Press a button on a joystick') + (on ? ', or press a key' : '. For a key, click here first')
+  }
+  function paintDo(focus) {
+    const c = menu(), a = chosen(), row = N.row === null || !c ? null : c.rows[N.row], g = N.got, p = N.place, had = document.activeElement === $('nPress')
+    const s = g && g.stick ? L.sticks.find(z => z.id === g.stick) : null
+    let h = ''
+    if (N.own) h += '<div style="gap:2px"><h2 class="disp" style="font-size:23px;line-height:26px">' + esc(N.own.name) + '</h2><div style="font-size:13.5px;line-height:19px;color:var(--ok)">7Hills Link\'s own. It works at once.</div></div>'
+    else if (row) h += '<div style="gap:2px"><h2 class="disp" style="font-size:23px;line-height:26px">' + esc(row.name) + '</h2><div style="font-size:13.5px;line-height:19px;color:var(--mute)">' + esc([row.hint, c.groups[row.g]].filter(Boolean).join(' · ')) + '</div></div>' +
+      (row.kinds.length > 1 ? '<div class="pills" style="flex-direction:row" role="group" aria-label="Which of them">' + row.kinds.map((k, i) => '<button type="button" class="pill" aria-pressed="' + (i === N.kind) + '" data-kind="' + i + '">' + esc(k.t) + '</button>').join('') + '</div>' : '')
+    if (N.own || a) {
+      const on = B.rows.filter(r => r.state !== 'gone' && (N.own ? r.src === 'link' && r.key === N.own.key : r.map === a.map && r.action === a.action && (r.src === 'mine' || r.src === 'default')))
+      h += '<div style="gap:6px"><div class="lab" style="color:var(--mute)">On now</div>' + (on.map(r => { const [name, num] = spotOfRow(r), std = r.src === 'default'; return '<div class="line">' + (onKeys(r) ? '<span class="cap">' + esc(FIND.cap(r.input)) + '</span>' : '<span class="dv' + (N.own ? ' link' : std ? ' plain' : '') + '">' + esc(devTag(r)) + '</span>' + esc(name + (num ? ' (' + num + ')' : ''))) + (std ? ' <span class="mute">the game\'s own</span>' : onKeys(r) ? ' yours' : '') + '</div>' }).join('') || '<div class="line">Nothing yet</div>') + '</div>'
+    }
+    h += '<div>' + '<div class="lab">' + (N.own || a ? 'Put it on' : 'Which button') + '</div>'
+    if (!N.own && !a) h += '<div style="font-size:14.5px;line-height:21px;color:#C9C9C9">' + (g ? 'Now pick what it should do.' : 'Pick what it should do, then press the button you want it on. Or the button first.') + '</div>'
+    if (!g) h += '<button type="button" class="press" id="nPress"><i aria-hidden="true"></i><span></span></button>' + (L.reading ? a && a.ax === 2 && L.via !== 'dinput' ? '<div style="font-size:13.5px;line-height:18px;color:var(--warn)">Joysticks are read the old way (Settings › Game), which does not name an axis as the game does.</div>' : '' : '<div style="font-size:13.5px;line-height:18px;color:var(--mute)">' + esc(L.read_error ? L.read_error + '.' : 'Joysticks cannot be read right now.') + '</div>')
+    else {
+      const [name, num] = s ? spotOfRow({ device: s.id, input: g.input }) : ['', '']
+      h += '<div class="got">' + (s ? '<span class="dv">' + esc(tag(s) || 'New') + '</span><span style="flex:1;min-width:0;font-weight:600;font-size:15px;line-height:19px">' + esc(name) + (num ? '<span class="mono" style="color:var(--mute);font-size:12px;margin-left:7px">' + esc(num) + '</span>' : '') + '</span>' : '<span class="cap" style="font-size:14px;padding:6px 9px">' + esc(FIND.cap(g.input)) + '</span><span style="flex:1"></span>') +
+        '<button type="button" class="t2" style="font-size:14px" onclick="another()">Other</button></div>'
+      h += noteHtml(p, s, g, a)
+    }
+    h += '</div>'
+    if (g && a && p && !p.stop && !isAxis(g.input) && L.kinds.length) h += '<div><div class="lab">How you press</div><div class="pills">' + L.kinds.map(k => '<button type="button" class="pill" aria-pressed="' + (k === (N.how || p.kind)) + '" data-how="' + k + '">' + esc(L.words[k]) + '</button>').join('') + '</div></div>'
+    if (N.own || a) h += '<button type="button" class="btn" id="nAdd" style="padding:11px 15px" onclick="add()"' + (canAdd() ? '' : ' disabled') + '>' + (N.line ? 'Change it' : 'Add') + '</button>'
+    $('nDo').innerHTML = h
+    paintPress()
+    if ($('nPress') && (focus || had)) $('nPress').focus({ preventScroll: true })
+    else if (focus && $('nAdd')) $('nAdd').focus({ preventScroll: true })
+  }
+  /** What is on the button now, and what one press does then. */
+  function noteHtml(p, s, g, a) {
+    const line = (t, c) => '<div style="font-size:14px;line-height:19px;color:' + (c || '#C9C9C9') + '">' + t + '</div>'
+    if (!N.own && !a) {
+      const there = B.rows.filter(r => r.raw === g.raw && r.src !== 'off' && r.state !== 'gone' && !r.with.length)
+      return line(there.length ? esc(list3(there.map(r => r.label))) + (there.length === 1 ? ' is' : ' are') + ' on it now.' : 'Free.', there.length ? '' : 'var(--ok)') +
+        (s && !s.js ? line('Star Citizen has not seen this joystick yet, so only 7Hills Link\'s own fit on it. Start the game once with it plugged in, then close it.', 'var(--mute)') : '')
+    }
+    if (N.own && !s) return line('A key for this one is set on the Voice tab. Press a button on a joystick here.', 'var(--red)')
+    if (!p) return line('…')
+    if (p.stop) return line(esc(p.stop) + '.', 'var(--red)')
+    const it = isAxis(g.input) ? 'axis' : s ? 'button' : 'key', off = rivals(), names = esc(list3(off.map(x => x.label))), must = N.own && off.some(x => x.src === 'link')
+    const now1 = N.own ? (B.rows.find(r => r.src === 'link' && r.key === N.own.key) || {}).raw : p.now, moves = now1 && now1 !== g.raw ? ' It moves here from ' + esc(rawText(now1)) + '.' : ''
+    if (now1 === g.raw && !p.on.length) return line('It is here already.')
+    if (!p.on.length) return line('Free.' + moves, 'var(--ok)') + (p.more ? line(p.more + ' of the game\'s own answer to this key somewhere else, for example on foot. They stay.', 'var(--mute)') : '')
+    if (must) return line(names + (off.length === 1 ? ' is' : ' are') + ' on this button now, and then has none.', 'var(--warn)')
+    if (N.slot && off.length === 1) {       // asked for: that one goes. What stays on the button still counts
+      const stay = p.on.filter(x => x !== off[0] && x.meets)
+      return line('It takes the place of ' + names + '.' + moves) + (stay.length ? line(esc(list3(stay.map(x => x.label))) + (stay.length === 1 ? ' stays' : ' stay') + ' on it, and one press does ' + (stay.length === 1 ? 'both.' : 'them all.'), 'var(--warn)') : '')
+    }
+    const all = p.on.filter(x => x.meets).length > 1 ? 'them all' : 'both'
+    const both = p.clash === 'hold' ? ' Holding it would do ' + all + '.' : p.clash ? (it === 'axis' ? ' Moving it would do ' : ' One press would do ') + all + '.' : p.note ? ' ' + esc(p.note) : ''
+    return line((off.length ? names + (off.length === 1 ? ' is' : ' are') + ' on this ' + it + ' now.' : esc(list3(p.on.map(x => x.label))) + (p.on.length === 1 ? ' is' : ' are') + ' on this ' + it + ' too.') + both, p.clash ? 'var(--warn)' : '') +
+      (off.length ? '<div class="pills"><button type="button" class="pill" aria-pressed="' + !!N.swap + '" data-swap="1">Take ' + (off.length === 1 ? 'its' : 'their') + ' place</button><button type="button" class="pill" aria-pressed="' + !N.swap + '" data-swap="">Keep ' + (off.length === 1 ? 'both' : 'all') + '</button></div>' : '') + (moves ? line(moves.trim(), 'var(--mute)') : '')
+  }
+  function canAdd() {
+    const g = N.got, p = N.place
+    if (!g || !p || p.stop) return false
+    if (N.own) return !!g.stick && /^button/.test(g.input) && !B.rows.some(r => r.src === 'link' && r.key === N.own.key && r.raw === g.raw)
+    return p.now !== g.raw || (!!N.how && N.how !== p.was) || (N.swap && rivals().length > 0)
+  }
+  async function add() {
+    if (!canAdd()) return
+    const g = N.got, a = chosen(), off = N.swap || (N.own && rivals().some(x => x.src === 'link')) ? rivals() : [], links = off.filter(x => x.src === 'link'), at = g.stick ? rawText(g.raw) : FIND.cap(g.input), name = pickName()
+    const steps = off.filter(x => x.src !== 'link').map(x => ({ do: 'off', map: x.map, action: x.action, input: x.raw }))
+    if (N.own) {
+      const r = await call('own_set', U.ch, g.stick, +g.input.slice(6), N.own.key, links.length > 0, null)
+      if (!r) return
+      if (r.taken) { askPlace(); return toast(at + ' is already "' + r.taken + '" in 7Hills Link.', true) }
+      if (steps.length) return change(steps, null, off.map(x => x.label).join(', ') + ' goes off ' + at + '.', () => added(name + ' is on ' + at + ' now.'))
+      await load(); U.own = name + ' is on ' + at + ' now.'
+      return added(U.own)
+    }
+    steps.push({ do: 'on', map: a.map, action: a.action, input: g.raw, ...(N.how && !isAxis(g.input) ? { kind: N.how } : {}) })
+    const said = off.length ? name + ' takes the place of ' + list3(off.map(x => x.label)) + ' on ' + at + '.' : name + ' goes on ' + at + '.'
+    if (N.from === 'one' && g.stick) Object.assign(U, { stick: g.stick, input: g.input, cat: 'All' })
+    change(steps, null, said, async () => { for (const x of links) await call('own_off', x.key); await added(name + ' is on ' + at + '. Not saved yet.') })
+  }
+
+  // ------------------------------------------------------------ what is not saved yet, and what was
   const both = (spotText, press, other) => esc(spotText || 'nothing') + (press && press !== other ? ', ' + esc(press.toLowerCase()) : '')
   const fromTo = c => { const same = c.before === c.after; return [both(spotOf(c.before, c.before_text), c.before_press, same ? '' : c.before_press), both(spotOf(c.after, c.after_text), c.after_press, same ? '' : c.after_press)] }
+  const wroteNow = () => !!U.wrote && !!L.last_write && L.last_write.id === U.wrote
+  /** In the window of its own, under the chosen button: the changes, line by line. Under Assist the line at the bottom says it. */
   function paintFoot() {
-    const c = L.changes, w = L.waiting, busy = U.view === 'pick'
+    if (HOST) return
+    const c = L.changes, w = L.waiting
     let h = ''
-    if (U.own) h += '<div class="box" style="border-color:rgba(93,202,165,.4);background:rgba(93,202,165,.06);font-size:13px;line-height:18px;display:block">' + esc(U.own) + ' <span class="mute">7Hills Link\'s own work at once.</span> <button type="button" class="t2" style="padding:0" onclick="undoOwn()">Undo</button></div>'
-    if (L.error) h += '<div class="errline">' + esc(L.error) + '</div>'
-    if (L.write_error) h += '<div class="errline">The last save did not go through: ' + esc(L.write_error) + '</div>'
     if (c.length) h += '<div class="box" style="border-color:rgba(240,180,67,.45);background:#15130D"><div style="display:flex;align-items:center"><span class="lab" style="flex:1">' + (c.length === 1 ? '1 change, not saved' : c.length + ' changes, not saved') + '</span><button type="button" class="t2" onclick="undo()">Undo</button></div>' +
-      (busy ? '' : '<div style="display:flex;flex-direction:column;gap:6px">' + c.slice(0, 4).map(z => { const [a, b] = fromTo(z); return '<div style="font-size:13px;line-height:17px"><b style="font-weight:600">' + esc(z.label) + '</b><span class="mute" style="display:block;font-size:12.5px">' + a + ' → <span style="color:' + (z.after ? 'var(--gold)' : 'var(--red)') + '">' + b + '</span></span></div>' }).join('') + (c.length > 4 ? '<div class="mute" style="font-size:12.5px">and ' + (c.length - 4) + ' more</div>' : '') + '</div>') +
+      '<div style="display:flex;flex-direction:column;gap:6px">' + c.slice(0, 3).map(z => { const [a, b] = fromTo(z); return '<div style="font-size:13px;line-height:17px"><b style="font-weight:600">' + esc(z.label) + '</b><span class="mute" style="display:block;font-size:12.5px">' + a + ' → <span style="color:' + (z.after ? 'var(--gold)' : 'var(--red)') + '">' + b + '</span></span></div>' }).join('') + (c.length > 3 ? '<div class="mute" style="font-size:12.5px">and ' + (c.length - 3) + ' more</div>' : '') + '</div>' +
       (w.length ? '<div class="mute" style="font-size:12.5px;line-height:17px">' + w.length + ' saved before ' + (w.length === 1 ? 'is' : 'are') + ' written when the game closes.</div>' : '') +
-      '<button type="button" class="btn" onclick="openCheck()">Check and save ' + c.length + '</button></div>'
-    else if (w.length) h += '<div class="box" style="border-color:rgba(93,202,165,.4);background:rgba(93,202,165,.06);font-size:13px;line-height:18px;display:block"><b style="font-weight:600;color:var(--ok)">Saved.</b> ' + (w.length === 1 ? '1 change is' : w.length + ' changes are') + ' written to ' + esc(L.channel) + ' as soon as the game closes, with a backup first. <button type="button" class="t2" style="padding:0" onclick="dropWaiting()">Take ' + (w.length === 1 ? 'it' : 'them') + ' back</button></div>'
-    else if (U.wrote && L.last_write && L.last_write.id === U.wrote) h += '<div class="box" style="border-color:rgba(93,202,165,.4);background:rgba(93,202,165,.06);font-size:13px;line-height:18px;display:block"><b style="font-weight:600;color:var(--ok)">Saved.</b> Start ' + esc(L.channel) + ' to use them. A backup was taken first. <button type="button" class="t2" style="padding:0" onclick="undoWrite()">Undo</button></div>'
+      '<button type="button" class="btn" onclick="openCheck()">Save in the game</button></div>'
+    h = stripParts().filter(p => p[0] !== 'hot' && p[0] !== 'plain').map(([k, t, b]) => '<div class="box" style="' + (k === 'bad' ? 'border-color:rgba(255,138,130,.5)' : 'border-color:rgba(93,202,165,.4);background:rgba(93,202,165,.06)') + ';font-size:13px;line-height:18px;display:block">' + t + ' ' + b.map(([w2, fn]) => '<button type="button" class="t2" style="padding:0" onclick="' + fn + '">' + w2 + '</button>').join(' ') + '</div>').join('') + h
     $('foot').innerHTML = h
+  }
+  /** What there is to tell, the most important first: [how it looks, the words, [button, what it does]...]. */
+  function stripParts() {
+    const c = L.changes, w = L.waiting, out = []
+    if (L.error) out.push(['bad', '<b>' + esc(L.error) + '</b>', []])
+    if (L.write_error) out.push(['bad', '<b>The last save did not go through:</b> ' + esc(L.write_error), []])
+    if (U.own) out.push(['ok', '<b>' + esc(U.own) + '</b> 7Hills Link\'s own work at once.', [['Undo', 'undoOwn()']]])
+    if (c.length) out.push(['hot', '<b>' + (c.length === 1 ? '1 change, not saved.' : c.length + ' changes, not saved.') + '</b> ' + esc(c.slice(-2).map(z => z.label + (z.after ? ' on ' + (spotOf(z.after, z.after_text) || '').replace(/^Key /, '') : ' off')).join('. ') + (c.length > 2 ? '. And ' + (c.length - 2) + ' more' : '')), [['Undo', 'undo()'], ['Save in the game', 'openCheck()']]])
+    else if (w.length) out.push(['ok', '<b>Saved.</b> ' + (w.length === 1 ? '1 change is' : w.length + ' changes are') + ' written to ' + esc(L.channel) + ' as soon as the game closes, with a backup first.', [['Take ' + (w.length === 1 ? 'it' : 'them') + ' back', 'dropWaiting()']]])
+    else if (wroteNow()) out.push(['ok', '<b>Saved in the game.</b> Start ' + esc(L.channel) + ' to use ' + (L.last_write.n === 1 ? 'it' : 'them') + '. A backup was taken first.', [['Undo', 'undoWrite()']]])
+    if (U.page === 'new') out.push(['plain', 'Nothing is written until you save. Then it is saved in Star Citizen\'s own file, with a backup first.', []])
+    else out.push(['plain', '<b>Backup</b>&ensp;' + (L.backup_at ? 'Last one ' + esc(when(L.backup_at)) + '. ' : 'None yet. ') + 'One is taken before every save.', [['Restore…', 'toMain(\'restore\')'], ['Back up now', 'backUp()']]])
+    return out
+  }
+  /** One line at the bottom: under Assist on every view, in the window of its own on the lists. It stays in sight while there is something to save. */
+  function paintStrip() {
+    const on = U.page !== 'all' && (!!HOST || U.page !== 'one')
+    show('strip', on)
+    if (!on) return
+    const [kind, text, buttons] = stripParts()[0]
+    $('strip').classList.toggle('stay', kind !== 'plain')
+    $('strip').innerHTML = '<div class="' + kind + '"><span class="w">' + text + '</span>' + buttons.map(([t, fn], i) => '<button type="button" class="btn sm' + (i === buttons.length - 1 && (kind === 'hot' || kind === 'plain') ? '' : ' ol') + '" onclick="' + fn + '">' + esc(t) + '</button>').join('') + '</div>'
   }
   async function undo() { if (await call('undo', U.ch) !== null) { if (U.view === 'ask') view('look'); await load() } }
   async function dropWaiting() { if (await call('drop_waiting', U.ch) !== null) await load() }
   async function undoWrite() { const r = await call('undo_write', U.wrote); if (r) { U.wrote = null; toast(r.waiting ? 'Put back when the game closes.' : 'Put back as it was.'); await load() } }
+  async function backUp() {
+    const saved = await call('backup_now'), ch = L.channel
+    if (saved === null) return
+    toast([saved.length ? saved.join(' and ') + (saved.length === 1 ? ' is' : ' are') + ' backed up.' : '',
+      saved.includes(ch) ? '' : L.game_running ? 'Close ' + ch + ' first: the game writes these files when it exits.' : ch + ' has nothing to back up yet.'].filter(Boolean).join(' '))
+    await load()
+  }
+  async function sheet() { if (await call('sheet', U.ch)) toast('Opened in your browser. A CSV is saved next to it.') }
 
   // ---- check and save: every line that will be written, and what still needs a yes
   let CK = null
@@ -702,6 +1182,7 @@
       stop.map(i => '<div class="errline">' + esc(i.text) + '. Undo it first.</div>').join('') +
       CK.missing.map((m, i) => '<label style="display:flex;align-items:center;gap:10px;font-size:13.5px">' + (m.word ? '<span style="flex:1">' + esc(m.text) + '. Type <b class="mono" style="font-size:13px;color:var(--warn)">' + esc(m.word) + '</b></span><input class="inp" style="width:150px" autocomplete="off" oninput="ckYes(' + i + ', this.value.trim().toUpperCase() === CK.missing[' + i + '].word)">' : '<input type="checkbox" style="accent-color:#F0B443" onchange="ckYes(' + i + ', this.checked)"><span>' + esc(m.text) + '. I mean it</span>') + '</label>').join('') +
       (locked ? '<div class="warnbox" style="flex-direction:row;align-items:center;gap:14px;padding:12px 14px"><span style="flex:1;font-size:13.5px;line-height:19px"><b style="font-weight:600">LIVE is locked.</b> These are the bindings you play with every day. Unlock it to save. It locks itself again when Link closes.</span><button type="button" class="btn ol" onclick="unlockLive()">Unlock LIVE</button></div>' : '') +
+      (L.channel === 'LIVE' && !locked ? '<div class="mute" style="font-size:13px">LIVE is unlocked until 7Hills Link closes. <button type="button" class="t2" style="padding:0" onclick="lockLive()">Lock it again</button></div>' : '') +
       '<div class="say">Only these lines change. A backup is taken first. ' + (L.game_running ? 'Star Citizen is running, so they are written as soon as it closes.' : 'They work the next time you start the game.') + '</div>' +
       '<div style="display:flex;justify-content:flex-end;gap:9px"><button type="button" class="btn ol" onclick="closeDialog()">Not yet</button><button type="button" class="btn" id="ckSave" onclick="save()">Save ' + n + '</button></div></div>'
     ckState()
@@ -710,11 +1191,12 @@
   function ckState() { const locked = L.channel === 'LIVE' && !L.live_unlocked; $('ckSave').disabled = locked || CK.issues.some(i => i.level === 'stop') || !CK.missing.every((m, i) => CK.yes[i]) }
   function closeDialog() { CK = null; show('dlg', false); $('dlg').innerHTML = '' }
   async function unlockLive() { await call('unlock', true); await load(); if (CK) paintCheck() }
+  async function lockLive() { await call('unlock', false); await load(); if (CK) paintCheck() }
   async function save() {
     const r = await call('save', U.ch, CK.missing.filter((m, i) => CK.yes[i]).map(m => m.key))
     closeDialog()
     await load()
-    if (r && r.written && L.last_write) { U.wrote = L.last_write.id; paintFoot() }
+    if (r && r.written && L.last_write) { U.wrote = L.last_write.id; paint() }
   }
 
   // ------------------------------------------------------------ what is pressed, and the wrong button
@@ -723,9 +1205,16 @@
     const s = L && L.sticks.find(z => z.id === p.stick)
     if (!s) return
     U.heard = { stick: p.stick, input: p.input }
+    if (U.page === 'mine' && !U.ask && !CK) {       // in the list it shows which lines that button is
+      document.querySelectorAll('#list .lit').forEach(e => e.classList.remove('lit'))
+      const at = [...document.querySelectorAll('#list [data-raw="' + CSS.escape(p.stick + '_' + p.input) + '"]')]
+      at.forEach(e => e.classList.add('lit'))
+      if (at.length) at[0].scrollIntoView({ block: 'nearest' })
+    }
+    if (U.page !== 'one') return
     // Not while the member is choosing, typing or saving; and showing Link where a button sits is about that button.
     if (U.teach) { if (p.stick === U.stick) paintEar(); return }
-    if (U.view !== 'look' || CK || U.all || $('q').value || (p.stick === U.stick && p.input === U.input)) return
+    if (U.view !== 'look' || CK || !$('dlg').classList.contains('hidden') || $('q').value || (p.stick === U.stick && p.input === U.input)) return
     U.said = ''
     go(p.stick, p.input, p.stick === U.stick ? {} : { cat: 'All' })
   }
@@ -762,23 +1251,25 @@
   async function forget() { const s = now(); if (await call('numbers', s.key, null) !== null) { s.numbers = null; U.said = ''; go(s.id, U.input) } }
 
   // ------------------------------------------------------------ finding something
+  function typed() { M.only = null; if (U.page === 'mine') paintMine(); else paintHits() }
   function paintHits() {
-    const q = $('q').value.trim().toLowerCase(), hits = []
-    if (q && L) for (const s of L.sticks) for (const [i, v] of Object.entries(s.inputs)) for (const x of v.items)
-      if (hits.length < 8 && q.split(/\s+/).every(w => (x.short + ' ' + x.full + ' ' + x.area).toLowerCase().includes(w))) hits.push([s, i, x])
-    show('hits', !!q)
-    U.hits = hits
-    $('hits').innerHTML = hits.map(([s, i, x], n) => '<button type="button" class="act" data-hit="' + n + '"><span>' + esc(x.short) + (x.src === 'default' ? ' <span class="mute" style="font-size:12px">default</span>' : '') + '</span><span class="w">' + esc(spot(s, i)) + '</span></button>').join('') ||
-      '<div class="say" style="padding:8px 9px">Not on any of your joysticks. Click a free button on the drawing to put it there.</div>'
+    const text = $('q').value, w = FIND.split(text)
+    show('hits', w.length > 0 && U.page === 'one')
+    if (!w.length || U.page !== 'one') { U.hits = []; return }
+    const all = B.rows.filter(r => r.src !== 'off' && r.state !== 'gone').map(r => [FIND.score(findRow(r), w, text) + (r.src === 'default' ? 0 : 3), r]).filter(x => x[0] > (x[1].src === 'default' ? 0 : 3)).sort((a, b) => b[0] - a[0]).map(x => x[1])
+    U.hits = all.slice(0, 8)
+    $('hits').innerHTML = U.hits.map((r, n) => '<button type="button" class="act" data-hit="' + n + '"><span>' + esc(r.label) + (r.src === 'default' ? ' <span class="mute" style="font-size:12.5px">the game\'s own</span>' : '') + '</span><span class="w">' + esc(placeText(r)) + '</span></button>').join('') +
+      (all.length > 8 ? '<button type="button" class="act" onclick="openPage(\'mine\')"><span style="color:var(--gold)">All ' + all.length + ' in My bindings</span></button>' : '') +
+      (all.length ? '' : '<div class="say" style="padding:8px 9px;font-size:14px;line-height:19px">Not on any button or key. <button type="button" class="t2" style="font-size:14px" onclick="newFromHere()">Make a new binding</button></div>')
+  }
+  function pickHit(n) {
+    const r = U.hits[n]
+    $('q').value = ''; $('q').blur()
+    if (stickOf(r)) return go(r.device, r.input, { cat: 'All' })
+    M.only = r.raw; M.onlyText = rawText(r.raw); openPage('mine')
   }
 
   // ------------------------------------------------------------ all on one page
-  function showAll(on) {
-    U.all = on
-    show('one', !on); show('all', on); show('oneBtn', on); show('allBtn', !on); show('backBtn', !on); show('printBtn', on); show('findBox', !on); show('allNote', on); show('kDef', !on); show('kFree', !on)
-    $('h1').textContent = on ? 'All on one page' : 'Bindings'
-    if (on) paintAll(); else paint()
-  }
   function paintAll(high) {
     const own = s => Object.entries(s.inputs).filter(([, v]) => v.items.some(z => z.src !== 'default'))
     const placed = s => !!drawn(s) && !JOY.LOOSE.includes(s.usb), list = L.sticks.filter(s => own(s).length).sort((a, b) => placed(b) - placed(a))
@@ -796,7 +1287,7 @@
   /** Before it is printed: the largest words that still get everything on one page. With too much for that, more pages. */
   const PAPER = [980, 715]            // what both A4 and Letter have room for, lying down, inside the margins
   function forPaper() {
-    if (!U.all) return
+    if (U.page !== 'all') return
     const all = $('all'), sheets = $('sheets'), v = (L.channels.find(c => c.channel === L.channel) || {}).version
     const n = Math.max(1, [...L.sticks].filter(s => drawn(s) && s.n).length)
     $('paperHead').textContent = '7Hills Link · ' + L.channel + (v ? ' ' + v : '') + ' · ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -808,7 +1299,7 @@
     }
     lay(.72, Math.min(2, n), 420)
   }
-  function fromPaper() { const all = $('all'); if (!all.classList.contains('paper')) return; all.classList.remove('paper'); all.style.width = ''; $('sheets').style.gridTemplateColumns = ''; if (U.all) paintAll() }
+  function fromPaper() { const all = $('all'); if (!all.classList.contains('paper')) return; all.classList.remove('paper'); all.style.width = ''; $('sheets').style.gridTemplateColumns = ''; if (U.page === 'all') paintAll() }
   window.addEventListener('beforeprint', forPaper)
   window.addEventListener('afterprint', fromPaper)
 
@@ -823,35 +1314,57 @@
     if (byKey) { const e = document.querySelector(same); if (e) e.focus({ preventScroll: true }) }
   }
   document.addEventListener('click', e => {
-    const el = e.target.closest('[data-input],[data-place],[data-cat],[data-n],[data-hit],[data-ch],[data-stick]')
+    const el = e.target.closest('[data-input],[data-place],[data-cat],[data-hit],[data-ch],[data-stick],[data-dev],[data-act],[data-group],[data-pick],[data-kind],[data-how],[data-swap]')
     if (!e.target.closest('#findBox')) show('hits', false)
     if (!el) return
-    if (el.dataset.ch) return setChannel(el.dataset.ch)
-    if (el.dataset.stick) return pickStick(el.dataset.stick)
-    if (el.dataset.cat) { U.cat = el.dataset.cat; paintMid(); return }
-    if (el.dataset.n !== undefined) return choose(+el.dataset.n)
-    if (el.dataset.hit !== undefined) return pickHit(+el.dataset.hit)
+    const d = el.dataset
+    if (d.ch) return setChannel(d.ch)
+    if (d.stick) return pickStick(d.stick)
+    if (d.cat) { U.cat = d.cat; paintMid(); return }
+    if (d.hit !== undefined) return pickHit(+d.hit)
+    if (d.dev !== undefined) { M.only = null; if (d.dev) M.dev = d.dev; $('list').scrollTop = 0; paintMine(); return }
+    if (d.act) return rowDo(d.act, +d.row)
+    if (d.group !== undefined) { N.group = +d.group; $('nList').scrollTop = 0; paintMenu(); return }
+    if (d.pick !== undefined) return pickAction(+d.pick)
+    if (d.kind !== undefined) return pickKind(+d.kind)
+    if (d.how) { N.how = d.how; N.swap = null; paintDo(); askPlace(); return }
+    if (d.swap !== undefined) { N.swap = !!d.swap; paintDo(); return }
     press(el, !e.detail)
   })
-  const pickHit = n => { const [s, i] = U.hits[n]; $('q').value = ''; $('q').blur(); go(s.id, i, { cat: 'All' }) }
   $('q').addEventListener('focus', () => paintHits())
-  $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && U.hits.length) pickHit(0) })
-  $('aq').addEventListener('keydown', e => { if (e.key === 'Enter' && U.shelf.length === 1) choose(0) })
+  $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && U.page === 'one' && U.hits.length) pickHit(0) })
+  $('nq').addEventListener('keydown', e => { if (e.key === 'Enter' && N.q && N.list.length) pickAction(0) })
+  // While the box that waits for a press has the focus, every key is an answer to it. Esc leaves it.
   document.addEventListener('keydown', e => {
+    if (document.activeElement && document.activeElement.id === 'nPress') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) typeKey(e); return }
+    if (M.key && e.target.id === 'keyBtn') return e.preventDefault()        // it listens to the whole keyboard: this press is what it hears
     if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('hit')) { e.preventDefault(); press(e.target, true) }
     if (e.key !== 'Escape') return
-    if (CK) closeDialog(); else if ($('q').value) { $('q').value = ''; paintHits() } else if (U.teach) setTeach(false); else if (U.view !== 'look') view('look'); else if (U.all) showAll(false)
-  })
+    if (U.ask) askNo(); else if (CK) closeDialog(); else if (U.page === 'new') { if (N.q) { N.q = ''; N.group = -1; paintNew() } else closeNew() } else if ($('q').value || M.only) { $('q').value = ''; M.only = null; paint() } else if (U.teach) setTeach(false); else if (U.page === 'all') openPage('one')
+  }, true)
+  document.addEventListener('keyup', e => { const k = FIND.HELD[e.code]; if (k && N.held.includes(k)) { N.held = N.held.filter(x => x !== k); paintPress() } }, true)
+  for (const ev of ['focusin', 'focusout']) document.addEventListener(ev, e => { if (e.target.id === 'nPress') { N.held = []; setTimeout(paintPress, 0) } })
   let sizeT = null
-  window.addEventListener('resize', () => { clearTimeout(sizeT); sizeT = setTimeout(() => { if (L) { if (U.all) paintAll(); else paintMid() } }, 80) })
-  window.addEventListener('pywebviewready', async () => {
-    const r = await api('start')
-    if (r && r.channel) U.ch = r.channel
+  window.addEventListener('resize', () => { clearTimeout(sizeT); sizeT = setTimeout(() => { if (L && AWAKE) { if (U.page === 'all') paintAll(); else if (U.page === 'one') paintMid() } }, 80) })
+  async function begin(ch) {
+    if (ch) U.ch = ch
     U.since = Date.now() / 1000
     await load()
     beat()
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (L) paint() })
-  })
+  }
+  document.body.classList.toggle('in', !!HOST)
+  openPage('one')
+  /** Assist shows this page, or leaves it: left alone it asks Link for nothing. ch: the channel chosen up there. */
+  window.shown = (on, ch) => {
+    AWAKE = on
+    if (!on) { clearTimeout(beatT); if (M.key) pressAndSee(); return }
+    if (!L) return begin(ch)
+    U.since = N.since = Date.now() / 1000
+    if (ch && ch !== U.ch) setChannel(ch); else paint()
+    beat()
+  }
+  if (!HOST) window.addEventListener('pywebviewready', async () => { const r = await api('start'); begin(r && r.channel) })
 </script>
 </body>
 </html>

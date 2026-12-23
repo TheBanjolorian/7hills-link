@@ -289,28 +289,21 @@
   .cmpill.blink { animation: cmblink .25s steps(2, start) 6; }
   @keyframes cmblink { to { background: var(--crit); color: #fff; } }
   #vDeafen.on { color: var(--crit); border-color: rgba(226,75,74,.55) !important; }
-  /* Game tab (0.27.0, mockup "7Hills Link Game tab – mockup"): joysticks, installs, backup (moved from 7Bind), the binding editor. */
-  /* 0.46.0: parts of a tab (Game, Assist): one shown at a time. */
+  /* Assist (0.46.0): parts of a tab, one shown at a time. Backup, restore and the flight check (0.27.0, moved from the Game tab in 0.50.0). */
   .subtabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .subtabs button.st { font: 600 14px "Barlow Condensed", sans-serif; letter-spacing: .08em; text-transform: uppercase; min-height: 32px; padding: 0 16px; border-radius: 6px; border: 1px solid #2A2A2A; background: #111; color: var(--mute); cursor: pointer; }
   .subtabs button.st:hover { color: #fff; }
   .subtabs button.st[aria-selected="true"] { border-color: var(--gold); background: rgba(240,180,67,.1); color: var(--gold); }
   .subtabs .bub { margin-left: 7px; }
-  .opensticks { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; } .opensticks svg { flex: none; }
+  .chans { display: flex; border: 1px solid #262626; border-radius: 7px; overflow: hidden; } .chans button { border: 0; background: transparent; color: #A3A3A3; padding: 9px 14px; font: 600 12.5px/1 Barlow, sans-serif; cursor: pointer; white-space: nowrap; } .chans button + button { border-left: 1px solid #262626; } .chans button[aria-pressed="true"] { background: rgba(240,180,67,.14); color: var(--gold); }
+  /* 0.50.0: Assist. The bindings fill the window; the other parts stand as wide as they read well. */
+  .aspane { display: flex; flex-direction: column; gap: 12px; } #asTell:not(:has(> :not(.hidden))) { display: none; } #asPaneHelmet, #asPaneSeq { display: block; max-width: 1000px; }
+  #gMain.fill { height: 100%; padding-bottom: 0; gap: 8px; } #asPaneBind { flex: 1 0 380px; min-height: 0; margin: 0 -24px; } #bindFrame { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
   .gtable tr > :first-child { padding-left: 16px; } .gtable tr > :last-child { padding-right: 16px; }
   .gcard { border: 1px solid #222; border-radius: 12px; background: #111; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
   .ghead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .ghead h2 { font: 600 20px "Barlow Condensed", sans-serif; letter-spacing: .02em; margin: 0; flex: 1; min-width: 160px; }
   .glab { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #8A8A8A; font-weight: 600; margin: 0; }
-  .jgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
-  .jcard { border: 1px solid #222; border-radius: 12px; background: #0F0F0F; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; min-height: 118px; }
-  .jcard.lit { border-color: var(--gold); background: rgba(240,180,67,.08); }
-  .jcard.warn { border-color: rgba(239,159,39,.55); }
-  .jtag { flex: none; width: 48px; height: 36px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; font: 700 19px "Barlow Condensed", sans-serif; letter-spacing: .04em; background: rgba(240,180,67,.12); color: var(--gold); }
-  .jcard.lit .jtag { background: var(--gold); color: #0D0D0D; }
-  .jcard.off .jtag { background: #1C1C1C; color: #8A8A8A; }
-  .jcard.off .jname { color: #9A9A9A; }
-  .jname { font: 600 15px "Barlow Condensed", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .gtable { width: 100%; border-collapse: collapse; }
   .gtable td, .gtable th { padding: 8px 10px; text-align: left; border-top: 1px solid var(--line); font-size: 13px; white-space: nowrap; }
   .gtable th { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #8A8A8A; font-weight: 600; border-top: 0; }
@@ -318,10 +311,7 @@
   .gbadge { font-size: 10px; background: rgba(240,180,67,.14); color: var(--gold); border-radius: 4px; padding: 1px 6px; margin-left: 4px; }
   .gcode { font: 500 12px "JetBrains Mono", monospace; background: #0D0D0D; border: 1px solid #2A2A2A; border-radius: 5px; padding: 4px 9px; color: var(--text); }
   .gsel, .ginput { background: #141414; color: var(--text); border: 1px solid #2A2A2A; border-radius: 6px; padding: 6px 9px; font: 13px Barlow, sans-serif; }
-  .ares { text-align: left; border: 1px solid #222; background: #0F0F0F; border-radius: 8px; padding: 7px 10px; color: var(--text); font: 14px Barlow, sans-serif; cursor: pointer; width: 100%; }
-  .ares.on { border-color: var(--gold); background: rgba(240,180,67,.1); }
-  .ares b { font-weight: 600; } .ares.on b { color: var(--gold); }
-  .egrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; align-items: start; }
+
   /* 0.34.2: the safety layer */
   .gwarnkey { border-color: rgba(239,159,39,.7) !important; color: var(--warn) !important; }
   .lkey { font-size: 11px; color: var(--warn); margin-left: 6px; white-space: normal; }
@@ -335,7 +325,6 @@
   .pbside { display: flex; flex-direction: column; gap: 8px; min-width: 260px; }
   .pbitem { border: 1px solid #222; border-radius: 10px; padding: 10px 12px; display: flex; align-items: center; gap: 10px; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; }
   .pbitem.on { border-color: rgba(240,180,67,.6); background: rgba(240,180,67,.05); }
-  .jchip { display: inline-flex; align-items: center; border: 1px solid rgba(240,180,67,.45); border-radius: 999px; padding: 2px 9px; font: 500 12px Barlow, sans-serif; color: var(--gold); background: none; cursor: pointer; }
   .overlay { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; padding: 24px; }
   .modal { width: min(560px, 100%); max-height: 90vh; overflow: auto; background: #1A1A1A; border: 1px solid #3A3A3A; border-radius: 12px; padding: 20px 22px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 12px 28px rgba(0,0,0,.55); }
   .modal.warn { border-color: rgba(239,159,39,.55); }
@@ -367,6 +356,10 @@
   .sd { font-size: 12px; color: var(--mute); }
   .cofam { background: none; border: 0; padding: 0; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
   .cosound { padding: 9px 0 9px 30px; border-top-color: #181818; }
+  /* The callouts are read before they are switched: what each one says and when is as large as a name, and lighter. */
+  #spCallouts .sd, #spCallouts .smore, #coFamilies .codesc, #coFamilies .notice { font-size: 14px; line-height: 20px; color: #B4B4B4; }
+  #spCallouts .cofam, #coFamilies .cosay { font-size: 15px; }
+  #coFamilies .label { font-size: 12px; color: #9A9A9A; }
   .smore { font-size: 12px; color: var(--mute); margin-top: 3px; line-height: 1.5; }
   .smore summary { cursor: pointer; color: var(--dim); width: fit-content; }
   .smore summary:hover, .smore[open] summary { color: var(--gold); }
@@ -437,8 +430,7 @@
       <button type="button" id="tabVoice" onclick="showView('voice')">Voice<span class="tdot hidden" id="vTabDot"></span></button>
       <button type="button" id="tabChat" onclick="showView('chat')">Chat<span class="cbadge hidden" id="cTabBadge" style="margin-left:6px"></span></button>
       <button type="button" id="tabAi" class="hidden" onclick="showView('ai')">AI</button>
-      <button type="button" id="tabGame" onclick="showView('game')">Game<span class="tdot hidden" id="gTabDot" style="background:var(--warn)"></span></button>
-      <button type="button" id="tabAssist" onclick="showView('assist')">Assist</button>
+      <button type="button" id="tabAssist" onclick="showView('assist')">Assist<span class="tdot hidden" id="asTabDot" style="background:var(--warn)"></span></button>
     </nav>
     <!-- Who talks now (0.37.0): up to three, and each stays a few seconds after its talk ended. -->
     <div class="talkrow" id="talkRow" role="status" aria-label="Talking now"></div>
@@ -543,7 +535,7 @@
       <div class="notice hidden" id="gameCard">
         <div class="display" style="font-size:19px">Star Citizen not found</div>
         <p class="mute" style="margin:4px 0 12px;font-size:13px">Start the game once and press Scan again, or pick StarCitizen.exe under Settings → Game.</p>
-        <button class="btn outline small" onclick="call('rescan')">Scan again</button> <button class="btn outline small" onclick="showView('game'); gPart('inst')">Pick the game</button>
+        <button class="btn outline small" onclick="call('rescan')">Scan again</button> <button class="btn outline small" onclick="toggleSettings('game')">Pick the game</button>
       </div>
       <div class="notice red hidden" id="cfgCard">
         <div class="display" style="font-size:19px">Switch on game telemetry</div>
@@ -785,126 +777,89 @@
     </div>
   </div>
 
-  <!-- Game tab (0.27.0): joysticks, installs, settings backup (moved from 7Bind), copy and restore, the binding editor -->
-  <div class="view hidden" id="gameView">
+  <!-- Assist (0.50.0: with what was on the Game tab): the member's bindings in the game, the backup of them, and what Link may press in the
+       game for the member (assist.py, bindings.py). Mockup "7Hills Link – Bindings och joystickar", 2026-12-23. -->
+  <div class="view hidden" id="assistView">
    <div class="page" id="gMain">
+    <div class="subtabs">
+      <div role="tablist" aria-label="Assist" style="display:flex;gap:6px"><button type="button" class="st" role="tab" id="asTabBind" onclick="asTab('bind')">Bindings<span class="bub y hidden" id="gSticksDot"></span></button><button type="button" class="st" role="tab" id="asTabBackup" onclick="asTab('backup')">Backup</button><button type="button" class="st" role="tab" id="asTabHelmet" onclick="asTab('helmet')">Helmet</button><button type="button" class="st" role="tab" id="asTabSeq" onclick="asTab('seq')">Sequences</button></div>
+      <span class="grow"></span><div class="chans" id="gChans" role="group" aria-label="Channel"></div>
+    </div>
+    <div id="asTell" class="aspane">
     <!-- 0.34.2: the watch (flight controls without their stick), Keep or undo, Last change -->
     <div id="gWatch" class="hidden" style="display:flex;flex-direction:column;gap:10px"></div>
     <div id="gKeep" class="hidden"></div>
-    <!-- 0.35.0: patch day and Known good -->
     <div id="gPatch" class="hidden"></div>
-    <div id="gKnown" class="hidden"></div>
-    <div id="gLast" class="hidden" style="display:flex;flex-direction:column;gap:10px"></div>
     <div class="notice red hidden" id="gReset" role="alert" style="margin-top:0;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <span class="grow" style="font-size:13px"><b>Your bindings may have been reset.</b> <span id="gResetWhy"></span> The backup from just before Link wrote is ready to put back.</span>
       <button class="btn small" onclick="gRestoreReset()">Restore…</button><button class="btn outline small grey" onclick="call('game_clear_reset', G.ch)">Dismiss</button>
     </div>
-    <!-- 0.46.0: three parts instead of one long page -->
-    <div class="subtabs">
-      <div role="tablist" aria-label="Game" style="display:flex;gap:6px"><button type="button" class="st" role="tab" id="gTabSticks" onclick="gPart('sticks')">Sticks<span class="bub y hidden" id="gSticksDot"></span></button><button type="button" class="st" role="tab" id="gTabBackup" onclick="gPart('backup')">Backup</button><button type="button" class="st" role="tab" id="gTabInst" onclick="gPart('inst')">Installs<span class="bub r hidden" id="gInstDot"></span></button></div>
-      <span class="grow"></span><span id="gChBox" style="display:flex;align-items:center;gap:8px"><label class="glab" for="gCh">Channel</label><select id="gCh" class="gsel" onchange="gSetChannel(this.value)"></select></span>
+    <div class="notice hidden" id="gMoved" role="alert" style="margin-top:0"></div>
+    <div class="notice red hidden" id="gLost" role="alert" style="margin-top:0"></div>
+    <p class="err hidden" id="asWinErr" style="margin:0"></p>
     </div>
-    <div id="gPaneSticks" style="display:flex;flex-direction:column;gap:12px">
-    <section class="gcard" aria-labelledby="gJoyH">
-      <div class="ghead">
-        <h2 id="gJoyH">Joysticks</h2>
-        <button class="btn outline small" onclick="gSheet()">Bindings sheet</button>
-        <button class="btn outline small" onclick="gSub('flight')">Flight check</button>
-        <button class="btn outline small" onclick="gOpenEditor()">Edit bindings</button>
-        <button class="btn small opensticks" onclick="openBindings()" title="Opens in a window of its own"></button>
-      </div>
-      <p class="dim" style="margin:-4px 0 0;font-size:12.5px">Numbered as Star Citizen numbers them (js1, js2 …), read from the game when it last closed. Press any button on a stick and its card says what it does in the game.</p>
-      <div class="notice hidden" id="gMoved" role="alert" style="margin-top:0"></div>
-      <div class="notice red hidden" id="gLost" role="alert" style="margin-top:0"></div>
-      <div class="notice hidden" id="gLockAll" style="margin-top:0"></div>
-      <div class="jgrid" id="gSticks"></div>
-      <p class="dim hidden" id="gNoSticks" style="margin:0;font-size:13px">No sticks in this channel's settings yet. Start the game once with your sticks plugged in, then close it.</p>
-      <p class="dim hidden" style="margin:0;font-size:12px" id="gLiveNote"></p>
-      <div class="row" style="gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px">
-        <h3 id="gFdH" style="font:600 13.5px Barlow,sans-serif;margin:0">What does this button do?</h3>
-        <div class="grow dim" id="gFdOut" style="font-size:12.5px;flex:1 1 260px" role="status">A key, a mouse button or a stick button, in the game or out of it.</div>
-        <button type="button" class="btn outline small" id="gFdBtn" onclick="gFind()">Press and see</button>
-      </div>
-    </section>
-    <section class="gcard" aria-labelledby="gCfH">
-      <h2 id="gCfH" class="glab">Buttons that do two things</h2>
-      <div id="gConflicts"></div>
-    </section>
-    </div>
-    <div id="gPaneBackup" class="hidden">
+    <!-- bindings.html, in a frame so that it can stand in a window of its own too. Loaded the first time it is looked at. -->
+    <div id="asPaneBind" class="hidden"><iframe id="bindFrame" title="Your bindings in the game"></iframe></div>
+    <div id="asPaneBackup" class="hidden aspane">
+    <div id="gKnown" class="hidden"></div>
+    <div id="gLast" class="hidden" style="display:flex;flex-direction:column;gap:10px"></div>
     <section class="gcard" aria-labelledby="gBkH" style="padding:0;gap:0">
       <div class="ghead" style="padding:14px 16px 10px">
-        <h2 id="gBkH">Backup</h2>
+        <h2 id="gBkH">Backup of your bindings and game settings</h2>
         <button class="btn outline small" onclick="gOpenCopy()">Copy between channels…</button>
         <button class="btn outline small" onclick="gOpenPutBack()">Put back…</button>
         <button class="btn outline small" onclick="gOpenRestore()">Restore…</button>
         <button class="btn small" onclick="gOpenName()">Back up now</button>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 20px;padding:0 16px 12px"><div class="srow" style="padding:0;border:0;align-items:flex-start"><button class="switch" id="gAuto" onclick="call('game_pref', 'game_backup', !(S && S.prefs && S.prefs.game_backup))" aria-label="Back up when the game closes"><span></span></button>
-        <div class="grow"><div>Back up when the game closes</div><div class="dim" style="font-size:12px">Bindings, curves, game settings, saved control profiles and user.cfg. Identical files are never stored twice, nothing is deleted, about 5 KB each.</div></div></div>
+        <div class="grow"><div>Back up when the game closes</div><div class="mute" style="font-size:13px">Bindings, curves, game settings, saved control profiles and user.cfg. Identical files are never stored twice, nothing is deleted, about 5 KB each.</div></div></div>
       <div class="srow" style="padding:0;border:0;align-items:flex-start"><button class="switch" id="gCloud" onclick="call('game_pref', 'game_cloud', !(S && S.prefs && S.prefs.game_cloud))" aria-label="Send backups to 7hills.space"><span></span></button>
-        <div class="grow"><div>Send backups to 7hills.space</div><div class="dim" style="font-size:12px" id="gCloudLine">Needed to restore on another PC or after a reinstall. Only you see them, under Profile → Game settings.</div></div></div></div>
+        <div class="grow"><div>Send backups to 7hills.space</div><div class="mute" style="font-size:13px" id="gCloudLine">Needed to restore on another PC or after a reinstall. Only you see them, under Profile → Game settings.</div></div></div></div>
       <div style="overflow-x:auto"><table class="gtable"><thead><tr><th scope="col">Backup</th><th scope="col">Channel</th><th scope="col">Version</th><th scope="col">Saved</th><th scope="col">What changed</th></tr></thead><tbody id="gBackups"></tbody></table></div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px 12px;border-top:1px solid var(--line);font-size:12px;color:#8A8A8A">
         <span id="gBkCount"></span><button class="link" style="font-size:12px" onclick="api('open_link', 'game_settings')">All backups on 7hills.space ↗</button>
       </div>
     </section>
     </div>
-    <div id="gPaneInst" class="hidden">
-    <section class="gcard" aria-labelledby="gInstH">
-      <div class="ghead"><h2 id="gInstH">Installs</h2><button class="btn outline small" onclick="call('rescan')">Scan again</button></div>
-      <p class="dim" style="margin:-4px 0 0;font-size:12.5px">The dot marks the channel Link reads from.</p>
-      <div id="channels"></div>
-      <details class="smore hidden" id="chMiss"><summary id="chMissH"></summary><div id="channelsMissing" style="margin-top:6px"></div></details>
-      <p class="err" id="pathErr"></p>
-    </section>
+    <div id="asPaneHelmet" class="hidden aspane">
+    <div class="shead"><h2>Helmet</h2><span>What Link may press in the game for you. Everything is off until you switch it on.</span></div>
+    <div class="sg"><div class="sgl">Main</div><div class="scard">
+      <div class="srow"><div class="grow"><div>Let Link press buttons in the game</div><div class="sd" id="asLine">Off = Link only reads and warns, as today.</div></div><button class="switch" id="asOn" onclick="setAssist()" aria-label="Let Link press buttons in the game"><span></span></button></div>
+    </div></div>
+    <p class="err" id="asErr" style="margin:0 0 10px"></p>
+    <div class="sg"><div class="sgl">Helmet</div><div class="scard">
+      <div class="srow"><div class="grow"><div>Put my helmet on when I can't breathe</div><div class="sd">Pressure lost: Link warns, on foot and in a seat. Oxygen gone: Link warns and presses the helmet button once. It never takes the helmet off.</div><details class="smore"><summary>More</summary>The helmet takes about 3 seconds to come on and costs about 24 health; under about 25 health it comes too late (measured once). With the helmet already on, your oxygen stays up without pressure and Link presses nothing. The game has one helmet button for both on and off, and does not tell Link whether the helmet is on: Link reads it from your oxygen, presses once per event and never a second time.</details></div><button class="switch" id="asHelmet" onclick="call('set_pref', 'assist_helmet', !(S && S.prefs && S.prefs.assist_helmet))" aria-label="Put my helmet on when I can't breathe"><span></span></button></div>
+      <div class="srow"><div class="grow"><div>Spoken warnings and confirmation</div><div class="sd">The two warnings and "Helmet on" are switched with the other callouts.</div></div><button class="btn outline small" onclick="toggleSettings('callouts')">Open Callouts</button></div>
+    </div></div>
+    <div class="sg"><div class="sgl">What Link pressed</div><div class="scard" id="asLog" style="padding:8px 16px"></div><div class="sd" style="margin:6px 2px 0">Kept on this PC only.</div></div>
     </div>
-   </div>
-
-   <!-- the binding editor -->
-   <div class="page hidden" id="gEdit">
-    <div class="ghead">
-      <button class="link" style="font-size:13px" onclick="gSub('main')">← Game</button>
-      <h2>Edit bindings</h2>
-      <span class="pill" id="eGame"></span>
-      <span class="pill hidden" id="eLive" style="border-color:rgba(239,159,39,.6);color:var(--warn)">LIVE unlocked until you close Link</span>
-      <button class="link hidden" id="eLock" style="font-size:12px" onclick="call('game_lock_live')">Lock again</button>
+    <div id="asPaneSeq" class="hidden aspane">
+      <div class="shead"><h2>Sequences</h2><span>Several game actions in a row on one button. Link presses them for you.</span></div>
+      <div class="sg"><div class="sgl">Main</div><div class="scard">
+        <div class="srow"><div class="grow"><div>Sequences</div><div class="sd" id="bdLine">Nothing is sent unless you press the button.</div></div><button class="switch" id="bdOn" onclick="setBindings()" aria-label="Sequences"><span></span></button></div>
+      </div></div>
+      <p class="err" id="bdErr" style="margin:0 0 10px"></p>
+      <div class="sg"><div class="sgl">Yours</div><div class="scard" id="bdList" style="padding:4px 16px"></div></div>
+      <div class="sg"><div class="sgl">New sequence</div><div class="scard" style="padding:12px 16px">
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px" class="mute">Name<input type="text" class="ppin" id="bdName" maxlength="40" placeholder="Gear up" style="width:180px"></label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;flex:1;min-width:240px" class="mute">What shall Link press? Search, or pick from the list below<input type="text" class="ppin" id="bdAction" placeholder="landing gear" autocomplete="off" spellcheck="false" oninput="bdPick()"></label>
+          <button class="btn outline small" onclick="bdAddStep()">Add step</button>
+          <button class="btn small" onclick="bdSave()">Save</button>
+        </div>
+        <div class="sd" id="bdSteps" style="margin-top:8px"></div>
+        <div id="bdPick" class="bdpick"></div>
+        <div class="sd" id="bdPickNote" style="margin-top:6px"></div>
+        <div class="sd" style="margin-top:8px">Link waits half a second between the steps and stops if the game refuses one. Emergency exit, Eject and Self destruct stand alone and need the button held for a second. For one action on one button, bind it in the game: <button type="button" class="link" onclick="asTab('bind')">Bindings</button>.</div>
+      </div></div>
+      <div class="sg"><div class="sgl">Last presses</div><div class="scard" id="bdLog" style="padding:8px 16px"></div></div>
+      <div class="sd" style="margin:0 2px">Keys and stick buttons work whether Voice is on or off.</div>
     </div>
-    <div class="notice hidden" id="eCat" style="margin-top:0;font-size:13px"></div>
-    <div class="egrid">
-      <section class="gcard" aria-labelledby="e1">
-        <h3 id="e1" class="glab">1 · What should it do?</h3>
-        <label for="eSearch" class="glab" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search actions</label>
-        <input id="eSearch" class="ginput" type="search" placeholder="Search, e.g. landing gear" oninput="gSearchSoon()" autocomplete="off" spellcheck="false">
-        <div id="eResults" style="display:flex;flex-direction:column;gap:4px;max-height:300px;overflow-y:auto"></div>
-        <div style="display:flex;align-items:center;gap:10px"><label for="eMode" class="glab">Press type</label><select id="eMode" class="gsel grow" onchange="if (G.input) gSetInput(G.input)"></select></div>
-      </section>
-      <section class="gcard" aria-labelledby="e2">
-        <h3 id="e2" class="glab">2 · Press the button or key</h3>
-        <div id="eListen"></div>
-        <div id="eInput" class="hidden" style="display:flex;align-items:center;gap:12px;border:1px solid #222;border-radius:10px;padding:12px 14px;min-height:40px"></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn outline small" id="eListenBtn" onclick="gListenToggle()">Listen</button><button class="btn outline small grey" onclick="gClearInput()">Clear</button></div>
-        <h4 class="glab hidden" style="margin-top:4px" id="eUsesH">What it does now</h4>
-        <div id="eUses"></div>
-        <div id="eConflict"></div>
-        <button class="btn" id="eAdd" style="align-self:flex-end" onclick="gAdd(false)">Add to changes</button>
-      </section>
-    </div>
-    <section class="gcard" aria-labelledby="e3">
-      <div class="ghead"><h3 id="e3" class="glab" style="flex:1">Unsaved changes · <span id="eCh"></span></h3><button class="link" style="font-size:12px" onclick="gUndo()">Undo all</button></div>
-      <div id="eDraft"></div>
-      <div id="eWaiting"></div>
-      <div style="display:flex;align-items:center;gap:14px;border-top:1px solid var(--line);padding-top:12px">
-        <p class="dim grow" style="margin:0;font-size:12.5px" id="eSaveNote"></p>
-        <button class="btn" id="eSave" onclick="gOpenSaveCheck()">Check and save</button>
-      </div>
-      <p class="err" id="eErr"></p>
-    </section>
    </div>
 
    <!-- 0.35.0: the flight check: what each flight control gets from the sticks now -->
    <div class="page hidden" id="gFlight">
-    <div class="ghead"><button class="link" style="font-size:13px" onclick="gSub('main')">← Game</button><h2>Flight check</h2><span class="pill" id="fcCh"></span><span class="grow"></span></div>
+    <div class="ghead"><button class="link" style="font-size:13px" onclick="gSub('main')">← Back</button><h2>Flight check</h2><span class="pill" id="fcCh"></span><span class="grow"></span></div>
     <section class="gcard" style="gap:8px">
       <div style="font-weight:600;font-size:15px">Move each control all the way</div>
       <p class="dim" style="margin:0;font-size:12.5px" id="fcIntro"></p>
@@ -914,7 +869,7 @@
 
    <!-- 0.35.0: put back bindings from any backup; Known good -->
    <div class="page hidden" id="gPutBack">
-    <div class="ghead"><button class="link" style="font-size:13px" onclick="gSub('main')">← Game</button><h2>Put back bindings</h2><span class="grow"></span></div>
+    <div class="ghead"><button class="link" style="font-size:13px" onclick="gSub('main')">← Back</button><h2>Put back bindings</h2><span class="grow"></span></div>
     <div id="pbPatch" class="hidden"></div>
     <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">
      <section class="gcard grow" style="padding:0;gap:0;min-width:520px">
@@ -933,23 +888,9 @@
     </div>
    </div>
 
-   <!-- 0.34.2: check before saving; the same check runs again inside Link's writer -->
-   <div class="page hidden" id="gSaveCheck">
-    <div class="ghead"><button class="link" style="font-size:13px" onclick="gSub('edit')">← Edit bindings</button><h2>Check before saving</h2><span class="pill" id="ckGame"></span><span class="grow"></span><span id="ckSum" style="font-weight:600;font-size:14px"></span></div>
-    <section class="gcard" style="padding:0;gap:0">
-      <div style="overflow-x:auto"><table class="gtable"><thead><tr><th scope="col">Binding</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Check</th></tr></thead><tbody id="ckRows"></tbody></table></div>
-      <div id="ckAcks" style="display:flex;flex-direction:column;gap:6px;padding:10px 16px 0"></div>
-      <div style="display:flex;align-items:center;gap:14px;border-top:1px solid var(--line);padding:12px 16px;margin-top:10px">
-        <p class="dim grow" style="margin:0;font-size:12.5px" id="ckNote"></p>
-        <button class="btn outline small grey" onclick="gSub('edit')">Back</button>
-        <button class="btn" id="ckSave" onclick="gSave()">Save</button>
-      </div>
-    </section>
-   </div>
-
    <!-- copy between channels -->
    <div class="page hidden" id="gCopy">
-    <div class="ghead"><button class="link" style="font-size:13px" onclick="gSub('main')">← Game</button><h2>Copy settings</h2></div>
+    <div class="ghead"><button class="link" style="font-size:13px" onclick="gSub('main')">← Back</button><h2>Copy settings</h2></div>
     <section class="gcard">
       <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap">
         <label class="grow" style="display:flex;flex-direction:column;gap:4px"><span class="glab">From</span><select id="cpFrom" class="gsel" onchange="gPlanCopy()"></select></label>
@@ -964,7 +905,7 @@
 
    <!-- restore -->
    <div class="page hidden" id="gRestore">
-    <div class="ghead"><button class="link" style="font-size:13px" onclick="gSub('main')">← Game</button><h2>Restore</h2><span class="dim" style="font-size:12px" id="rsStep">1 · Pick a backup</span></div>
+    <div class="ghead"><button class="link" style="font-size:13px" onclick="gSub('main')">← Back</button><h2>Restore</h2><span class="dim" style="font-size:12px" id="rsStep">1 · Pick a backup</span></div>
     <section class="gcard" id="rsPick">
       <div class="ghead"><span class="glab" style="flex:1">Backups on this PC</span><button class="btn outline small" id="rsCloudBtn" onclick="gLoadCloud()">Show backups from 7hills.space</button></div>
       <div style="overflow-x:auto"><table class="gtable"><thead><tr><th>Backup</th><th>Channel</th><th>Version</th><th>Saved</th><th>Where</th></tr></thead><tbody id="rsList"></tbody></table></div>
@@ -982,36 +923,11 @@
    </div>
 
    <!-- dialogs -->
-   <div class="overlay hidden" id="gFc"><div class="modal warn" role="dialog" aria-modal="true" aria-labelledby="fcH">
-     <div style="display:flex;align-items:center;gap:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--gold)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><h2 id="fcH" class="display" style="font-size:22px">Change flight controls</h2></div>
-     <ul id="fcList" style="margin:0;padding-left:18px;color:#C9C9C9;display:flex;flex-direction:column;gap:6px;font-size:13.5px"></ul>
-     <label for="fcIn" class="glab" id="fcLab">Type the name to change it</label>
-     <input id="fcIn" class="ginput" autocomplete="off" spellcheck="false" oninput="gFcType()" onkeydown="if (event.key === 'Enter') gFcGo()" style="font-family:'JetBrains Mono',monospace;letter-spacing:.06em">
-     <div style="display:flex;justify-content:flex-end;gap:10px"><button class="btn outline small grey" onclick="show('gFc', false)">Cancel</button><button class="btn small" id="fcGo" style="background:var(--warn)" onclick="gFcGo()" disabled>Change</button></div>
-   </div></div>
-   <div class="overlay hidden" id="gUnlock"><div class="modal warn" role="dialog" aria-modal="true" aria-labelledby="ulH">
-     <div style="display:flex;align-items:center;gap:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--warn)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20zM12 10v5M12 18v.5"/></svg><h2 id="ulH" class="display" style="font-size:22px">Edit your LIVE bindings?</h2></div>
-     <p style="margin:0;color:#C9C9C9">7Hills Link will change Star Citizen's own bindings file for LIVE, the one you play with every day.</p>
-     <ul style="margin:0;padding-left:18px;color:#C9C9C9;display:flex;flex-direction:column;gap:6px;font-size:13.5px">
-       <li>Only the lines you change. Everything else stays exactly as it is.</li>
-       <li>A backup is taken before every save, and Restore puts it back.</li>
-       <li>While the game runs, your changes are written after it closes and work from the next start.</li>
-       <li>If the game resets your bindings, Link tells you and offers Restore.</li>
-     </ul>
-     <p class="dim" style="margin:0;font-size:12.5px">LIVE stays unlocked until you close 7Hills Link.</p>
-     <div style="display:flex;justify-content:flex-end;gap:10px"><button class="btn outline small grey" onclick="show('gUnlock', false)">Cancel</button><button class="btn small" style="background:var(--warn)" onclick="gUnlockLive()">Unlock LIVE</button></div>
-   </div></div>
    <div class="overlay hidden" id="gName"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="gnH">
      <h2 id="gnH" class="display" style="font-size:22px">Back up now</h2>
      <p class="dim" style="margin:0;font-size:13px">Every installed channel whose game is closed. Give it a name to find it again, or leave it empty.</p>
      <label style="display:flex;flex-direction:column;gap:4px"><span class="glab">Name (optional)</span><input id="gNameIn" class="ginput" maxlength="60" placeholder="e.g. Before 5.0"></label>
      <div style="display:flex;justify-content:flex-end;gap:10px"><button class="btn outline small grey" onclick="show('gName', false)">Cancel</button><button class="btn small" onclick="gBackupNow()">Back up</button></div>
-   </div></div>
-   <div class="overlay hidden" id="gNick"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="gkH">
-     <h2 id="gkH" class="display" style="font-size:22px">Name this stick</h2>
-     <p class="dim" style="margin:0;font-size:13px" id="gNickFor"></p>
-     <label style="display:flex;flex-direction:column;gap:4px"><span class="glab">Name</span><input id="gNickIn" class="ginput" maxlength="24" placeholder="e.g. Left stick"></label>
-     <div style="display:flex;justify-content:flex-end;gap:10px"><button class="btn outline small grey" onclick="show('gNick', false)">Cancel</button><button class="btn small" onclick="gSaveNick()">Save</button></div>
    </div></div>
    <div class="overlay hidden" id="gConfirm"><div class="modal danger" role="alertdialog" aria-modal="true" aria-labelledby="cfH">
      <h2 id="cfH" class="display" style="font-size:22px"></h2>
@@ -1023,50 +939,6 @@
      <div style="display:flex;justify-content:flex-end;gap:10px"><button class="btn outline small grey" onclick="show('gConfirm', false)">Cancel</button><button class="btn small" id="cfGo" style="background:var(--crit)" disabled onclick="gRunRestore()"></button></div>
    </div></div>
    <div class="gtoast hidden" id="gToast" role="status"></div>
-  </div>
-
-  <!-- Assist (0.38.0): what Link may press in the game for the member (assist.py). Mockup "Link – fliken Assist", 2026-12-18. -->
-  <div class="view hidden" id="assistView">
-    <div class="sec" style="max-width:1000px">
-      <div class="shead"><h2>Assist</h2><span>What Link may press in the game for you. Everything is off until you switch it on.</span></div>
-      <div class="subtabs" style="margin-bottom:14px">
-        <div role="tablist" aria-label="Assist" style="display:flex;gap:6px"><button type="button" class="st" role="tab" aria-selected="true" id="asTabHelmet" onclick="asTab('helmet')">Helmet</button><button type="button" class="st" role="tab" aria-selected="false" id="asTabBind" onclick="asTab('bind')">Bindings</button></div>
-        <span class="grow"></span><button type="button" class="btn small opensticks" onclick="openBindings()" title="Opens in a window of its own"></button>
-      </div>
-      <div id="asPaneHelmet">
-      <div class="sg"><div class="sgl">Main</div><div class="scard">
-        <div class="srow"><div class="grow"><div>Let Link press buttons in the game</div><div class="sd" id="asLine">Off = Link only reads and warns, as today.</div></div><button class="switch" id="asOn" onclick="setAssist()" aria-label="Let Link press buttons in the game"><span></span></button></div>
-      </div></div>
-      <p class="err" id="asErr" style="margin:0 0 10px"></p>
-      <div class="sg"><div class="sgl">Helmet</div><div class="scard">
-        <div class="srow"><div class="grow"><div>Put my helmet on when I can't breathe</div><div class="sd">Pressure lost: Link warns, on foot and in a seat. Oxygen gone: Link warns and presses the helmet button once. It never takes the helmet off.</div><details class="smore"><summary>More</summary>The helmet takes about 3 seconds to come on and costs about 24 health; under about 25 health it comes too late (measured once). With the helmet already on, your oxygen stays up without pressure and Link presses nothing. The game has one helmet button for both on and off, and does not tell Link whether the helmet is on: Link reads it from your oxygen, presses once per event and never a second time.</details></div><button class="switch" id="asHelmet" onclick="call('set_pref', 'assist_helmet', !(S && S.prefs && S.prefs.assist_helmet))" aria-label="Put my helmet on when I can't breathe"><span></span></button></div>
-        <div class="srow"><div class="grow"><div>Spoken warnings and confirmation</div><div class="sd">The two warnings and "Helmet on" are switched with the other callouts.</div></div><button class="btn outline small" onclick="toggleSettings('callouts')">Open Callouts</button></div>
-      </div></div>
-      <div class="sg"><div class="sgl">What Link pressed</div><div class="scard" id="asLog" style="padding:8px 16px"></div><div class="sd" style="margin:6px 2px 0">Kept on this PC only.</div></div>
-      </div>
-      <!-- Bindings (0.39.0, bindings.py): a game action or a short sequence on the member's own key or stick button. -->
-      <div id="asPaneBind" class="hidden">
-        <div class="sg"><div class="sgl">Main</div><div class="scard">
-          <div class="srow"><div class="grow"><div>My bindings</div><div class="sd" id="bdLine">Put a game action on a key or a stick button. Nothing is sent unless you press it.</div></div><button class="switch" id="bdOn" onclick="setBindings()" aria-label="My bindings"><span></span></button></div>
-        </div></div>
-        <p class="err" id="bdErr" style="margin:0 0 10px"></p>
-        <div class="sg"><div class="sgl">My bindings</div><div class="scard" id="bdList" style="padding:4px 16px"></div></div>
-        <div class="sg"><div class="sgl">New binding</div><div class="scard" style="padding:12px 16px">
-          <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
-            <label style="display:flex;flex-direction:column;gap:4px;font-size:12px" class="mute">Name<input type="text" class="ppin" id="bdName" maxlength="40" placeholder="Gear up" style="width:180px"></label>
-            <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;flex:1;min-width:240px" class="mute">What shall I bind? Search, or pick from the list below<input type="text" class="ppin" id="bdAction" placeholder="landing gear" autocomplete="off" spellcheck="false" oninput="bdPick()"></label>
-            <button class="btn outline small" onclick="bdAddStep()">Add step</button>
-            <button class="btn small" onclick="bdSave()">Save</button>
-          </div>
-          <div class="sd" id="bdSteps" style="margin-top:8px"></div>
-          <div id="bdPick" class="bdpick"></div>
-          <div class="sd" id="bdPickNote" style="margin-top:6px"></div>
-          <div class="sd" style="margin-top:8px">One action is a plain button. Several steps make a sequence: Link waits half a second between them and stops if the game refuses one. Emergency exit, Eject and Self destruct need the button held for a second and cannot be in a sequence.</div>
-        </div></div>
-        <div class="sg"><div class="sgl">Last presses</div><div class="scard" id="bdLog" style="padding:8px 16px"></div></div>
-        <div class="notice" style="font-size:12.5px">Keys and stick buttons work whether Voice is on or off. Buttons in Cockpit and on the Stream Deck come in a later version.</div>
-      </div>
-    </div>
   </div>
 
   <!-- Settings (0.36.0): sections in a side menu with their status, rows in small groups, long texts behind "More" (mockup "7Hills Link – Settings mockup", A). -->
@@ -1136,7 +1008,13 @@
         </section>
 
         <section class="spane hidden" id="spGame">
-          <div class="shead"><h2>Game</h2><span>Your installs (LIVE, PTU…) and backups are on the <button class="link" onclick="showView('game')">Game tab</button>.</span></div>
+          <div class="shead"><h2>Game</h2><span>Where Star Citizen is, and what Link reads from it.</span></div>
+          <div class="sg" id="secInstalls"><div class="sgl">Installs</div><div class="scard" style="padding-top:6px;padding-bottom:12px">
+            <div class="srow"><div class="grow sd">The dot marks the channel Link reads from. Your bindings and backups are under <button type="button" class="link" style="font-size:12px" onclick="showView('assist')">Assist</button>.</div><button class="btn outline small" onclick="call('rescan')">Scan again</button></div>
+            <div id="channels"></div>
+            <details class="smore hidden" id="chMiss"><summary id="chMissH"></summary><div id="channelsMissing" style="margin-top:6px"></div></details>
+            <p class="err" id="pathErr"></p>
+          </div></div>
           <div class="sg"><div class="sgl">Telemetry</div>
             <div class="ppc" id="ppBox">
               <div class="row"><span class="bub" id="ppBub"></span><div class="grow"><div id="ppHead" style="font-size:15px;font-weight:600">Game Telemetry Passphrase</div><div class="sd" id="ppLine"></div></div><button class="btn outline small" id="ppReplace" onclick="ppOpen()">Replace</button></div>
@@ -1262,10 +1140,10 @@
     if (!$('installView').classList.contains('hidden')) return
     show('settingsView', false); $('gearBtn').classList.remove('on')
     show('mainView', v === 'home'); show('voiceView', v === 'voice'); show('chatView', v === 'chat'); show('aiView', v === 'ai')
-    show('gameView', v === 'game'); show('assistView', v === 'assist')
+    show('assistView', v === 'assist')
     api('ai_open', v === 'ai')
-    api('game_watch', v === 'game')    // the sticks are read only while the Game tab is open
-    for (const [id, key] of [['tabHome', 'home'], ['tabVoice', 'voice'], ['tabChat', 'chat'], ['tabAi', 'ai'], ['tabGame', 'game'], ['tabAssist', 'assist']]) {
+    bindShown()
+    for (const [id, key] of [['tabHome', 'home'], ['tabVoice', 'voice'], ['tabChat', 'chat'], ['tabAi', 'ai'], ['tabAssist', 'assist']]) {
       $(id).classList.toggle('on', v === key)
       if (v === key) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current')
     }
@@ -1273,8 +1151,7 @@
     if (v === 'home') fitChips()
     if (v === 'voice' && S) paintVoice(S, true)
     if (v === 'chat' && S) paintChats(S)
-    if (v === 'game' && S) paintGame(S)
-    if (v === 'assist' && S) paintAssist(S)
+    if (v === 'assist' && S) { paintAssist(S); paintGame(S) }
   }
   // The (i) on each box: the long explanation, one open at a time; a click elsewhere closes it.
   function closeInfo(except) {
@@ -1307,8 +1184,8 @@
     if (!open) { showView(VIEW); return }
     closeInfo()
     show('settingsView', true)
-    for (const v of ['mainView', 'voiceView', 'chatView', 'aiView', 'gameView', 'assistView']) show(v, false)
-    api('ai_open', false); api('game_watch', false)
+    for (const v of ['mainView', 'voiceView', 'chatView', 'aiView', 'assistView']) show(v, false)
+    api('ai_open', false); bindShown()
     document.querySelectorAll('#tabs .on').forEach(t => { t.classList.remove('on'); t.removeAttribute('aria-current') })
     $('gearBtn').classList.add('on')
     $('gearBtn').blur(); $('settingsView').focus({ preventScroll: true })
@@ -1456,7 +1333,7 @@
       const head = document.createElement('div'); head.className = 'label'; head.style.margin = '14px 0 2px'; head.textContent = title
       box.appendChild(head)
       if (group === 'connection') {
-        const n = document.createElement('div'); n.className = 'notice'; n.style.cssText = 'margin:6px 0 4px;font-size:12.5px'
+        const n = document.createElement('div'); n.className = 'notice'; n.style.cssText = 'margin:6px 0 4px'
         n.textContent = (window.GP_DEBUG_OFF ? 'Game Telemetry Debug Info is off in the game now. ' : '') + 'These need the game to send its network numbers. Switch on "Game Telemetry Debug Info" in the game\'s options, at the bottom of the FOIP page. Without it they are never said.'
         box.appendChild(n)
       }
@@ -1469,12 +1346,12 @@
         name.textContent = (sounds.length ? (open ? '▾ ' : '▸ ') : '') + f.label
         if (sounds.length) name.onclick = () => { CO_OPEN[f.key] = !open; coDrawn = ''; paintCallouts(S) }
         if (f.new) { const n = document.createElement('span'); n.textContent = ' NEW'; n.style.cssText = 'color:var(--gold);font-size:11px;font-weight:600;letter-spacing:.08em'; name.appendChild(n) }
-        const says = document.createElement('div'); says.className = 'dim'; says.style.cssText = 'font-size:12px;padding-left:' + (sounds.length ? '16px' : '0')
+        const says = document.createElement('div'); says.className = 'codesc'; says.style.paddingLeft = sounds.length ? '16px' : '0'
         says.textContent = open ? 'Switch the whole group, or each sound below.' : (f.says || []).map(x => '"' + x + '"').join(' · ')
         text.appendChild(name); text.appendChild(says)
         row.appendChild(text)
         if (sounds.length) {
-          const cnt = document.createElement('span'); cnt.className = 'dim'; cnt.style.fontSize = '12px'
+          const cnt = document.createElement('span'); cnt.className = 'codesc'
           cnt.textContent = sounds.filter(x => x.on).length + ' of ' + sounds.length + ' on'
           row.appendChild(cnt)
         }
@@ -1486,8 +1363,8 @@
         for (const x of sounds) {
           const r = document.createElement('div'); r.className = 'srow cosound'
           const t = document.createElement('div'); t.className = 'grow'
-          const a = document.createElement('div'); a.textContent = x.says ? '"' + x.says + '"' : (x.tone ? 'Tone' : x.key)
-          const b = document.createElement('div'); b.className = 'dim'; b.style.fontSize = '12px'
+          const a = document.createElement('div'); a.className = 'cosay'; a.textContent = x.says ? '"' + x.says + '"' : (x.tone ? 'Tone' : x.key)
+          const b = document.createElement('div'); b.className = 'codesc'
           b.textContent = x.when || (x.says ? '' : x.key)
           t.appendChild(a); if (b.textContent) t.appendChild(b)
           // 0.39.1: hear it before you switch it on.
@@ -1503,19 +1380,32 @@
       }
     }
   }
-  // The bindings window (bindwin.py): the joysticks drawn, with what every button does. The same button in Assist and Game.
-  const OPEN_STICKS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="6" r="3"/><path d="M12 9v7M5.5 16h13a1.5 1.5 0 0 1 1.5 1.5V20.5H4V17.5A1.5 1.5 0 0 1 5.5 16Z"/></svg>Joysticks and bindings<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>'
-  document.querySelectorAll('.opensticks').forEach(b => { b.innerHTML = OPEN_STICKS })
-  async function openBindings() {
-    const r = await api('open_bindings')
-    if (r && r.error) { $('asErr').textContent = 'The window did not open: ' + r.error; gToast('The window did not open: ' + r.error, true) }
+  // Assist › Bindings is a page of its own (bindings.html) in a frame. It is told when it shows and for which channel; left alone it asks
+  // for nothing, and the joysticks are read only while it or the flight check shows.
+  let AS_TAB = 'bind', BD_STEPS = [], bdDrawn = '', bindReady = false
+  function bindShown() {
+    const here = VIEW === 'assist' && !$('assistView').classList.contains('hidden') && !UI_HIDDEN, on = here && AS_TAB === 'bind' && G.sub === 'main', f = $('bindFrame')
+    api('game_watch', on || (here && G.sub === 'flight'))
+    if (on && !f.getAttribute('src')) { f.onload = () => { bindReady = true; bindShown() }; f.setAttribute('src', 'bindings.html') }
+    else if (bindReady) f.contentWindow.shown(on, G.ch)
   }
-  // Bindings (0.39.0).
-  let AS_TAB = 'helmet', BD_STEPS = [], bdDrawn = ''
   function asTab(t) {
     AS_TAB = t
-    show('asPaneHelmet', t === 'helmet'); show('asPaneBind', t === 'bind')
-    $('asTabHelmet').setAttribute('aria-selected', t === 'helmet'); $('asTabBind').setAttribute('aria-selected', t === 'bind')
+    for (const [k, pane, tab] of [['bind', 'asPaneBind', 'asTabBind'], ['backup', 'asPaneBackup', 'asTabBackup'], ['helmet', 'asPaneHelmet', 'asTabHelmet'], ['seq', 'asPaneSeq', 'asTabSeq']]) { show(pane, k === t); $(tab).setAttribute('aria-selected', k === t) }
+    const game = t === 'bind' || t === 'backup'
+    show('gChans', game); show('asTell', game); $('gMain').classList.toggle('fill', t === 'bind')
+    bindShown()
+    if (S) paintGame(S)
+  }
+  /** From the bindings, here or in their own window: what they have no room for. */
+  function openAssist(part) {
+    asTab(part === 'flight' ? 'bind' : 'backup')
+    if (part === 'restore') gOpenRestore(); else if (part === 'copy') gOpenCopy(); else gSub(part === 'flight' ? 'flight' : 'main')
+    showView('assist')
+  }
+  async function openBindings() {
+    const r = await api('open_bindings'), err = r && r.error
+    show('asWinErr', !!err); if (err) $('asWinErr').textContent = 'The window did not open: ' + err
   }
   async function setBindings() {
     $('bdErr').textContent = ''
@@ -1566,7 +1456,7 @@
         box.appendChild(r)
       }
     }
-    $('bdPickNote').textContent = !BD_ACTS.length ? 'The list comes from the game the first time it runs with My bindings on. Until then, type the action\'s name.'
+    $('bdPickNote').textContent = !BD_ACTS.length ? 'The list comes from the game the first time it runs with Sequences on. Until then, type the action\'s name.'
       : q && !exact && !shown ? 'Nothing in the game\'s list matches. A name typed exactly is still tried when you save.' : ''
   }
   function bdAddStep() {
@@ -1589,7 +1479,7 @@
     setSwitch('bdOn', !!b.on)
     $('bdOn').disabled = b.may === false
     $('bdLine').textContent = b.may === false ? 'Not available for your rank.'
-      : !b.on ? 'Put a game action on a key or a stick button. Nothing is sent unless you press it.'
+      : !b.on ? 'Nothing is sent unless you press the button.'
       : s.needs_restart ? 'On. Restart Star Citizen once: the game reads its actions setting at start.'
       : b.can_press ? 'On. The game takes actions from Link.' : 'On. Nothing can be sent until the game sends telemetry (Star Citizen 5.0 and later).'
     const sig = JSON.stringify([b.items, b.log, v.learning, (b.actions || []).length])
@@ -2896,7 +2786,7 @@
     paintDispatch(s)
     paintAccess(s)
     paintGameDot(s)
-    if (VIEW === 'game') paintGame(s)
+    if (VIEW === 'assist') paintGame(s)
     const pr = s.prefs || {}
     setSwitch('prefStart', pr.start_with_windows); setSwitch('prefTray', pr.tray); setSwitch('prefPos', pr.exact_position)
     setSwitch('prefSticksSdl', pr.sticks_sdl)
@@ -2928,20 +2818,16 @@
     $('channels').innerHTML = chans.filter(c => byCh[c]).map(chRow).join('') || '<div class="dim" style="font-size:13px">Star Citizen not found on this PC. Start the game once and press Scan again, or pick StarCitizen.exe below.</div>'
     show('chMiss', !!miss.length); $('chMissH').textContent = 'Not on this PC: ' + miss.join(', '); $('channelsMissing').innerHTML = miss.map(chRow).join('')
     if (miss.length === chans.length) $('chMiss').open = true
-    $('pathErr').textContent = s.path_error || ''; show('gInstDot', !!s.path_error)
+    $('pathErr').textContent = s.path_error || '';
     $('acctText').textContent = s.linked ? 'Linked as ' + (name || 'this PC') : 'Not linked'
     paintSettings(s)
     show('unlinkBtn', s.linked)
   }
 
-  // ------------------------------------------------------------ Game tab (0.27.0)
-  // Joysticks, installs, settings backup (moved from 7Bind), copy and restore, the binding editor.
+  // ------------------------------------------------------------ Assist: what Link has to tell about the bindings, backup (0.27.0)
+  // Settings backup (moved from 7Bind), copy, restore and put back, the watch and the flight check. The bindings themselves: bindings.html.
   // The engine is game/manager.py; S.game is its status. Calls answer {ok} or {error}.
-  const G = { sub: 'main', ch: 'LIVE', input: null, inputAt: 0, uses: [], results: [], pick: null, keyArm: false,
-              searchT: null, pressT: null, nickKey: null, cp: null, rs: { id: null, plan: null, cloud: [] }, bk: [], rows: [],
-              // 0.34.2: listening window, previews from the check, the save check, Last change details
-              listening: false, listenAt: 0, listenT: null, pv: null, pvR: null, inputSetAt: 0, fc: null, sc: null, scAcks: [],
-              lastOpen: false }
+  const G = { sub: 'main', ch: 'LIVE', cp: null, rs: { id: null, plan: null, cloud: [] }, bk: [], lastOpen: false }
   const GROUP_DEFAULT = ['bindings', 'settings', 'profiles']
   function gToast(text, err) {
     const t = $('gToast'); t.textContent = text; t.classList.toggle('err', !!err); show('gToast', true)
@@ -2956,52 +2842,31 @@
   function gWhen(iso) { if (!iso) return '—'; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) }
   function gLabelText(b) { return b.name || ({ version_snapshot: 'First on a new version', before_restore: 'Before Link wrote', manual: 'Manual', auto: 'Automatic' }[b.kind] || 'Backup') }
   function gLabel(b) { return b.name ? '<b>' + esc(b.name) + '</b> <span class="gbadge">named</span>' : ({ version_snapshot: 'Auto <span class="gbadge">version snapshot</span>', before_restore: 'Before restore <span class="gbadge">safety</span>', manual: 'Manual', auto: 'Auto' }[b.kind] || 'Backup') }
-  function gInputLabel(inp) {
-    const m = /^(js|kb|mo|gp)(\d+)_(.*)$/.exec(inp || '')
-    if (!m) return inp || ''
-    const k = m[3].trim()
-    if (!k) return 'unbound'
-    const parts = k.split('+').map(p => {
-      let x
-      if ((x = /^button(\d+)$/.exec(p))) return 'Button ' + x[1]
-      if ((x = /^hat(\d+)_(\w+)$/.exec(p))) return 'Hat ' + x[1] + ' ' + x[2]
-      if ((x = /^slider(\d+)$/.exec(p))) return 'Slider ' + x[1]
-      if ((x = /^rot([xyz])$/.exec(p))) return x[1].toUpperCase() + ' rotation'
-      if (['x', 'y', 'z'].includes(p)) return p.toUpperCase() + ' axis'
-      return { lalt: 'L-Alt', ralt: 'R-Alt', lctrl: 'L-Ctrl', rctrl: 'R-Ctrl', lshift: 'L-Shift', rshift: 'R-Shift', space: 'Space' }[p] || p.toUpperCase()
-    })
-    return (m[1] === 'kb' ? 'Key ' : m[1] === 'mo' ? 'Mouse ' : '') + parts.join(' + ')
-  }
-  function gTag(inp) { const m = /^(js|kb|mo|gp)(\d+)_/.exec(inp || ''); return m ? (m[1] === 'js' ? 'JS' + m[2] : m[1].toUpperCase()) : '' }
   function gSub(v) {
     G.sub = v
-    for (const [id, k] of [['gMain', 'main'], ['gEdit', 'edit'], ['gCopy', 'copy'], ['gRestore', 'restore'], ['gSaveCheck', 'savecheck'],
-                           ['gFlight', 'flight'], ['gPutBack', 'putback']]) show(id, v === k)
-    if (v !== 'edit') gStopListen()
+    for (const [id, k] of [['gMain', 'main'], ['gCopy', 'copy'], ['gRestore', 'restore'], ['gFlight', 'flight'], ['gPutBack', 'putback']]) show(id, v === k)
     clearInterval(G.flightT); G.flightT = null
     if (v === 'flight') { gFlightPoll(); G.flightT = setInterval(gFlightPoll, 250) }
+    bindShown()
     if (S) paintGame(S)
   }
-  // 0.46.0: Game's three parts. Copy, restore and put back come back to the part they were opened from.
-  function gPart(p) {
-    G.part = p
-    for (const [k, pane, tab] of [['sticks', 'gPaneSticks', 'gTabSticks'], ['backup', 'gPaneBackup', 'gTabBackup'], ['inst', 'gPaneInst', 'gTabInst']]) { show(pane, k === p); $(tab).setAttribute('aria-selected', k === p) }
-    show('gChBox', p !== 'inst')
+  function gSetChannel(ch) { if (ch === G.ch) return; G.ch = ch; G.picked = Date.now(); paintChans(); bindShown(); call('game_view', ch) }
+  function paintChans() {
+    const list = ((S && S.game) || {}).channels || []
+    $('gChans').innerHTML = (list.length ? list : [{ channel: G.ch }]).map(c => '<button type="button" aria-pressed="' + (c.channel === G.ch) + '" onclick="gSetChannel(\'' + esc(c.channel) + '\')">' + esc(c.channel + (c.game && c.game.version ? ' ' + c.game.version : '')) + '</button>').join('')
   }
-  gPart('sticks')
-  function gSetChannel(ch) { gStopListen(); G.ch = ch; G.input = null; G.uses = []; G.pick = null; G.pv = null; G.pvR = null; call('game_view', ch, true) }
   function paintGameDot(s) {
     const g = s.game || {}, e = g.editor || {}, j = g.joysticks || {}
-    show('gTabDot', !!(e.reset || (j.swaps && j.swaps.length) || (j.moved && j.moved.length) || (g.watch && g.watch.length) ||
+    show('asTabDot', !!(e.reset || (j.swaps && j.swaps.length) || (j.moved && j.moved.length) || (g.watch && g.watch.length) ||
                        (j.lost && j.lost.length) || (j.session && j.session.swaps && j.session.swaps.length) || g.keep))
   }
   function paintGame(s) {
     const g = s.game
     if (!g) return
-    G.ch = g.view_channel || G.ch
-    const chans = g.channels || []
-    if (document.activeElement !== $('gCh'))
-      $('gCh').innerHTML = (chans.length ? chans : [{ channel: G.ch }]).map(c => '<option' + (c.channel === G.ch ? ' selected' : '') + '>' + esc(c.channel) + '</option>').join('')
+    const was = G.ch
+    if (Date.now() - (G.picked || 0) > 1500) G.ch = g.view_channel || G.ch        // a status from before the click does not switch it back
+    if (was !== G.ch) bindShown()
+    paintChans()
     $('gAuto').classList.toggle('on', !!(s.prefs && s.prefs.game_backup))
     $('gCloud').classList.toggle('on', !!(s.prefs && s.prefs.game_cloud))
     const cl = g.cloud || {}
@@ -3020,62 +2885,13 @@
     $('gBackups').innerHTML = G.bk.slice(0, 6).map(b => '<tr><td>' + gLabel(b) + '</td><td>' + esc(b.channel) + '</td><td class="mute">' + esc(b.game_version || '—') + '</td><td class="mute">' + gWhen(b.created_at) + '</td><td>' + esc(b.what || '') + '</td></tr>').join('')
       || '<tr><td colspan="5" class="dim">No backups yet. One is taken when the game closes, or press Back up now.</td></tr>'
     $('gBkCount').textContent = (g.backup_count || 0) + ' backup' + (g.backup_count === 1 ? '' : 's') + ' · kept on this PC' + (s.prefs && s.prefs.game_cloud && s.linked ? ' and on 7hills.space' : '')
-    // conflicts
-    const cf = g.conflicts || []
-    $('gConflicts').innerHTML = cf.map(c => '<div style="display:grid;grid-template-columns:52px 150px minmax(0,1fr);gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:13px">' +
-      '<span class="jtag" style="width:48px;height:26px;font-size:14px">' + esc(gTag(c.input)) + '</span><span class="mute">' + esc(gInputLabel(c.input)) + ' · ' + esc(c.press) + '</span><span>' + c.labels.map(esc).join('  +  ') + '</span></div>').join('')
-      || '<div class="dim" style="font-size:13px">None: no press does two things at once.</div>'
-    if (G.sub === 'edit') paintEditor(s)
     if (G.sub === 'restore' && !G.rs.plan) gRenderPick()
   }
   function paintSticks(g) {
-    const j = g.joysticks || {}, list = j.sticks || []
-    G.rows = list
-    show('gNoSticks', !list.length)
-    $('gLiveNote').textContent = j.live_error ? j.live_error + '.' : ''; show('gLiveNote', !!j.live_error)
-    const lock = d => '<svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="' + d + '"/></svg>'
-    $('gSticks').innerHTML = list.map((st, i) => {
-      if (st.ghost) {
-        return '<div class="jcard warn"><div style="display:flex;align-items:center;gap:10px"><span class="jtag" style="background:#1C1C1C;color:#8A8A8A">JS' + st.js + '</span>' +
-          '<div style="flex:1;min-width:0"><div class="jname" style="color:#A8A8A8">No device</div><div class="dim" style="font-size:12px">' + st.bindings + ' binding' + (st.bindings === 1 ? '' : 's') + '</div></div></div>' +
-          '<div style="font-size:12.5px;color:var(--warn)">Nothing is JS' + st.js + ' on this PC, so these go nowhere: ' + esc((st.dead || []).join(', ')) + '</div></div>'
-      }
-      const off = st.plugged === false, lit = !!st.pressed
-      const locked = !!st.lock, wrong = locked && st.lock !== st.js
-      const cls = 'jcard' + (lit ? ' lit' : wrong || st.was || off ? ' warn' : '') + (off ? ' off' : '')
-      // What the press or move does in the game. 0.35.0: axes by the game's own names (DirectInput);
-      // through SDL an axis is only "an axis moved".
-      const axisLit = lit && st.pressed_kind === 'axis'
-      const state = lit ? (axisLit ? (st.named_axes ? gInputLabel('js' + st.js + '_' + st.pressed) + ' moved' : 'An axis moved') : gInputLabel('js' + st.js + '_' + st.pressed) + ' pressed')
-        : st.plugged === null ? (st.virtual ? 'Virtual stick' : '') : off ? 'Not plugged in' : 'Plugged in'
-      const does = lit && (!axisLit || st.named_axes) ? '<div style="font-size:13px;display:flex;align-items:center;gap:8px"><span class="grow">→ ' + (st.does && st.does.length ? esc(st.does.join(', ')) : '<span class="dim">nothing in the game</span>') + '</span>' +
-        (axisLit && st.value !== null && st.value !== undefined ? '<span class="mono gold">' + st.value + ' %</span>' : '') + '</div>' : ''
-      // 0.35.0: what else the card knows
-      const extra = (!lit && st.axes_bound && st.axes_bound.length ? '<div class="dim" style="font-size:12px">Axes: ' + esc(st.axes_bound.join(', ')) + '</div>' : '') +
-        (st.wrong_axis || []).map(w => '<div style="font-size:12px;color:var(--warn)">' + esc(w.input.replace(/^JS\d+ /, '')) + ' is on ' + esc(w.label) + ', which takes no axis</div>').join('') +
-        (st.talk && st.talk.length ? '<div class="dim" style="font-size:12px">Also read by 7Hills Link: talk button' + (st.talk.length === 1 ? ' ' : 's ') + esc(st.talk.join(', ')) + '</div>' : '') +
-        (st.virtual ? gGremlinLine(st) : '')
-      const dot = lit ? 'var(--gold)' : off ? '#444' : st.plugged ? 'var(--ok)' : 'transparent'
-      const lockPath = locked ? 'M8 11V7a4 4 0 0 1 8 0v4' : 'M8 11V7a4 4 0 0 1 7.6-1.8'
-      const dead = off && st.dead && st.dead.length ? '<div style="font-size:12px;color:var(--warn)">' + st.bindings + (st.bindings === 1 ? ' binding goes' : ' bindings go') + ' nowhere: ' + esc(st.dead.join(', ')) + (st.bindings > st.dead.length ? ' …' : '') + '</div>' : ''
-      const left = st.nick ? '<span class="chip">“' + esc(st.nick) + '”</span>' : !locked && !off ? '<button type="button" class="jchip" onclick="gLockHere(' + i + ')">Lock to JS' + st.js + '</button>' : '<span></span>'
-      return '<div class="' + cls + '"><div style="display:flex;align-items:center;gap:10px"><span class="jtag">JS' + st.js + '</span>' +
-        '<div style="flex:1;min-width:0"><div class="jname" title="' + esc(st.name) + '">' + esc(st.name) + '</div><div class="dim" style="font-size:12px">' + (st.virtual ? 'Virtual · Joystick Gremlin' : st.bindings + ' binding' + (st.bindings === 1 ? '' : 's')) + '</div></div>' +
-        '<button class="icon' + (locked ? ' on' : '') + '" style="align-self:flex-start" title="' + (locked ? 'Locked to js' + st.lock + '. Click to unlock' : 'Lock to js' + st.js) + '" aria-label="' + (locked ? 'Unlock' : 'Lock to js' + st.js) + '" onclick="gLock(' + i + ')">' + lock(lockPath) + '</button></div>' +
-        '<div style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:' + (lit ? 'var(--gold)' : '#C9C9C9') + '"><span style="width:8px;height:8px;border-radius:50%;background:' + dot + '"></span>' + esc(state) + '</div>' + does + dead + extra +
-        (wrong ? '<div style="font-size:12px;color:var(--warn)">Locked to js' + st.lock + ' · came up as js' + st.js + '</div>' : st.was ? '<div style="font-size:12px;color:var(--warn)">Was js' + st.was + ' before</div>' : '') +
-        '<div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px">' + left +
-        '<button class="link" style="font-size:12px" onclick="gOpenNick(' + i + ')">' + (st.nick ? 'Rename' : 'Name it') + '</button></div></div>'
-    }).join('')
-    // 0.35.0: sticks that are not locked to their numbers yet
-    const open = list.filter(st => !st.ghost && !st.lock && st.plugged !== false)
-    show('gLockAll', open.length >= 2)
-    if (open.length >= 2) $('gLockAll').innerHTML = '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="grow">' + open.length + ' sticks are not locked to their numbers' + (open.length < list.length ? ' (' + open.map(st => 'JS' + st.js).join(', ') + ')' : '') +
-      '. Locked, Link has the console command that swaps them back when the game numbers them differently.</span><button class="btn outline small" onclick="gLockAll()">Lock all</button></div>'
+    const j = g.joysticks || {}
     // This session (0.34.2): the order the game gave the sticks when it started (Game.log), while it runs.
     const ses = j.session || {}, ssw = ses.swaps || []
     const sw = ssw.length ? ssw : (j.swaps || []), moved = ssw.length ? [] : (j.moved || [])
-    G.swaps = sw
     const box = $('gMoved')
     show('gMoved', !!(sw.length || moved.length))
     if (sw.length) {
@@ -3085,8 +2901,8 @@
         sw.map((c, i) => '<div style="margin-top:7px;display:flex;align-items:center;gap:8px"><code class="gcode">' + esc(c.command) + '</code><button class="btn outline small" onclick="gCopyCmd(' + i + ')">Copy</button></div>').join('') +
         (ssw.length ? '' : '<div style="margin-top:8px;display:flex;gap:8px"><button class="btn outline small" onclick="gOpenRestore()">Move bindings instead…</button></div>')
     } else if (moved.length) {
-      box.innerHTML = '<b style="color:var(--warn)">' + moved.length + ' stick' + (moved.length === 1 ? '' : 's') + ' came up with new numbers.</b> ' + moved.map(m => esc(m.name) + ' is js' + m.js + ' (was js' + m.was + ')').join(', ') +
-        '. Your bindings still follow the old numbers. Lock the sticks to the numbers you want, or move the bindings with Restore.' +
+      box.innerHTML = '<b style="color:var(--warn)">' + moved.length + ' stick' + (moved.length === 1 ? '' : 's') + ' came up with new numbers.</b> ' + moved.map(m => esc(m.name) + ' is JS' + m.js + ' (was JS' + m.was + ')').join(', ') +
+        '. Your bindings still follow the old numbers. Lock the joysticks to the numbers you want, beside their names under Bindings, or move the bindings with Restore.' +
         '<div style="margin-top:8px;display:flex;gap:8px"><button class="btn outline small" onclick="gOpenRestore()">Move bindings…</button><button class="btn outline small grey" onclick="call(\'game_dismiss_moved\', G.ch)">It is fine</button></div>'
     }
     // A stick that dropped off USB while the game runs (0.34.2).
@@ -3095,18 +2911,6 @@
     show('gSticksDot', !!(sw.length || moved.length || lost.length))
     if (lost.length) $('gLost').innerHTML = lost.map(l => '<div><b style="color:var(--crit)">' + esc(l.name) + ' disconnected</b> <span class="dim">' + new Date(l.since * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '</span> · ' +
       (l.labels && l.labels.length ? esc(l.labels.slice(0, 3).join(', ')) + (l.bindings > 3 ? ' and ' + (l.bindings - 3) + ' more' : '') + ' are on it. ' : '') + 'Plug it back in. If it stays dead, the game may need a restart.</div>').join('')
-  }
-  function gLockHere(i) { const st = G.rows[i]; if (st && !st.lock) call('game_lock', st.key, st.js) }
-  async function gLockAll() { const n = await gCall('game_lock_all', G.ch); if (n) gToast(n + ' stick' + (n === 1 ? '' : 's') + ' locked to the numbers they have now.') }
-  function gGremlinLine(st) {
-    const g = st.gremlin, feeds = st.feeds && st.feeds.length ? '<div class="dim" style="font-size:12px">' + esc(st.feeds.join(', ')) + ' come from here</div>' : ''
-    if (!g) return feeds
-    const miss = g.vjoy_missing || []
-    const t = miss.length ? (g.running ? 'Gremlin runs, but its log says it cannot find this vJoy device' : 'Gremlin is not running, and its log says it could not find this vJoy device')
-      : g.running === false ? 'Gremlin is not running' : g.running ? 'Gremlin runs' : ''
-    const detail = miss.length && g.this_vjoy && !miss.includes(String(g.this_vjoy).toUpperCase())
-      ? '<div class="dim" style="font-size:11.5px">Its profile looks for ' + esc(miss[0]) + '; this PC\'s vJoy is ' + esc(g.this_vjoy) + '. Pick the vJoy device again in those mappings in Gremlin.</div>' : ''
-    return (t ? '<div style="font-size:12px;color:' + (miss.length || g.running === false ? 'var(--warn)' : '#C9C9C9') + '">' + t + '</div>' : '') + detail + feeds
   }
 
   // ---- patch day and Known good (0.35.0)
@@ -3125,7 +2929,7 @@
 
   // ---- the flight check (0.35.0)
   async function gFlightPoll() {
-    if (G.sub !== 'flight' || VIEW !== 'game') return
+    if (G.sub !== 'flight' || VIEW !== 'assist') return
     const r = await api('game_flight_check', G.ch)
     if (r && r.ok) paintFlight(r.ok)
   }
@@ -3221,14 +3025,14 @@
     if (!keys.length) return
     const r = await gCall('game_put_back_lines', G.ch, G.pb.id, keys)
     if (!r) return
-    gToast(r.waiting ? 'Put back when the game closes.' : r.nothing ? 'Nothing to put back.' : 'Put back. Undo is on the Game page.')
+    gToast(r.waiting ? 'Put back when the game closes.' : r.nothing ? 'Nothing to put back.' : 'Put back. Undo is under Backup.')
     await gPbLoad(G.pb.id)
   }
 
   // ---- the watch, Keep or undo, Last change (0.34.2)
   function gAgo(t) { const d = new Date(t * 1000), today = new Date().toDateString() === d.toDateString(); return (today ? 'today ' : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) + ' ') + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) }
   function gIsoAgo(iso) { const t = Date.parse(iso || ''); return isNaN(t) ? '' : gAgo(t / 1000) }
-  const G_KIND = { editor: 'saved in the editor', undo: 'Undo', putback: 'Put back', restore: 'Restore', copy: 'Copy' }
+  const G_KIND = { editor: 'changed here', undo: 'Undo', putback: 'Put back', restore: 'Restore', copy: 'Copy' }
   function paintWatch(g) {
     const ws = g.watch || [], running = (g.channels || []).some(c => c.channel === G.ch && c.running)
     show('gWatch', !!ws.length)
@@ -3244,9 +3048,9 @@
     if (k) $('gKeep').innerHTML = '<div class="notice gold" style="margin-top:0;display:flex;align-items:center;gap:14px;flex-wrap:wrap">' +
       '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--gold)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg>' +
       '<div class="grow" style="min-width:240px"><div style="font-weight:600;font-size:15px">You flew one session with the ' + k.n + ' binding' + (k.n === 1 ? '' : 's') + ' saved ' + esc(gAgo(k.at)) + '</div>' +
-      '<div class="mute" style="font-size:13px">Keep them, or put them back as they were. Undo stays on the Game tab either way.</div></div>' +
+      '<div class="mute" style="font-size:13px">Keep them, or put them back as they were. Undo stays under Backup either way.</div></div>' +
       '<button class="btn small" onclick="call(\'game_keep\', G.ch)">Keep</button><button class="btn outline small" onclick="gUndoWrite(\'' + esc(k.write) + '\')">Undo all ' + k.n + '</button>' +
-      '<button class="btn outline small grey" onclick="G.lastOpen = true; paintGame(S)">Choose…</button></div>'
+      '<button class="btn outline small grey" onclick="G.lastOpen = true; asTab(\'backup\'); paintGame(S)">Choose…</button></div>'
     const lw = g.last_write
     show('gLast', !!lw)
     if (!lw) return
@@ -3302,333 +3106,13 @@
     const c = ((S.game.joysticks || {}).swaps || [])[i]; if (!c) return
     api('game_copy_text', c.command).then(r => { if (r && r.ok) gToast('Copied. Paste it in the game console with Ctrl+V.'); else if (navigator.clipboard) navigator.clipboard.writeText(c.command).then(() => gToast('Copied.')) })
   }
-  function gLock(i) { const st = G.rows[i]; if (st) call('game_lock', st.key, st.lock ? null : st.js) }
-  function gOpenNick(i) { const st = G.rows[i]; if (!st) return; G.nickKey = st.key; $('gNickFor').textContent = 'JS' + st.js + ' · ' + st.name; $('gNickIn').value = st.nick || ''; show('gNick', true); setTimeout(() => $('gNickIn').focus(), 50) }
-  function gSaveNick() { show('gNick', false); if (G.nickKey) call('game_nick', G.nickKey, $('gNickIn').value) }
   function gOpenName() { $('gNameIn').value = ''; show('gName', true); setTimeout(() => $('gNameIn').focus(), 50) }
   async function gBackupNow() {
     show('gName', false)
     const r = await gCall('game_backup_now', $('gNameIn').value)
     if (!r) return
     const saved = r.filter(x => x.result === 'saved').length
-    gToast(saved ? saved + ' channel(s) backed up.' : r.length ? 'Nothing new: the files are the same as the last backup.' : 'Close the game first: it writes these files when it exits.')
-  }
-  async function gSheet() {
-    const r = await gCall('game_sheet', null, G.ch)
-    if (r) gToast('Bindings sheet opened in your browser. Print → Save as PDF for a PDF. A CSV is saved next to it.')
-  }
-
-  // ---- the binding editor
-  function gOpenEditor() {
-    const e = (S && S.game && S.game.editor) || {}
-    if (G.ch === 'LIVE' && !e.live_unlocked) { show('gUnlock', true); return }
-    gSub('edit')
-  }
-  async function gUnlockLive() {
-    show('gUnlock', false)
-    const r = await api('game_unlock_live', true)
-    if (r && r.error) return gToast(r.error, true)
-    await tick(); gSub('edit')
-  }
-  // Flow B (0.34.2): pick the action first, then Link listens for a few seconds and takes the FIRST
-  // button, hat or key pressed in that window. A stick that moves on its own can no longer swap the input.
-  const LISTEN_S = 5
-  function gAxisOnly(p) { return !!(p && p.axis && !(p.defaults && p.defaults.kb)) }
-  // 0.35.0: with DirectInput Link has the game's axis names, so an axis action listens for an axis.
-  function gNamedAxes() { return ((S && S.game && S.game.reader) || {}).via === 'dinput' }
-  function gListenKinds(p) { return p && p.axis && gNamedAxes() ? (gAxisOnly(p) ? ['axis'] : ['button', 'hat', 'axis']) : ['button', 'hat'] }
-  function gNeedsGame(p) { return gAxisOnly(p) && !gNamedAxes() }
-  function gOthers() { return G.input && G.pick ? G.uses.filter(u => u.source !== 'link' && !(u.action === G.pick.action && u.actionmap === G.pick.actionmap)) : [] }
-  function gListenToggle() { if (G.listening) { gStopListen(); paintEditor(S) } else gListen() }
-  function gListen() {
-    if (!G.pick) return gToast('Pick what it should do first.', true)
-    if (gNeedsGame(G.pick)) return paintEditor(S)
-    gStopListen()
-    G.input = null; G.uses = []; G.pv = null; G.pvR = null; G.mods = []
-    G.listening = true; G.listenAt = Date.now() / 1000
-    if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
-    G.listenT = setInterval(gPollListen, 250)
-    paintEditor(S)
-  }
-  // 0.44.0: press anything and see what it does (game/keyfind.py): keyboard and mouse too.
-  let gFindT = null
-  async function gFind() {
-    clearInterval(gFindT)
-    const paint = r => {
-      const f = r && r.ok
-      if (!f) { $('gFdOut').textContent = (r && r.error) || 'Could not listen.'; return true }
-      if (f.state === 'listening') { $('gFdOut').innerHTML = '<b>Listening · ' + f.left + ' s</b> Press the key or button.'; return false }
-      if (f.state !== 'found') { $('gFdOut').textContent = f.state === 'timeout' ? 'Nothing pressed in time.' : ''; return true }
-      if (f.unknown) { $('gFdOut').textContent = 'That stick is not in this channel\'s settings yet. Start the game once with it plugged in.'; return true }
-      const uses = f.uses || []
-      $('gFdOut').innerHTML = '<b>' + esc(f.label || f.input) + '</b>' + (f.device ? ' · ' + esc(f.device) : '') + (uses.length
-        ? uses.map(u => '<div style="margin-top:3px">' + esc(u.label) + (u.press ? ' <span class="dim">' + esc(String(u.press).replace(/_/g, ' ')) + '</span>' : '') + (u.mode ? ' <span class="dim">· ' + esc(u.mode) + '</span>' : '') + (u.source === 'mine' ? ' <span style="color:var(--gold)">yours</span>' : '') + '</div>').join('')
-        : '<div style="margin-top:3px">Does nothing in the game.</div>')
-      return true
-    }
-    if (paint(await api('game_find', G.ch, true, true))) return
-    gFindT = setInterval(async () => { if (paint(await api('game_find', G.ch, true))) clearInterval(gFindT) }, 250)
-  }
-  function gStopListen() { clearInterval(G.listenT); G.listenT = null; G.listening = false }
-  async function gPollListen() {
-    if (!G.listening) return gStopListen()
-    if (G.sub !== 'edit' || VIEW !== 'game') { gStopListen(); return }
-    const left = G.listenAt + LISTEN_S - Date.now() / 1000
-    if (left <= 0) { gStopListen(); paintEditor(S); return }
-    const r = await api('game_pressed', G.ch, G.listenAt, gListenKinds(G.pick))
-    if (!G.listening) return
-    if (r && r.at) {
-      gStopListen()
-      if (r.unknown) { gToast('That stick is not in this channel\'s settings yet. Start the game once with it plugged in.', true); paintEditor(S); return }
-      return gSetInput(r.input)
-    }
-    paintListen()
-  }
-  function paintListen() {
-    const p = G.pick
-    let h = ''
-    if (!p) h = '<div class="dim" style="font-size:13px">Pick what it should do first. Then Link listens for ' + LISTEN_S + ' seconds and takes the first button or key you press.</div>'
-    else if (gNeedsGame(p)) h = '<div class="notice" style="margin:0;font-size:13px"><b>' + esc(p.label) + ' takes an axis.</b> Link reads your sticks through SDL here (Settings → Game), which does not name axes the way the game does: bind axes in the game, Options › Keybindings.</div>'
-    else if (G.listening) {
-      const left = Math.max(0, Math.ceil(G.listenAt + LISTEN_S - Date.now() / 1000))
-      const k = gListenKinds(p)
-      h = '<div class="notice gold" style="margin:0;font-size:13px" role="status"><b>Listening · ' + left + ' s</b><br>' +
-        (k.length === 1 ? 'Move the axis for <b>' + esc(p.label) + '</b> all the way. The first axis that moves counts.'
-          : 'Press the button or key for <b>' + esc(p.label) + '</b>' + (G.mods && G.mods.length ? ' (' + esc(G.mods.join(' + ')) + ' + …)' : '') +
-            (k.includes('axis') ? ', or move an axis all the way' : '') + '. Only the first counts.' + (k.includes('axis') ? '' : ' Axes are ignored.')) + ' Esc stops.</div>'
-    } else if (!G.input) h = '<div class="dim" style="font-size:13px">Nothing in time. Click Listen and ' + (gListenKinds(p).length === 1 ? 'move the axis' : 'press the button or key') + ' for ' + esc(p.label) + '.</div>'
-    $('eListen').innerHTML = h
-    $('eListenBtn').textContent = G.listening ? 'Stop' : G.input ? 'Listen again' : 'Listen'
-    $('eListenBtn').disabled = !p || gNeedsGame(p)
-  }
-  async function gSetInput(inp) {
-    G.input = inp; G.inputSetAt = Date.now(); G.uses = []; G.pv = null; G.pvR = null
-    paintEditor(S)
-    const mode = $('eMode').value || null, p = G.pick
-    const u = await api('game_uses', G.ch, inp)
-    const pv = p ? await api('game_preview', G.ch, p.actionmap, p.action, inp, mode, false) : null
-    if (G.input !== inp) return
-    G.uses = (u && u.ok) || []
-    G.pv = pv ? (pv.error ? { error: pv.error, stops: [], confirms: [], infos: [] } : pv.ok) : null
-    if (p && gOthers().length) {
-      const r = await api('game_preview', G.ch, p.actionmap, p.action, inp, mode, true)
-      if (G.input !== inp) return
-      G.pvR = r ? (r.error ? { error: r.error, stops: [], confirms: [], infos: [] } : r.ok) : null
-    }
-    paintEditor(S)
-    setTimeout(() => { if (G.input === inp && G.sub === 'edit') paintEditor(S) }, 2100)   // Replace opens after 2 s
-  }
-  function gClearInput() { gStopListen(); G.input = null; G.uses = []; G.pv = null; G.pvR = null; paintEditor(S) }
-  // Keyboard keys as the game names them. Only keys whose game names are certain; others are refused.
-  const G_KEYS = { Space: 'space', Enter: 'enter', Tab: 'tab', Backspace: 'backspace', Insert: 'insert', Delete: 'delete', Home: 'home', End: 'end',
-                   PageUp: 'pgup', PageDown: 'pgdn', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
-  const G_MODS = { AltLeft: 'lalt', AltRight: 'ralt', ControlLeft: 'lctrl', ControlRight: 'rctrl', ShiftLeft: 'lshift', ShiftRight: 'rshift' }
-  document.addEventListener('keydown', e => {
-    if (!G.listening || VIEW !== 'game' || G.sub !== 'edit') return
-    const a = document.activeElement
-    if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return
-    e.preventDefault(); e.stopPropagation()
-    if (e.code === 'Escape') { gStopListen(); paintEditor(S); return }
-    if (gListenKinds(G.pick).length === 1) { gToast(G.pick.label + ' takes an axis: move it on the stick.', true); return }
-    if (G_MODS[e.code]) { if (!G.mods.includes(G_MODS[e.code])) G.mods.push(G_MODS[e.code]); paintListen(); return }
-    let k = null, m
-    if ((m = /^Key([A-Z])$/.exec(e.code))) k = m[1].toLowerCase()
-    else if ((m = /^Digit(\d)$/.exec(e.code))) k = m[1]
-    else if ((m = /^F(\d{1,2})$/.exec(e.code))) k = 'f' + m[1]
-    else if ((m = /^Numpad(\d)$/.exec(e.code))) k = 'np_' + m[1]
-    else k = G_KEYS[e.code] || null
-    if (!k) { gToast('That key cannot be bound from here yet. Use a letter, a number, F1–F12, the numpad or the arrows.', true); return }
-    gStopListen()
-    gSetInput('kb1_' + [...G.mods, k].join('+'))
-  }, true)
-  document.addEventListener('keyup', e => { if (G.listening && G_MODS[e.code] && G.mods) G.mods = G.mods.filter(x => x !== G_MODS[e.code]) }, true)
-  function gSearchSoon() { clearTimeout(G.searchT); G.searchT = setTimeout(gSearch, 250) }
-  async function gSearch() {
-    const q = $('eSearch').value
-    if (!q.trim()) { G.results = []; paintEditor(S); return }
-    const r = await api('game_search', G.ch, q)
-    G.results = (r && r.ok) || []
-    paintEditor(S)
-  }
-  function gPick(i) {
-    G.pick = G.results[i]; $('eMode').value = ''
-    G.input = null; G.uses = []; G.pv = null; G.pvR = null
-    if (gNeedsGame(G.pick)) { gStopListen(); paintEditor(S); return }
-    gListen()
-  }
-  function paintEditor(s) {
-    const e = (s.game && s.game.editor) || {}
-    const live = e.channel === 'LIVE'
-    $('eGame').innerHTML = '<span class="bub ' + (e.game_running ? 'g' : 'x') + '"></span>' + esc(e.channel) + (e.game_running ? ' · game running' : ' · game closed')
-    show('eLive', live && e.live_unlocked); show('eLock', live && e.live_unlocked)
-    const cat = e.catalogue
-    show('eCat', !cat)
-    if (!cat) $('eCat').innerHTML = 'The game\'s list of actions for ' + esc(e.channel) + ' is not on 7Net yet' + (e.catalogue_error ? ' (' + esc(e.catalogue_error) + ')' : '') + '. Search and press types need it. <button class="link" onclick="gCall(\'game_refresh_catalogue\', G.ch)">Try again</button>'
-    // 1 · the action
-    const p = G.pick
-    $('eResults').innerHTML = G.results.map((r, i) => '<button type="button" class="ares' + (p && p.action === r.action && p.actionmap === r.actionmap ? ' on' : '') + '" onclick="gPick(' + i + ')"><b>' + esc(r.label) + '</b><span class="dim" style="display:block;font-size:12px">' + esc(r.where || r.actionmap) +
-      (r.axis ? ' · axis' : '') + (r.defaults && r.defaults.kb ? ' · default ' + esc(r.defaults.kb.toUpperCase()) : '') + (r.mine && r.mine.length ? ' · yours: ' + r.mine.map(x => esc(gTag(x) + ' ' + gInputLabel(x))).join(', ') : '') + '</span></button>').join('')
-      || (($('eSearch').value || '').trim() ? '<div class="dim" style="font-size:13px">No action matches.</div>' : '')
-    const modes = e.modes || []
-    if (document.activeElement !== $('eMode')) {
-      const cur = $('eMode').value
-      $('eMode').innerHTML = '<option value="">The action\'s own (' + esc((p && p.mode) || 'game default') + ')</option>' + modes.map(m => '<option value="' + esc(m.name) + '">' + esc(m.label) + '</option>').join('')
-      $('eMode').value = modes.some(m => m.name === cur) ? cur : ''
-    }
-    $('eMode').disabled = !modes.length
-    // 2 · the input, heard in the listening window
-    paintListen()
-    show('eInput', !!G.input)
-    if (G.input) {
-      const st = (G.rows || []).find(x => 'JS' + x.js === gTag(G.input))
-      $('eInput').innerHTML = '<span class="jtag" style="background:var(--gold);color:#0D0D0D">' + esc(gTag(G.input)) + '</span><div style="flex:1;min-width:0"><div class="display gold" style="font-size:18px">' + esc(gInputLabel(G.input)) + '</div><div class="dim" style="font-size:12.5px">' + esc(st ? st.name + (st.nick ? ' · “' + st.nick + '”' : '') : G.input.startsWith('kb') ? 'Keyboard' : '') + '</div></div>'
-    }
-    show('eUsesH', !!G.input)
-    $('eUses').innerHTML = !G.input ? '' : G.uses.map(u => '<div style="display:grid;grid-template-columns:minmax(0,1fr) 90px;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:13px"><span>' + esc(u.label) +
-        (u.source === 'default' ? ' <span class="dim" style="font-size:11px">game default</span>' : u.source === 'link' ? ' <span class="dim" style="font-size:11px">Link talk button, both happen</span>' : '') + '</span><span class="mono" style="text-align:right">' + esc((u.press || '').toUpperCase()) + '</span></div>').join('')
-      || '<div class="dim" style="font-size:13px">Nothing. It is free.</div>'
-    // what adding it would do, checked the way Save checks it
-    const pv = G.pv, others = gOthers(), blocked = live && !e.live_unlocked
-    let h = '', plain = false
-    if (p && G.input && pv) {
-      const fresh = Date.now() - (G.inputSetAt || 0) < 2000
-      const lines = list => list.map(x => '<div>' + esc(x.text || x) + '</div>').join('')
-      if (pv.error) h = '<div class="notice red" style="margin:0;font-size:13px">' + esc(pv.error) + '</div>'
-      else if (pv.stops.length) h = '<div class="notice red" style="margin:0;font-size:13px"><b style="color:var(--crit)">Can\'t.</b> ' + lines(pv.stops) + '<div style="margin-top:8px"><button class="btn outline small" onclick="gListen()">Pick another input</button></div></div>'
-      else if (others.length) {
-        const r = G.pvR || { stops: [], confirms: [], infos: [] }
-        const fc = (r.confirms || []).filter(c => c.word)
-        const used = '<b style="color:var(--warn)">Already used.</b> ' + esc(gInputLabel(G.input)) + ' is ' + others.map(o => esc(o.label)).join(', ') + '.'
-        const keep = '<button class="btn outline small" onclick="gTry(false)"' + (blocked ? ' disabled' : '') + '>Keep both</button>'
-        if (r.error || (r.stops && r.stops.length))
-          h = '<div class="notice" style="margin:0;font-size:13px">' + used + ' Replacing is not possible: ' + esc(r.error || r.stops[0].text) + '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn outline small" onclick="gListen()">Pick another input</button>' + keep + '</div></div>'
-        else if (fc.length)
-          h = '<div class="notice gold" style="margin:0;font-size:13px"><b style="color:var(--warn)">' + esc(fc.map(c => c.text).join('. ')) + '.</b> ' + used + ' Flight controls are locked: changing one takes a typed yes.' +
-            '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn small" onclick="gListen()">Pick another input</button><button class="btn outline small" onclick="gTry(true)"' + (blocked ? ' disabled' : '') + '>Change flight controls…</button>' + keep + '</div></div>'
-        else
-          h = '<div class="notice" style="margin:0;font-size:13px">' + used +
-            '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn outline small" style="color:var(--warn);border-color:var(--warn)" onclick="gTry(true)"' + (fresh || blocked ? ' disabled' : '') + ' title="' + (fresh ? 'Opens in a moment, so a quick press cannot replace by mistake' : '') + '">Replace it</button>' + keep + '</div></div>'
-      } else if (pv.confirms.length)
-        h = '<div class="notice gold" style="margin:0;font-size:13px">' + lines(pv.confirms) + '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn small" onclick="gListen()">Pick another input</button><button class="btn outline small" onclick="gTry(false)"' + (blocked ? ' disabled' : '') + '>' + (pv.confirms.some(c => c.word) ? 'Change flight controls…' : 'Add anyway…') + '</button></div></div>'
-      else plain = true
-      if (pv.infos && pv.infos.length) h += '<div class="dim" style="font-size:12.5px;margin-top:6px">' + pv.infos.map(esc).join('<br>') + '</div>'
-    }
-    $('eConflict').innerHTML = h
-    show('eAdd', plain)
-    $('eAdd').disabled = !plain || blocked
-    // changes
-    $('eCh').textContent = e.channel + ' · ' + (e.draft || []).length
-    const row = (c, kind) => {
-      const gone = c.remove || c.input.trim().endsWith('_')
-      return '<div style="display:grid;grid-template-columns:22px 52px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:13px">' +
-        '<span class="mono" style="font-size:15px;text-align:center;color:' + (gone ? 'var(--crit)' : 'var(--ok)') + '">' + (gone ? '−' : '+') + '</span>' +
-        '<span class="jtag" style="width:48px;height:24px;font-size:13px">' + esc(gTag(c.input)) + '</span><span>' +
-        (gone ? esc(c.label) + ' <span class="dim">' + (c.remove ? 'back to the game default' : 'loses its ' + esc(gTag(c.input)) + ' input') + '</span>' : esc(gInputLabel(c.input)) + (c.mode ? ' · ' + esc(c.mode.replace(/_/g, ' ')) : '') + ' → ' + esc(c.label)) + '</span>' +
-        (kind === 'draft' ? '<button class="link" style="font-size:12px" onclick="gUndo(\'' + esc(c.id) + '\')">Undo</button>' : '<span class="dim" style="font-size:12px">waiting</span>') + '</div>'
-    }
-    $('eDraft').innerHTML = (e.draft || []).map(c => row(c, 'draft')).join('') || '<div class="dim" style="font-size:13px;padding:6px 0">No changes yet.</div>'
-    const w = e.waiting || []
-    $('eWaiting').innerHTML = w.length ? '<div class="glab" style="margin-top:10px">Saved, written when the game closes · ' + w.length + ' <button class="link" style="font-size:12px;margin-left:8px" onclick="gCall(\'game_drop_waiting\', G.ch)">Cancel these</button></div>' + w.map(c => row(c, 'waiting')).join('') : ''
-    const n = (e.draft || []).length
-    $('eSaveNote').textContent = 'Save shows every line it will change and checks each one first. ' + (e.game_running ? 'The game is running, so Link writes them after it closes.' : 'A backup is taken before anything is written.')
-    $('eSave').textContent = n ? 'Check and save ' + n : 'Check and save'
-    $('eSave').disabled = !n || blocked
-    $('eErr').textContent = e.error ? 'Last write failed: ' + e.error : ''
-  }
-  // A change that needs a yes opens the lock: flight controls take the typed word, the rest a click.
-  function gTry(replace) {
-    const pv = replace ? G.pvR : G.pv
-    if (!pv || pv.error) return
-    if (pv.stops.length) return gToast('Can\'t: ' + pv.stops[0].text, true)
-    if (pv.confirms.length) return gOpenFc(replace, pv)
-    gAdd(replace, [])
-  }
-  function gOpenFc(replace, pv) {
-    const words = [...new Set(pv.confirms.map(c => c.word).filter(Boolean))]
-    G.fc = { replace, keys: pv.confirms.map(c => c.key), need: words.length === 1 ? words[0] : words.length ? 'CHANGE' : null }
-    $('fcH').textContent = words.length ? 'Change flight controls' : 'Are you sure?'
-    $('fcList').innerHTML = pv.confirms.map(c => '<li>' + esc(c.text) + '</li>').join('') + (pv.infos || []).map(t => '<li class="dim">' + esc(t) + '</li>').join('')
-    show('fcLab', !!G.fc.need); show('fcIn', !!G.fc.need)
-    if (G.fc.need) $('fcLab').innerHTML = 'Type <b class="mono">' + esc(G.fc.need) + '</b> to change it'
-    $('fcIn').value = ''
-    $('fcGo').disabled = !!G.fc.need
-    show('gFc', true)
-    setTimeout(() => (G.fc.need ? $('fcIn') : $('fcGo')).focus(), 50)
-  }
-  function gFcType() { $('fcGo').disabled = !(G.fc && $('fcIn').value.trim().toUpperCase() === G.fc.need) }
-  function gFcGo() {
-    if (!G.fc || (G.fc.need && $('fcIn').value.trim().toUpperCase() !== G.fc.need)) return
-    show('gFc', false)
-    gAdd(G.fc.replace, G.fc.keys)
-    G.fc = null
-  }
-  async function gAdd(replace, acks) {
-    if (!G.input || !G.pick) return
-    const r = await api('game_add', G.ch, G.pick.actionmap, G.pick.action, G.input, $('eMode').value || null, null, !!replace, acks || [])
-    if (r && r.error) return gToast(r.error, true)
-    gStopListen()
-    G.pick = null; G.input = null; G.uses = []; G.pv = null; G.pvR = null; $('eSearch').value = ''; G.results = []
-    tick()
-  }
-  async function gUndo(id) { await gCall('game_undo', G.ch, id || null) }
-
-  // ---- check before saving (0.34.2): every line Save will change, checked the way the writer checks it
-  async function gOpenSaveCheck() {
-    const r = await api('game_check', G.ch)
-    if (!r) return
-    if (r.error) return gToast(r.error, true)
-    G.sc = r.ok; G.scAcks = []
-    gSub('savecheck')
-    paintSaveCheck()
-  }
-  function paintSaveCheck() {
-    const c = G.sc || { rows: [], missing: [], infos: [] }, e = (S.game && S.game.editor) || {}
-    $('ckGame').innerHTML = '<span class="bub ' + (e.game_running ? 'g' : 'x') + '"></span>' + esc(e.channel || G.ch) + (e.game_running ? ' · game running' : ' · game closed')
-    const draft = e.draft || []
-    const did = r => { const d = draft.find(x => x.actionmap === r.actionmap && x.action === r.action && (x.input || '').slice(0, 2).toLowerCase() === r.prefix); return d ? d.id : null }
-    // A line that needed a yes and got it (in the editor) is fine now; one that still needs it is marked.
-    const needs = r => (c.missing || []).some(m => m.actionmap === r.actionmap && m.action === r.action && m.prefix === r.prefix)
-    const icon = r => r.verdict === 'stop' ? '<span style="color:var(--crit);font-weight:700" aria-label="Stopped">✕</span>' : r.verdict === 'confirm' && needs(r) ? '<span style="color:var(--gold);font-weight:700" aria-label="Needs a yes">!</span>' : '<span style="color:var(--ok)" aria-label="Fine">✓</span>'
-    $('ckRows').innerHTML = c.rows.map(r => {
-      const id = did(r)
-      return '<tr' + (r.verdict === 'stop' ? ' class="ckstop"' : '') + '><th scope="row" class="wrap" style="font-weight:600">' + esc(r.label) + (r.flight ? ' <span class="chip" style="font-size:10.5px">flight control</span>' : '') + '</th>' +
-        '<td class="mono">' + esc(r.before_label) + '</td><td class="mono">' + esc(r.after_label) + '</td><td class="wrap">' + icon(r) + ' ' + (r.reasons.length ? esc(r.reasons.join('; ')) + (r.verdict === 'confirm' && !needs(r) ? ' <span class="dim">· you said yes</span>' : '') : '<span class="dim">fine</span>') +
-        (id ? ' <button class="link" style="font-size:12px;margin-left:6px" onclick="gCheckRemove(\'' + esc(id) + '\')">Remove</button>' : '') + '</td></tr>'
-    }).join('') || '<tr><td colspan="4" class="dim">Nothing to save.</td></tr>'
-    $('ckAcks').innerHTML = (c.infos || []).map(t => '<div class="dim" style="font-size:12.5px">' + esc(t) + '</div>').join('') +
-      (c.missing || []).map((m, i) => m.word
-        ? '<label style="display:flex;align-items:center;gap:10px;font-size:13px;flex-wrap:wrap"><span class="grow">' + esc(m.text) + '. Type <b class="mono">' + esc(m.word) + '</b> to change it</span><input class="ginput" style="width:160px;font-family:\'JetBrains Mono\',monospace" oninput="gCkAck(' + i + ', this.value)" autocomplete="off" spellcheck="false"></label>'
-        : '<label style="display:flex;align-items:center;gap:10px;font-size:13px"><input type="checkbox" style="accent-color:#F0B443" onchange="gCkAck(' + i + ', this.checked)"><span>' + esc(m.text) + '. I mean it</span></label>').join('')
-    gCkState()
-  }
-  function gCkAck(i, v) { const m = ((G.sc || {}).missing || [])[i]; if (!m) return; G.scAcks[i] = m.word ? String(v).trim().toUpperCase() === m.word : !!v; gCkState() }
-  function gCkState() {
-    const c = G.sc || { rows: [], missing: [] }, e = (S.game && S.game.editor) || {}
-    const miss = c.missing || [], stops = c.rows.filter(r => r.verdict === 'stop').length
-    const ok = !stops && c.rows.length > 0 && miss.every((m, i) => G.scAcks[i])
-    $('ckSum').innerHTML = stops ? '<span style="color:var(--crit)">' + stops + ' cannot be saved</span>' : miss.length && !ok ? '<span class="gold">' + miss.length + ' need' + (miss.length === 1 ? 's' : '') + ' your yes</span>' : c.rows.length ? '<span style="color:var(--ok)">Ready to save</span>' : ''
-    $('ckNote').textContent = stops ? 'Remove the lines marked ✕, then save.' : e.game_running ? 'The game is running: Link writes these when it closes and checks them again then. A backup is taken first.'
-      : 'Link writes only these lines, takes a backup first and checks them again just before writing.'
-    $('ckSave').textContent = 'Save ' + c.rows.length + ' line' + (c.rows.length === 1 ? '' : 's')
-    $('ckSave').disabled = !ok
-  }
-  async function gCheckRemove(id) {
-    await api('game_undo', G.ch, id)
-    await tick()
-    const r = await api('game_check', G.ch)
-    if (!r || r.error) return gSub('edit')
-    G.sc = r.ok; G.scAcks = []
-    if (!G.sc.rows.length) return gSub('edit')
-    paintSaveCheck()
-  }
-  async function gSave() {
-    const miss = (G.sc && G.sc.missing) || []
-    const acks = miss.filter((m, i) => G.scAcks[i]).map(m => m.key)
-    const r = await gCall('game_save', G.ch, acks)
-    if (!r) return
-    G.sc = null; G.scAcks = []
-    gToast(r.written ? 'Saved. Start the game to use them. Undo is on the Game page.' : 'Saved. Written as soon as the game closes.')
-    gSub(r.written ? 'main' : 'edit')
+    gToast(saved ? saved + ' channel(s) backed up.' : r.length ? 'Nothing to back up yet: the game has not saved any settings.' : 'Close the game first: it writes these files when it exits.')
   }
 
   // ---- copy between channels
@@ -3758,7 +3242,8 @@
   // page with uiHidden(); document.hidden covers the cases it does not hear of.
   let UI_HIDDEN = false, quietTicks = 0
   function uiQuiet() { return UI_HIDDEN || document.hidden }
-  window.uiHidden = h => { UI_HIDDEN = !!h; if (!h) tick() }
+  window.uiHidden = h => { UI_HIDDEN = !!h; bindShown(); if (!h) tick() }
+  asTab('bind')
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick() })
   // Whatever the app said: a window that gets the focus or a click is being looked at.
   for (const ev of ['focus', 'pointerdown']) window.addEventListener(ev, () => { if (UI_HIDDEN) window.uiHidden(false) })
