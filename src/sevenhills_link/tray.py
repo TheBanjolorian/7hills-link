@@ -102,8 +102,9 @@ class Tray:
             items.append(pystray.MenuItem("Open 7Hills Link", lambda *_: on_open(), default=True))
             # Link's second window right under it (0.48.0): (label, toggle, is it up, may it be opened).
             if cockpit:
-                name, toggle, up, may = cockpit
-                items.append(pystray.MenuItem(name, lambda *_: toggle(), checked=lambda _i: bool(up()), visible=lambda _i: bool(may())))
+                # Names of its own: the lambdas look them up when the item is pressed, after the loop below.
+                name, flip, up, may = cockpit
+                items.append(pystray.MenuItem(name, lambda *_: flip(), checked=lambda _i: bool(up()), visible=lambda _i: bool(may())))
             items.append(pystray.MenuItem("Open my dashboard", lambda *_: on_dashboard()))
             if on_mute and is_muted:
                 items.append(pystray.MenuItem("Mute comms", lambda *_: on_mute(), checked=lambda _item: is_muted()))

@@ -67,14 +67,19 @@ def test_cockpit_is_right_under_open_link_with_a_tick(monkeypatch):
     state, pressed = {"up": True, "may": True}, []
     nothing = lambda: None  # noqa: E731
     tray = Tray(nothing, nothing, nothing, nothing, lambda: False, on_go_online=nothing, on_voice=nothing,
-                cockpit=("Cockpit", lambda: pressed.append(1), lambda: state["up"], lambda: state["may"]))
+                extra=[("Mute callouts", lambda: pressed.append("callouts"), lambda: False), ("Hear the whole ship", lambda: pressed.append("ship"), lambda: False)],
+                cockpit=("Cockpit", lambda: pressed.append("cockpit"), lambda: state["up"], lambda: state["may"]))
     names = [getattr(i, "text", i) for i in icon.menu]
     at = names.index("Open 7Hills Link")
     assert names[at + 1:at + 3] == ["Cockpit", "Open my dashboard"] and icon.menu[at].default is True
     item = icon.menu[at + 1]
     assert item.ticked() is True and item.shown() is True
     item.press(None, None)
-    assert pressed == [1]
+    assert pressed == ["cockpit"]                     # its own, not one of the ticks further down (the build saw that)
+    for i in icon.menu[at + 3:]:
+        if getattr(i, "text", None) in ("Mute callouts", "Hear the whole ship"):
+            i.press(None, None)
+    assert pressed == ["cockpit", "callouts", "ship"]
     state.update(up=False, may=False)                 # hidden; not linked, or not open to the member's rank
     assert item.ticked() is False and item.shown() is False
     # Windows draws the tick when it is told to, so a change of it alone draws the menu anew, once.
