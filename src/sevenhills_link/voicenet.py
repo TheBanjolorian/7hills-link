@@ -2,7 +2,8 @@
 
 7Net decides who is in which net (www.7hills.space/api/voice/nets): Org, the party, the
 event squad, the event's Command, each squadron and Squadron Leads. Every 20 seconds this
-asks for the list; for a net that is new, or whose key version or talk right changed, it
+asks for the list, and at once when 7Net says that the member's party changed (0.51.0,
+commsrelay.py); for a net that is new, or whose key version or talk right changed, it
 asks 7Net for a token and the net's end-to-end key and tells the engine to join. A net
 that is no longer listed is left at once.
 
@@ -43,6 +44,7 @@ from .log import log
 from .paths import data_dir
 
 POLL_S = 20.0
+NETS_GAP_S = 2.0            # told that a party changed: at most one look every two seconds (7Net takes six in ten)
 RETRY_S = 6.0
 TOKEN_REFRESH_S = 8 * 60    # a fresh token before the 10-minute one runs out, for a reconnect
 BY_KIND = ("party", "event_squad", "command", "ship")
@@ -242,6 +244,8 @@ class VoiceNets:
         self.adhoc: dict[str, float] = {}
         self._lock = threading.RLock()
         self._wake = threading.Event()
+        self._nets_at = 0.0                       # when 7Net was asked for the nets last
+        self._nets_timer: threading.Timer | None = None
         self._stop = threading.Event()
         self._proc: subprocess.Popen | None = None
         self._sock: socket.socket | None = None
@@ -267,6 +271,19 @@ class VoiceNets:
 
     def wake(self) -> None:
         self._wake.set()
+
+    def nets_changed(self) -> None:
+        """7Net says that the member's party changed (0.51.0, commsrelay.py): ask for the nets now and
+        not at the next look. People leave a party in a bunch, so words that come close together
+        make one look."""
+        with self._lock:
+            wait = min(NETS_GAP_S, self._nets_at + NETS_GAP_S - time.time())
+            if wait <= 0:
+                self._wake.set()
+            elif not self._nets_timer or not self._nets_timer.is_alive():
+                self._nets_timer = threading.Timer(wait, self._wake.set)
+                self._nets_timer.daemon = True
+                self._nets_timer.start()
 
     def set_on(self, on: bool) -> None:
         with self._lock:
@@ -1444,6 +1461,7 @@ class VoiceNets:
             if not self._buttons_only():
                 self._stop_engine()
             return POLL_S
+        self._nets_at = time.time()
         try:
             got = api.get_voice_nets(token)
         except api.ApiError as e:

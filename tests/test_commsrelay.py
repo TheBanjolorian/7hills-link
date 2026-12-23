@@ -23,6 +23,30 @@ def test_presses_from_the_site_mute_and_step_and_nothing_else(tmp_path, monkeypa
     assert not r.apply({"id": "a6", "action": "set", "level": "loud"})
 
 
+def test_7net_says_that_the_party_changed(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    r = commsrelay.CommsRelay(token=lambda: "7hl_test", voice=v)
+    v._wake.clear()
+    assert r.apply({"id": "n1", "action": "nets", "from": "party"}) and v._wake.is_set()       # the nets are asked for now
+    assert not v.deaf and v.comms_log == [] and v.p["voices"] == 0.85 and sent == []             # and nothing else happens
+
+
+def test_a_word_from_7net_makes_one_look_now_and_a_bunch_of_them_one_more(tmp_path, monkeypatch):
+    v, sent, _ = make(tmp_path, monkeypatch)
+    monkeypatch.setattr(voicenet, "NETS_GAP_S", 0.4)
+    v._wake.clear()
+    v.nets_changed()                                      # nothing asked lately: at once
+    assert v._wake.is_set()
+    v._tick()
+    v._wake.clear()
+    for _ in range(12):                                   # twelve people leave right after
+        v.nets_changed()
+    assert not v._wake.is_set()                           # not twelve questions: 7Net takes six in ten seconds
+    assert v._wake.wait(3.0)                              # one, when the gap is over
+    v._wake.clear()
+    assert not v._wake.wait(0.6)
+
+
 def test_payload_for_the_comms_card(tmp_path, monkeypatch):
     v, sent, _ = make(tmp_path, monkeypatch)
     monkeypatch.setattr(v, "fetch_mute_sounds", lambda: None)
