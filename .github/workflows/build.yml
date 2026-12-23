@@ -108,6 +108,7 @@ jobs:
           if (-not $text) { throw 'the exe wrote no bindings-test.json' }
           $r = $text | ConvertFrom-Json
           if ($p.ExitCode -ne 0) { throw "the bindings window drew nothing: $($r.error)" }
+          if (-not $r.placed) { throw "the bindings window stands at $($r.stands -join ', '), outside the free part of the screen" }
           if (-not $r.minimized -or -not $r.restored) { throw 'the bindings window does not notice being minimized and opened again' }
       # The screen reading (screen.py) can only be tried on Windows, so the build does it: the exe
       # just made reads a drawn stand-in for a game screenshot with Windows' own text

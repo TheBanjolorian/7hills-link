@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
+import time
 
 from . import edgekit
 from .game import editor, layout, ops, writer
@@ -257,6 +258,7 @@ class BindingsWindow:
                 pass
             return
         import webview
+        kept = self._place()        # read before the window is there: the moves of a new window are kept too
         try:
             w = webview.create_window(TITLE, url=str(resource("ui", "bindings.html")), js_api=BindApi(self._core, self),
                                       width=SIZE[0], height=SIZE[1], min_size=SMALLEST, background_color="#0D0D0D", text_select=False)
@@ -266,7 +268,7 @@ class BindingsWindow:
             return
         self._window, self.error = w, None
         self._listen(True)
-        for name, fn in (("closed", self._gone), ("shown", self._shown), ("minimized", lambda *_: self._listen(False)),
+        for name, fn in (("closed", self._gone), ("minimized", lambda *_: self._listen(False)),
                          ("restored", lambda *_: self._listen(True)), ("maximized", lambda *_: self._listen(True)),
                          ("moved", self._moved), ("resized", self._moved)):
             try:
@@ -274,6 +276,8 @@ class BindingsWindow:
                 event += fn
             except Exception:  # noqa: BLE001 - an event this version of pywebview does not have
                 pass
+        # Not on "shown": the window can be up before create_window returns, and then nobody hears it.
+        threading.Thread(target=self._put, args=(kept,), name="bindings-place", daemon=True).start()
 
     def close(self) -> None:
         w = self._window
@@ -302,15 +306,16 @@ class BindingsWindow:
         except (OSError, ValueError):
             return None
 
-    def _shown(self, *_) -> None:
-        # From a thread of its own: a window event must not wait for the window.
-        threading.Thread(target=self._put, name="bindings-place", daemon=True).start()
-
-    def _put(self) -> None:
+    def _put(self, kept: tuple[int, int, int, int] | None) -> None:
         """Where it was left, when that is still on a screen; else as large as the screen has room for."""
-        hwnd, screens = edgekit.find_window(TITLE), edgekit.monitors()
-        now, kept = edgekit.window_rect(hwnd), self._place()
-        if not now or not screens:
+        screens, now = edgekit.monitors(), None
+        for _ in range(50 if screens else 0):
+            hwnd = edgekit.find_window(TITLE)
+            now = edgekit.window_rect(hwnd)
+            if now:
+                break
+            time.sleep(0.1)
+        if not now:
             return
         want = kept if kept and edgekit.still_seen(kept, [m["work"] for m in screens]) else now
         work = home_screen(want, screens)
@@ -346,7 +351,6 @@ def selftest(path) -> int:
     lets go of the sticks while it is minimized. Exit code 0 drawn, 1 not. Nothing is read or changed."""
     import os
     import sys
-    import time
     from types import SimpleNamespace
 
     import webview
@@ -379,7 +383,10 @@ def selftest(path) -> int:
                 out.update(got, ok=bool(got.get("lit")), ms=round((time.time() - t0) * 1000))
             if out["ok"]:
                 time.sleep(1.5)
-                out["stands"], out["screens"] = edgekit.window_rect(edgekit.find_window(TITLE)), [m["work"] for m in edgekit.monitors()]
+                at, screens = edgekit.window_rect(edgekit.find_window(TITLE)), edgekit.monitors()
+                work = home_screen(at, screens) if at else None
+                out["stands"], out["screens"] = at, [m["work"] for m in screens]
+                out["placed"] = bool(work) and at[0] >= work[0] and at[1] >= work[1] and at[3] <= work[3]
                 window._window.minimize()
                 time.sleep(1.5)
                 out["minimized"] = window.asleep
@@ -388,6 +395,12 @@ def selftest(path) -> int:
                 out["restored"] = not window.asleep
                 window.close()
                 out["listened"] = heard
+                # Is "shown" heard by one who asks for it after create_window, as edgewin.py does? Only told here.
+                late: list[bool] = []
+                probe = webview.create_window("7Hills Link test", html="<p>test</p>")
+                probe.events.shown += lambda: late.append(True)
+                time.sleep(2)
+                out["shown_heard"] = bool(late)
         except Exception as e:  # noqa: BLE001
             out["error"] = f"{type(e).__name__}: {e}"
         try:

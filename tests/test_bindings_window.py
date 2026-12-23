@@ -408,6 +408,25 @@ def test_the_window_opens_once_and_reads_the_sticks_only_while_it_is_seen(desk, 
     assert made[-1].calls == ["destroy"] and not desk.m.live.want
 
 
+def test_the_window_goes_back_to_where_it_was_left(desk, monkeypatch):
+    fake_webview(monkeypatch)
+    moved, screens = [], [{"rect": (0, 0, 1920, 1080), "work": (0, 0, 1920, 1040)}]
+    monkeypatch.setattr(bindwin.edgekit, "monitors", lambda: screens)
+    monkeypatch.setattr(bindwin.edgekit, "window_rect", lambda hwnd: (240, 80, 1680, 1000))
+    monkeypatch.setattr(bindwin.edgekit, "move_window", lambda hwnd, rect: moved.append(rect))
+    w = bindwin.BindingsWindow(desk.core)
+    w._put(None)
+    assert moved == []                                          # nothing kept: it stays where Windows put it
+    w._put((100, 50, 1300, 850))
+    assert moved == [(100, 50, 1300, 850)]
+    w._put((4000, 50, 5200, 850))                               # that screen is gone
+    assert len(moved) == 1
+    # What is kept is read before the window is there, since a new window's own moves are kept too.
+    w._window = object()
+    w._keep()
+    assert w._place() == (240, 80, 1680, 1000)
+
+
 def test_a_window_that_does_not_open_says_why(desk, monkeypatch):
     fake_webview(monkeypatch, "no WebView2")
     w = bindwin.BindingsWindow(desk.core)
