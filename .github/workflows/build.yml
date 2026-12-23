@@ -3,7 +3,7 @@ name: Build 7Hills Link
 on:
   push:
     branches: [main]
-    paths-ignore: ['changelog/**']      # the changelog alone does not rebuild a released version
+    paths-ignore: ['changelog/**', 'docs/**']      # a text alone does not rebuild a released version
   pull_request:
   workflow_dispatch:
 
@@ -321,9 +321,32 @@ jobs:
         run: |
           $v = (Select-String -Path src/sevenhills_link/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
           "tag=v$v" >> $env:GITHUB_OUTPUT
-      # Every push to main publishes (or refreshes) the release for the version in __init__.py.
-      - name: Release
+      # A version that is out is never built over (0.47.1 and on): members compare their copy with its
+      # checksum (docs/your-data.md), and a rebuild of the same code gives another one. A release that
+      # stopped halfway, without the exe or its checksum, is made again.
+      - name: Is this version out already?
+        id: out
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          # Not found is the answer "no". Any other trouble stops here, before something is written over.
+          if ! names=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[].name' 2> why.txt); then
+            grep -q 'HTTP 404' why.txt || { cat why.txt; exit 1; }
+            names=""
+          fi
+          names=${names//$'\r'/}
+          if grep -qx '7HillsLink.exe' <<< "$names" && grep -qx '7HillsLink.exe.sha256' <<< "$names"; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::$TAG is out already, so nothing was published. A new release needs a new version in src/sevenhills_link/__init__.py."
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+      # A push to main with a new version in __init__.py publishes its release.
+      - name: Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.out.outputs.published != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
