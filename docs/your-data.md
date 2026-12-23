@@ -107,7 +107,7 @@
 <table class="data three">
 <thead><tr><th scope="col">What is sent</th><th scope="col">What you get for it</th><th scope="col">Who sees it, and for how long</th></tr></thead>
 <tbody>
-<tr><th scope="row"><strong>Ship and body</strong> Ship, seat, shields, hull, power, speed, altitude and weapons. Health, oxygen, pulse, hunger, thirst and body temperature, and the air around you. The game's FPS and ping. On Full also your crime stat. When the game sends nothing, the reason why. <span class="meta"><a href="../src/sevenhills_link/core.py#without_uec..for_upload">Code</a></span></th>
+<tr><th scope="row"><strong>Ship and body</strong> Ship, seat, shields, hull, power, speed, altitude, weapons, turret and force feedback. Health, oxygen, pulse, hunger, thirst and body temperature, and the air around you. The game's FPS and ping. On Full also your crime stat. When the game sends nothing, the reason why. What a patch adds to the game's telemetry goes along too, until we have sorted it. <span class="meta"><a href="../src/sevenhills_link/core.py#without_uec..for_upload">Code</a></span></th>
 <td>Your Live page, Cockpit and your phone, and your crew's view of the ship.</td>
 <td>You. Your party, as its leader has chosen. Org Command on Full. 24 hours.</td></tr>
 <tr><th scope="row"><strong>Your place</strong> The station, moon or planet you are at, the game's own number for it, the jurisdiction, whether you are landed, flying or on foot, where you are jumping, and your shard. <span class="meta"><a href="../src/sevenhills_link/location.py#Tracker.snapshot">Code</a></span></th>
