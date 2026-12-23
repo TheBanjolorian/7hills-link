@@ -4,7 +4,8 @@ Both go plan -> (player checks) -> execute. Execute always:
 1. refuses if Star Citizen from the target channel is running,
 2. keeps the target's current files (a before_restore backup + a raw copy in safety\\),
 3. moves joystick bindings to the right devices,
-4. merges user.cfg so 7Hills Link's lines stay,
+4. merges user.cfg so 7Hills Link's lines stay, and keeps the target's own telemetry passphrase
+   in the game's settings (private.py),
 5. checks the bindings it puts in place (guard.py, 0.34.2): the plan lists the flight controls and
    axes that change, and typing RESTORE (or pressing Copy) is the yes to them,
 6. writes through writer.write_files (which guards LIVE).
@@ -21,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import detect
-from . import actionmaps, backup, gamefiles, guard, remap, usercfg, writer
+from . import actionmaps, backup, gamefiles, guard, private, remap, usercfg, writer
 from .paths import sub
 from .store import Store
 
@@ -171,6 +172,13 @@ def build_files(plan: Plan) -> tuple[dict[str, bytes], dict]:
             current = ""
         src = chosen[gamefiles.USER_CFG].decode("utf-8", errors="replace")
         chosen[gamefiles.USER_CFG] = usercfg.merge(src, current).encode("utf-8")
+    for rel in private.PROFILES:
+        if rel in chosen:
+            try:
+                now = (plan.target_folder / rel).read_bytes()
+            except OSError:
+                now = b""
+            chosen[rel] = private.keep_own(chosen[rel], now)
     return chosen, stats
 
 
