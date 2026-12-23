@@ -367,6 +367,10 @@
   .sd { font-size: 12px; color: var(--mute); }
   .cofam { background: none; border: 0; padding: 0; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
   .cosound { padding: 9px 0 9px 30px; border-top-color: #181818; }
+  /* The callouts are read before they are switched: what each one says and when is as large as a name, and lighter. */
+  #spCallouts .sd, #spCallouts .smore, #coFamilies .codesc, #coFamilies .notice { font-size: 14px; line-height: 20px; color: #B4B4B4; }
+  #spCallouts .cofam, #coFamilies .cosay { font-size: 15px; }
+  #coFamilies .label { font-size: 12px; color: #9A9A9A; }
   .smore { font-size: 12px; color: var(--mute); margin-top: 3px; line-height: 1.5; }
   .smore summary { cursor: pointer; color: var(--dim); width: fit-content; }
   .smore summary:hover, .smore[open] summary { color: var(--gold); }
@@ -1456,7 +1460,7 @@
       const head = document.createElement('div'); head.className = 'label'; head.style.margin = '14px 0 2px'; head.textContent = title
       box.appendChild(head)
       if (group === 'connection') {
-        const n = document.createElement('div'); n.className = 'notice'; n.style.cssText = 'margin:6px 0 4px;font-size:12.5px'
+        const n = document.createElement('div'); n.className = 'notice'; n.style.cssText = 'margin:6px 0 4px'
         n.textContent = (window.GP_DEBUG_OFF ? 'Game Telemetry Debug Info is off in the game now. ' : '') + 'These need the game to send its network numbers. Switch on "Game Telemetry Debug Info" in the game\'s options, at the bottom of the FOIP page. Without it they are never said.'
         box.appendChild(n)
       }
@@ -1469,12 +1473,12 @@
         name.textContent = (sounds.length ? (open ? '▾ ' : '▸ ') : '') + f.label
         if (sounds.length) name.onclick = () => { CO_OPEN[f.key] = !open; coDrawn = ''; paintCallouts(S) }
         if (f.new) { const n = document.createElement('span'); n.textContent = ' NEW'; n.style.cssText = 'color:var(--gold);font-size:11px;font-weight:600;letter-spacing:.08em'; name.appendChild(n) }
-        const says = document.createElement('div'); says.className = 'dim'; says.style.cssText = 'font-size:12px;padding-left:' + (sounds.length ? '16px' : '0')
+        const says = document.createElement('div'); says.className = 'codesc'; says.style.paddingLeft = sounds.length ? '16px' : '0'
         says.textContent = open ? 'Switch the whole group, or each sound below.' : (f.says || []).map(x => '"' + x + '"').join(' · ')
         text.appendChild(name); text.appendChild(says)
         row.appendChild(text)
         if (sounds.length) {
-          const cnt = document.createElement('span'); cnt.className = 'dim'; cnt.style.fontSize = '12px'
+          const cnt = document.createElement('span'); cnt.className = 'codesc'
           cnt.textContent = sounds.filter(x => x.on).length + ' of ' + sounds.length + ' on'
           row.appendChild(cnt)
         }
@@ -1486,8 +1490,8 @@
         for (const x of sounds) {
           const r = document.createElement('div'); r.className = 'srow cosound'
           const t = document.createElement('div'); t.className = 'grow'
-          const a = document.createElement('div'); a.textContent = x.says ? '"' + x.says + '"' : (x.tone ? 'Tone' : x.key)
-          const b = document.createElement('div'); b.className = 'dim'; b.style.fontSize = '12px'
+          const a = document.createElement('div'); a.className = 'cosay'; a.textContent = x.says ? '"' + x.says + '"' : (x.tone ? 'Tone' : x.key)
+          const b = document.createElement('div'); b.className = 'codesc'
           b.textContent = x.when || (x.says ? '' : x.key)
           t.appendChild(a); if (b.textContent) t.appendChild(b)
           // 0.39.1: hear it before you switch it on.
