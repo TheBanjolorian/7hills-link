@@ -1,8 +1,9 @@
 """Local backup store: %LOCALAPPDATA%\\7HillsLink\\backups. Nothing here is ever deleted by Link.
 
 Each backup is one gzip'd JSON file {meta, files}; files are base64 so a backup is
-a single portable blob (the same blob is uploaded to 7hills.space). index.json
-holds the meta of every backup for fast listing and is rebuilt from the blobs if lost.
+a single portable blob. 7hills.space gets the same blob without the passphrase to the
+game's telemetry (for_upload). index.json holds the meta of every backup for fast
+listing and is rebuilt from the blobs if lost.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import private
 from .paths import sub
 
 KINDS = ("auto", "version_snapshot", "named", "before_restore", "manual")
@@ -108,6 +110,19 @@ class Store:
 
     def files(self, backup_id: str) -> dict[str, bytes]:
         return decode(self.blob(backup_id))[1]
+
+    def for_upload(self, backup_id: str) -> tuple[dict, bytes]:
+        """(meta, blob) as they go to 7Net: without the telemetry passphrase (private.py), also from a
+        backup made before 0.47.1. The one on this PC is not changed. The hash is the sent files' own,
+        because 7Net checks it."""
+        blob = self.blob(backup_id)
+        inner, files = decode(blob)
+        meta = dict(self.get(backup_id) or inner)
+        send = private.for_upload(files)
+        if send == files:
+            return meta, blob
+        inner["content_hash"] = meta["content_hash"] = content_hash(send)
+        return meta, encode(inner, send)
 
     # ---------------------------------------------------------------- write
 

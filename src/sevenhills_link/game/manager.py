@@ -6,7 +6,8 @@ When a channel's game closes (and its files have settled):
   2. the first session after an editor write is checked: if the game threw the bindings away,
      the player is told and offered Restore of the backup taken before the write,
   3. editor changes that waited for the game to close are written (with a backup first).
-Backups are uploaded to 7Net with the PC key (POST /api/bind/backups), once a minute.
+Backups are uploaded to 7Net with the PC key (POST /api/bind/backups), once a minute, without the
+passphrase to the game's telemetry (private.py, 0.47.1).
 
 The safety layer (0.34.2, after the editor took Pitch off a stick on 2026-12-15):
 - every write of actionmaps.xml goes through guard.py and is logged (game/writes.jsonl, link.log),
@@ -622,7 +623,7 @@ class GameSettings:
             return
         for meta in self.store.pending_upload():
             try:
-                r = self.api.upload_backup(token, meta, self.store.blob(meta["id"]))
+                r = self.api.upload_backup(token, *self.store.for_upload(meta["id"]))
                 self.store.update(meta["id"], cloud={"id": r.get("id") or meta["id"], "at": time.time()})
                 self.cloud_state, self.cloud_error = "ok", None
             except self.api.ApiError as e:
