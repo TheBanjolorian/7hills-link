@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from sevenhills_link import gamelog, prefs
-from sevenhills_link.core import for_upload
+from sevenhills_link import gamelog, outgoing, prefs
+from sevenhills_link.outgoing import for_upload
 
 ROOT = Path(__file__).parent.parent
 SRC = ROOT / "src" / "sevenhills_link"
@@ -32,7 +32,7 @@ def on_page(words: str) -> bool:
 
 # Every address on 7Net that is in Link's code, with the words on the page that cover what goes there.
 ADDRESSES = {
-    "/api/telemetry/ingest": "Ship, seat, shields, hull, power, speed, altitude, weapons, turret and force feedback",
+    "/api/telemetry/ingest": "Ship, hull, shields, power, fuel, gear, doors, lights, warnings, weapons, speed, altitude and heading",
     "/api/telemetry/locations": "the game's own number for it",
     "/api/telemetry/link/start": "a random number for the installation",
     "/api/telemetry/link/poll": "one-time codes",
@@ -175,10 +175,48 @@ def test_everything_in_the_live_status_is_on_the_page():
         for place in (True, False):
             assert not {"uec_balance", "player_name"} & left(mode, place)
             assert ("crime_stat" in left(mode, place)) == (mode == "full")
-    assert on_page("On Full also your crime stat") and on_page("Your aUEC balance")
-    # for_upload takes out what it knows of, so a new field from the game goes along. The page says so.
-    assert left("off", False) | {"new"} == set(for_upload({"actor": {"state": {**frame["actor"]["state"], "new": 1}}}, "off")["actor"]["state"])
-    assert on_page("What a patch adds to the game's telemetry goes along too, until we have sorted it")
+    assert on_page("On Full also your crime stat and the contract you track") and on_page("Your aUEC balance")
+
+
+# Every value of the ship and the body that is named in outgoing.py, with the word for it on the page.
+# One that ends with a dot stands for all under it.
+VALUES = {
+    "actor.state.": "whether you walk, float or fly", "actor.state.seat_name": "Your seat", "actor.state.crew_role": "Your seat",
+    "actor.state.operator_mode": "Your seat",                     # flying, scanning, mining: what the seat is set to
+    "actor.state.crime_stat": "your crime stat", "actor.state.tracked_contract.": "the contract you track",
+    "actor.state.location.": "Latitude, longitude, height and heading",       # the place in words, by the same two switches
+    "actor.vitals.health.": "Health", "actor.vitals.oxygen.": "oxygen", "actor.vitals.hunger.": "hunger", "actor.vitals.thirst.": "thirst",
+    "actor.vitals.body_temperature.": "body temperature", "actor.vitals.heart_rate": "pulse", "actor.vitals.intoxication_level": "intoxication",
+    "actor.vitals.pressure": "the air around you", "actor.vitals.gravity": "the air around you", "actor.environment.": "the air around you",
+    "vehicle.state.name": "Ship", "vehicle.state.class_name": "Ship", "vehicle.state.manufacturer": "Ship", "vehicle.state.type": "Ship",
+    "vehicle.state.health": "hull", "vehicle.state.lights_enabled": "lights", "vehicle.state.doors.": "doors", "vehicle.state.shields.": "shields",
+    "vehicle.state.power.": "power", "vehicle.state.annunciators.": "warnings", "vehicle.state.master_mode.": "Ship",
+    "vehicle.state.quantum_travel.": "where you are jumping", "vehicle.state.flight.state.": "gear", "vehicle.state.flight.settings.": "Ship",
+    "vehicle.state.flight.instruments.": "speed, altitude and heading", "vehicle.state.flight.instruments.hydrogen_fuel": "fuel",
+    "vehicle.state.flight.instruments.quantum_fuel": "fuel", "weapons.": "weapons", "game.debug.": "The game's FPS and ping",
+}
+
+
+def _values(fields, path=""):
+    if fields is True:
+        yield path
+    elif isinstance(fields, list):
+        yield from _values(fields[0], path)
+    else:
+        for name, part in fields.items():
+            yield from _values(part, f"{path}.{name}" if path else name)
+
+
+def test_every_value_of_the_ship_and_the_body_is_on_the_page():
+    sent = set(_values(outgoing.SENT)) | set(_values({"actor": {"state": outgoing.ON_FULL | outgoing.WITH_POSITION}}))
+    new = {v for v in sent if v not in VALUES and not any(k.endswith(".") and v.startswith(k) for k in VALUES if k != "actor.state.")
+           and v != "actor.state.locomotion"}
+    assert not new, f"Link sends values the page says nothing about: {new}. See the top of this file."
+    assert not [k for k in VALUES if not any(v == k or (k.endswith(".") and v.startswith(k)) for v in sent)], "no longer sent"
+    assert not [w for w in VALUES.values() if not on_page(w)]
+    # And what is not named does not go (tests/test_outgoing.py tries it everywhere in the frame).
+    assert for_upload({"actor": {"state": {"seat_name": "x", "new": 1}}}, "full", True) == {"actor": {"state": {"seat_name": "x"}}}
+    assert on_page("What a patch adds to the game's telemetry stays on your PC until it is written here")
 
 
 def test_what_is_said_about_this_pc_is_all_that_is_sent():

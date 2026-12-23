@@ -62,10 +62,13 @@ def test_uploads_on_change_at_most_4_per_second(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     from sevenhills_link import core as core_mod
 
+    def beat(n):        # a value that is sent (outgoing.py), so a new one is a change
+        return {"actor": {"vitals": {"heart_rate": n}}}
+
     class FakeStream:
         connected = True
         def __init__(self):
-            self.lock = threading.Lock(); self.frame = {"n": 0}; self.at = time.time(); self.events = []
+            self.lock = threading.Lock(); self.frame = beat(0); self.at = time.time(); self.events = []
         def pending(self, since):
             with self.lock: return self.at > since, bool(self.events)
         def peek(self):
@@ -100,7 +103,7 @@ def test_uploads_on_change_at_most_4_per_second(tmp_path, monkeypatch):
     # 2 s: the frame changes 20 times a second for 1 s, then stays the same.
     end = time.time() + 1.0
     while time.time() < end:
-        with s.lock: s.frame = {"n": s.frame["n"] + 1}; s.at = time.time()
+        with s.lock: s.frame = beat(s.frame["actor"]["vitals"]["heart_rate"] + 1); s.at = time.time()
         time.sleep(0.05)
     with s.lock: s.events.append("GAME_EVENT_TYPE_ACTOR_ENTER_SEAT"); s.at = time.time()
     time.sleep(1.0)
