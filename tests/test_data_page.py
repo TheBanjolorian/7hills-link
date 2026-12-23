@@ -32,7 +32,7 @@ def on_page(words: str) -> bool:
 
 # Every address on 7Net that is in Link's code, with the words on the page that cover what goes there.
 ADDRESSES = {
-    "/api/telemetry/ingest": "Ship, seat, shields, hull, power, speed, altitude and weapons",
+    "/api/telemetry/ingest": "Ship, seat, shields, hull, power, speed, altitude, weapons, turret and force feedback",
     "/api/telemetry/locations": "the game's own number for it",
     "/api/telemetry/link/start": "a random number for the installation",
     "/api/telemetry/link/poll": "one-time codes",
@@ -176,6 +176,9 @@ def test_everything_in_the_live_status_is_on_the_page():
             assert not {"uec_balance", "player_name"} & left(mode, place)
             assert ("crime_stat" in left(mode, place)) == (mode == "full")
     assert on_page("On Full also your crime stat") and on_page("Your aUEC balance")
+    # for_upload takes out what it knows of, so a new field from the game goes along. The page says so.
+    assert left("off", False) | {"new"} == set(for_upload({"actor": {"state": {**frame["actor"]["state"], "new": 1}}}, "off")["actor"]["state"])
+    assert on_page("What a patch adds to the game's telemetry goes along too, until we have sorted it")
 
 
 def test_what_is_said_about_this_pc_is_all_that_is_sent():
