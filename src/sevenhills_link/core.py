@@ -371,7 +371,7 @@ class Core:
         self.bindings = bindings.Bindings(lambda: self.stream, lambda: bool(self.prefs.get("bindings")) and self.may("bindings"))
         self.voice.on_game_key = self.bindings.on_key
         self.ai.start()
-        # The Game tab (game/manager.py, 0.27.0): settings backups (moved here from 7Bind), copy
+        # The game's settings (game/manager.py, 0.27.0; Assist in the window): backups (moved here from 7Bind), copy
         # and restore, the joysticks and the binding editor. Its own thread, started in run().
         from .game.manager import GameSettings
         self.game = GameSettings(token=lambda: self.token, installs=lambda: list(self.installs), prefs=self.prefs,
@@ -822,7 +822,7 @@ class Core:
         self.contracts.reset()
         self.loadout.reset()
         self.injuries.reset()
-        # 0.34.2: the Game tab reads the order the game gave the sticks ("Connected joystick0: …").
+        # 0.34.2: game/manager.py reads the order the game gave the sticks ("Connected joystick0: …").
         self.game.set_log_channel(inst.channel if inst else None)
         if path:
             self.gamelog = location.GameLogFollower(path, self.tracker, listeners=[self.blackbox.feed_log_line, self.contracts.feed, self.loadout.feed,

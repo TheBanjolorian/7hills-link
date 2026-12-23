@@ -8,7 +8,7 @@ Rules (Costas, 2026-11-22, widened 2026-12-10):
   2. The binding editor's Save, after the player unlocked LIVE behind a warning (EditPermit).
      It writes actionmaps.xml only, and only the lines the player changed (editor.py).
   Copy, automatic backups, anything else: refused.
-- Every path must stay inside the channel folder and be a file the Game tab manages.
+- Every path must stay inside the channel folder and be a file gamefiles.py knows.
 - Writes are atomic: a .7hl.tmp file next to the target, then a rename, then a read-back.
 - actionmaps.xml is written only with a GuardPass from guard.approve() for exactly those bytes
   (0.34.2): every write of bindings has been through the safety check.

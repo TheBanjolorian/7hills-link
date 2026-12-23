@@ -1,4 +1,4 @@
-"""Fixtures for the Game tab tests (ported from 7Bind's tests): a fake Star Citizen folder with
+"""Fixtures for the tests of the game's settings (ported from 7Bind's tests): a fake Star Citizen folder with
 real actionmaps.xml files from Costas's PC (5 Virpil devices), and Link's data folder in tmp."""
 
 import shutil

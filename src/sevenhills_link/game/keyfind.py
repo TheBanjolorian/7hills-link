@@ -1,7 +1,7 @@
 """Press a key, a mouse button or a stick button and see what it does in the game (0.44.0).
 
-The Game tab's editor already listens for sticks; this is the same for the keyboard and the mouse,
-and for the Edge screen, where the game stays in front while you press.
+"Press it" in My bindings under Assist, and the same in Cockpit, where the game stays in front while
+you press. New binding listens for sticks only (manager.pressed_input).
 
 Nothing is recorded: Link listens only after the member asks, for LISTEN_S at the most, and stops at
 the first press. Only the input itself ("lalt+n", "mouse4") is kept, for the answer on screen.

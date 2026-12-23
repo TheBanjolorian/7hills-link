@@ -33,7 +33,7 @@ page check (edgekit.py has the parts):
 - edge_capture(hidden): keep Cockpit's windows out of screen capture (on by default: it shows where
   the player is).
 - edge_typing(on): a text box on the page has focus, so the focus guard leaves the window be.
-- edge_status()["warnings"] / edge_copy(text) (0.34.2): the Game tab's watch on the page, and the
+- edge_status()["warnings"] / edge_copy(text) (0.34.2): Assist's watch on the page, and the
   console command for sticks in another order put on the clipboard.
 
 0.44.0 adds:
@@ -134,7 +134,7 @@ KEY_ACTIONS = frozenset({
 MIN_KEY_GAP_S = 0.12
 
 # Edge v3 (0.34.0): key buttons for controls the game's own actions lack. The action's name is
-# looked up in the game's list of binds (the Game tab's catalogue): the first name it has, else
+# looked up in the game's list of binds (game/catalogue.py): the first name it has, else
 # the action whose label is the game's own words below. Pressed like KEY_ACTIONS, by button id.
 KEY_BUTTONS = {
     "speed_limiter": (("v_ifcs_speed_limiter_toggle",), ("speed limiter on/off", "ifcs - speed limiter - toggle")),
@@ -443,7 +443,7 @@ class EdgeApi:
             "hide_capture": bool(self._core.prefs.get("edge_hide_capture")),
             # Edge v3 (0.34.0): the bottom bar's server and session time.
             "session": self._session(),
-            # 0.34.2: the Game tab's watch, for a strip above the bottom bar: a flight control without
+            # 0.34.2: Assist's watch, for a strip above the bottom bar: a flight control without
             # its stick, sticks in another order this session (with the console command), a lost stick.
             "warnings": self._warnings(),
             # 0.35.1: the demo plays only when it is on in Settings → Cockpit (off by default).
@@ -592,7 +592,7 @@ class EdgeApi:
         return game.find_press(getattr(self._core, "channel", None) or "LIVE", bool(on))
 
     def edge_clashes(self):
-        """Inputs with more than one action on them in the player's own binds (the Game tab's list)."""
+        """Inputs with more than one action on them in the player's own binds (actionmaps.conflicts)."""
         if not self._ok_page():
             return None
         game = getattr(self._core, "game", None)
@@ -716,7 +716,7 @@ class EdgeApi:
         game = getattr(c, "game", None)
         channel = getattr(c, "channel", None) or "LIVE"
         if not game:
-            return None, "The Game tab is not running"
+            return None, "7Hills Link cannot read the bindings right now"
         try:
             prof = game.profile(channel)
             binds = [b for b in (prof.bindings if prof else []) if b.action == action]

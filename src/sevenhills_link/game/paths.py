@@ -1,4 +1,4 @@
-"""Folders for the Game tab's files, under 7Hills Link's own data folder.
+"""Folders for what Link keeps of the game's settings, under its own data folder.
 
 backups\\   every settings backup (store.py), never deleted by Link
 safety\\    raw copies of a channel's files from just before Link wrote to it, kept 30 days

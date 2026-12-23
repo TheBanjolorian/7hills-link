@@ -57,12 +57,12 @@ DEFAULTS = {
     # Edge v3 (0.34.0, decided 2026-12-14): read the RS number and the scan panel off the screen
     # while Edge's Mining tab is open (miningread.py). Nothing leaves the PC. On by default.
     "mining_read": True,
-    # The Game tab (game/manager.py, 0.27.0, moved from 7Bind): back up the game's settings when
+    # The game's settings (game/manager.py, 0.27.0, moved from 7Bind): back up the game's settings when
     # it closes, and send the backups to 7Net. Both on by default (Costas, 2026-12-10).
     "game_backup": True,
     "game_cloud": True,
     # 0.35.0: the sticks are read through DirectInput, shared (game/dinput.py), for the talk
-    # buttons and the Game tab. On: read them the old way, through SDL, for a stick that
+    # buttons and Assist. On: read them the old way, through SDL, for a stick that
     # misbehaves (Settings → Voice). Off by default.
     "sticks_sdl": False,
     # 0.35.1: Cockpit's demo (a made-up flight while the game sends nothing) plays only when this is

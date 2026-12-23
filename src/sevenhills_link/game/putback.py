@@ -4,8 +4,8 @@
   lines the player ticks (through the safety check, with a backup first, waiting while the game
   runs). A line that takes back an input another action holds now brings that action back too
   ("goes with"), so no input ends up on two actions by accident.
-- Known good: one backup per channel the player pins. The watch then compares with it, and the
-  Game tab says how many bindings differ from it.
+- Known good: one backup per channel the player pins. The watch then compares with it, and
+  Assist says how many bindings differ from it.
 - Patch day: when a channel's game build changes, the bindings of the last session on the old
   build are compared with the new ones, and what the patch took away is offered back, only for
   actions the new build still has.

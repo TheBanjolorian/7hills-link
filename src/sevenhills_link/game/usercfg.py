@@ -1,6 +1,6 @@
 """Merges user.cfg so 7Hills Link's telemetry lines always survive a copy or restore.
 
-The Game tab never adds telemetry lines itself (gamecfg.py does). When user.cfg is copied, the target
+Nothing here adds telemetry lines (gamecfg.py does). When user.cfg is copied, the target
 keeps its own Link lines; everything else comes from the source.
 """
 

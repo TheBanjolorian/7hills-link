@@ -114,7 +114,7 @@ def metadata(value: str | None) -> list[tuple[str, str]] | None:
 
 
 def write_clipboard(text: str) -> bool:
-    """Put text on the clipboard on Windows (the Game tab's console commands). False elsewhere,
+    """Put text on the clipboard on Windows (the console commands under Assist). False elsewhere,
     where the window copies with its own clipboard."""
     if os.name != "nt":
         return False

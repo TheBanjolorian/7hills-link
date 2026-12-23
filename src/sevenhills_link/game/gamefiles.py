@@ -1,4 +1,4 @@
-"""The game files the Game tab backs up, grouped the way the window offers them.
+"""The game files Link backs up, grouped the way the window offers them.
 
 Paths are relative to a channel folder (...\\StarCitizen\\LIVE) and always written
 with forward slashes inside backups, so a backup is the same on every PC.
@@ -45,7 +45,7 @@ _SAFE = re.compile(r"^[A-Za-z0-9 _.()\-]+$")
 
 
 def is_safe_rel(rel: str) -> bool:
-    """Only paths the Game tab itself produces: no drive, no '..', known folders, plain file names."""
+    """Only paths Link itself produces: no drive, no '..', known folders, plain file names."""
     if not rel or "\\" in rel or rel.startswith("/") or ":" in rel:
         return False
     parts = rel.split("/")

@@ -1,5 +1,5 @@
 """How a button is pressed and when one press sets off two actions (game/press.py), and the rule where Link
-tells of it: the Game tab, the Edge screen, the bindings sheet and the CSV.
+tells of it: Assist, Cockpit, the bindings sheet and the CSV.
 
 catalogue_live.json is 147 actions out of the game's own list, with their real names, press types and
 joystick defaults; the bindings are Costas's own LIVE file."""
