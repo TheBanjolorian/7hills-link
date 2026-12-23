@@ -330,7 +330,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.ver.outputs.tag }}
         run: |
-          names=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null | tr -d '\r' || true)
+          # Not found is the answer "no". Any other trouble stops here, before something is written over.
+          if ! names=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[].name' 2> why.txt); then
+            grep -q 'HTTP 404' why.txt || { cat why.txt; exit 1; }
+            names=""
+          fi
+          names=${names//$'\r'/}
           if grep -qx '7HillsLink.exe' <<< "$names" && grep -qx '7HillsLink.exe.sha256' <<< "$names"; then
             echo "published=true" >> "$GITHUB_OUTPUT"
             echo "::notice::$TAG is out already, so nothing was published. A new release needs a new version in src/sevenhills_link/__init__.py."
