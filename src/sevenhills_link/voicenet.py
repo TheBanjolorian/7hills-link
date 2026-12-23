@@ -599,8 +599,8 @@ class VoiceNets:
             return ["direct:" + pid]
         if any(n.get("id") == net_id and n.get("type") == "direct" for n in self.nets):
             return []
-        # The Ship stand-in (not aboard with others): nothing to talk in yet.
-        if net_id == "ship":
+        # The Party and Ship stand-ins (not in a party, not aboard with others): nothing to talk in yet.
+        if net_id in ("party", "ship"):
             return []
         return [net_id]
 
@@ -715,10 +715,14 @@ class VoiceNets:
     def _stand_ins(self) -> list[dict]:
         """Rows for the Ship net and its four sections while 7Net has not put you in a ship with
         others: they join nothing, and let the talk button, ear, volume, listening and PIN be set
-        before boarding (all kept by name, so they hold in the next ship). 0.29.1: the sections too."""
+        before boarding (all kept by name, so they hold in the next ship). 0.29.1: the sections too.
+        0.51.0: Party as well, while you are in none: one button, for whichever party you are in."""
         if not self.server.get("enabled"):
             return []
         out = []
+        if not any(n.get("type") == "party" for n in self.nets):
+            out.append({"id": "party", "type": "party", "label": "Party", "sub": "Everyone in your party",
+                        "optional": False, "can_talk": True, "placeholder": True})
         if not any(n.get("type") == "ship" and not n.get("section") for n in self.nets):
             out.append({"id": "ship", "type": "ship", "label": "Ship", "sub": "Everyone aboard the same ship, two or more with 7Hills Link",
                         "optional": False, "can_talk": True, "placeholder": True})
@@ -730,9 +734,15 @@ class VoiceNets:
                             "optional": True, "opt_in": True, "pin": True, "can_talk": True, "placeholder": True})
         return out
 
+    def _rows(self) -> list[dict]:
+        """Every net there is a row for: Party's stand-in first (0.51.0), then 7Net's own list, then the
+        stand-ins of the ship and its sections."""
+        stand = self._stand_ins()
+        return [n for n in stand if n["type"] == "party"] + list(self.nets) + [n for n in stand if n["type"] != "party"]
+
     def _find(self, net_id: str) -> dict | None:
         """A net by id: one 7Net listed, else its stand-in."""
-        return next((n for n in self.nets + self._stand_ins() if n["id"] == net_id), None)
+        return next((n for n in self._rows() if n["id"] == net_id), None)
 
     def _is_on(self, n: dict) -> bool:
         """Is the member listening to this net? A section of the ship is off until they choose it."""
@@ -1520,7 +1530,7 @@ class VoiceNets:
     def _names(self) -> dict[str, str]:
         """Every button of Link's own that can be set now, by bind key. Call with the lock held."""
         names = dict(ACTIVE_LABELS) | {AI_TALK: "Talk to the 7Net AI"} | dict(COMMS_LABELS)
-        for n in list(self.nets) + self._stand_ins():
+        for n in self._rows():
             if n.get("type") != "direct":           # your inbox: nobody talks there
                 names[bind_key(n)] = "Talk on " + (n.get("label") or n.get("id") or "a net")
         names[EVENT_ALL] = "Talk to all squads"
@@ -1544,10 +1554,9 @@ class VoiceNets:
             names = {p["id"]: p.get("name") for p in self.people.get("people") or []}
             act = self.active_net()
             cycle = {n["id"] for n in self._cycle()} if self.p["active_on"] else set()
-            # The Ship net is always listed, so its talk button can be set before boarding. Until
-            # 7Net puts you in a ship with others it is a stand-in that joins nothing.
-            listed = list(self.nets) + self._stand_ins()
-            for n in listed:
+            # Party and Ship are always listed, so their talk buttons can be set before a party and
+            # before boarding. Until 7Net puts you in one they are stand-ins that join nothing.
+            for n in self._rows():
                 st = states.get(n["id"]) or {}
                 b = self.p["bind"].get(bind_key(n))
                 if n.get("type") == "direct":

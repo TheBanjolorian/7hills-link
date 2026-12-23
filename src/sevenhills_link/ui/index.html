@@ -743,7 +743,7 @@
             <span class="sd" style="flex:1;min-width:200px">Hold a channel's talk button to speak in it. You hear every channel that is on.</span>
             <button type="button" class="info" aria-label="About channels" onclick="toggleInfoEl('vNetsPop', this)" aria-expanded="false">i</button>
           </div>
-          <div class="notice gold hidden" id="vNetsPop" style="margin:0 0 4px;font-size:12px">Push to talk only. 7Net puts you in the channels your party, event, squadrons and rank give you. Nothing is sent unless you hold a talk button; the button keeps working in the game. Click a talk button to change it (Esc cancels). Org, Squadron Leads and squadrons can be switched off here; party and event channels end when you leave. Volume, which ear, the PIN and Make active are behind ⋯ on each row.</div>
+          <div class="notice gold hidden" id="vNetsPop" style="margin:0 0 4px;font-size:12px">Push to talk only. 7Net puts you in the channels your party, event, squadrons and rank give you. Nothing is sent unless you hold a talk button; the button keeps working in the game. Click a talk button to change it (Esc cancels). Party is one button for whichever party you are in, and silent while you are in none. Org, Squadron Leads and squadrons can be switched off here; party and event channels end when you leave. Volume, which ear, the PIN and Make active are behind ⋯ on each row.</div>
           <div id="vList" style="display:flex;flex-direction:column;gap:6px"></div>
           <div class="err" id="vErr"></div>
         </section>
@@ -1972,7 +1972,10 @@
     // Mute comms (0.30.0): you hear nobody here; who talks is still shown, greyed.
     if (S && S.voice && S.voice.deaf && n.state === 'connected') return '<span style="color:var(--crit)">Muted</span>' + ((n.talking || []).length ? ' <span class="mute">· ' + esc(n.talking.join(', ')) + '</span>' : '')
     if ((n.talking || []).length) return '<span style="color:var(--ok);display:inline-flex;align-items:center;gap:5px">' + BARS + esc(n.talking.join(', ')) + '</span>'
-    const st = { off: 'Off', idle: '<span title="Opens when you are aboard a ship with others">Not aboard yet</span>', waiting: '—', connecting: 'Connecting…', reconnecting: 'Reconnecting…', disconnected: 'Reconnecting…', failed: 'Could not connect', leaving: '—' }[n.state]
+    // A stand-in (Party, Ship): its button can be set now, and it opens when 7Net puts you there.
+    // With voice off Link does not ask 7Net where you are, so it does not say.
+    const idle = S && S.voice && !S.voice.on ? 'Voice is off' : n.type === 'party' ? '<span title="Opens when you join or start a party on 7Net">No party right now</span>' : '<span title="Opens when you are aboard a ship with others">Not aboard yet</span>'
+    const st = { off: 'Off', idle, waiting: '—', connecting: 'Connecting…', reconnecting: 'Reconnecting…', disconnected: 'Reconnecting…', failed: 'Could not connect', leaving: '—' }[n.state]
     if (st) return '<span' + (n.state === 'failed' ? ' style="color:var(--warn)" title="' + esc(n.error || '') + '"' : '') + '>' + st + '</span>'
     return n.type === 'direct' ? 'Listening' : n.people + ' in voice'
   }

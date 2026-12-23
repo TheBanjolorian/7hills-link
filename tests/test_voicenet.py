@@ -561,6 +561,53 @@ def test_ship_is_always_listed_so_its_button_can_be_set_before_boarding(tmp_path
     assert len(sent.ops("ptt")) == before
 
 
+# ------------------------------------------------------------ Party (0.51.0)
+
+PARTY_B = "party:33333333-3333-3333-3333-333333333333"
+F8 = {"kind": "key", "label": "F8", "vk": 119}
+
+
+def nets_with(*party, ship=False):
+    """7Net's list for a member who is in this party, or in none; aboard a ship with others or not."""
+    nets = json.loads(json.dumps(NETS))
+    rest = [n for n in nets["nets"] if n["type"] != "party"]
+    # 7Net lists the ship first, then the party (ORDER in lib/voice-nets-server.ts).
+    here = [{"id": "ship:S1", "type": "ship", "label": "Ship", "sub": "Idris", "optional": True, "can_talk": True, "version": "0.0.0"}] if ship else []
+    nets["nets"] = here + [{"id": p, "type": "party", "label": "Party", "sub": "Run", "optional": False, "can_talk": True, "version": "0.0.0"} for p in party] + rest
+    return nets
+
+
+def test_party_is_always_listed_so_its_button_can_be_set_before_a_party(tmp_path, monkeypatch):
+    now = nets_with()                                                                 # in no party
+    v, sent, tokens = make(tmp_path, monkeypatch, now)
+    v._tick()
+    first = v.status()["nets"][0]
+    assert (first["id"], first["bind_key"], first["state"], first["placeholder"]) == ("party", "party", "idle", True)
+    assert {"key": "party", "name": "Talk on Party", "button": None} in v.own_keys()  # Assist > Bindings and Home
+    # Not joined, no talk key of its own on the deck or in Cockpit, and talking in it sends nothing.
+    assert "party" not in tokens and all(n["type"] != "party" for n in v.deck_payload()["nets"])
+    n = len(sent.ops("ptt"))
+    v.ptt("party", True)
+    assert len(sent.ops("ptt")) == n
+    v.p["bind"]["party"] = F8
+    v._tick()
+    assert F8 not in sent.ops("bindings")[-1]["map"].values()                         # set, and heard nowhere yet
+
+
+def test_one_party_button_follows_you_from_party_to_party_and_is_silent_between(tmp_path, monkeypatch):
+    now = nets_with()
+    v, sent, _ = make(tmp_path, monkeypatch, now)
+    v.p["bind"]["party"] = F8
+    heard = []
+    for party in ((PARTY,), (PARTY_B,), (), (PARTY,)):
+        now["nets"] = nets_with(*party)["nets"]
+        v._tick()
+        heard.append([net for net, b in sent.ops("bindings")[-1]["map"].items() if b == F8])
+        assert [n["id"] for n in v.status()["nets"] if n["type"] == "party"] == list(party or ("party",))      # one row, always
+    assert heard == [[PARTY], [PARTY_B], [], [PARTY]]
+    assert [m["net"] for m in sent.ops("leave")] == [PARTY, PARTY_B]
+
+
 def test_a_new_group_shows_at_once_even_when_the_people_list_fails(tmp_path, monkeypatch):
     v, sent, tokens = make_direct(tmp_path, monkeypatch)
     v._tick()
