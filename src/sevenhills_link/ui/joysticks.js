@@ -1288,6 +1288,10 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
     }
   }
 
+  // Where a left hand is not the right one mirrored: place -> the number it sends. On an ALPHA the red and the black button have traded
+  // numbers (0.50.1, seen on a real one; a published map had it wrong). Virpil's newer numbering has both hands alike.
+  const LEFT = { alphaL: pairs('6:12 12:6') }
+
   const HAT = { PU: 'hat1_up', PR: 'hat1_right', PD: 'hat1_down', PL: 'hat1_left' }
   const GAME = { X: 'x', Y: 'y', Z: 'z', RX: 'rotx', RY: 'roty', RZ: 'rotz', S1: 'slider1', S2: 'slider2', ...HAT }
   const AXES = ['X', 'Y', 'Z', 'RX', 'RY', 'RZ', 'S1', 'S2']
@@ -1341,7 +1345,7 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
       if (loose || /^M\d$/.test(place)) return null
       const p = plain(key, String(place), mode || 1)
       let v = own[p]
-      if (v === undefined) v = !n ? p : AXES.includes(p) ? n.ax[p] || p : p in n.n ? n.n[p] : p
+      if (v === undefined) v = !n ? (LEFT[key] || {})[p] || p : AXES.includes(p) ? n.ax[p] || p : p in n.n ? n.n[p] : p
       return v === null || v === 'NO' ? null : GAME[v] || 'button' + v
     }
     places(key).forEach(([place, mode]) => {
