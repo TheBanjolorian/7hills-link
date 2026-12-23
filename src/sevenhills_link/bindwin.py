@@ -332,3 +332,71 @@ class BindingsWindow:
                 self._file().write_text(json.dumps(list(rect)), encoding="utf-8")
             except OSError:
                 pass
+
+
+# ------------------------------------------------------------------ for the build
+
+_SAYS = """JSON.stringify({url: location.pathname, sticks: L ? L.sticks.map(s => s.name) : [], title: document.querySelector('#title').textContent,
+ lit: document.querySelectorAll('#stage .hit').length, size: innerWidth + 'x' + innerHeight, font: document.fonts.check('13px Barlow')})"""
+
+
+def selftest(path) -> int:
+    """`7HillsLink.exe --bindings-test`: open this window beside Link's own, the way the app does, with two
+    joysticks made up here, and write down what the page says it drew, where the window stands and whether it
+    lets go of the sticks while it is minimized. Exit code 0 drawn, 1 not. Nothing is read or changed."""
+    import os
+    import sys
+    import time
+    from types import SimpleNamespace
+
+    import webview
+
+    from . import api
+    from .game.manager import GameSettings
+
+    def stick(n: int, name: str, vendor: int, product: int, buttons: int, axes: str) -> dict:
+        return {"dev": f"{{TEST{n}}}", "name": name, "guid": f"{{{product:04X}{vendor:04X}-0000-0000-0000-504944564944}}", "vendor": vendor,
+                "product": product, "buttons": buttons, "axes": axes.split(), "hats": 0, "via": "dinput"}
+    game = GameSettings(token=lambda: None, installs=list, prefs=SimpleNamespace(get=lambda k: None), on_refused=lambda e: None,
+                        owner=lambda: None, telemetry_ok=lambda ch: None, base="", user_agent="", api_module=api)
+    heard: list[bool] = []
+    game.live = SimpleNamespace(want=True, error=None, via="dinput", events=[], watch=lambda on, who: heard.append(on), sticks=[
+        stick(1, "RIGHT VPC Stick WarBRD", 0x3344, 0x40CC, 31, "x y z rotx roty slider1"), stick(2, "T.16000M", 0x044F, 0xB10A, 16, "x y rotz slider1")])
+    core = SimpleNamespace(game=game, bindings=SimpleNamespace(items={}), voice=SimpleNamespace(own_keys=list, button_of=lambda k: None))
+    out: dict = {"ok": False, "error": None}
+    window = BindingsWindow(core)
+    webview.create_window("7Hills Link", url=str(resource("ui", "index.html")), hidden=True)
+
+    def run() -> None:
+        try:
+            t0 = time.time()
+            window.open()
+            out["error"] = window.error
+            while window.is_open and time.time() - t0 < 45 and not out["ok"]:
+                time.sleep(0.25)
+                w = window._window
+                got = json.loads(w.evaluate_js(_SAYS) or "{}") if w and w.events.loaded.is_set() else {}
+                out.update(got, ok=bool(got.get("lit")), ms=round((time.time() - t0) * 1000))
+            if out["ok"]:
+                time.sleep(1.5)
+                out["stands"], out["screens"] = edgekit.window_rect(edgekit.find_window(TITLE)), [m["work"] for m in edgekit.monitors()]
+                window._window.minimize()
+                time.sleep(1.5)
+                out["minimized"] = window.asleep
+                window._window.restore()
+                time.sleep(1.5)
+                out["restored"] = not window.asleep
+                window.close()
+                out["listened"] = heard
+        except Exception as e:  # noqa: BLE001
+            out["error"] = f"{type(e).__name__}: {e}"
+        try:
+            path.write_text(json.dumps(out, indent=1), encoding="utf-8")
+        except OSError:
+            pass
+        print(json.dumps(out, indent=1), flush=True)
+        os._exit(0 if out["ok"] else 1)
+
+    # Two windows cannot share one store in Qt, which is what this runs on outside Windows.
+    webview.start(run, http_server=True, private_mode=sys.platform != "win32", storage_path=str(data_dir() / "webview"))
+    return 1
