@@ -93,6 +93,9 @@ class Win:
     def clear_cookies(self):
         self.cookies = False
 
+    def evaluate_js(self, js):
+        self.ran = js
+
     # ---- what the member does with it
 
     def cross(self):

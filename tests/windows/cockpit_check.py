@@ -158,20 +158,6 @@ def typing_goes_to():
     return b.value or "nothing"
 
 
-def family(hwnd):
-    """The windows inside this one, with their styles."""
-    out = []
-
-    @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
-    def each(child, _):
-        b = ctypes.create_unicode_buffer(200)
-        u.GetClassNameW(ctypes.c_void_p(child), b, 200)
-        out.append(f"{b.value} {u.GetWindowLongPtrW(ctypes.c_void_p(child), -20) & 0xFFFFFFFF:#x}")
-        return 1
-    u.EnumChildWindows(hwnd, each, 0)
-    return out
-
-
 def style(hwnd):
     return u.GetWindowLongPtrW(hwnd, edgekit.GWL_EXSTYLE) & 0xFFFFFFFF
 
@@ -335,14 +321,13 @@ def window(rig):
     picture("1-beside")
 
     a, b, c, d = home = edgekit.window_rect(rig.cock)
-    print("    ", family(rig.cock), flush=True)
-    for n in (1, 2):
+    for n, text in enumerate(("hej", "hejhej"), 1):
+        # One click in the text box has to do, also when the window was not the one in front.
+        edgekit.give_focus(rig.link)
         click((a + c) // 2, b + 40 + (d - b - 40) * 3 // 4)
-        print("     click", n, "the keyboard goes to", typing_goes_to(), "and the page says",
-              rig.page("document.hasFocus() + ' ' + document.activeElement.tagName", edgewin.TITLE), flush=True)
+        has = rig.page("document.hasFocus() + ' ' + document.activeElement.tagName", edgewin.TITLE)
         keys("hej")
-        print("     typed:", repr(rig.site.typed), flush=True)
-    ok("without the game it can be typed in", rig.site.typed == "hejhej" and front() == rig.cock, (rig.site.typed, title(front())))
+        ok(f"without the game it can be typed in ({n})", rig.site.typed == text and front() == rig.cock, (rig.site.typed, title(front()), typing_goes_to(), has))
 
     first = rig.cock
     u.PostMessageW(first, WM_CLOSE, 0, 0)

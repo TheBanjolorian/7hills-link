@@ -262,6 +262,15 @@ def wants_keyboard(url: str | None) -> bool:
     return u.startswith("https://") and (not from_site(u) or _path_of(u) == "/login")
 
 
+# The first click in a window that is not in front brings it there, and Windows then gives the focus to the
+# first button on the page instead of the text box that was clicked (seen in the build, 2026-12-23). The box
+# gets it back.
+KEEP_CLICKED = """(() => {
+  let box = null, at = 0
+  addEventListener('pointerdown', e => { box = e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'); at = Date.now() }, true)
+  addEventListener('focusin', e => { if (box && e.target !== box && Date.now() - at < 600) { const b = box; box = null; b.focus() } }, true)
+})()"""
+
 TITLE = "7Hills Link Cockpit"
 GWL_EXSTYLE = -20
 WS_EX_NOACTIVATE = 0x08000000
@@ -1027,6 +1036,7 @@ class EdgeWindow:
                     self._page(url)
                 what = where_to(url)
                 if what is None:
+                    w.evaluate_js(KEEP_CLICKED)
                     return
                 if what == "browser":
                     import webbrowser

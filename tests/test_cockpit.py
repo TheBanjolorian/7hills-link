@@ -419,6 +419,7 @@ def test_a_sign_in_form_may_be_typed_in(desk):
     assert r.win.keyboard is True and r.second._guarded_titles() == []
     r.win.arrive(SITE + "/edge?tab=map")
     assert r.win.keyboard is False and r.second._guarded_titles()[0] == edgewin.TITLE
+    assert r.win.ran == edgewin.KEEP_CLICKED                    # a text box keeps the click that brought the window in front
 
 
 # ------------------------------------------------------------------ the screens
