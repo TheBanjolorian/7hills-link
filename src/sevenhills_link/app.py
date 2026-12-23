@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import os
+import sys
 import threading
+import time
 import re
 import webbrowser
 
-from . import cockpit, edgekit
+from . import __version__, api, cockpit, edgekit
 from . import install as installer
 from . import instance, passphrase, updater
 from .bindwin import BindingsWindow
@@ -29,6 +32,10 @@ LINKS = {
     "apple": "https://music.apple.com/us/artist/7hills-industries/1843073599",
     "rsi": "https://robertsspaceindustries.com/en/orgs/7HILLS",
     "deck_plugin": "https://github.com/TheBanjolorian/7hills-deck/releases/latest",
+    # Settings › Your data and the (i) boxes on Home: what Link sends, the code of this very version.
+    "data": SITE + "/wiki/what-link-sends",
+    "code": "https://github.com/TheBanjolorian/7hills-link/tree/v" + __version__,
+    "releases": "https://github.com/TheBanjolorian/7hills-link/releases/tag/v" + __version__,
 }
 
 
@@ -569,6 +576,24 @@ class JsApi:
     def read_old_blueprint_logs(self):
         self._core.blueprints.read_all()
         return self.status()
+
+    def last_sent(self, whole=False):
+        """What the newest upload held, for Settings › Your data. `whole`: the text itself too, as it went."""
+        sent = api.last_ingest
+        if not sent:
+            return None
+        body = sent["body"]
+        frame = body.get("frame") or {}
+        parts = [("ship", bool((frame.get("vehicle") or {}).get("state"))), ("body", bool((frame.get("actor") or {}).get("vitals"))),
+                 ("place", bool(body.get("location")))]
+        out = {"ago": round(max(0.0, time.time() - sent["at"]), 1), "bytes": len(json.dumps(body)), "parts": [k for k, on in parts if on]}
+        if whole:
+            out["text"] = json.dumps(body, indent=1, ensure_ascii=False)
+        return out
+
+    def own_copy(self):
+        """The line that shows this program's own fingerprint in PowerShell, or None when it runs from source."""
+        return "Get-FileHash '" + sys.executable.replace("'", "''") + "'" if installer.is_packaged() else None
 
     def open_link(self, key):
         url = LINKS.get(str(key))

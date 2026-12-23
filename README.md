@@ -381,6 +381,10 @@ With several contracts active the card showed the one taken last. Now, in this o
 
 It says that it lists every kind of data. [`tests/test_data_page.py`](tests/test_data_page.py) holds it to that: a new address on 7Net or another host, another kind of line from the game's log, a new field with the place or the comms report, or a switch that starts otherwise fails the tests until the page says so.
 
+What the game's own telemetry gives is the one part a patch can add to without us: Link reads its definitions from the game. So [`outgoing.py`](src/sevenhills_link/outgoing.py) names each value that goes to 7Net (from 0.48.0), and one it does not name stays on the PC. It holds what 7Net reads (`normalizeFrame` in its `lib/telemetry-normalize.ts`). To send another value, write it there and on the page.
+
+**Settings → Your data** (from 0.48.0) shows the member the newest upload word for word, who in the org sees what, and how to check this copy of the program: the code of this very version, and the command that gives its fingerprint.
+
 ## Two callout fixes (0.39.3)
 
 - **Dive countdown**: reads the filtered radar height, like "Pull up" does. A height that drops for a fraction of a second no longer gives an early "Pull up" and a lost countdown.

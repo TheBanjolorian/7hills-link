@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 HTML = (Path(__file__).parent.parent / "src" / "sevenhills_link" / "ui" / "index.html").read_text(encoding="utf-8")
-SECTIONS = ["Startup", "Voice", "Game", "Callouts", "Deck", "Edge", "App"]
+SECTIONS = ["Startup", "Voice", "Game", "Callouts", "Deck", "Edge", "Data", "App"]
 
 
 def _ids():
