@@ -23,8 +23,42 @@ jobs:
         env:
           PYTHONPATH: src
 
+  # 0.48.0: Cockpit, Link's second window (cockpit.py, edgewin.py): where it stands, what it lies over and
+  # who has the focus is Windows' to say. Link's own windows with a stand-in for the game and for 7Net, see
+  # tests/windows/cockpit_check.py. The pictures it takes are kept with the run.
+  cockpit:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Cockpit test
+        shell: pwsh
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "::warning::the screen stays small: $_" }
+          New-Item -ItemType Directory -Force game | Out-Null
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /out:game\StarCitizen.exe tests\windows\game.cs
+          if ($LASTEXITCODE -ne 0) { throw 'the stand-in for the game was not built' }
+          $wrong = @()
+          foreach ($how in 'window', 'clock') {
+            Write-Host "---- $how"
+            python -u tests\windows\cockpit_check.py $how game\StarCitizen.exe cockpit-pictures
+            if ($LASTEXITCODE -ne 0) { $wrong += $how }
+            Get-Process StarCitizen -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+          if ($wrong) { throw "Cockpit is not as it should be: $($wrong -join ', ')" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cockpit-pictures
+          path: cockpit-pictures
+          retention-days: 7
+
   windows:
-    needs: test
+    needs: [test, cockpit]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
