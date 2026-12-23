@@ -7,6 +7,7 @@ import threading
 import re
 import webbrowser
 
+from . import cockpit, edgekit
 from . import install as installer
 from . import instance, passphrase, updater
 from .core import Core
@@ -40,12 +41,12 @@ class JsApi:
         self._path_error: str | None = None
         self._install_error: str | None = None
         self._quit = None      # set by run_window
-        self._edge: EdgeWindow | None = None   # set by run_window
+        self._cockpit: cockpit.Cockpit | None = None   # set by run_window
 
     def status(self):
         s = self._core.status()
         s["autostarted"] = self._autostart
-        s["edge"] = self._edge.status() if self._edge else None
+        s["edge"] = self._cockpit.status() if self._cockpit else None
         s["path_error"] = self._path_error
         s["install"] = {
             "offer": installer.needs_install(self._core.prefs.get("install_declined")),
@@ -216,8 +217,8 @@ class JsApi:
                 self._core.ai.set_sound(bool(value))
             if str(key) == "exact_position":
                 self._core.tracker.share_position = bool(value) and self._core.may("exact_position")
-            if str(key) == "edge_hide_capture" and self._edge:
-                self._edge.apply_capture()
+            if str(key) == "edge_hide_capture" and self._cockpit:
+                self._cockpit.window.apply_capture()
         return self.status()
 
     # ---------------------------------------------------------------- Game tab (game/manager.py)
@@ -592,15 +593,10 @@ class JsApi:
         self._core.prefs.set("start_with_windows", False)
         self.quit()
 
-    # The Edge window (edgewin.py): www.7hills.space/edge full-screen on the wide touch screen.
-    def open_edge(self):
-        if self._edge:
-            self._edge.open()
-        return self.status()
-
-    def close_edge(self):
-        if self._edge:
-            self._edge.close()
+    # Cockpit (cockpit.py), Link's second window: www.7hills.space/edge.
+    def show_edge(self, on=True):
+        if self._cockpit:
+            self._cockpit.show() if on else self._cockpit.hide()
         return self.status()
 
     def open_dashboard(self):
@@ -617,15 +613,16 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
     # Served by pywebview's local http server.
     page = str(resource("ui", "index.html"))
     js_api = JsApi(core, autostart)
-    window = webview.create_window("7Hills Link", url=page, js_api=js_api, width=980, height=720,
-                                   min_size=(760, 560), background_color="#0D0D0D", hidden=autostart)
+    # Where the member left it (0.48.0: it and Cockpit stand side by side), else in the middle.
+    edgekit.dpi_aware()
+    second = EdgeWindow(core)
+    window = webview.create_window("7Hills Link", url=page, js_api=js_api, min_size=(760, 560), background_color="#0D0D0D",
+                                   hidden=autostart, **cockpit.link_frame(second.link_place(), edgekit.monitors(), edgekit.scale()))
 
     # Is the window in the tray right now? An update that installs then starts the new version there too (0.35.2).
     in_tray = {"on": bool(autostart)}
 
     js_api._window = window
-    edge = EdgeWindow(core)
-    js_api._edge = edge
 
     from .tray import Tray, tray_status
 
@@ -652,10 +649,11 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
             pass
         in_tray["on"] = False
         ui_hidden(False)
+        side.link_shown()
 
     def quit_app():
         quitting.set()
-        edge.close()
+        side.quit()
         tray.stop()
         core.stop()
         try:
@@ -679,9 +677,15 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
     tray = Tray(show_window, lambda: webbrowser.open(SITE + "/live"), quit_app, toggle_mute, lambda: core.voice.deaf,
                 extra=[("Mute callouts", mute_callouts, lambda: not core.callouts.on),
                        ("Hear the whole ship", lambda: core.callouts.set(whole_ship=not core.callouts.whole_ship),
-                        lambda: core.callouts.whole_ship),
-                       ("Edge window", lambda: edge.close() if edge.is_open else edge.open(), lambda: edge.is_open)],
-                on_go_online=go_online, on_voice=toggle_voice)
+                        lambda: core.callouts.whole_ship)],
+                on_go_online=go_online, on_voice=toggle_voice,
+                # Off the tray's own thread: a new window takes a moment.
+                cockpit=("Cockpit", lambda: threading.Thread(target=side.toggle, name="tray-cockpit", daemon=True).start(),
+                         lambda: second.is_open, lambda: core.linked and core.cockpit_open()))
+    link = cockpit.LinkWindow(window, away=lambda: in_tray["on"])
+    side = cockpit.Cockpit(core, second, link, notify=tray.notify)
+    js_api._cockpit = side
+    core.on_linked, core.on_unlinked = side.linked, side.unlinked
     # 0.34.2: the Game tab's watch tells through the tray (a flight control without its stick,
     # sticks in another order this session, a stick that dropped off USB).
     core.game._notify = tray.notify
@@ -692,7 +696,8 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
             try:
                 lamp, label, not_online = tray_status(core.chats.me_status, core.chats.me_until, bool(core.token),
                                                       bool(core.voice.p["on"]), core.voice.status().get("running", False))
-                tray.refresh(lamp, label, not_online, bool(core.voice.p["on"]), bool(core.token))
+                tray.refresh(lamp, label, not_online, bool(core.voice.p["on"]), bool(core.token),
+                             (second.is_open, bool(core.linked) and core.cockpit_open()))
             except Exception:  # noqa: BLE001
                 pass
             quitting.wait(2.0)
@@ -717,7 +722,8 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
 
     def on_closing(*_):
         # With "Minimize to tray" on, the close button hides the window; Quit is in the tray menu.
-        if to_tray():
+        # Not when Windows shuts down: it closes every window then, and must not be held up.
+        if to_tray() and not edgekit.shutting_down():
             window.hide()
             in_tray["on"] = True
             ui_hidden(True)
@@ -730,11 +736,16 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
         if ev is not None:
             ev += on_restored
     window.events.closing += on_closing
+    # Closed for good ("Minimize to tray" is off, or Windows shuts down) it takes Cockpit with it: a
+    # window left behind, perhaps a hidden one, would keep Link running with nothing to show.
+    window.events.closed += lambda *_: side.quit()
+    second.keep_link(window)
 
     def install(new_exe):
         # Hands the swap to a script and exits; the script starts the new version.
-        if updater.install(new_exe, hidden=in_tray["on"] and tray.can_hide):
+        if updater.install(new_exe, hidden=link.away() and tray.can_hide):
             quitting.set()
+            side.before_update()
             tray.stop()
             core.stop()
             try:
@@ -761,10 +772,9 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
         threading.Thread(target=tray_title_loop, name="tray-title", daemon=True).start()
         if updated_from:
             threading.Thread(target=updater.cleanup, name="update-cleanup", daemon=True).start()
-        if core.prefs.get("edge_window"):
-            edge.open()
+        side.start(autostart and tray.can_hide, was_up=side.was_up() if updated_from else False)
 
-    # Not private: the Edge window keeps the member signed in to www.7hills.space between starts.
+    # Not private: Cockpit stays signed in to www.7hills.space between starts.
     # Cookies and site storage stay in this folder on the PC, as in a browser profile.
     webview.start(started, http_server=True, private_mode=False, storage_path=str(data_dir() / "webview"))
     tray.stop()

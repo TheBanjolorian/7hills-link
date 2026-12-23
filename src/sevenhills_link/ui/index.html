@@ -118,6 +118,8 @@
   .tiles { display: flex; flex-wrap: wrap; gap: 12px; }
   .tgroup { flex: var(--n) 1 calc(var(--n) * 200px + (var(--n) - 1) * 12px); max-width: calc(var(--n) * 360px); min-width: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); grid-template-rows: auto 1fr; gap: 6px 12px; }
   .tcat { grid-column: 1 / -1; margin: 0; font-size: 11px; line-height: 15px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cock { display: flex; align-items: center; gap: 16px; padding: 10px 16px 10px 10px; border-color: rgba(240,180,67,.55); background: #15120B; }
+  .cock .cthumb { flex: none; display: block; } .cock .btn { flex: none; min-width: 126px; padding: 11px 20px; font-size: 14px; }
   .sline { display: flex; align-items: center; gap: 12px; padding: 9px 16px; min-height: 52px; }
   .sline h1 { font-size: 20px; white-space: nowrap; }
   .sline #subline { min-width: 0; flex: 1 1 200px; }
@@ -501,6 +503,22 @@
 
     <section class="notice gold hidden" id="dispCard" aria-label="Org Command asks you to help" aria-live="polite" style="margin:0"></section>
 
+    <!-- 0.48.0: Cockpit, Link's second window (cockpit.py). Here only while the window is closed. -->
+    <section class="card cock hidden" id="cockCard" aria-label="Cockpit">
+      <svg class="cthumb" width="92" height="52" viewBox="0 0 92 52" aria-hidden="true">
+        <rect x=".5" y=".5" width="91" height="51" rx="5" fill="#0D0D0D" stroke="#4A3E22"/>
+        <path d="M8 8h11" stroke="#F0B443" stroke-width="2.4" stroke-linecap="round"/><path d="M25 8h9M40 8h9M55 8h9M70 8h9" stroke="#5A5A5A" stroke-width="2.4" stroke-linecap="round"/>
+        <circle cx="24" cy="31" r="13.5" fill="none" stroke="#5EC8E0" stroke-width="2.2" stroke-dasharray="8.2 2.4"/>
+        <path d="M24 21.5l2.2 7 7 6.2-6.4-.6-.8 4.4h-4l-.8-4.4-6.4.6 7-6.2z" fill="#234A56" stroke="#5EC8E0" stroke-width="1.1" stroke-linejoin="round"/>
+        <path d="M46 20h20M46 27h34M46 34h28" stroke="#6E6E6E" stroke-width="2.2" stroke-linecap="round"/><rect x="45" y="40" width="16" height="6" rx="1.5" fill="#F0B443"/><rect x="64" y="40" width="16" height="6" rx="1.5" fill="none" stroke="#5A5A5A"/>
+      </svg>
+      <div class="grow" style="min-width:0">
+        <h2 class="display" style="font-size:23px;line-height:26px;margin:0">Cockpit</h2>
+        <div class="mute" style="font-size:13px;margin-top:3px" id="cockLine" role="status"></div>
+      </div>
+      <button type="button" class="btn" id="cockBtn" onclick="showCockpit()">Show Cockpit</button>
+    </section>
+
     <section class="card" aria-label="Status">
       <div class="sline">
         <div style="flex:none;width:32px;height:32px;border-radius:50%;background:#1A1A1A;color:var(--gold);display:flex;align-items:center;justify-content:center;font:600 13px 'Barlow Condensed'" id="ini">?</div>
@@ -517,7 +535,7 @@
       </section>
       <div class="notice gold hidden" id="linkCard">
         <div class="display" style="font-size:19px">Link this PC to 7Net</div>
-        <p class="mute" style="margin:4px 0 12px;font-size:13px">Your browser opens 7hills.space. Sign in there and press <b>Connect this PC</b>.</p>
+        <p class="mute" style="margin:4px 0 12px;font-size:13px">Your browser opens 7hills.space. Sign in there and press <b>Connect this PC</b>. Then Cockpit opens beside this window: Flight, On foot, Crew, Map and more.</p>
         <div id="linkIdle"><button class="btn" onclick="startLink()">Link this PC</button></div>
         <div id="linkWait" class="hidden"><div class="code" id="linkCode"></div><p class="mute" style="font-size:13px">Waiting for you to approve the code on 7hills.space… <button class="link" onclick="api('open_link_page')">Open the page again</button></p></div>
         <p class="err" id="linkErr"></p>
@@ -580,14 +598,7 @@
 
       </div>
 
-      <!-- 0.46.0: the Edge window from the front: open it here, and whether it opens with Link -->
-      <div class="tgroup" style="--n:2"><h3 class="tcat">Screens and devices</h3>
-      <div class="tile" id="tEdge">
-        <div class="thead"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="10" rx="1.5"/><path d="M8 20h8"/></svg><span class="ttl">Edge screen</span><button type="button" class="info" aria-label="About the Edge screen" aria-expanded="false" onclick="toggleInfo('tEdge')">i</button></div>
-        <div class="tval" id="edgeVal">—</div>
-        <div class="row" style="gap:8px;margin-top:auto"><label class="tsub grow" style="margin:0;display:flex;align-items:center;gap:7px;cursor:pointer"><input type="checkbox" id="edgeStart" onchange="togglePref('edge_window')" style="margin:0;width:14px;height:14px;accent-color:var(--gold)">Opens with Link</label><button type="button" class="btn small" id="edgeOpen" onclick="call(S && S.edge && S.edge.open ? 'close_edge' : 'open_edge')">Open</button></div>
-        <div class="pop hidden" role="dialog" aria-label="About the Edge screen"><b>Edge screen</b>A second window beside the game: Flight, On foot, Crew, Chat, Nav, Map, Reach, Mining, Blueprints and more. It fills a wide touch screen such as the Corsair Xeneon Edge, and is an ordinary window on any other screen: drag it where you want it and give it the shape you like.</div>
-      </div>
+      <div class="tgroup" style="--n:1"><h3 class="tcat">Devices</h3>
       <div class="tile" id="tDeck">
         <div class="thead"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="5" height="5" rx="1"/><rect x="10" y="5" width="5" height="5" rx="1"/><rect x="17" y="5" width="4" height="5" rx="1"/><rect x="3" y="13" width="5" height="5" rx="1"/><rect x="10" y="13" width="5" height="5" rx="1"/><rect x="17" y="13" width="4" height="5" rx="1"/></svg><span class="ttl">Stream Deck</span><button type="button" class="info" aria-label="About Stream Deck" aria-expanded="false" onclick="toggleInfo('tDeck')">i</button><button class="switch" id="prefDeck" onclick="call('set_deck', !(S && S.prefs && S.prefs.deck_feed))" aria-label="Feed my Stream Deck"><span></span></button></div>
         <div class="tval"><span class="bub" id="deckPlugBub" style="vertical-align:3px;margin-right:6px"></span><span id="deckPlug">Not connected</span></div>
@@ -628,7 +639,7 @@
         <div class="thead"><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg><span class="ttl">Ship control</span><button type="button" class="info" aria-label="About Ship control" aria-expanded="false" onclick="toggleInfo('tCrew')">i</button><button class="switch" id="prefCrew" onclick="setCrewControl()" aria-label="Let crew control my ship"><span></span></button></div>
         <div class="tval" id="crewVal">—</div>
         <div class="tsub" id="crewSub"></div>
-        <div class="pop hidden" role="dialog" aria-label="About Ship control"><b>Let crew control my ship</b>Crewmates with the engineer role who sit in a crew seat of the ship you fly can use ship actions on it from their own 7Hills Link: the Edge screen and the Stream Deck. Engineers are trusted, so this is on unless you switch it off. Off: their 7Hills Link refuses ship actions while you sit in the pilot seat, and tells them why. Your own keys and buttons always work. Saved on 7Net, so it holds on every PC you link.</div>
+        <div class="pop hidden" role="dialog" aria-label="About Ship control"><b>Let crew control my ship</b>Crewmates with the engineer role who sit in a crew seat of the ship you fly can use ship actions on it from their own 7Hills Link: Cockpit and the Stream Deck. Engineers are trusted, so this is on unless you switch it off. Off: their 7Hills Link refuses ship actions while you sit in the pilot seat, and tells them why. Your own keys and buttons always work. Saved on 7Net, so it holds on every PC you link.</div>
       </div>
       </div>
 
@@ -644,7 +655,7 @@
         <div class="thead"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg><span class="ttl">Auto drop-out</span><button type="button" class="info" aria-label="About Auto drop-out" aria-expanded="false" onclick="toggleInfo('tDrop')">i</button><button class="switch" id="prefDrop" onclick="call('set_pref', 'assist_dropout', !(S && S.prefs && S.prefs.assist_dropout))" aria-label="Let Link leave quantum for me at a snare spot"><span></span></button></div>
         <div class="tval" id="dropVal">—</div>
         <div class="tsub" id="dropLine"></div>
-        <div class="pop hidden" role="dialog" aria-label="About Auto drop-out"><b>Leave quantum at the snare spot</b>For setting a quantum snare. Pick the route on the Snare tab of the Edge screen, or of 7hills.space/live opened here, and arm one jump there. Link presses the quantum button once when you are inside the stretch, and checks that the ship left quantum. On means Link may press; it presses only for a jump you have armed, and never for a jump toward another place. The arming is for one jump and is gone after ten minutes.</div>
+        <div class="pop hidden" role="dialog" aria-label="About Auto drop-out"><b>Leave quantum at the snare spot</b>For setting a quantum snare. Pick the route on Cockpit's Snare tab, or that of 7hills.space/live opened here, and arm one jump there. Link presses the quantum button once when you are inside the stretch, and checks that the ship left quantum. On means Link may press; it presses only for a jump you have armed, and never for a jump toward another place. The arming is for one jump and is gone after ten minutes.</div>
       </div>
 
       </div>
@@ -679,7 +690,7 @@
         </aside>
         <section class="card ppanel" aria-labelledby="cH" style="flex:1 1 420px;min-width:0">
           <h2 class="display" id="cH" style="font-size:18px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Pick a chat</h2>
-          <div class="mute" id="cHint" style="font-size:12.5px">Your party, your ship, your event squad, your groups and your friends on 7Net. The same chats as Comms on the phone and the Crew tab on Edge.</div>
+          <div class="mute" id="cHint" style="font-size:12.5px">Your party, your ship, your event squad, your groups and your friends on 7Net. The same chats as Comms on the phone and Cockpit's Chat tab.</div>
           <div id="cChat" class="hidden">
             <div class="cmsgs" id="cMsgs" role="log" aria-label="Messages"></div>
             <form class="row" style="gap:6px;margin-top:8px" onsubmit="chatSend(event)">
@@ -1049,7 +1060,7 @@
           <div class="sd" style="margin-top:8px">One action is a plain button. Several steps make a sequence: Link waits half a second between them and stops if the game refuses one. Emergency exit, Eject and Self destruct need the button held for a second and cannot be in a sequence.</div>
         </div></div>
         <div class="sg"><div class="sgl">Last presses</div><div class="scard" id="bdLog" style="padding:8px 16px"></div></div>
-        <div class="notice" style="font-size:12.5px">Keys and stick buttons work whether Voice is on or off. Buttons on the Edge screen and the Stream Deck come in a later version.</div>
+        <div class="notice" style="font-size:12.5px">Keys and stick buttons work whether Voice is on or off. Buttons in Cockpit and on the Stream Deck come in a later version.</div>
       </div>
     </div>
   </div>
@@ -1065,7 +1076,7 @@
         <button type="button" class="sn" id="snGame" onclick="sShow('game')"><span class="snn">Game</span><span class="sns" id="snsGame"><i></i><span></span></span></button>
         <button type="button" class="sn" id="snCallouts" onclick="sShow('callouts')"><span class="snn">Callouts</span><span class="sns" id="snsCallouts"><i></i><span></span></span></button>
         <button type="button" class="sn" id="snDeck" onclick="sShow('deck')"><span class="snn">Stream Deck</span><span class="sns" id="snsDeck"><i></i><span></span></span></button>
-        <button type="button" class="sn" id="snEdge" onclick="sShow('edge')"><span class="snn">Edge screen</span><span class="sns" id="snsEdge"><i></i><span></span></span></button>
+        <button type="button" class="sn" id="snEdge" onclick="sShow('edge')"><span class="snn">Cockpit</span><span class="sns" id="snsEdge"><i></i><span></span></span></button>
         <button type="button" class="sn" id="snApp" onclick="sShow('app')"><span class="snn">App and account</span><span class="sns" id="snsApp"><i></i><span></span></span></button>
         <span class="grow"></span>
         <div class="dim" style="font-size:12px;padding:0 12px" id="sVer"></div>
@@ -1084,9 +1095,6 @@
             <div class="srow"><div class="grow"><div>Go online when Link starts</div><div class="sd">Hidden or Offline goes back to Online.</div><details class="smore"><summary>More</summary>Others see you red while Link runs, green once you are in voice.</details></div><button class="switch" id="prefOnlineStart" onclick="togglePref('online_on_start')" aria-label="Go online when Link starts"><span></span></button></div>
             <div class="srow"><div class="grow"><div>Join voice when Link starts</div><div class="sd">Also when Link starts with Windows. Off: voice starts off.</div></div><button class="switch" id="vStartSw" onclick="call('voice_option', 'on_start', !(S && S.voice && S.voice.on_start))" aria-label="Join voice when Link starts"><span></span></button></div>
             <div class="srow"><div class="grow"><div>Join voice when Star Citizen starts</div><div class="sd">If voice is off when the game starts, it comes on.</div><details class="smore"><summary>More</summary>Turn it off during play and it stays off until the next start. It stays on when the game closes.</details></div><button class="switch" id="vGameSw" onclick="call('voice_option', 'with_game', !(S && S.voice && S.voice.with_game))" aria-label="Join voice when Star Citizen starts"><span></span></button></div>
-          </div></div>
-          <div class="sg"><div class="sgl">Edge screen</div><div class="scard">
-            <div class="srow"><div class="grow"><div>Open the Edge window when Link starts</div><div class="sd">On the screen and in the shape you left it.</div></div><button class="switch" id="prefEdge" onclick="togglePref('edge_window')" aria-label="Open the Edge window when 7Hills Link starts"><span></span></button></div>
           </div></div>
           <div class="notice red" style="margin-top:0;padding:10px 12px;display:flex;gap:10px;align-items:center"><span class="cdot dnd" aria-hidden="true" style="width:12px;height:12px"></span><span style="font-size:12.5px"><b>Do not disturb:</b> none of these switch anything on. Your status stays Do not disturb, and voice stays as it is.</span></div>
         </section>
@@ -1189,19 +1197,20 @@
         </section>
 
         <section class="spane hidden" id="spEdge">
-          <div class="shead"><h2>Edge screen</h2><span>www.7hills.space/edge on any screen beside the game.</span></div>
+          <div class="shead"><h2>Cockpit</h2><span>Link's second window. In a browser: www.7hills.space/edge.</span></div>
           <div class="sg"><div class="sgl">Window</div><div class="scard">
-            <div class="srow"><div class="grow"><div>Edge window</div><div class="sd">Full screen on a wide touch screen such as the Corsair Xeneon Edge, or a window of any shape on any screen. Sign in once in the window.</div><div class="mono" style="margin-top:4px" id="edgeWhere"></div><details class="smore"><summary>More</summary>Flight, On foot, Crew, Chat, Nav, Map, Reach, Mining and AI. The button with two frames in its top bar fills a screen, lets the window float, or makes it wide, standard or upright: drag the dots to move it to another screen and the lower right corner to resize it, and it opens there next time. Hold a tab, or a panel's name, to give it a window of its own; that window can stay on top of the game, be see-through, or let the mouse through to the game (needs Borderless in the game). Game data comes straight from this PC, ten times a second. Ship buttons need Ship actions on (Settings → Stream Deck) and a seat that flies the ship; emotes, helmet and light only need Ship actions. Self destruct, eject and jettison are never sent, and only a page on www.7hills.space may press.</details></div><button class="btn small" id="edgeBtn" onclick="call(S && S.edge && S.edge.open ? 'close_edge' : 'open_edge')">Open</button></div>
-            <div class="srow"><div class="grow"><div>Keep the game in focus</div><div class="sd">If a tap on the Edge screen still takes the game out of focus, the focus goes straight back to the game.</div></div><button class="switch" id="prefEdgeGuard" onclick="togglePref('edge_focus_guard')" aria-label="Keep the game in focus"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>Cockpit</div><div class="sd">Beside this window, over the game while you play, or filling a wide touch screen such as the Corsair Xeneon Edge. It is signed in with this PC's link.</div><div class="mono" style="margin-top:4px" id="edgeWhere"></div><details class="smore"><summary>More</summary>Flight, On foot, Crew, Org, Chat, Nav, Map, Sweep, Reach, Mining, Blueprints, Snare and AI. It comes up when Link opens and when the game starts, and it stays hidden once you have hidden it. The button with two frames in its top bar fills a screen, lets the window float, or makes it wide, standard or upright: drag the dots to move it to another screen and the lower right corner to resize it, and it opens there next time. Hide Cockpit is there too, for an Edge screen, where the window has no cross. Hold a tab, or a panel's name, to give it a window of its own; that window can stay on top of the game, be see-through, or let the mouse through to the game (needs Borderless in the game). Game data comes straight from this PC, ten times a second. Ship buttons need Ship actions on (Settings → Stream Deck) and a seat that flies the ship; emotes, helmet and light only need Ship actions. Self destruct, eject and jettison are never sent, and only a page on www.7hills.space may press.</details></div><button class="btn small" id="edgeBtn" onclick="call('show_edge', !(S && S.edge && S.edge.open))">Show</button></div>
+            <div class="srow"><div class="grow"><div>Keep it over the game</div><div class="sd">While the game is in front. Needs Borderless or Windowed in the game. Off: it stays behind the game on that screen.</div></div><button class="switch" id="prefEdgeTop" onclick="togglePref('edge_on_top')" aria-label="Keep Cockpit over the game"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>Keep the game in focus</div><div class="sd">If a tap in Cockpit still takes the game out of focus, the focus goes straight back to the game.</div></div><button class="switch" id="prefEdgeGuard" onclick="togglePref('edge_focus_guard')" aria-label="Keep the game in focus"><span></span></button></div>
           </div></div>
           <div class="sg"><div class="sgl">What it may do</div><div class="scard">
-            <div class="srow"><div class="grow"><div>Edge key presses</div><div class="sd">Power, decoy and noise on the Flight tab press your own keyboard binds.</div><details class="smore"><summary>More</summary>Power assignment (weapons, engines, shields: − + MAX, reset) and decoy and noise, because the game has no action of its own for them. Only these twelve, only into Star Citizen while it is the window in front, one press per tap.</details></div><button class="switch" id="prefEdgeKeys" onclick="togglePref('edge_keys')" aria-label="Edge key presses"><span></span></button></div>
-            <div class="srow"><div class="grow"><div>Read the mining scanner</div><div class="sd">While Edge's Mining tab is open, the RS number and the scan panel are read off the screen on this PC. Nothing is sent anywhere.</div></div><button class="switch" id="prefMiningRead" onclick="togglePref('mining_read')" aria-label="Read the mining scanner"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>Key presses</div><div class="sd">Power, decoy and noise on the Flight tab press your own keyboard binds.</div><details class="smore"><summary>More</summary>Power assignment (weapons, engines, shields: − + MAX, reset) and decoy and noise, because the game has no action of its own for them. Only these twelve, only into Star Citizen while it is the window in front, one press per tap.</details></div><button class="switch" id="prefEdgeKeys" onclick="togglePref('edge_keys')" aria-label="Key presses"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>Read the mining scanner</div><div class="sd">While Cockpit's Mining tab is open, the RS number and the scan panel are read off the screen on this PC. Nothing is sent anywhere.</div></div><button class="switch" id="prefMiningRead" onclick="togglePref('mining_read')" aria-label="Read the mining scanner"><span></span></button></div>
             <div class="srow"><div class="grow"><div>Banner over the game</div><div class="sd">A short line at the top of the game: the rock you scanned, an SOS, a refinery job that is done, an event about to start. Needs Borderless in the game. You cannot click it.</div><p class="err" id="bannerErr"></p></div><button class="btn outline small" onclick="testBanner()">Test</button><button class="switch" id="prefEdgeBanner" onclick="togglePref('edge_banner')" aria-label="Banner over the game"><span></span></button></div>
           </div></div>
           <div class="sg"><div class="sgl">Privacy and testing</div><div class="scard">
-            <div class="srow"><div class="grow"><div>Hide from screen capture</div><div class="sd">OBS and screen sharing show nothing where the Edge windows are: they show where you are.</div></div><button class="switch" id="prefEdgeCapture" onclick="togglePref('edge_hide_capture')" aria-label="Hide the Edge windows from screen capture"><span></span></button></div>
-            <div class="srow"><div class="grow"><div>Demo</div><div class="sd">While the game sends nothing, the Edge page plays a made-up flight with a DEMO mark.</div><details class="smore"><summary>More</summary>So you can look around. Nothing is sent to the game or to 7Net.</details></div><button class="switch" id="prefEdgeDemo" onclick="togglePref('edge_demo')" aria-label="Edge demo"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>Hide from screen capture</div><div class="sd">OBS and screen sharing show nothing where Cockpit is: it shows where you are.</div></div><button class="switch" id="prefEdgeCapture" onclick="togglePref('edge_hide_capture')" aria-label="Hide Cockpit from screen capture"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>Demo</div><div class="sd">While the game sends nothing, Cockpit plays a made-up flight with a DEMO mark.</div><details class="smore"><summary>More</summary>So you can look around. Nothing is sent to the game or to 7Net.</details></div><button class="switch" id="prefEdgeDemo" onclick="togglePref('edge_demo')" aria-label="Demo in Cockpit"><span></span></button></div>
           </div></div>
         </section>
 
@@ -1349,8 +1358,8 @@
   }
   function paintSettings(s) {
     const pr = s.prefs || {}, v = s.voice || {}, pp = s.passphrase || {}, c = s.callouts || {}, d = s.deck || {}, e = s.edge || {}, u = s.update || {}, a = s.access || {}
-    const starts = [pr.start_with_windows, pr.tray, pr.online_on_start !== false, v.on_start, v.with_game, pr.edge_window].filter(Boolean).length
-    sStat('startup', starts + ' of 6 on', starts ? '' : 'off')
+    const starts = [pr.start_with_windows, pr.tray, pr.online_on_start !== false, v.on_start, v.with_game].filter(Boolean).length
+    sStat('startup', starts + ' of 5 on', starts ? '' : 'off')
     sStat('voice', !v.available ? 'Not in this build' : v.on ? (v.deaf ? 'On \u00b7 comms muted' : 'On') : 'Off', !v.available || !v.on ? 'off' : v.deaf ? 'warn' : '')
     if (!$('settingsView').classList.contains('hidden')) paintVoiceAudio(s)
     const need = !!pp.state && !s.game_connected
@@ -1358,7 +1367,7 @@
     sStat('callouts', a.callouts_own === false ? 'Not for your rank' : c.on ? 'On' + (c.count ? ' \u00b7 ' + c.count + ' published' : '') : 'Off', c.on && a.callouts_own !== false ? '' : 'off')
     const clients = (d.clients || []).length
     sStat('deck', clients ? clients + ' connected' : 'Not connected', clients ? '' : 'off')
-    sStat('edge', e.error ? 'Could not open' : e.open ? 'Open' : 'Closed', e.error ? 'warn' : e.open ? '' : 'off')
+    sStat('edge', e.error ? 'Could not open' : !s.linked ? 'Not linked' : !e.may ? 'Not for your rank' : e.open ? 'Shown' : 'Hidden', e.error ? 'warn' : e.open ? '' : 'off')
     const upd = u.state === 'ready' || u.state === 'installing'
     sStat('app', upd ? 'Update ready' : u.state === 'up_to_date' ? 'Up to date' : s.linked ? 'Linked' : 'Not linked', upd || !s.linked ? 'warn' : '')
     $('sVer').textContent = 'v' + s.version
@@ -1887,34 +1896,42 @@
     const r = await api('set_ship_actions', !(S && S.ship_actions_cfg))
     if (r) { render(r.status); if (r.result.errors.length) $('actErr').textContent = r.result.errors.join(' · ') }
   }
-  // The Edge window (edgewin.py).
+  // Cockpit, Link's second window (cockpit.py). The card is on the front page only while it is closed.
+  let COCK_BUSY = false
+  async function showCockpit() {
+    if (COCK_BUSY) return
+    COCK_BUSY = true
+    if (S) paintEdge(S)
+    try { await call('show_edge', true) } finally { COCK_BUSY = false; if (S) paintEdge(S) }
+  }
   function paintEdge(s) {
     const e = s.edge || {}, pr = s.prefs || {}
-    setSwitch('prefEdge', !!pr.edge_window)
+    setSwitch('prefEdgeTop', !!pr.edge_on_top)
     setSwitch('prefEdgeKeys', !!pr.edge_keys)
     setSwitch('prefEdgeGuard', !!pr.edge_focus_guard)
     setSwitch('prefMiningRead', !!pr.mining_read)
     setSwitch('prefEdgeCapture', !!pr.edge_hide_capture)
     setSwitch('prefEdgeDemo', !!pr.edge_demo)
     setSwitch('prefEdgeBanner', !!pr.edge_banner)
-    $('edgeBtn').textContent = $('edgeOpen').textContent = e.open ? 'Close' : 'Open'
-    $('edgeOpen').classList.toggle('outline', !!e.open)
-    $('edgeVal').textContent = e.error ? 'Could not open' : e.open ? (e.mode === 'fill' ? 'Open, full screen' : 'Open, own window') : 'Closed'
-    $('edgeStart').checked = !!pr.edge_window
-    $('edgeWhere').textContent = e.error ? 'Could not open: ' + e.error : e.open ? (e.mode === 'fill' ? 'Open, full screen' : 'Open as a floating window') : ''
+    show('cockCard', !!e.card || COCK_BUSY)
+    $('cockBtn').disabled = COCK_BUSY
+    $('cockBtn').textContent = COCK_BUSY ? 'Opening…' : 'Show Cockpit'
+    $('cockLine').textContent = e.error ? 'Could not open: ' + e.error : 'Flight, On foot, Crew, Nav, Map, Mining and more, while you play.'
+    $('edgeBtn').textContent = e.open ? 'Hide' : 'Show'
+    $('edgeBtn').disabled = !e.may
+    $('edgeWhere').textContent = e.error ? 'Could not open: ' + e.error : !s.linked ? 'Link this PC first' : !e.may ? 'Not available for your rank' : e.open ? (e.mode === 'fill' ? 'Shown, fills a screen' : 'Shown, floating') : 'Hidden'
   }
   async function testBanner() {
     const r = await api('banner_test')
     $('bannerErr').textContent = r && r.error ? r.error : ''
     if (r && r.shown) $('bannerErr').textContent = ''
   }
-  // The start guide (0.44.0): four steps with ticks, until they are done or it is put away. Someone
+  // The start guide (0.44.0): three steps with ticks (Cockpit opens by itself since 0.48.0), until they are done or it is put away. Someone
   // who had it all working before never sees it.
   function paintGuide(s) {
     const pr = s.prefs || {}, pp = s.passphrase || {}
     const link = !!s.linked, tele = !!s.game_found && !!s.cfg_ok && s.env_ok !== false
     const pass = !!pp.set && pp.state !== 'needed' && pp.state !== 'rejected'
-    const edge = !!((s.edge || {}).open || pr.edge_window)
     if (pr.guide_done) return show('guideCard', false)
     if (!pr.guide_seen) {
       if (link && tele && pass) { api('set_pref', 'guide_done', true); return show('guideCard', false) }
@@ -1924,7 +1941,6 @@
       [link, 'Sign in', 'Link this PC to 7Net', "startLink()"],
       [tele, 'Game telemetry', s.game_found ? 'Switch it on' : 'Find Star Citizen', s.game_found ? "enableTelemetry()" : "call('rescan')"],
       [pass, 'Passphrase', 'Link sets one by itself', "toggleSettings('secGame')"],
-      [edge, 'Your screen', 'Open the Edge window (optional)', "call('open_edge')"],
     ]
     show('guideCard', true)
     const sig = JSON.stringify(steps)
@@ -2797,7 +2813,7 @@
     show('teleLine', !!s.place_only)
     $('teleLine').textContent = (TELE_LINE[s.tele_why] ? TELE_LINE[s.tele_why] + ' ' : '') + 'Your place and blueprints are still sent. Seat, ship and health are not.'
     renderScreenTest(s)
-    // The pills come from the client (pills.py, 0.23.1), the same list the Edge page shows.
+    // The pills come from the client (pills.py, 0.23.1), the same list Cockpit shows.
     $('steps').innerHTML = (s.pills || []).map(st => '<span class="pill"><span class="bub ' + st.color + '"></span>' + esc(st.name) + '</span>').join('')
     if (extra) $('subline').textContent += ' · ' + extra
 

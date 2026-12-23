@@ -241,8 +241,28 @@ def install_id() -> str:
     return new
 
 
-def start_link() -> dict:
-    return _call("POST", "/api/telemetry/link/start", {"device_name": device_name(), "install_id": install_id()})
+def start_link(proof: dict | None = None) -> dict:
+    """proof (0.48.0, cockpitlogin.py): {port, challenge}, where the member's browser can show that it
+    is on this PC. Left out, or on an older 7Net, the PC is linked all the same."""
+    body = {"device_name": device_name(), "install_id": install_id()}
+    if proof:
+        body["proof"] = proof
+    return _call("POST", "/api/telemetry/link/start", body)
+
+
+def start_proof(token: str, port: int, challenge: str) -> dict:
+    """A PC that was linked before 0.48 asks to show that it is the member's own: {url, ask, expires_in}."""
+    return _call("POST", "/api/telemetry/device/proof/start", {"port": port, "challenge": challenge}, token=token)
+
+
+def send_proof(token: str, code: str, verifier: str) -> dict:
+    """The proof the browser handed over, with the secret it belongs to. 403 and 410: it does not work."""
+    return _call("POST", "/api/telemetry/device/proof", {"code": code, "verifier": verifier}, token=token)
+
+
+def window_code(token: str) -> dict:
+    """A code that signs Cockpit's window in, once and within a minute: {code}. 409 "unproved" first."""
+    return _call("POST", "/api/telemetry/device/window", {}, token=token)
 
 
 def unlink_device(token: str) -> dict:

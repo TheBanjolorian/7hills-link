@@ -19,7 +19,7 @@
                        JSON (also written to screen-test.json in the data folder). Exit code 0
                        read, 3 no Windows text recognition on this PC. Nothing is sent anywhere.
   --rs-test <picture> [signature ...]   (0.34.0) read the mining scanner's RS number and the scan
-                       panel in a saved screenshot, as the Edge Mining tab reads the screen, and print
+                       panel in a saved screenshot, as Cockpit's Mining tab reads the screen, and print
                        what it found as JSON. Signatures (e.g. 4270) make only real RS numbers count.
                        Exit code 0 read, 2 no picture, 3 no Windows text recognition.
   --sticks-test        (0.35.0) open the game controllers through DirectInput, shared, as the Game

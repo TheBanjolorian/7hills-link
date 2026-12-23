@@ -115,7 +115,7 @@ def api(core, url="https://www.7hills.space/edge", owner=None):
 def test_key_buttons_are_refused_off_the_site_off_the_list_and_when_switched_off():
     a = "v_engineering_assignment_shields_max"
     assert api(FakeCore(), url="https://evil.example/edge").edge_key(a)["ok"] is False
-    assert api(FakeCore()).edge_key("v_self_destruct")["error"] == "Not one of the Edge key buttons"
+    assert api(FakeCore()).edge_key("v_self_destruct")["error"] == "Not one of Cockpit's key buttons"
     assert "off" in api(FakeCore(keys=False)).edge_key(a)["error"]
 
 

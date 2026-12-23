@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, aivoice, api, assist, bindings, blackbox, dropout, gameprofile, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, injuries, loadout, location, miningread, overlay, protoset, rrr, screen, shipview, situation, tones, updater, voice, voicenet
+from . import __version__, aivoice, api, assist, bindings, blackbox, cockpitlogin, dropout, gameprofile, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, injuries, loadout, location, miningread, overlay, protoset, rrr, screen, shipview, situation, tones, updater, voice, voicenet
 from .log import log
 from .paths import data_dir
 from .pills import pills as pills_of
@@ -121,7 +121,7 @@ def without_uec(frame: dict | None) -> dict | None:
 # the tracked contract and the crime stat go; the place (location) goes only with the map's own
 # setting (Exact position); the player's name never goes (7Net knows who you are). What 7Net
 # already reads for the member's own pages (operator mode, the quantum drive, the game's FPS and
-# ping for the Edge bottom bar) goes as before: who else may see it is 7Net's to decide.
+# ping for Cockpit's bottom bar) goes as before: who else may see it is 7Net's to decide.
 NEW_STATE_KEYS = ("location", "tracked_contract", "crime_stat", "player_name")
 
 
@@ -269,6 +269,13 @@ class Core:
         self.member: dict | None = None
         self.access: dict | None = None     # {feature: bool} from 7Net; None = not told (everything allowed)
         self.settings: dict | None = None
+        # Cockpit (0.48.0): may the member open it, and is this key proved to sit on their own PC?
+        # {open, proved} from 7Net. It is signed in with this PC's key (cockpitlogin.py), and the
+        # window side is told when the PC is linked and unlinked (cockpit.py, set by the window).
+        self.cockpit: dict | None = None
+        self.signin = cockpitlogin.SignIn(self)
+        self.on_linked = None
+        self.on_unlinked = None
         self.last_upload: float = 0
         self.upload_error: str | None = None
         self.uploads = 0
@@ -290,13 +297,13 @@ class Core:
         self.gamelog: location.GameLogFollower | None = None
         # The player's contracts from Game.log, sent with the place for the contract card (0.34.0).
         self.contracts = contracts.Contracts()
-        # What the player wears and carries, from Game.log, for Edge's On foot tab (0.43.0).
+        # What the player wears and carries, from Game.log, for Cockpit's On foot tab (0.43.0).
         self.loadout = loadout.Loadout()
-        # Where the player is hurt, from Game.log, for Edge's On foot tab (0.44.0).
+        # Where the player is hurt, from Game.log, for Cockpit's On foot tab (0.44.0).
         self.injuries = injuries.Injuries()
         # The banner over the game (0.44.0), off until the member turns it on.
         self.banner = overlay.Banner(lambda: self.prefs.get("edge_banner"))
-        # The RS number and the scan panel, read off the screen while Edge's Mining tab asks (0.34.0).
+        # The RS number and the scan panel, read off the screen while Cockpit's Mining tab asks (0.34.0).
         self.mining = miningread.MiningReader(self)
         # The location numbers every member's client learnt, merged by 7Net (see _sync_locations).
         self._locations_at = 0.0
@@ -606,7 +613,7 @@ class Core:
         secret = self._own_passphrase()
         for inst in self.installs:
             try:
-                if gamecfg.apply(inst.user_cfg, passphrase=secret, debug_info=bool(self.prefs.get("edge_window"))):
+                if gamecfg.apply(inst.user_cfg, passphrase=secret, debug_info=self.cockpit_open()):
                     result["changed"].append(inst.channel)
             except gamecfg.NeedsAdmin:
                 if gamecfg.apply_elevated(inst.user_cfg):
@@ -779,7 +786,7 @@ class Core:
     def set_ship_actions(self, on: bool) -> dict:
         """Settings → Stream Deck → Ship actions: the actions line in every install's user.cfg.
         It lets the Stream Deck plugin send them, and 7Hills Link itself for the nine buttons on
-        the Edge window (edgewin.py) (5.0 and later)."""
+        Cockpit (edgewin.py) (5.0 and later)."""
         result = {"changed": [], "needs_admin": [], "errors": []}
         if on and not self.may("ship_actions"):
             result["errors"].append("Not available for your rank")
@@ -967,7 +974,7 @@ class Core:
         return self.contract_card()
 
     def loadout_card(self) -> dict | None:
-        """What the player wears and carries (loadout.py), for Edge's On foot tab."""
+        """What the player wears and carries (loadout.py), for Cockpit's On foot tab."""
         return self.loadout.snapshot()
 
     def game_profile(self) -> dict | None:
@@ -1122,7 +1129,8 @@ class Core:
 
     def start_link(self) -> dict:
         try:
-            self.link = api.start_link()
+            # 0.48.0: with where the browser can show that it is on this PC, for Cockpit's sign-in.
+            self.link = api.start_link(self.signin.for_link())
             self.link_error = None
             webbrowser.open(self.link["url"])
             threading.Thread(target=self._poll_link, name="link-poll", daemon=True).start()
@@ -1140,17 +1148,34 @@ class Core:
                     api.save_token(r["token"])
                     with self.lock:
                         self.token, self.linked, self.link = r["token"], True, None
+                    self.signin.key_arrived()
                     self.refresh_settings(force=True)
                     self.voice.wake()
                     self.ai.wake()
+                    self._tell(self.on_linked)
                     return
             except api.ApiError as e:
                 if e.status in (404, 410):
                     self.link_error, self.link = "The code expired. Start again.", None
                     return
-            time.sleep(2)
+            # Every two seconds, and at once when the browser has been here: the key is there then.
+            if self.signin.came.wait(2):
+                self.signin.came.clear()
         if self.link is link:
             self.link, self.link_error = None, "The code expired. Start again."
+
+    @staticmethod
+    def _tell(who) -> None:
+        """Tells the window side; what goes wrong there must not stop the caller."""
+        if who:
+            try:
+                who()
+            except Exception:  # noqa: BLE001
+                log.exception("cockpit")
+
+    def cockpit_open(self) -> bool:
+        """May the member open Cockpit? Their level on 7Net decides (/admin/menu, Live and party)."""
+        return not isinstance(self.cockpit, dict) or self.cockpit.get("open") is not False
 
     def unlink(self) -> None:
         """The member pressed Unlink: 7Net stops accepting the key first, then it is forgotten here."""
@@ -1169,14 +1194,21 @@ class Core:
     def _forget_key(self) -> None:
         api.clear_token()
         with self.lock:
-            self.token, self.linked, self.member, self.settings = None, False, None, None
+            self.token, self.linked, self.member, self.settings, self.cockpit = None, False, None, None, None
+        self.signin.reset()
         self.voice.wake()     # leaves every net at once
         self.ai.wake()
+        self._tell(self.on_unlinked)
 
     def _lost_key(self, e: api.ApiError | None = None) -> None:
         """7Net refused the key: forget it and say why."""
         self._forget_key()
         self.link_error = lost_key_message(e)
+
+    def key_refused(self, e: api.ApiError) -> None:
+        """An answer to Cockpit's sign-in: only 7Net's own no makes Link forget the key."""
+        if refused_key(e):
+            self._lost_key(e)
 
     # ---------------------------------------------------------------- sharing
 
@@ -1190,6 +1222,8 @@ class Core:
         try:
             r = api.get_settings(self.token)
             self.member, self.settings = r.get("member"), r.get("settings")
+            self.cockpit = r["cockpit"] if isinstance(r.get("cockpit"), dict) else None
+            self.signin.note(self.cockpit)
             self._apply_access(r.get("access"))
         except api.ApiError as e:
             if refused_key(e):
@@ -1226,7 +1260,7 @@ class Core:
         return self.ship_actions_why() is None
 
     def ship_actions_why(self) -> str | None:
-        """Why ship actions may not be used right now, in words for the window and Edge, or None."""
+        """Why ship actions may not be used right now, in words for the window and Cockpit, or None."""
         if not shipview.seat_needs_engineer(self._peek_frame()):
             return None if self.may("ship_actions") else "Not available for your rank"
         if not self.engineer():
@@ -1597,7 +1631,7 @@ class Core:
                 "crew_control": {"on": self.crew_control(), "error": getattr(self, "crew_control_error", None)},
                 "ship_actions_cfg": bool(inst) and gamecfg.actions_on(inst.user_cfg),
             }
-            # The pills are worked out here once, for the main window and the Edge page alike.
+            # The pills are worked out here once, for the main window and Cockpit alike.
             st["pills"] = self._pills = pills_of(st)
             # Who talks now, for the top row of the main window (0.37.0).
             if not hasattr(self, "_talkers"):
@@ -1607,7 +1641,7 @@ class Core:
             return st
 
     def pills(self) -> list:
-        """The status pills for the Edge page; read again when older than two seconds."""
+        """The status pills for Cockpit; read again when older than two seconds."""
         if time.time() - getattr(self, "_pills_at", 0) > 2:
             self.status()
         return self._pills

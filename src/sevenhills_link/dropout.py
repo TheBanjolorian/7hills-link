@@ -1,7 +1,7 @@
 """Auto drop-out: Link leaves quantum travel for the member at a snare spot (0.40.0).
 
 A quantum snare has to stop inside the last stretch of a route (7Net's Snare Planner gives the
-distance). The member picks the route on 7Net, on the Snare tab of the Edge screen or of /live
+distance). The member picks the route on 7Net, on the Snare tab of Cockpit or of /live
 opened in Link, and arms ONE jump there. While that jump is flown, Link reads how far is left from
 the game's telemetry and presses the game's quantum button once when the ship is inside the
 stretch.

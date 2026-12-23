@@ -1,4 +1,8 @@
-"""The Edge window: www.7hills.space/edge full-screen on a low, wide touch screen beside the game.
+"""Cockpit, Link's second window: www.7hills.space/edge beside Link, over the game or on an Edge screen.
+
+It was called the Edge window until 0.47.0 (renamed 2026-12-23: most members have no Edge, and on a
+Windows PC the word is Microsoft's browser). The files, the settings and the bridge keep the old word,
+so what a PC has kept still counts and older pages still work. When it shows, and where, is cockpit.py.
 
 Built for the Corsair Xeneon Edge (2560 x 720, 32:9). 7Hills Link opens the page in a window of its
 own on that screen and hands it a small bridge (window.pywebview.api) with three calls:
@@ -21,12 +25,12 @@ page check (edgekit.py has the parts):
 - edge_keys() / edge_key(action): the power assignment and countermeasure buttons, pressed as the
   player's own keyboard binds (the game's own actions have none of them). Only the actions in
   KEY_ACTIONS, only into Star Citizen when it is the window in front, one press per tap, at most
-  one every MIN_KEY_GAP_S, each press logged. Off with Settings › Edge key presses.
+  one every MIN_KEY_GAP_S, each press logged. Off with Settings › Cockpit › Key presses.
 - edge_lock(on): the cockpit lock; the mouse is fenced off the Edge screen while it is on.
 - edge_popout(tab) / edge_status()["popouts"]: a tab in a window of its own (/edge?tab=<id>&solo=1).
 - edge_diag(): why there is (no) game data, in plain words, for the page's status panel.
 - edge_screens() / edge_set_screen(id, mode) / edge_identify(): which screen, filled or floating.
-- edge_capture(hidden): keep the Edge windows out of screen capture (on by default: it shows where
+- edge_capture(hidden): keep Cockpit's windows out of screen capture (on by default: it shows where
   the player is).
 - edge_typing(on): a text box on the page has focus, so the focus guard leaves the window be.
 - edge_status()["warnings"] / edge_copy(text) (0.34.2): the Game tab's watch on the page, and the
@@ -43,7 +47,7 @@ page check (edgekit.py has the parts):
 - edge_banner(...): a short banner over the game (overlay.py), when it is on in Settings;
 - edge_find(on) / edge_clashes(): press a key or a button and see what it does (game/keyfind.py).
 
-0.45.0: the Edge window on any screen, in any shape (decided 2026-12-21). The page lays itself out for
+0.45.0: the window on any screen, in any shape (decided 2026-12-21). The page lays itself out for
 the window it gets, wide, ordinary or upright, so the window need not fill the Edge screen:
 
 - edge_place(what): "window" lets it float, "fill" fills the screen it is on now, and "wide",
@@ -51,6 +55,14 @@ the window it gets, wide, ordinary or upright, so the window need not fill the E
 - edge_grab() / edge_drag(dx, dy) / edge_stretch(dw, dh) / edge_drop(): the page's own handles. A
   window that never becomes active is not drawn while Windows itself moves it, so Link moves it;
 - where each window was left is kept in edge_places.json, tabs in windows of their own included.
+
+0.48.0 (decided 2026-12-23): Cockpit is a part of Link.
+
+- edge_hide(): hides the window. Link's front page then has a card that brings it back;
+- edge_sign_in() / edge_account(user_id) / edge_proof(code): the page is signed in with this PC's own
+  key (cockpitlogin.py), so the member never signs in twice;
+- the window's ✕ hides it too. Hidden, it is ready to come back; after five minutes it is closed;
+- without the game it is an ordinary window that can be typed in; with it, it is as below.
 
 Focus (0.33.0): WS_EX_NOACTIVATE on the window alone was not enough, as WebView2 draws into child
 windows of its own process and a tap on those activated them. Now every child window gets the
@@ -65,6 +77,8 @@ import logging
 import re
 import threading
 import time
+import urllib.parse
+from types import SimpleNamespace
 
 from . import edgekit
 
@@ -104,7 +118,7 @@ WHEEL_CATEGORIES = frozenset({
     "spaceship_power", "spaceship_quantum", "spaceship_radar", "spaceship_salvage", "spaceship_scanning",
     "spaceship_target_hailing", "spaceship_weapons",
 })
-# Never from Edge, whatever the game lists: what ends the ship, throws you or the cargo out, or fires.
+# Never from Cockpit, whatever the game lists: what ends the ship, throws you or the cargo out, or fires.
 NEVER = re.compile(r"self_destruct|eject|jettison|_attack|launch_missile|preset_fire|_axis|_abs$|_rel$|push_to_talk|ptt", re.I)
 # A press repeated faster than this is a double tap, not two presses.
 MIN_GAP_S = 0.25
@@ -142,7 +156,8 @@ def _edge_store():
 
 
 def load_choice() -> dict:
-    """The Edge window's screen ("auto" or a screen id) and mode ("fill" or "window")."""
+    """Cockpit's screen ("auto" or a screen id) and mode ("fill" or "window"). "auto" with "fill" is
+    an Edge screen when there is one, else a floating window."""
     try:
         d = json.loads(_edge_store().read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -200,24 +215,35 @@ def from_site(url: str | None) -> bool:
     return u == SITE or u.startswith(SITE + "/") or u.startswith(SITE + "?") or u.startswith(SITE + "#")
 
 
-# Pages the Edge window may show besides /edge: the sign-in and what it passes through.
+# Pages Cockpit may show besides /edge: the sign-in and what it passes through.
 SIGN_IN_PATHS = ("/login", "/auth", "/api/auth", "/verify", "/no-access", "/blocked")
 # Where the sign-in lands afterwards: the window goes straight back to /edge.
 LANDING_PATHS = ("/", "/dashboard", "/start")
+# Where the page is signed in with this PC's own key (0.48.0, cockpitlogin.py).
+SIGN_IN = "/auth/cockpit"
+
+
+def _path_of(url: str) -> str:
+    return url[len(SITE):].split("#", 1)[0].split("?", 1)[0] or "/"
 
 
 def where_to(url: str | None) -> str | None:
-    """What the Edge window does with a page it has loaded (decided 2026-12-07: the window stays
-    on /edge, so a link can never leave it with no way back):
+    """What Cockpit does with a page it has loaded (decided 2026-12-07: the window stays on /edge,
+    so a link can never leave it with no way back):
     None      stay (an /edge page, the sign-in, or a page off the site such as Discord's sign-in)
     "back"    go back to /edge (where the sign-in lands)
+    "sign_in" 7Net asks who this is: Link signs the window in itself (0.48.0). Not when the member
+              chose to sign in with Discord here, the way out when Link's own way fails
     "browser" open it in the normal browser, then go back to /edge (any other page on the site)"""
     u = str(url or "")
     if not from_site(u):
         return None
-    path = u[len(SITE):].split("#", 1)[0].split("?", 1)[0] or "/"
+    path = _path_of(u)
     if path == PATH or path.startswith(PATH + "/"):
         return None
+    if path == "/login":
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(u).query)
+        return None if q.get("discord") == ["1"] else "sign_in"
     if any(path == p or path.startswith(p + "/") for p in SIGN_IN_PATHS):
         return None
     if path in LANDING_PATHS:
@@ -225,7 +251,18 @@ def where_to(url: str | None) -> str | None:
     return "browser"
 
 
-TITLE = "7Hills Link Edge"
+def sign_in_url(home: str) -> str:
+    """The page that signs the window in with this PC's key and then goes on to `home`, an /edge page."""
+    return SITE + SIGN_IN + "?next=" + urllib.parse.quote(home[len(SITE):] or PATH, safe="")
+
+
+def wants_keyboard(url: str | None) -> bool:
+    """Is this a sign-in form, on 7Net or off it (Discord)? Then the window may take the keyboard."""
+    u = str(url or "")
+    return u.startswith("https://") and (not from_site(u) or _path_of(u) == "/login")
+
+
+TITLE = "7Hills Link Cockpit"
 GWL_EXSTYLE = -20
 WS_EX_NOACTIVATE = 0x08000000
 WS_EX_TOOLWINDOW = 0x00000080     # not in Alt+Tab or on the taskbar (0.34.0)
@@ -270,13 +307,13 @@ def keep_game_in_front(title: str = TITLE, tries: int = 20) -> bool:
     return False
 
 
-def pick_chosen(screens: list, choice: str) -> object | None:
+def pick_chosen(screens: list, choice: str, mm: dict | None = None) -> object | None:
     """The screen the player chose (Edge v2), else the automatic pick."""
     if choice and choice != "auto":
         for s in screens or []:
             if screen_id(s) == choice:
                 return s
-    return pick_screen(screens)
+    return pick_screen(screens, mm)
 
 
 def is_main_screen(s) -> bool:
@@ -290,23 +327,47 @@ def main_screen(screens: list) -> object | None:
         or next((s for s in screens or [] if not is_edge_screen(s)), None)
 
 
-def pick_screen(screens: list) -> object | None:
+def pick_screen(screens: list, mm: dict | None = None) -> object | None:
     """The Edge screen: the widest one for its height, if it is at least 3:1 (32:9 is 3.56).
     None when there is no such screen; the window then opens as a normal window.
     Never Windows' main screen (0.46.0): a 32:9 monitor is as wide as an Edge screen, and the window
-    lay over the game there. Whoever wants it there picks that screen in the window's top bar."""
+    lay over the game there. Nor such a monitor beside the main one (0.48.0, when Cockpit began to
+    move in by itself): `mm` has how wide each screen is, by its corner, and edgekit.desk_strip()
+    tells them apart. Whoever wants it on such a screen picks it in the window's top bar."""
     best, best_ratio = None, 0.0
     for s in screens or []:
         w, h = getattr(s, "width", 0) or 0, getattr(s, "height", 0) or 0
-        if h <= 0 or is_main_screen(s):
+        if is_main_screen(s) or not edgekit.desk_strip(w, h, (mm or {}).get((getattr(s, "x", 0), getattr(s, "y", 0)))):
             continue
-        r = w / h
-        if r >= 3.0 and r > best_ratio:
-            best, best_ratio = s, r
+        if w / h > best_ratio:
+            best, best_ratio = s, w / h
     return best
 
 
-MAIN = "main"        # the Edge window itself among the places and handles; the others go by their key
+def screens_now() -> tuple[list, dict]:
+    """The screens there are, and how many millimetres wide each is, by its corner. Windows is asked
+    itself; pywebview's list, on other systems, does not say how large they are."""
+    seen = edgekit.monitors()
+    if seen:
+        screens = [SimpleNamespace(x=a, y=b, width=c - a, height=d - b) for a, b, c, d in (m["rect"] for m in seen)]
+        # Only a low, wide one has to be measured.
+        return screens, {(s.x, s.y): edgekit.screen_mm(m.get("device")) for s, m in zip(screens, seen) if is_edge_screen(s)}
+    try:
+        import webview
+        return list(webview.screens), {}
+    except Exception:
+        return [], {}
+
+
+def monitor_id(monitor: dict) -> str:
+    """screen_id() for one of edgekit's screens."""
+    a, b, c, d = monitor["rect"]
+    return screen_id(SimpleNamespace(x=a, y=b, width=c - a, height=d - b))
+
+
+MAIN = "main"        # Cockpit itself among the places and handles; the others go by their key
+PLAY = "game"        # its other place: over the game (0.48.0)
+LINK = "link"        # Link's own window, kept too so that the two still stand side by side next time
 PLACES = ("fill", "window", "wide", "standard", "upright")
 
 
@@ -376,7 +437,7 @@ class EdgeApi:
             # 0.34.2: the Game tab's watch, for a strip above the bottom bar: a flight control without
             # its stick, sticks in another order this session (with the console command), a lost stick.
             "warnings": self._warnings(),
-            # 0.35.1: the demo plays only when it is on in Settings → Edge screen (off by default).
+            # 0.35.1: the demo plays only when it is on in Settings → Cockpit (off by default).
             "demo": bool(self._core.prefs.get("edge_demo")),
             # 0.40.0: auto drop-out for the Snare tab: the front's switch, and the jump that is armed.
             "dropout": self._dropout_status(),
@@ -490,11 +551,11 @@ class EdgeApi:
 
     def edge_window(self, key, look):
         """How a tab's or panel's own window lies over the game: {pin, opacity, through}. A window the
-        mouse goes through cannot be tapped, so it is set back from the main Edge window."""
+        mouse goes through cannot be tapped, so it is set back from Cockpit itself."""
         if not self._ok_page():
             return {"ok": False, "error": "Only www.7hills.space may change windows"}
         if not self._owner or split_key(key) is None:
-            return {"ok": False, "error": "Not an Edge window"}
+            return {"ok": False, "error": "Not a Cockpit window"}
         return self._owner.set_look(str(key), look)
 
     def edge_close(self, key):
@@ -549,14 +610,14 @@ class EdgeApi:
         return {"frame": without_uec(frame), "age": round(time.time() - at, 2) if at else None}
 
     def edge_voice(self):
-        """The voice nets for the Edge page: one touch talk button per net, as the Stream Deck gets."""
+        """The voice nets for the page: one touch talk button per net, as the Stream Deck gets."""
         if not self._ok_page():
             return None
         voice = getattr(self._core, "voice", None)
         return voice.deck_payload() if voice else {"on": False, "deaf": False, "nets": []}
 
     def edge_ptt(self, net_id, down):
-        """A touch talk button held (down) or let go on the Edge page."""
+        """A touch talk button held (down) or let go on the page."""
         if not self._ok_page():
             return {"ok": False, "error": "Only www.7hills.space may talk"}
         voice = getattr(self._core, "voice", None)
@@ -566,20 +627,20 @@ class EdgeApi:
         return {"ok": True}
 
     def edge_net_mute(self, net_id, on=None):
-        """The speaker button on a net on the Edge page (0.39.6): mute that one net for the member,
+        """The speaker button on a net on the page (0.39.6): mute that one net for the member,
         or hear it again (on None: the other way round). The page reads the result from edge_voice()."""
         if not self._ok_page():
             return {"ok": False, "error": "Only www.7hills.space may change comms"}
         voice = getattr(self._core, "voice", None)
         if not voice:
             return {"ok": False, "error": "Voice is not running"}
-        now = voice.set_silenced(str(net_id or ""), None if on is None else bool(on), "Edge")
+        now = voice.set_silenced(str(net_id or ""), None if on is None else bool(on), "Cockpit")
         if now is None:
             return {"ok": False, "error": "No such channel"}
         return {"ok": True, "silenced": now}
 
     def edge_comms(self, what):
-        """Mute comms and Comms - / + on the Edge page (0.30.0): "toggle", "down" or "up". The page
+        """Mute comms and Comms - / + on the page (0.30.0): "toggle", "down" or "up". The page
         shows the result from edge_voice() ("deaf", "voices") and draws its red frame from it."""
         if not self._ok_page():
             return {"ok": False, "error": "Only www.7hills.space may change comms"}
@@ -588,9 +649,9 @@ class EdgeApi:
             return {"ok": False, "error": "Voice is not running"}
         w = str(what or "")
         if w == "toggle":
-            voice.toggle_mute("Edge")
+            voice.toggle_mute("Cockpit")
         elif w in ("down", "up"):
-            voice.step_voices(-1 if w == "down" else 1, "Edge")
+            voice.step_voices(-1 if w == "down" else 1, "Cockpit")
         else:
             return {"ok": False, "error": "Unknown"}
         return {"ok": True, "deaf": voice.deaf, "voices": voice.p["voices"]}
@@ -617,7 +678,7 @@ class EdgeApi:
         action = str(name or "")
         suit = action in SUIT_ACTIONS
         if not suit and action not in ALLOWED_ACTIONS and not self._wheel(action):
-            return {"ok": False, "status": "REFUSED", "error": "Not one of the Edge buttons"}
+            return {"ok": False, "status": "REFUSED", "error": "Not one of Cockpit's buttons"}
         ok, reason = self._seat_ok(suit)
         if not ok:
             return {"ok": False, "status": "REFUSED", "error": reason}
@@ -691,7 +752,7 @@ class EdgeApi:
             a = self._button_action(bid)
             k = self._key_of(a)[0] if a else None
             buttons[bid] = k if k and edgekit.key_inputs(k) else None
-        reason = None if on else "Edge key presses are off in 7Hills Link (Settings)"
+        reason = None if on else "Key presses are off in 7Hills Link (Settings, Cockpit)"
         if on and not edgekit.IS_WINDOWS:
             on, reason = False, "Key presses work on Windows only"
         return {"on": on, "reason": reason, "keys": keys, "buttons": buttons}
@@ -705,9 +766,9 @@ class EdgeApi:
             if not a:
                 return {"ok": False, "error": "The game has no such control in this build"}
         elif a not in KEY_ACTIONS:
-            return {"ok": False, "error": "Not one of the Edge key buttons"}
+            return {"ok": False, "error": "Not one of Cockpit's key buttons"}
         if not self._core.prefs.get("edge_keys"):
-            return {"ok": False, "error": "Edge key presses are off in 7Hills Link"}
+            return {"ok": False, "error": "Key presses are off in 7Hills Link"}
         now = time.time()
         if now - self._last_key < MIN_KEY_GAP_S:
             return {"ok": False, "error": "Too fast"}
@@ -742,10 +803,44 @@ class EdgeApi:
             return {"ok": False, "error": "Only www.7hills.space may open windows"}
         t = str(tab or "") + (":" + str(panel) if panel else "")
         if split_key(t) is None:
-            return {"ok": False, "error": "Not an Edge tab"}
+            return {"ok": False, "error": "Not one of Cockpit's tabs"}
         if not self._owner:
-            return {"ok": False, "error": "Not in the Edge window"}
+            return {"ok": False, "error": "Not in Cockpit"}
         return self._owner.popout(t)
+
+    # ---------------------------------------------------------------- 0.48.0: hidden, and signed in by Link
+
+    def edge_hide(self):
+        """Hide Cockpit in the window's own menu: on an Edge screen the window has no ✕."""
+        if not self._ok_page() or not self._owner or self._key != MAIN:
+            return {"ok": False}
+        # A moment later: this call comes from the window that is about to go.
+        threading.Timer(0.2, self._owner.asked_to_hide).start()
+        return {"ok": True}
+
+    def edge_sign_in(self, again=False):
+        """The page needs a sign-in: {state: "code" | "wait" | "browser" | "error"} (cockpitlogin.py).
+        It asks again until there is a code. `again`: the member pressed "Try again"."""
+        if not self._ok_page():
+            return None
+        s = getattr(self._core, "signin", None)
+        return s.ask(bool(again)) if s else {"state": "error", "error": "Not in this version"}
+
+    def edge_account(self, user_id):
+        """Who the page is signed in as: {other: true} when that is not the member Link is linked to,
+        {ask} when this PC still has to be confirmed and this window can do it."""
+        if not self._ok_page():
+            return None
+        s = getattr(self._core, "signin", None)
+        return s.account(str(user_id or "")) if s else {}
+
+    def edge_proof(self, code):
+        """The proof 7Net gave the signed-in page, for Link to hand in with its key."""
+        if not self._ok_page():
+            return {"ok": False, "error": "Only www.7hills.space may confirm this PC"}
+        s = getattr(self._core, "signin", None)
+        why = s.take(str(code or "")) if s else "Not in this version"
+        return {"ok": why is None, "error": why}
 
     def edge_screens(self):
         if not self._ok_page():
@@ -870,14 +965,26 @@ class EdgeApi:
 
 
 class EdgeWindow:
-    """Opens and closes the Edge window, and since 0.33.0 the tabs given windows of their own.
-    pywebview allows windows to be made after start()."""
+    """Cockpit's window: made, shown, hidden, placed and closed, and since 0.33.0 the tabs given
+    windows of their own. When it should show is cockpit.py's to say. pywebview allows windows to be
+    made after start()."""
 
     def __init__(self, core):
         self._core = core
         self._window = None
         self.error: str | None = None
         self.screen_found: bool | None = None
+        self.link = None             # Link's own window (cockpit.LinkWindow), to stand beside
+        self.on_hide = None          # called when the member hides the window from the window: how ("cross" or "menu")
+        self._making = threading.RLock()
+        self._hidden_at: float | None = None     # hidden since, None while it shows
+        self._turning = False        # closed for a moment, to come back on another screen or in another frame
+        self._leaving = None         # the window Link closes itself: its ✕ must not hide it instead
+        self._screen: str | None = None          # the screen it fills
+        self._game: tuple | None = None          # the screen the game is on while it runs
+        self._top: bool | None = False           # lies over the game now; None: just shown, not looked at yet
+        self._loose: tuple | None = None         # a place that was only made up for now, not one to keep
+        self._keyboard = False       # the page is a sign-in form: it may take the keyboard
         self._pops: dict[str, object] = {}       # tab, or tab:panel -> its own window
         # How each lies over the game, kept for the next time (0.44.0). "Goes through" is never kept:
         # a window that cannot be tapped must be asked for each time.
@@ -885,7 +992,7 @@ class EdgeWindow:
                                         if split_key(k) is not None}
         # Where each window was left (0.45.0), and the place one had when it was taken hold of.
         self._places: dict[str, tuple] = {k: r for k, v in _json("edge_places.json").items()
-                                          if (k == MAIN or split_key(k) is not None) and (r := edgekit.good_rect(v))}
+                                          if (k in (MAIN, PLAY, LINK) or split_key(k) is not None) and (r := edgekit.good_rect(v))}
         self._held: dict[str, tuple] = {}
         self._later: dict[str, threading.Timer] = {}
         self._mode = "fill"
@@ -896,16 +1003,17 @@ class EdgeWindow:
 
     @property
     def is_open(self) -> bool:
-        return self._window is not None
+        """Can the member see it, or is it on its way back from another screen?"""
+        return self._turning or (self._window is not None and self._hidden_at is None)
 
     def _guarded_titles(self) -> list[str]:
-        if self.typing or not self._core.prefs.get("edge_focus_guard"):
+        if self.typing or self._keyboard or not self._core.prefs.get("edge_focus_guard"):
             return []
         return [TITLE] + [pop_title(t) for t in list(self._pops)]
 
     def _attach(self, w, home: str, title: str, on_closed=None, key: str = MAIN) -> None:
-        """What every Edge window does: stays on its page, keeps the game in front, hides from capture,
-        and is where it was left when it floats."""
+        """What every window here does: stays on its page, leaves the game its focus, hides from
+        capture, and is where it was left when it floats."""
         def closed(*_):
             if on_closed:
                 on_closed()
@@ -915,108 +1023,373 @@ class EdgeWindow:
         def loaded(*_):
             try:
                 url = w.get_current_url()
+                if key == MAIN:
+                    self._page(url)
                 what = where_to(url)
                 if what is None:
                     return
                 if what == "browser":
                     import webbrowser
-                    log.info("edge window: opening %s in the browser", url)
+                    log.info("cockpit: opening %s in the browser", url)
                     webbrowser.open(url)
-                w.load_url(home)
+                w.load_url(sign_in_url(home) if what == "sign_in" else home)
             except Exception as e:
-                log.debug("edge window: page check failed: %s", e)
+                log.debug("cockpit: page check failed: %s", e)
         try:
             w.events.loaded += loaded
         except Exception:
             pass
 
-        # Clicking the Edge screen must not take the game out of focus, and screen capture does not see it.
+        # A click must not take the game out of focus, and screen capture does not see the window.
+        once = threading.Lock()
+
         def shown(*_):
+            if not once.acquire(blocking=False):
+                return
+
             def run():
-                keep_game_in_front(title)
-                self._put_back(key)
+                if key != MAIN:
+                    keep_game_in_front(title)
+                    self._put_back(key)
                 self.apply_capture()
-                self._guard.start()
+                if key != MAIN or self._game:
+                    self._guard.start()
+                if key == MAIN:
+                    self._keep_dressed(w)
             threading.Thread(target=run, name="edge-noactivate", daemon=True).start()
         try:
             w.events.shown += shown
+            if w.events.shown.is_set():      # it was quicker than this line
+                shown()
         except Exception:
             pass
 
-    def open(self) -> None:
-        if self._window is not None:
-            try:
-                self._window.show()
-            except Exception:
-                pass
-            return
-        import webview
+    # ---- shown, hidden, closed (0.48.0)
+
+    def _target(self) -> tuple[str, object]:
+        """How the window should stand now: ("fill", the screen) or ("window", the screen picked for it, or None)."""
         choice = load_choice()
-        try:
-            screen = pick_chosen(list(webview.screens), choice["screen"])
-        except Exception:
-            screen = None
+        screens, mm = screens_now()
+        s = pick_chosen(screens, choice["screen"], mm)
+        return ("fill" if s is not None and choice["mode"] == "fill" else "window"), s
+
+    @property
+    def fills(self) -> bool:
+        return self._mode == "fill"
+
+    def fills_next(self) -> bool:
+        """Would it fill a screen if it opened now, an Edge screen or one the member picked?"""
+        return self._target()[0] == "fill"
+
+    def minimised(self) -> bool:
+        return self.is_open and edgekit.is_minimised(self._hwnd(MAIN))
+
+    def misplaced(self) -> bool:
+        """Is there another screen for it now: an Edge screen was connected, or the one it fills is gone?"""
+        if self._window is None:
+            return False
+        mode, s = self._target()
+        if (mode, screen_id(s) if mode == "fill" else None) != (self._mode, self._screen):
+            return True
+        # Windows moves a window off a screen that goes to sleep, and does not always move it back.
+        m = edgekit.monitor_of(edgekit.window_rect(self._hwnd(MAIN)), edgekit.monitors()) if mode == "fill" else None
+        return m is not None and monitor_id(m) != self._screen
+
+    def open(self) -> None:
+        """Shows the window: the one that is hidden, else a new one."""
+        with self._making:
+            w = self._window
+            if w is not None and self._hidden_at is not None and self.misplaced():
+                self._let_go(w)
+                w = None
+            if w is None:
+                self._make()
+                return
+            self._keep_now()
+            self._hidden_at, self._top = None, None
+            hwnd = self._hwnd(MAIN)
+            small = edgekit.is_minimised(hwnd)
+            if not small:
+                self._stand()            # out of sight, so that it does not jump
+            if not edgekit.show_quietly(hwnd):
+                try:
+                    w.show()
+                except Exception:
+                    pass
+            if small:
+                self._stand()            # a minimised window has no place until it is brought back
+
+    def _make(self) -> None:
+        import webview
+        mode, screen = self._target()
         self.screen_found = screen is not None
+        self._mode, self._screen = mode, screen_id(screen) if mode == "fill" else None
+        self._hidden_at, self._keyboard = None, False
         holder: dict = {}
         api = EdgeApi(self._core, lambda: holder["w"].get_current_url() if holder.get("w") else None, owner=self)
         kw = dict(url=SITE + PATH, js_api=api, background_color="#0D0D0D")
         small = (edgekit.MIN_W, edgekit.MIN_H)
-        self._mode = "fill" if screen is not None and choice["mode"] == "fill" else "window"
-        if self._mode == "fill":
-            kw.update(screen=screen, x=screen.x, y=screen.y, width=screen.width, height=screen.height, fullscreen=True)
-        elif screen is not None:
-            w_, h_ = min(screen.width, 1600), min(screen.height, 500)
-            kw.update(screen=screen, x=screen.x + 40, y=screen.y + 40, width=w_, height=h_, min_size=small)
+        # pywebview measures a new window in Windows' own units (96 to the inch), everything here in pixels.
+        k = edgekit.scale()
+        in_front = edgekit.game_window()       # it keeps the focus, whatever happens while the window is made
+        rect = None
+        if mode == "fill":
+            kw.update(screen=screen, x=round(screen.x / k), y=round(screen.y / k), width=round(screen.width / k),
+                      height=round(screen.height / k), fullscreen=True)
         else:
-            kw.update(width=1280, height=760, min_size=small)
+            rect = self._rect()
+            if rect:
+                # Made out of sight, so that it is first seen where it belongs, and without the focus.
+                kw.update(x=round(rect[0] / k), y=round(rect[1] / k), width=round((rect[2] - rect[0]) / k),
+                          height=round((rect[3] - rect[1]) / k), min_size=small, hidden=True, focus=False)
+            else:
+                kw.update(width=1280, height=760, min_size=small)
         try:
             w = webview.create_window(TITLE, **kw)
         except Exception as e:
             self.error = str(e)[:200]
-            log.warning("could not open the Edge window: %s", e)
+            log.warning("could not open Cockpit: %s", e)
             return
         holder["w"] = w
-        self._window = w
+        self._window, self._top = w, None
         self.error = None
+        w.focus = True                         # from here _stand() decides, not pywebview
 
         def gone():
-            self._window = None
+            if self._window is w:
+                self._window = None
             self.lock(False)
-            # The main window is where a window the mouse goes through is set back: never leave one
-            # that cannot be reached.
-            for key in list(self._pops):
-                if self._looks.get(key, {}).get("through"):
-                    self.set_look(key, {**self._looks[key], "through": False})
+            self._within_reach()
         self._attach(w, SITE + PATH, TITLE, gone)
         self._watch(w, MAIN)
+        self._mind(w)
+        self._stand(rect)
+        if rect:
+            edgekit.show_quietly(self._hwnd(MAIN))
+        if in_front:
+            edgekit.give_focus(in_front)
+        log.info("cockpit: open, %s", "fills " + self._screen if mode == "fill" else "floats at " + str(rect) if rect else "floats")
 
-    def close(self) -> None:
-        w, self._window = self._window, None
-        self.lock(False)
-        for t in list(self._pops):
-            self._close_pop(t)
-        if w is not None:
+    def _mind(self, w) -> None:
+        """The window's own ✕ hides it. So does minimising it while the game runs: it has no button
+        on the taskbar to come back from then."""
+        def closing(*_):
+            # On Windows' own thread: say no at once, and do the rest elsewhere.
+            if self._leaving is w or edgekit.shutting_down():
+                return True
+            threading.Thread(target=self.asked_to_hide, args=("cross",), name="cockpit-cross", daemon=True).start()
+            return False
+
+        def minimised(*_):
+            if self._game and self._window is w and self._hidden_at is None:
+                self.asked_to_hide("cross")
+        for name, act in (("closing", closing), ("minimized", minimised)):
             try:
-                w.destroy()
+                event = getattr(w.events, name)
+                event += act
             except Exception:
                 pass
-        self._guard.stop()
+
+    def asked_to_hide(self, how: str = "menu") -> None:
+        """The member hid the window from the window itself."""
+        if self.on_hide:
+            self.on_hide(how)
+        else:
+            self.hide()
+
+    def hide(self) -> None:
+        """Takes the window away but keeps it ready: shown again, it is there at once."""
+        with self._making:
+            w = self._window
+            if w is None or self._hidden_at is not None:
+                return
+            self._keep_now()
+            self._hidden_at = time.monotonic()
+            self.lock(False)
+            self._within_reach()
+            try:
+                w.hide()
+            except Exception as e:
+                log.debug("cockpit: hide: %s", e)
+
+    def tidy(self, after_s: float) -> None:
+        """Closes a window that has been hidden that long: it held on to memory and asked 7Net things."""
+        with self._making:
+            if self._window is not None and self._hidden_at is not None and time.monotonic() - self._hidden_at >= after_s:
+                log.info("cockpit: closed, it was hidden for %d s", round(after_s))
+                self._let_go(self._window)
+
+    def close(self) -> None:
+        """Closes it, and the windows of its own tabs with it."""
+        with self._making:
+            self.lock(False)
+            for t in list(self._pops):
+                self._close_pop(t)
+            if self._window is not None:
+                self._keep_now()
+                self._let_go(self._window)
+            self._guard.stop()
+
+    def forget(self) -> None:
+        """The PC was unlinked. 7Net has ended the window's sign-in; what the window itself has kept
+        of it goes too, as far as it is open to be asked."""
+        w = self._window
+        if w is not None:
+            try:
+                w.clear_cookies()
+            except Exception as e:
+                log.debug("cockpit: cookies: %s", e)
+        self.close()
+
+    def _let_go(self, w) -> None:
+        """Closes a window for real: left to itself, it would only hide."""
+        self._leaving = w
+        if self._window is w:
+            self._window = None
+        self._hidden_at = None
+        try:
+            w.destroy()
+        except Exception:
+            pass
 
     def reopen(self) -> None:
         """Close and open again, on the screen and in the mode now chosen (edge.json)."""
-        w, self._window = self._window, None
-        if w is not None:
+        with self._making:
+            hidden = self._hidden_at is not None
+            self._turning = not hidden
             try:
-                w.destroy()
-            except Exception:
-                pass
-        time.sleep(0.3)
-        self.open()
+                if self._window is not None:
+                    self._let_go(self._window)
+                    time.sleep(0.3)
+                if not hidden:
+                    self._make()
+            finally:
+                self._turning = False
+
+    def _within_reach(self) -> None:
+        """Cockpit itself is where a window the mouse goes through is set back: never leave one that
+        cannot be reached."""
+        for key in list(self._pops):
+            if self._looks.get(key, {}).get("through"):
+                self.set_look(key, {**self._looks[key], "through": False})
+
+    # ---- how it stands: an ordinary window on the desktop, over the game while that runs (0.48.0)
+
+    def follow_game(self, screen: tuple | None) -> None:
+        """The screen the game is on while it runs, None when it is closed."""
+        with self._making:
+            if screen == self._game:
+                return
+            self._keep_now()             # the last move belongs to where the window stands now
+            self._game = screen
+            if screen:
+                self._guard.start()          # only the game has a focus to give back
+            elif not self._pops:
+                self._guard.stop()
+            if self._window is not None and self._hidden_at is None:
+                self._stand()
+
+    def _stand(self, rect: tuple | None = None) -> None:
+        """Dresses the window for where it is used, and puts it there."""
+        hwnd = self._hwnd(MAIN)
+        edgekit.dress(hwnd, self._game is not None, self._keyboard)
+        if self._mode == "window":
+            rect = rect or self._rect()
+            if rect:
+                edgekit.move_window(hwnd, rect)
+        if not self._game:
+            if self._top:
+                edgekit.set_topmost(hwnd, False)
+            self._top = False
+
+    def lie(self, front: str, window) -> None:
+        """Over the game while the game is in front, and behind whatever else the member turns to.
+        `front`: whose window is in front (edgekit.in_front), `window`: that window."""
+        hwnd = self._hwnd(MAIN)
+        if self._window is None or self._hidden_at is not None or front == "none" or (window and window == hwnd):
+            return
+        if self._top is None and front != "game":
+            return                       # the member asked for it a moment ago: it stays where it can be seen
+        over = (front == "game" and self._mode == "window" and bool(self._core.prefs.get("edge_on_top"))
+                and edgekit.overlap(edgekit.window_rect(hwnd), self._game))
+        if over == self._top and (not over or edgekit.is_topmost(hwnd)):
+            return
+        self._top = over
+        edgekit.set_topmost(hwnd, over, None if over else window)
+
+    def _page(self, url) -> None:
+        """A new page in the window: a sign-in form may take the keyboard, nothing else during the game."""
+        self._keyboard = wants_keyboard(url)
+        if self._window is not None and self._hidden_at is None:
+            edgekit.dress(self._hwnd(MAIN), self._game is not None, self._keyboard)
+
+    def _keep_dressed(self, w) -> None:
+        """WebView2 makes windows of its own inside this one, in its own process and its own time: a
+        click on one that is not dressed too would take the focus. Looked at often for ten seconds,
+        then every half minute."""
+        i = 0
+        while edgekit.IS_WINDOWS and self._window is w:
+            if self._hidden_at is None:
+                edgekit.no_activate_tree(self._hwnd(MAIN), self._game is not None and not self._keyboard)
+            time.sleep(0.25 if i < 40 else 30)
+            i += 1
+
+    def _rect(self) -> tuple | None:
+        """Where the floating window goes now: where it was left, on the desktop and over the game each
+        for itself, else a first place. None when Windows does not tell which screens there are."""
+        screens = edgekit.monitors()
+        if not screens:
+            return None
+        k = edgekit.scale()
+        desk, play = self._places.get(MAIN), self._places.get(PLAY)
+        desk = desk if desk and edgekit.still_seen(desk, [m["work"] for m in screens]) else None
+        choice = load_choice()
+        picked = next((m for m in screens if choice["mode"] == "window" and monitor_id(m) == choice["screen"]), None)
+        picked = edgekit.shape_rect(picked["work"], "standard") if picked else None
+        link = self.link.rect() if self.link else None
+        if not self._game:
+            return desk or picked or (self._beside(link, screens, k) if link else self._alone(screens, k))
+        if play and edgekit.still_seen(play, [m["rect"] for m in screens]):
+            return play
+        # On another screen than the game it stays, or stands beside Link there.
+        for rect in (self._here(), desk, picked):
+            if rect and not edgekit.overlap(rect, self._game):
+                return rect
+        if link and not desk and not edgekit.overlap(edgekit.monitor_of(link, screens)["rect"], self._game):
+            return self._beside(link, screens, k)
+        return edgekit.over_game(self._game, k)
+
+    def _here(self) -> tuple | None:
+        """Where the floating window is, None while it cannot be seen."""
+        hwnd = self._hwnd(MAIN) if self._window is not None and self._mode == "window" else None
+        return edgekit.window_rect(hwnd) if edgekit.on_screen(hwnd) else None
+
+    def _beside(self, link: tuple, screens: list, k: float) -> tuple:
+        """The first place: Link and Cockpit as a pair. Kept at once, so that Cockpit comes back here
+        after a game even when Link's own window is gone by then."""
+        pair, rect = edgekit.beside(edgekit.monitor_of(link, screens)["work"], link, k)
+        if pair != link:
+            self.link.move(pair)
+        if MAIN in self._places:
+            self._loose = rect           # its own place is on a screen that is gone now: kept until that is back
+        else:
+            self._remember(MAIN, rect)
+            self._remember(LINK, pair)
+        return rect
+
+    def _alone(self, screens: list, k: float) -> tuple:
+        """Link's own window is not there to stand beside. Not a place to keep: the next time it is."""
+        self._loose = edgekit.alone(next((m for m in screens if m.get("main")), screens[0])["work"], k)
+        return self._loose
 
     # ---- any screen, any shape (0.45.0)
 
     def _hwnd(self, key: str):
-        return edgekit.find_window(TITLE if key == MAIN else pop_title(key))
+        if key == LINK:
+            return self.link.hwnd() if self.link else None
+        if key == MAIN:
+            return edgekit.handle_of(self._window) or edgekit.find_window(TITLE)
+        return edgekit.find_window(pop_title(key))
 
     def mode_of(self, key: str) -> str:
         return self._mode if key == MAIN else "window"
@@ -1036,6 +1409,14 @@ class EdgeWindow:
                 event += moved
             except Exception:
                 pass
+
+    def keep_link(self, w) -> None:
+        """Link's own window is kept where it was left too (0.48.0), so that the two do not lie over
+        each other the next time."""
+        self._watch(w, LINK)
+
+    def link_place(self) -> tuple | None:
+        return self._places.get(LINK)
 
     def _put_back(self, key: str) -> None:
         """A floating window goes where it was left, when that is still on a screen."""
@@ -1070,34 +1451,51 @@ class EdgeWindow:
         self._held.pop(key, None)
         self._keep_place(key)
 
+    def _keep_now(self) -> None:
+        """A move Windows has just told about, kept at once instead of in a moment."""
+        t = self._later.pop(MAIN, None)
+        if t:
+            t.cancel()
+            self._keep_place(MAIN)
+
     def _keep_place(self, key: str) -> None:
-        if self.mode_of(key) != "window":
+        if self.mode_of(key) != "window" or (key == MAIN and self._hidden_at is not None):
             return
-        rect = edgekit.good_rect(edgekit.window_rect(self._hwnd(key)))
+        hwnd = self._hwnd(key)
+        rect = edgekit.good_rect(edgekit.window_rect(hwnd))
         # A minimised window stands far off every screen: not a place to come back to.
-        if rect and rect != self._places.get(key) and rect[0] > -30000:
-            self._places[key] = rect
-            _keep("edge_places.json", {k: list(v) for k, v in self._places.items()})
+        if not rect or rect[0] <= -30000 or (key == MAIN and rect == self._loose) or (key == LINK and edgekit.is_maximised(hwnd)):
+            return
+        self._remember(key, rect)
+
+    def _remember(self, key: str, rect: tuple) -> None:
+        """While the game runs Cockpit has a place of its own. Moved to another screen than the game's,
+        it stands well there on the desktop too."""
+        keys = [key]
+        if key == MAIN and self._game:
+            keys = [PLAY] if edgekit.overlap(rect, self._game) else [PLAY, MAIN]
+        if all(self._places.get(k) == rect for k in keys):
+            return
+        self._places.update({k: rect for k in keys})
+        self._save_places()
+
+    def _save_places(self) -> None:
+        _keep("edge_places.json", {k: list(v) for k, v in list(self._places.items())})
 
     def float_on(self, sid: str) -> None:
         """The member picked a screen for the floating window: a place kept on another one gives way."""
-        rect = self._places.get(MAIN)
-        if not rect or sid == "auto":
+        if sid == "auto":
             return
-        if self._screen_choice(edgekit.monitor_of(rect, edgekit.monitors())) != sid:
-            self._places.pop(MAIN, None)
-            _keep("edge_places.json", {k: list(v) for k, v in self._places.items()})
+        screens = edgekit.monitors()
+        gone = [k for k in (MAIN, PLAY) if k in self._places and self._screen_choice(edgekit.monitor_of(self._places[k], screens)) != sid]
+        for k in gone:
+            self._places.pop(k, None)
+        if gone:
+            self._save_places()
 
     def _screen_choice(self, monitor: dict | None) -> str:
         """The id edge.json keeps for the screen a window is on, as edge_screens() names it."""
-        try:
-            import webview
-            screens = list(webview.screens)
-        except Exception:
-            screens = []
-        left, top = monitor["rect"][:2] if monitor else (None, None)
-        s = next((s for s in screens if (getattr(s, "x", 0), getattr(s, "y", 0)) == (left, top)), None)
-        return screen_id(s) if s is not None else load_choice()["screen"]
+        return monitor_id(monitor) if monitor else load_choice()["screen"]
 
     def place(self, key: str, what: str) -> dict:
         rect = edgekit.window_rect(self._hwnd(key))
@@ -1110,8 +1508,7 @@ class EdgeWindow:
                 ok = edgekit.move_window(self._hwnd(key), to)
                 self.drop(key)
                 return {"ok": ok}
-            self._places[key] = to
-            _keep("edge_places.json", {k: list(v) for k, v in self._places.items()})
+            self._remember(key, to)
             what = "window"
         if key != MAIN:
             if what == "fill" and monitor:

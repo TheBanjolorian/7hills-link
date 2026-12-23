@@ -1,4 +1,4 @@
-"""Edge v2 helpers for the Edge window (edgewin.py), decided 2026-12-14.
+"""Helpers for Cockpit, Link's second window (edgewin.py, cockpit.py). Edge v2, decided 2026-12-14.
 
 Pure parts, tested on any OS:
 - key_inputs(token): a Star Citizen keyboard input ("lalt+n", "np_add") as scan codes
@@ -6,7 +6,11 @@ Pure parts, tested on any OS:
 - fence_rect(virtual, edge): where the mouse may go while the cockpit lock is on
 - diag_checks(facts): why there is (no) game data, in plain words
 - shape_rect(work, shape), still_seen(rect, screens): where a window of a shape goes, and whether a
-  kept place is still on a screen (0.45.0: the Edge window on any screen, in any shape)
+  kept place is still on a screen (0.45.0: the window on any screen, in any shape)
+- desk_strip(width, height, mm): is this a low, wide screen for the desk, such as the Xeneon Edge,
+  and not a 32:9 monitor (0.48.0)
+- dressed(style, playing, keyboard): the window's extended style, an ordinary window without the game,
+  one that never takes the focus with it (0.48.0)
 
 Windows parts (ctypes, each a no-op elsewhere and never raising):
 - press_keys(): one press of a key, by scan code, with SendInput
@@ -14,8 +18,11 @@ Windows parts (ctypes, each a no-op elsewhere and never raising):
 - no_activate_tree(): WS_EX_NOACTIVATE on a window and every child it has now (WebView2 makes its
   own child windows, in its own process; a click on those took the game out of focus)
 - set_capture_hidden(): keep the window out of screen capture (OBS, screen sharing)
-- FocusGuard: gives the focus back to the game when a tap on the Edge window took it anyway
+- FocusGuard: gives the focus back to the game when a tap on the window took it anyway
 - Fence: ClipCursor to fence_rect while the lock is on, and only when nothing else holds the cursor
+- game_frame(), in_front(): the game's window and whose window is in front (0.48.0)
+- dress(), show_quietly(), set_topmost(): how the window lies among the others, without ever taking
+  the focus (0.48.0)
 """
 
 from __future__ import annotations
@@ -262,26 +269,28 @@ GWL_EXSTYLE = -20
 WS_EX_NOACTIVATE = 0x08000000
 
 
-def _set_noactivate(hwnd) -> None:  # pragma: no cover - Windows only
+def _set_noactivate(hwnd, on: bool = True) -> None:  # pragma: no cover - Windows only
     get = getattr(_u32, "GetWindowLongPtrW", _u32.GetWindowLongW)
     put = getattr(_u32, "SetWindowLongPtrW", _u32.SetWindowLongW)
     style = get(hwnd, GWL_EXSTYLE)
-    if not style & WS_EX_NOACTIVATE:
-        put(hwnd, GWL_EXSTYLE, (style | WS_EX_NOACTIVATE) & 0xFFFFFFFF)
+    want = (style | WS_EX_NOACTIVATE) if on else (style & ~WS_EX_NOACTIVATE)
+    if want != style:
+        put(hwnd, GWL_EXSTYLE, want & 0xFFFFFFFF)
 
 
-def no_activate_tree(hwnd) -> int:
-    """WS_EX_NOACTIVATE on the window and every child window it has now. Returns how many children."""
+def no_activate_tree(hwnd, on: bool = True) -> int:
+    """WS_EX_NOACTIVATE on the window and every child window it has now, or (0.48.0) off them again.
+    Returns how many children."""
     if not IS_WINDOWS or not hwnd:
         return 0
     n = [0]
     try:  # pragma: no cover - Windows only
-        _set_noactivate(hwnd)
+        _set_noactivate(hwnd, on)
         proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
         def each(child, _):
             try:
-                _set_noactivate(child)
+                _set_noactivate(child, on)
                 n[0] += 1
             except Exception:
                 pass
@@ -412,17 +421,28 @@ class FocusGuard:
                 pass
 
     def _give_back(self, game) -> None:  # pragma: no cover - Windows only
+        if give_focus(game):
+            self.bounced += 1
+
+
+def give_focus(hwnd) -> bool:
+    """Brings a window in front, the game's when one of ours took its place."""
+    if not IS_WINDOWS or not hwnd:
+        return False
+    try:  # pragma: no cover - Windows only
         # SetForegroundWindow is allowed for the process that has the input now; attach to its
         # thread for the call so the switch is not refused.
         me = _k32.GetCurrentThreadId()
         fg = _u32.GetWindowThreadProcessId(_u32.GetForegroundWindow(), None)
         attached = bool(fg and fg != me and _u32.AttachThreadInput(me, fg, True))
         try:
-            if _u32.SetForegroundWindow(game):
-                self.bounced += 1
+            return bool(_u32.SetForegroundWindow(hwnd))
         finally:
             if attached:
                 _u32.AttachThreadInput(me, fg, False)
+    except Exception as e:
+        log.debug("give focus: %s", e)
+        return False
 
 
 class Fence:
@@ -534,13 +554,15 @@ def still_seen(rect: tuple[int, int, int, int], screens: list) -> bool:
 
 
 def monitors() -> list[dict]:
-    """Every screen: {"rect", "work"} as (left, top, right, bottom); work leaves out the taskbar."""
+    """Every screen: {"rect", "work", "device", "main"}; the first two as (left, top, right, bottom),
+    work leaves out the taskbar. device is Windows' name for it, main its main screen."""
     if not IS_WINDOWS:
         return []
     out: list[dict] = []
     try:  # pragma: no cover - Windows only
         class INFO(ctypes.Structure):
-            _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+            _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD),
+                        ("szDevice", wintypes.WCHAR * 32)]
         four = lambda r: (r.left, r.top, r.right, r.bottom)  # noqa: E731
         kind = ctypes.WINFUNCTYPE(ctypes.c_int, wintypes.HANDLE, wintypes.HANDLE, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
 
@@ -548,7 +570,7 @@ def monitors() -> list[dict]:
             i = INFO()
             i.cbSize = ctypes.sizeof(INFO)
             if _u32.GetMonitorInfoW(wintypes.HANDLE(hmon), ctypes.byref(i)):
-                out.append({"rect": four(i.rcMonitor), "work": four(i.rcWork)})
+                out.append({"rect": four(i.rcMonitor), "work": four(i.rcWork), "device": i.szDevice, "main": bool(i.dwFlags & 1)})
             return 1
         _u32.EnumDisplayMonitors(None, None, kind(each), 0)
     except Exception as e:
@@ -604,6 +626,307 @@ def window_rect(hwnd):
         return (r.left, r.top, r.right, r.bottom)
     except Exception:
         return None
+
+
+# ------------------------------------------------------------------ beside Link, over the game (0.48.0)
+
+WS_EX_TOOLWINDOW = 0x00000080     # not in Alt+Tab or on the taskbar
+WS_EX_APPWINDOW = 0x00040000      # on the taskbar
+WS_EX_TOPMOST = 0x00000008
+DESK_STRIP_MM = 600               # the Xeneon Edge is 355 mm wide, a 32:9 monitor 1,050 mm and up
+
+
+def desk_strip(width: int, height: int, mm: int | None = None) -> bool:
+    """A low, wide screen for the desk, such as the Corsair Xeneon Edge, which Cockpit moves into by
+    itself. A 32:9 monitor has the same shape, so its width in millimetres decides; when the screen
+    has not told Windows that, its height in pixels does."""
+    if height <= 0 or width / height < 3.0:
+        return False
+    guess = width * 25.4 / 96        # what Windows answers for a screen that has not told it
+    if mm and abs(mm - guess) > guess * 0.03:
+        return mm <= DESK_STRIP_MM
+    return height <= 800
+
+
+GAP, MARGIN = 8, 12                              # between Link and Cockpit, and out to the side of the screen
+ORDINARY_W, UPRIGHT_W = (860, 1280), (MIN_W, 560)    # how wide the page is laid out, from and to
+
+
+def beside(work: tuple, link: tuple, k: float = 1.0) -> tuple[tuple, tuple]:
+    """Link's window and Cockpit as a pair in the middle of the screen's free area, equally high:
+    (where Link goes, where Cockpit goes). Too narrow for an ordinary window, it is an upright one;
+    too narrow for that as well, Link stays and Cockpit lies over it, a little to the right and down.
+    k: Windows' scale (scale())."""
+    left, top, right, bottom = work
+    lw, lh = link[2] - link[0], min(link[3] - link[1], bottom - top)
+    gap, margin = round(GAP * k), round(MARGIN * k)
+    room = (right - left) - lw - gap - 2 * margin
+    width = next((min(room, round(most * k)) for least, most in (ORDINARY_W, UPRIGHT_W) if room >= least * k), None)
+    y = max(top, min(link[1], bottom - lh))
+    if width is None:
+        step, width = round(40 * k), min(round(ORDINARY_W[0] * k), right - left)
+        x, y = max(left, min(link[0] + step, right - width)), max(top, min(y + step, bottom - lh))
+        return link, (x, y, x + width, y + lh)
+    x = left + ((right - left) - (lw + gap + width)) // 2
+    return (x, y, x + lw, y + lh), (x + lw + gap, y, x + lw + gap + width, y + lh)
+
+
+def over_game(screen: tuple, k: float = 1.0) -> tuple[int, int, int, int]:
+    """Over the game, the first time: in the lower right corner, just under half the screen wide and
+    below the middle, so that the crosshair is free. screen: the whole screen the game is on."""
+    left, top, right, bottom = screen
+    w, h, margin = right - left, bottom - top, round(MARGIN * k)
+    height = int(h * 0.485)
+    width = min(int(w * 0.46), int(height * 1.9))
+    height = min(height, int(width / 1.6))
+    width, height = min(w, max(round(MIN_W * k), width)), min(h, max(round(MIN_H * k), height))
+    return (right - margin - width, bottom - margin - height, right - margin, bottom - margin)
+
+
+def alone(work: tuple, k: float = 1.0) -> tuple[int, int, int, int]:
+    """In the middle of a screen, when Link's own window is not there to stand beside."""
+    left, top, right, bottom = work
+    w, h = min(round(1280 * k), int((right - left) * 0.9)), min(round(760 * k), int((bottom - top) * 0.9))
+    x, y = left + (right - left - w) // 2, top + (bottom - top - h) // 2
+    return (x, y, x + w, y + h)
+
+
+def overlap(a: tuple | None, b: tuple | None) -> bool:
+    """Do two places share any of the screen?"""
+    return bool(a and b) and min(a[2], b[2]) > max(a[0], b[0]) and min(a[3], b[3]) > max(a[1], b[1])
+
+
+def dressed(style: int, playing: bool, keyboard: bool = False) -> int:
+    """Cockpit's extended style. Without the game an ordinary window: it can be typed in and has a
+    button on the taskbar. With the game it never becomes the active window, and has no button that
+    could be picked by mistake. `keyboard`: the page is a sign-in form, which has to be typed in.
+    Never layered: pywebview makes a window that starts out of sight so, and Cockpit is solid."""
+    s = int(style) & 0xFFFFFFFF & ~WS_EX_LAYERED
+    s = (s | WS_EX_NOACTIVATE) if playing and not keyboard else (s & ~WS_EX_NOACTIVATE)
+    s = ((s | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW) if playing else ((s | WS_EX_APPWINDOW) & ~WS_EX_TOOLWINDOW)
+    return s & 0xFFFFFFFF
+
+
+def dpi_aware() -> None:
+    """Screens and windows in real pixels from here on. pywebview asks for the same, but not until it
+    makes the first window, and where that one goes is worked out before."""
+    if IS_WINDOWS:
+        try:  # pragma: no cover - Windows only
+            _u32.SetProcessDPIAware()
+        except Exception as e:
+            log.debug("dpi: %s", e)
+
+
+def scale() -> float:
+    """How large Windows draws things: 1.0 at 100 %, 1.5 at 150 %."""
+    if not IS_WINDOWS:
+        return 1.0
+    try:  # pragma: no cover - Windows only
+        k = _u32.GetDpiForSystem() / 96
+        return k if 0.5 <= k <= 5 else 1.0
+    except Exception:
+        return 1.0
+
+
+def screen_mm(device: str | None) -> int | None:
+    """How many millimetres wide a screen is, as it told Windows. None when Windows does not say."""
+    if not IS_WINDOWS or not device:
+        return None
+    try:  # pragma: no cover - Windows only
+        gdi = ctypes.WinDLL("gdi32")
+        gdi.CreateDCW.restype = wintypes.HDC
+        gdi.CreateDCW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p]
+        gdi.GetDeviceCaps.argtypes = [wintypes.HDC, ctypes.c_int]
+        gdi.DeleteDC.argtypes = [wintypes.HDC]
+        dc = gdi.CreateDCW("DISPLAY", device, None, None)
+        if not dc:
+            return None
+        try:
+            return int(gdi.GetDeviceCaps(dc, 4)) or None      # HORZSIZE
+        finally:
+            gdi.DeleteDC(dc)
+    except Exception as e:
+        log.debug("screen size: %s", e)
+        return None
+
+
+_names: dict[int, str] = {}      # process names by id, for the windows on screen right now
+
+
+def _name_of(pid: int) -> str:  # pragma: no cover - Windows only
+    name = _names.get(pid)
+    if name is None:
+        try:
+            import psutil
+            name = _names[pid] = (psutil.Process(pid).name() or "").lower()
+        except Exception:
+            return ""
+    return name
+
+
+def _pid_of(hwnd) -> int:  # pragma: no cover - Windows only
+    pid = wintypes.DWORD()
+    _u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return pid.value
+
+
+def game_frame() -> dict | None:
+    """The running game's window: {"hwnd", "pid", "rect"}, None while it has none. The largest one:
+    the game shows a small picture first. rect is None while the window is minimised."""
+    if not IS_WINDOWS:
+        return None
+    found: list[dict] = []
+    try:  # pragma: no cover - Windows only
+        seen: set[int] = set()
+        proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def each(hwnd, _):
+            try:
+                if _u32.IsWindowVisible(hwnd):
+                    pid = _pid_of(hwnd)
+                    seen.add(pid)
+                    if _name_of(pid) == GAME_EXE:
+                        found.append({"hwnd": hwnd, "pid": pid, "rect": None if _u32.IsIconic(hwnd) else window_rect(hwnd)})
+            except Exception:
+                pass
+            return True
+        _u32.EnumWindows(proc(each), 0)
+        for pid in [p for p in _names if p not in seen]:
+            _names.pop(pid, None)
+    except Exception as e:
+        log.debug("game window: %s", e)
+    return max(found, key=lambda f: (f["rect"][2] - f["rect"][0]) * (f["rect"][3] - f["rect"][1]) if f["rect"] else -1) if found else None
+
+
+def in_front(game_pid: int | None) -> tuple[str, object]:
+    """Whose window is in front: ("game", "other" or "none", the window)."""
+    if not IS_WINDOWS:
+        return "none", None
+    try:  # pragma: no cover - Windows only
+        h = _u32.GetForegroundWindow()
+        if not h:
+            return "none", None
+        return ("game" if game_pid and _pid_of(h) == game_pid else "other"), h
+    except Exception:
+        return "none", None
+
+
+def dress(hwnd, playing: bool, keyboard: bool = False) -> bool:
+    """Gives Cockpit the style dressed() says, its child windows too."""
+    if not IS_WINDOWS or not hwnd:
+        return False
+    try:  # pragma: no cover - Windows only
+        get = getattr(_u32, "GetWindowLongPtrW", _u32.GetWindowLongW)
+        put = getattr(_u32, "SetWindowLongPtrW", _u32.SetWindowLongW)
+        was = get(hwnd, GWL_EXSTYLE) & 0xFFFFFFFF
+        want = dressed(was, playing, keyboard)
+        if want != was:
+            # The taskbar looks at a window when it is shown, so one that gains or loses its button
+            # is taken away and put back at once.
+            bar = bool((want ^ was) & WS_EX_TOOLWINDOW) and bool(_u32.IsWindowVisible(hwnd))
+            if bar:
+                _u32.ShowWindow(hwnd, 0)          # SW_HIDE
+            put(hwnd, GWL_EXSTYLE, want)
+            # SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
+            _u32.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)
+            if bar:
+                _u32.ShowWindow(hwnd, 8)          # SW_SHOWNA
+        no_activate_tree(hwnd, playing and not keyboard)
+        return True
+    except Exception as e:
+        log.debug("dress: %s", e)
+        return False
+
+
+def show_quietly(hwnd) -> bool:
+    """Shows a window on top of the others and leaves the focus where it is."""
+    if not IS_WINDOWS or not hwnd:
+        return False
+    try:  # pragma: no cover - Windows only
+        # SW_SHOWNOACTIVATE brings a minimised one back; SW_SHOWNA leaves its size alone.
+        _u32.ShowWindow(hwnd, 4 if _u32.IsIconic(hwnd) else 8)
+        _u32.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+        return True
+    except Exception as e:
+        log.debug("show: %s", e)
+        return False
+
+
+def set_topmost(hwnd, on: bool, under=None) -> bool:
+    """Over every ordinary window, the game's too, or one of them again. `under`: then behind this one."""
+    if not IS_WINDOWS or not hwnd:
+        return False
+    try:  # pragma: no cover - Windows only
+        flags = 0x0001 | 0x0002 | 0x0010
+        ok = bool(_u32.SetWindowPos(hwnd, wintypes.HWND(-1 if on else -2), 0, 0, 0, 0, flags))
+        if not on and under:
+            _u32.SetWindowPos(hwnd, wintypes.HWND(under), 0, 0, 0, 0, flags)
+        return ok
+    except Exception as e:
+        log.debug("topmost: %s", e)
+        return False
+
+
+def is_topmost(hwnd) -> bool:
+    if not IS_WINDOWS or not hwnd:
+        return False
+    try:  # pragma: no cover - Windows only
+        return bool(getattr(_u32, "GetWindowLongPtrW", _u32.GetWindowLongW)(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST)
+    except Exception:
+        return False
+
+
+def is_visible(hwnd) -> bool:
+    """Is the window shown, or minimised, and not hidden?"""
+    if not IS_WINDOWS or not hwnd:
+        return False
+    try:  # pragma: no cover - Windows only
+        return bool(_u32.IsWindowVisible(hwnd))
+    except Exception:
+        return False
+
+
+def on_screen(hwnd) -> bool:
+    """Is the window shown and not minimised? It may still be behind another one."""
+    return is_visible(hwnd) and not is_minimised(hwnd)
+
+
+def is_minimised(hwnd) -> bool:
+    if not IS_WINDOWS or not hwnd:
+        return False
+    try:  # pragma: no cover - Windows only
+        return bool(_u32.IsIconic(hwnd))
+    except Exception:
+        return False
+
+
+def is_maximised(hwnd) -> bool:
+    if not IS_WINDOWS or not hwnd:
+        return False
+    try:  # pragma: no cover - Windows only
+        return bool(_u32.IsZoomed(hwnd))
+    except Exception:
+        return False
+
+
+def handle_of(window):
+    """The Windows handle of a pywebview window, None when it has none (yet)."""
+    if not IS_WINDOWS:
+        return None
+    try:  # pragma: no cover - Windows only
+        return int(window.native.Handle.ToInt64()) or None
+    except Exception:
+        return None
+
+
+def shutting_down() -> bool:
+    """Is Windows signing out or shutting down? It closes every window then, and nobody pressed a ✕."""
+    if not IS_WINDOWS:
+        return False
+    try:  # pragma: no cover - Windows only
+        return bool(_u32.GetSystemMetrics(0x2000))      # SM_SHUTTINGDOWN
+    except Exception:
+        return False
 
 
 def process_started(channel_folder) -> float | None:
