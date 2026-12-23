@@ -275,7 +275,7 @@ def poll_link(code: str, poll_secret: str) -> dict:
 
 
 _UNSET = object()
-# The newest upload 7Net took, as it was sent, for Settings › Your data (0.48.0): {"at", "body"}. In
+# The newest upload 7Net took, as it was sent, for Settings › Your data (0.49.0): {"at", "body"}. In
 # memory only.
 last_ingest: dict = {}
 

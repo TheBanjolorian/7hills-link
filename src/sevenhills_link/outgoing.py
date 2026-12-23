@@ -1,7 +1,7 @@
-"""What goes to 7Net from the game's telemetry: the fields named here, and nothing else (0.48.0).
+"""What goes to 7Net from the game's telemetry: the fields named here, and nothing else (0.49.0).
 
 The game decides what its telemetry holds, and a patch can add to it: Link reads the definitions from
-the game itself (protoset.py). Until 0.47.1 Link took out what should stay and sent the rest. Now it
+the game itself (protoset.py). Until 0.48.0 Link took out what should stay and sent the rest. Now it
 picks out what should go, so whatever a patch adds stays on this PC until somebody has written it here
 and on the page members read about their data (docs/your-data.md; tests/test_data_page.py holds the
 two together).

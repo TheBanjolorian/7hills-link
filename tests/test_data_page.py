@@ -63,9 +63,7 @@ ADDRESSES = {
     "/api/telemetry/device/callouts/weapon": "",    # the class of a gun that broke, to fetch its spoken name
     "/api/voice/who": "",                           # asks who is behind the sealed names on a channel
     "/api/auth": "",                                # no call: a path the second window may open
-}
-# 0.48.0 (Cockpit is signed in with this PC's key): not in every branch yet.
-COMING = {
+    # Cockpit is signed in with this PC's key (0.48.0)
     "/api/telemetry/device/window": "one-time codes",
     "/api/telemetry/device/proof": "one-time codes",
     "/api/telemetry/device/proof/start": "one-time codes",
@@ -82,7 +80,7 @@ def addresses() -> dict[str, str]:
 
 
 def test_everything_link_sends_to_7net_is_on_the_page():
-    known = ADDRESSES | COMING
+    known = ADDRESSES
     new = {p: f for p, f in addresses().items() if p not in known}
     assert not new, f"Link sends to an address the page says nothing about: {new}. See the top of this file."
     gone = [p for p in ADDRESSES if p not in addresses()]
