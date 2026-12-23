@@ -78,7 +78,8 @@ class Tray:
     def __init__(self, on_open: Callable[[], None], on_dashboard: Callable[[], None], on_quit: Callable[[], None],
                  on_mute: Callable[[], None] | None = None, is_muted: Callable[[], bool] | None = None,
                  extra: list[tuple[str, Callable[[], None], Callable[[], bool]]] | None = None,
-                 on_go_online: Callable[[], None] | None = None, on_voice: Callable[[], None] | None = None) -> None:
+                 on_go_online: Callable[[], None] | None = None, on_voice: Callable[[], None] | None = None,
+                 cockpit: tuple[str, Callable[[], None], Callable[[], bool], Callable[[], bool]] | None = None) -> None:
         self.icon = None
         # What the lamp and the status items show now; set by refresh().
         self._state: dict = {"lamp": None, "label": "", "not_online": False, "voice_on": False, "linked": False}
@@ -98,10 +99,13 @@ class Tray:
                                               lambda *_: on_voice(), visible=lambda _i: bool(st()["linked"])))
             if on_go_online or on_voice:
                 items.append(pystray.Menu.SEPARATOR)
-            items += [
-                pystray.MenuItem("Open 7Hills Link", lambda *_: on_open(), default=True),
-                pystray.MenuItem("Open my dashboard", lambda *_: on_dashboard()),
-            ]
+            items.append(pystray.MenuItem("Open 7Hills Link", lambda *_: on_open(), default=True))
+            # Link's second window right under it (0.48.0): (label, toggle, is it up, may it be opened).
+            if cockpit:
+                # Names of its own: the lambdas look them up when the item is pressed, after the loop below.
+                name, flip, up, may = cockpit
+                items.append(pystray.MenuItem(name, lambda *_: flip(), checked=lambda _i: bool(up()), visible=lambda _i: bool(may())))
+            items.append(pystray.MenuItem("Open my dashboard", lambda *_: on_dashboard()))
             if on_mute and is_muted:
                 items.append(pystray.MenuItem("Mute comms", lambda *_: on_mute(), checked=lambda _item: is_muted()))
             # More ticked items: (label, toggle, is it ticked), e.g. the voice callouts.
@@ -120,9 +124,13 @@ class Tray:
     def available(self) -> bool:
         return self.icon is not None
 
-    def refresh(self, lamp: str | None, label: str, not_online: bool, voice_on: bool, linked: bool) -> None:
-        """New status for the lamp on the 7, the hover text and the status items. Redraws only on a change."""
-        new = {"lamp": lamp, "label": label, "not_online": bool(not_online), "voice_on": bool(voice_on), "linked": bool(linked)}
+    def refresh(self, lamp: str | None, label: str, not_online: bool, voice_on: bool, linked: bool,
+                cockpit: tuple[bool, bool] = (False, False)) -> None:
+        """New status for the lamp on the 7, the hover text and the status items. Redraws only on a change.
+        cockpit: (is it up, may it be opened); Windows draws the menu's ticks when it is told to, not
+        when the menu opens."""
+        new = {"lamp": lamp, "label": label, "not_online": bool(not_online), "voice_on": bool(voice_on), "linked": bool(linked),
+               "cockpit": (bool(cockpit[0]), bool(cockpit[1]))}
         if new == self._state or not self.icon:
             self._state = new
             return

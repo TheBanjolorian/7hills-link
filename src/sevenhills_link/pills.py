@@ -1,6 +1,6 @@
 """The status pills: Game, 7Net, Telemetry, Stream Deck, Voice.
 
-One place works them out (0.23.1), so the main window and the Edge page (7Net /edge, through
+One place works them out (0.23.1), so the main window and Cockpit (7Net /edge, through
 edgewin.py) always show the same names and colours. Before, the Edge page made three dots of its
 own (GAME, 7NET, LOCAL) with other meanings: its GAME was this Telemetry.
 

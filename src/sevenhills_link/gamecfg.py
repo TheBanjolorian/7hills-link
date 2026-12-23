@@ -32,8 +32,8 @@ WANTED = {
 # without it is still "switched on", and older builds ignore the line.
 PASS_KEY = "server.game.telemetry.passphrase"
 # The game's own FPS, ping and server numbers in the telemetry frame (GameFrame.debug, 5.0), for
-# the Edge window's bottom bar (0.34.0). Optional like the passphrase: written only for members
-# who use the Edge window, and a user.cfg without it still counts as switched on.
+# Cockpit's bottom bar (0.34.0). Optional like the passphrase: written for members who may open
+# Cockpit, and a user.cfg without it still counts as switched on.
 DEBUG_KEY = "server.game.telemetry.debug.displayinfo"
 ENV_NAME = "GRPC_CLIENT_SERVER_ENABLED"
 ENV_HOWTO = (

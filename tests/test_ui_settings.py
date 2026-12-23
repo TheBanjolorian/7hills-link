@@ -30,7 +30,7 @@ def test_section_names_from_before_036_still_open_a_section():
 def test_no_setting_was_lost_in_the_move():
     """Every control the old Settings view had is still on the page, once."""
     ids = _ids()
-    for i in ["prefStart", "prefTray", "prefOnlineStart", "vStartSw", "vGameSw", "prefEdge", "prefSticksSdl", "scrBtn", "scrReport",
+    for i in ["prefStart", "prefTray", "prefOnlineStart", "vStartSw", "vGameSw", "prefEdgeTop", "prefSticksSdl", "scrBtn", "scrReport",
               "scrCopyRow", "bpOldBtn", "bpOldHint", "coOn2", "coShip", "coShipLine", "coInfo", "coErr", "coFamilies", "prefActions",
               "actErr", "deckWhere", "deckKeyBtn", "deckClients", "edgeBtn", "edgeWhere", "prefEdgeKeys", "prefEdgeGuard",
               "prefMiningRead", "prefEdgeCapture", "prefEdgeDemo", "prefAuto", "updInfo", "updBtn2", "checkBtn", "uninstRow",
@@ -82,11 +82,27 @@ def test_settings_leaves_no_tab_open_or_lit_under_it():
     assert "api('ai_open', false)" in body and "api('game_watch', false)" in body and "#tabs .on" in body
 
 
-def test_the_edge_window_can_be_opened_from_home():
+def test_cockpit_is_the_first_thing_on_home_while_it_is_closed():
+    """0.48.0: a card at the very top, there only while the window is closed (Costas, 2026-12-23)."""
     home = HTML[HTML.index('id="mainView"'):HTML.index('id="chatView"')]
-    tile = home[home.index('id="tEdge"'):home.index('id="tDeck"')]
-    assert "'close_edge'" in tile and "'open_edge'" in tile and "togglePref('edge_window')" in tile
-    assert _ids().count("edgeOpen") == _ids().count("edgeVal") == _ids().count("edgeStart") == 1
+    # Only a new version and Org Command asking for help come before it, and they are hardly ever there.
+    first = re.search(r'<section class="card[^>]*>', home).group(0)
+    assert 'id="cockCard"' in first and "hidden" in first
+    card = home[home.index(first):home.index("</section>", home.index(first))]
+    assert "showCockpit()" in card and "Show Cockpit" in card
+    assert _ids().count("cockCard") == _ids().count("cockBtn") == _ids().count("cockLine") == 1
+    # When it shows is cockpit.py's to say (status()["edge"]["card"]); it stays while the window is on its way.
+    assert HTML.count("show('cockCard', !!e.card || COCK_BUSY)") == 1
+    for gone in ("tEdge", "edgeOpen", "edgeStart", "prefEdge"):
+        assert _ids().count(gone) == 0, gone
+
+
+def test_what_members_read_says_cockpit():
+    """0.48.0: the window is called Cockpit. "Edge" is left for the screen itself (and in ids and keys)."""
+    text = re.sub(r"<!--.*?-->|/\*.*?\*/|(?m:^\s*//.*$)", "", HTML, flags=re.S)
+    for old in ("Edge window", "Edge page", "Edge view", "Open Edge"):
+        assert old not in text, old
+    assert set(re.findall(r"[\w-]+ Edge\b(?! screen)", text)) <= {"Xeneon Edge"}
 
 
 def test_every_box_on_home_stands_in_a_group_that_says_how_many_it_has():

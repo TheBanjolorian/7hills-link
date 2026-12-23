@@ -24,18 +24,24 @@ def _profile(files: dict[str, bytes]) -> actionmaps.Profile | None:
     return actionmaps.parse(data) if data else None
 
 
-def csv_text(files: dict[str, bytes]) -> str:
+def csv_text(files: dict[str, bytes], kind=None) -> str:
+    """kind (press.kinds_from, 0.48.0): the game's own press types, for what counts as a clash."""
     p = _profile(files)
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["device", "device_key", "input", "input_label", "press", "action", "action_label", "category", "source", "notes", "conflict"])
     if p:
-        clash = {(c["input"].lower(), c["press"]) for c in actionmaps.conflicts(p)}
+        clash = _clashing(p, kind)
         for r in actionmaps.rows(p):
             w.writerow([r["device"], r["device_key"], r["input"], r["input_label"], r["press"], r["action"],
                         r["action_label"], r["category"], r["source"], ";".join(r["notes"]),
-                        "yes" if (r["input"].lower(), r["press"]) in clash and r["source"] == "mine" else ""])
+                        "yes" if (r["input"].lower(), r["action"]) in clash and r["source"] == "mine" else ""])
     return buf.getvalue()
+
+
+def _clashing(p: actionmaps.Profile, kind=None) -> set[tuple[str, str]]:
+    """(input, action) of every binding that shares a press with another."""
+    return {(c["input"].lower(), a) for c in actionmaps.conflicts(p, kind) for a in c["actions"]}
 
 
 def _sort_key(r: dict) -> tuple:
@@ -45,7 +51,7 @@ def _sort_key(r: dict) -> tuple:
     return (r["source"] == "removed", axis, int(m.group(1)) if m else 0, r["input_label"], r["action_label"])
 
 
-def html_sheet(files: dict[str, bytes], meta: dict, owner: str | None = None) -> str:
+def html_sheet(files: dict[str, bytes], meta: dict, owner: str | None = None, kind=None) -> str:
     p = _profile(files)
     e = html.escape
     title = f"{owner or 'My'} · bindings"
@@ -54,7 +60,7 @@ def html_sheet(files: dict[str, bytes], meta: dict, owner: str | None = None) ->
                                       f"backup {(meta.get('created_at') or '').replace('T', ' ')[:16]}"] if x)
     cards = []
     if p:
-        clash = {(c["input"].lower(), c["press"]) for c in actionmaps.conflicts(p)}
+        clash = _clashing(p, kind)
         rows = actionmaps.rows(p)
         order = []
         for d in p.devices:
@@ -76,7 +82,7 @@ def html_sheet(files: dict[str, bytes], meta: dict, owner: str | None = None) ->
             lines = []
             for r in rs:
                 cls = "removed" if r["source"] == "removed" else ""
-                if r["source"] == "mine" and (r["input"].lower(), r["press"]) in clash:
+                if r["source"] == "mine" and (r["input"].lower(), r["action"]) in clash:
                     cls = "clash"
                 pill = PRESS_LABEL.get(r["press"], "")
                 note = (" <span class='note'>" + e(" · ".join(r["notes"])) + "</span>") if r["notes"] else ""
@@ -89,7 +95,7 @@ def html_sheet(files: dict[str, bytes], meta: dict, owner: str | None = None) ->
             meta_line = f"{key} · {mine} binding{'s' if mine != 1 else ''}" + (f" · {gone} removed" if gone else "")
             cards.append(f"<section><header><h2>{e(name)}</h2><span>{e(meta_line)}</span></header>"
                          f"<table>{''.join(lines)}</table></section>")
-        clash_list = actionmaps.conflicts(p)
+        clash_list = actionmaps.conflicts(p, kind)
         warn = ""
         if clash_list:
             items = "".join(f"<li><b>{e(c['input'])}</b>: {e(' + '.join(c['labels']))}</li>" for c in clash_list)
@@ -128,13 +134,13 @@ td{{border-color:#e3e3e3}}.key{{background:#f5f5f5;border-color:#bbb;color:#111}
 </body></html>"""
 
 
-def write_exports(files: dict[str, bytes], meta: dict, owner: str | None = None) -> dict:
+def write_exports(files: dict[str, bytes], meta: dict, owner: str | None = None, kind=None) -> dict:
     out = sub("exports")
     stem = f"bindings-{meta.get('channel', 'X')}-{(meta.get('created_at') or 'now')[:16].replace(':', '').replace('T', '-')}"
     h = out / f"{stem}.html"
     c = out / f"{stem}.csv"
-    h.write_text(html_sheet(files, meta, owner), encoding="utf-8")
-    c.write_text(csv_text(files), encoding="utf-8-sig", newline="")
+    h.write_text(html_sheet(files, meta, owner, kind), encoding="utf-8")
+    c.write_text(csv_text(files, kind), encoding="utf-8-sig", newline="")
     return {"html": str(h), "csv": str(c)}
 
 

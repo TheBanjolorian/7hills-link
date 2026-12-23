@@ -1,9 +1,9 @@
 """A short banner over the game (0.44.0): the rock you scanned, an SOS, a refinery job that is done.
 
 One window of our own, above the game: layered, click-through, never activated, not in Alt+Tab, and
-kept out of screen capture like the Edge windows. Nothing is drawn into the game or read from it.
+kept out of screen capture like Cockpit. Nothing is drawn into the game or read from it.
 It needs Star Citizen in Borderless (or Windowed): Windows lets nothing show over exclusive
-Fullscreen. Off until the member switches it on (Settings → Edge screen → Banner over the game).
+Fullscreen. Off until the member switches it on (Settings → Cockpit → Banner over the game).
 
 The picture is made with Pillow and handed to Windows as it is (UpdateLayeredWindow), so there is no
 web view above the game. `picture()` is plain Python and tested everywhere; the window is Windows only.
@@ -88,7 +88,7 @@ class Banner:
         if not b:
             return {"ok": False, "error": "Nothing to show"}
         if not self._enabled():
-            return {"ok": False, "error": "The banner is off in 7Hills Link (Settings, Edge screen)"}
+            return {"ok": False, "error": "The banner is off in 7Hills Link (Settings, Cockpit)"}
         self.last = {**b, "at": time.time()}
         if not IS_WINDOWS:
             return {"ok": False, "error": "Windows only"}

@@ -249,8 +249,13 @@ def input_label(b: Binding) -> str:
 
 # ------------------------------------------------------------------ analysis
 
-def conflicts(p: Profile) -> list[dict]:
-    """Two or more actions on exactly the same input and press type."""
+def conflicts(p: Profile, kind=None) -> list[dict]:
+    """Inputs where one press sets off two of the player's actions. With kind (press.kinds_from, 0.48.0)
+    the game's own press types and the ship's operator modes decide, so a tap and a hold on one button,
+    or guns and missiles, are no clash. Without the game's list: two or more actions on exactly the same
+    input and press type, where everything without a press type of its own counts as the same."""
+    if kind is not None:
+        return _conflicts_by_kind(p, kind)
     by: dict[tuple, list[Binding]] = {}
     for b in p.active:
         by.setdefault((b.input.lower(), b.press), []).append(b)
@@ -259,6 +264,23 @@ def conflicts(p: Profile) -> list[dict]:
         actions = sorted({b.action for b in bs})
         if len(actions) > 1:
             out.append({"input": bs[0].input, "press": press, "actions": actions,
+                        "labels": [action_label(a) for a in actions], "device": bs[0].device_key})
+    return sorted(out, key=lambda c: c["input"])
+
+
+def _conflicts_by_kind(p: Profile, kind) -> list[dict]:
+    from . import press
+    by: dict[str, list[Binding]] = {}
+    for b in p.active:
+        by.setdefault(b.input.lower(), []).append(b)
+    out = []
+    for bs in by.values():
+        of = [(b.actionmap, kind(b.actionmap, b.action, b.activation, b.multitap)) for b in bs]
+        hit = {i for i in range(len(bs)) for j in range(len(bs)) if i != j and press.meet(of[i], of[j])}
+        got = press.clash(of)
+        actions = sorted({bs[i].action for i in hit})
+        if got and len(actions) > 1:
+            out.append({"input": bs[0].input, "press": got, "actions": actions,
                         "labels": [action_label(a) for a in actions], "device": bs[0].device_key})
     return sorted(out, key=lambda c: c["input"])
 

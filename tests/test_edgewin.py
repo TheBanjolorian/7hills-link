@@ -149,7 +149,7 @@ def test_edge_mutes_comms_and_steps_the_level_only_for_the_site():
     assert a.edge_comms("toggle") == {"ok": True, "deaf": True, "voices": 0.85}
     assert a.edge_comms("up")["ok"] and a.edge_comms("down")["ok"]
     assert a.edge_comms("loud")["ok"] is False
-    assert calls == [("toggle", "Edge"), ("step", 1, "Edge"), ("step", -1, "Edge")]
+    assert calls == [("toggle", "Cockpit"), ("step", 1, "Cockpit"), ("step", -1, "Cockpit")]
     evil, core2 = api("https://evil.example/edge")
     core2.voice = voice
     assert evil.edge_comms("toggle")["ok"] is False and len(calls) == 3
@@ -159,7 +159,10 @@ def test_window_stays_on_edge():
     s = edgewin.SITE
     assert edgewin.where_to(s + "/edge") is None
     assert edgewin.where_to(s + "/edge?tab=map") is None
-    assert edgewin.where_to(s + "/login?next=/edge") is None
+    assert edgewin.where_to(s + "/login?next=/edge") == "sign_in"       # 0.48.0: with this PC's own key
+    assert edgewin.where_to(s + "/login") == "sign_in"
+    assert edgewin.where_to(s + "/login?next=%2Fedge&discord=1") is None    # the way out, when Link's own way fails
+    assert edgewin.where_to(s + "/auth/cockpit?next=%2Fedge") is None
     assert edgewin.where_to(s + "/auth/callback?code=x") is None
     assert edgewin.where_to("https://discord.com/oauth2/authorize") is None
     assert edgewin.where_to(s + "/dashboard") == "back"

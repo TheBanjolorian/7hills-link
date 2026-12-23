@@ -40,9 +40,13 @@ DEFAULTS = {
     # crimes from LIVE's Game.log and the last 30 days of logbackups, for 7Net's evening and
     # battle reports. On by default (Costas, 2026-12-06).
     "gamelog": True,
-    # Open www.7hills.space/edge full-screen on the wide touch screen (Corsair Xeneon Edge) when
-    # 7Hills Link starts (edgewin.py). Off until the member turns it on.
-    "edge_window": False,
+    # Cockpit, Link's second window (cockpit.py), shows. The member's own word: hidden, it stays
+    # hidden until they ask for it again. On from the start since 0.48.0; until 0.47.0 this was "open
+    # the Edge window when Link starts" and off, and whoever had Link before then keeps what they had
+    # (settle_cockpit). "cockpit_settled" says that this has been seen to.
+    "edge_window": True, "cockpit_settled": False,
+    # While the game is in front Cockpit lies over it (0.48.0).
+    "edge_on_top": True,
     # Edge v2 (0.33.0, decided 2026-12-14): the Edge page's power and countermeasure buttons press
     # the player's own keyboard binds into the game (edgewin.KEY_ACTIONS); the Edge windows stay
     # out of screen capture (they show where the player is); and a tap that took the game's focus
@@ -61,14 +65,14 @@ DEFAULTS = {
     # buttons and the Game tab. On: read them the old way, through SDL, for a stick that
     # misbehaves (Settings → Voice). Off by default.
     "sticks_sdl": False,
-    # 0.35.1: the Edge page's demo (a made-up flight while the game sends nothing) plays only when
-    # this is on (Settings → Edge screen). Off by default (Costas, 2026-12-16); 7Net reads it from
+    # 0.35.1: Cockpit's demo (a made-up flight while the game sends nothing) plays only when this is
+    # on (Settings → Cockpit). Off by default (Costas, 2026-12-16); 7Net reads it from
     # edge_status()["demo"].
     "edge_demo": False,
     # 0.44.0: a short banner over the game: the rock you scanned, an SOS, a refinery job that is done,
     # an event about to start (overlay.py). Off until the member turns it on.
     "edge_banner": False,
-    # 0.44.0: the four-step start guide on the front page: seen once, and done or put away.
+    # 0.44.0: the start guide on the front page: seen once, and done or put away.
     "guide_seen": False, "guide_done": False,
     # Assist (assist.py, 0.38.0): what Link may press in the game for the member. The main switch
     # and the helmet's own; both off until the member turns them on (Costas, 2026-12-18).
@@ -87,7 +91,24 @@ class Prefs:
             stored = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             stored = {}
+        if not isinstance(stored, dict):
+            stored = {}
         self.values = {k: bool(stored.get(k, v)) for k, v in DEFAULTS.items()}
+        # Kept by a Link from before Cockpit: a missing "edge_window" meant off there.
+        self.before_cockpit = bool(stored) and "cockpit_settled" not in stored
+        if self.before_cockpit:
+            self.values["edge_window"] = bool(stored.get("edge_window", False))
+
+    def settle_cockpit(self, had_link: bool, edge_screen: bool) -> None:
+        """Once, at the first start of 0.48.0: Cockpit shows by itself for whoever installs Link now.
+        Whoever had it before is not surprised by a new window: it shows if it opened with Link, or
+        when there is an Edge screen for it. Else the card on the front page says where it is."""
+        if self.values["cockpit_settled"]:
+            return
+        if self.before_cockpit or had_link:
+            on = (self.before_cockpit and self.values["edge_window"]) or edge_screen
+            self.values["edge_window"] = bool(on)
+        self.set("cockpit_settled", True)
 
     def get(self, key: str) -> bool:
         return self.values[key]
