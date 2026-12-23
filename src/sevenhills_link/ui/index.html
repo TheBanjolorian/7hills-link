@@ -295,6 +295,7 @@
   .subtabs button.st:hover { color: #fff; }
   .subtabs button.st[aria-selected="true"] { border-color: var(--gold); background: rgba(240,180,67,.1); color: var(--gold); }
   .subtabs .bub { margin-left: 7px; }
+  .opensticks { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; } .opensticks svg { flex: none; }
   .gtable tr > :first-child { padding-left: 16px; } .gtable tr > :last-child { padding-right: 16px; }
   .gcard { border: 1px solid #222; border-radius: 12px; background: #111; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
   .ghead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -799,7 +800,8 @@
         <h2 id="gJoyH">Joysticks</h2>
         <button class="btn outline small" onclick="gSheet()">Bindings sheet</button>
         <button class="btn outline small" onclick="gSub('flight')">Flight check</button>
-        <button class="btn small" onclick="gOpenEditor()">Edit bindings</button>
+        <button class="btn outline small" onclick="gOpenEditor()">Edit bindings</button>
+        <button class="btn small opensticks" onclick="openBindings()" title="Opens in a window of its own"></button>
       </div>
       <p class="dim" style="margin:-4px 0 0;font-size:12.5px">Numbered as Star Citizen numbers them (js1, js2 …), read from the game when it last closed. Press any button on a stick and its card says what it does in the game.</p>
       <div class="notice hidden" id="gMoved" role="alert" style="margin-top:0"></div>
@@ -1017,7 +1019,10 @@
   <div class="view hidden" id="assistView">
     <div class="sec" style="max-width:1000px">
       <div class="shead"><h2>Assist</h2><span>What Link may press in the game for you. Everything is off until you switch it on.</span></div>
-      <div class="subtabs" role="tablist" aria-label="Assist" style="margin-bottom:14px"><button type="button" class="st" role="tab" aria-selected="true" id="asTabHelmet" onclick="asTab('helmet')">Helmet</button><button type="button" class="st" role="tab" aria-selected="false" id="asTabBind" onclick="asTab('bind')">Bindings</button></div>
+      <div class="subtabs" style="margin-bottom:14px">
+        <div role="tablist" aria-label="Assist" style="display:flex;gap:6px"><button type="button" class="st" role="tab" aria-selected="true" id="asTabHelmet" onclick="asTab('helmet')">Helmet</button><button type="button" class="st" role="tab" aria-selected="false" id="asTabBind" onclick="asTab('bind')">Bindings</button></div>
+        <span class="grow"></span><button type="button" class="btn small opensticks" onclick="openBindings()" title="Opens in a window of its own"></button>
+      </div>
       <div id="asPaneHelmet">
       <div class="sg"><div class="sgl">Main</div><div class="scard">
         <div class="srow"><div class="grow"><div>Let Link press buttons in the game</div><div class="sd" id="asLine">Off = Link only reads and warns, as today.</div></div><button class="switch" id="asOn" onclick="setAssist()" aria-label="Let Link press buttons in the game"><span></span></button></div>
@@ -1489,6 +1494,13 @@
         }
       }
     }
+  }
+  // The bindings window (bindwin.py): the joysticks drawn, with what every button does. The same button in Assist and Game.
+  const OPEN_STICKS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="6" r="3"/><path d="M12 9v7M5.5 16h13a1.5 1.5 0 0 1 1.5 1.5V20.5H4V17.5A1.5 1.5 0 0 1 5.5 16Z"/></svg>Joysticks and bindings<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>'
+  document.querySelectorAll('.opensticks').forEach(b => { b.innerHTML = OPEN_STICKS })
+  async function openBindings() {
+    const r = await api('open_bindings')
+    if (r && r.error) { $('asErr').textContent = 'The window did not open: ' + r.error; gToast('The window did not open: ' + r.error, true) }
   }
   // Bindings (0.39.0).
   let AS_TAB = 'helmet', BD_STEPS = [], bdDrawn = ''
@@ -2997,7 +3009,7 @@
     const cf = g.conflicts || []
     $('gConflicts').innerHTML = cf.map(c => '<div style="display:grid;grid-template-columns:52px 150px minmax(0,1fr);gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:13px">' +
       '<span class="jtag" style="width:48px;height:26px;font-size:14px">' + esc(gTag(c.input)) + '</span><span class="mute">' + esc(gInputLabel(c.input)) + ' · ' + esc(c.press) + '</span><span>' + c.labels.map(esc).join('  +  ') + '</span></div>').join('')
-      || '<div class="dim" style="font-size:13px">None: every button does one thing.</div>'
+      || '<div class="dim" style="font-size:13px">None: no press does two things at once.</div>'
     if (G.sub === 'edit') paintEditor(s)
     if (G.sub === 'restore' && !G.rs.plan) gRenderPick()
   }

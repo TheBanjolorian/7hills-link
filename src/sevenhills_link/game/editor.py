@@ -302,6 +302,12 @@ class Pending:
                 self.draft[channel] = [x for x in self.draft.get(channel, []) if x.id != change_id]
             self._write()
 
+    def put_draft(self, channel: str, changes: list[Change]) -> None:
+        """The unsaved changes as they were a step ago, for Undo in the bindings window (0.48.0)."""
+        with self.lock:
+            self.draft[channel] = list(changes)
+            self._write()
+
     def save(self, channel: str) -> list[Change]:
         """Move the draft to 'saved' (waiting to be written)."""
         with self.lock:

@@ -741,8 +741,8 @@ class GameSettings:
 
     # ---------------------------------------------------------------- joysticks
 
-    def watch_sticks(self, on: bool) -> None:
-        self.live.watch(on)
+    def watch_sticks(self, on: bool, who: str = "game") -> None:
+        self.live.watch(on, who)
 
     def sticks(self, channel: str) -> dict:
         channel = channel.upper()
@@ -873,13 +873,13 @@ class GameSettings:
             f.stop()
         elif f.state in ("idle", "timeout") or (f.state == "found" and time.time() - (f.found or {}).get("at", 0) > keyfind.SHOW_S):
             self._find_channel = str(channel or "LIVE").upper()
-            if not self.live.want:
+            if not self._find_watch:
                 self._find_watch = True
-                self.live.watch(True)
+                self.live.watch(True, "find")
             f.start()
         if f.state != "listening" and self._find_watch:
             self._find_watch = False
-            self.live.watch(False)
+            self.live.watch(False, "find")
         out: dict = {"state": f.state, "left": max(0, round(f.until - time.time())) if f.state == "listening" else 0}
         if f.found:
             inp = f.found.get("input")
@@ -1226,7 +1226,7 @@ class GameSettings:
 
     def stop(self) -> None:
         self._stop.set()
-        self.live.watch(False)
+        self.live.stop()
 
     # ---------------------------------------------------------------- status
 

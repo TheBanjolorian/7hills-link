@@ -93,8 +93,22 @@ def swap_commands(current: dict[str, int], locks: dict[str, int]) -> list[dict]:
     return out
 
 
+# A button's place on Link's drawing (ui/joysticks.js) -> the number the stick sends for it: "17", "K3", "S1".
+_NUMBERS_KEY = re.compile(r"^(?:[1-9]\d{0,2}|[A-Z]{1,2}\d?)$")
+
+
+def clean_numbers(v) -> dict | None:
+    """What the bindings window learned about a stick whose buttons count another way than its drawing
+    (0.48.0): {"as": "plain" | "newer", "own": {place: number}}, or None when it is nothing."""
+    if not isinstance(v, dict) or v.get("as") not in ("plain", "newer"):
+        return None
+    own = {str(a): str(b) for a, b in (v.get("own") or {}).items()} if isinstance(v.get("own") or {}, dict) else {}
+    own = {a: b for a, b in own.items() if a != b and _NUMBERS_KEY.match(a) and _NUMBERS_KEY.match(b)}
+    return {"as": v["as"], "own": dict(list(own.items())[:200])}
+
+
 class Choices:
-    """Nicknames and number locks, kept per stick (by GUID, else by name)."""
+    """Nicknames, number locks and how the buttons are numbered, kept per stick (by GUID, else by name)."""
 
     def __init__(self, path: Path | None = None) -> None:
         self.path = path or (sub("game") / "joysticks.json")
@@ -104,11 +118,20 @@ class Choices:
             d = {}
         self.nicks: dict[str, str] = {str(k): str(v) for k, v in (d.get("nicks") or {}).items()}
         self.locks: dict[str, int] = {str(k): int(v) for k, v in (d.get("locks") or {}).items() if str(v).isdigit()}
+        self.numbers: dict[str, dict] = {str(k): n for k, v in (d.get("numbers") or {}).items() if (n := clean_numbers(v))}
 
     def _write(self) -> None:
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"nicks": self.nicks, "locks": self.locks}), encoding="utf-8")
+        tmp.write_text(json.dumps({"nicks": self.nicks, "locks": self.locks, "numbers": self.numbers}), encoding="utf-8")
         tmp.replace(self.path)
+
+    def set_numbers(self, key: str, numbers: dict | None) -> None:
+        got = clean_numbers(numbers)
+        if got:
+            self.numbers[key] = got
+        else:
+            self.numbers.pop(key, None)
+        self._write()
 
     def set_nick(self, key: str, nick: str | None) -> None:
         nick = (nick or "").strip()[:24]
@@ -138,7 +161,8 @@ class LiveSticks:
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
-        self.want = False                     # the Game tab is open: every 20 ms
+        self.want = False                     # somebody looks (watchers): every 20 ms
+        self.watchers: set[str] = set()       # who does: the Game tab, the bindings window, "Press and see" (0.48.0)
         self.slow = False                     # the game runs and a limiter needs watching: 4 a second
         self.thread: threading.Thread | None = None
         self.sticks: list[dict] = []          # {dev, name, guid, vendor, product, buttons, axes, hats, via}
@@ -163,10 +187,18 @@ class LiveSticks:
     def active(self) -> bool:
         return self.want or self.slow
 
-    def watch(self, on: bool) -> None:
+    def watch(self, on: bool, who: str = "game") -> None:
+        """Counted per caller (0.48.0): leaving the Game tab must not stop the bindings window from hearing
+        the sticks, nor the other way round."""
         with self.lock:
-            self.want = bool(on)
+            (self.watchers.add if on else self.watchers.discard)(who)
+            self.want = bool(self.watchers)
             self._ensure()
+
+    def stop(self) -> None:
+        with self.lock:
+            self.watchers.clear()
+            self.want = self.slow = False
 
     def watch_slow(self, on: bool) -> None:
         with self.lock:
