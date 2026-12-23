@@ -1,6 +1,7 @@
 """Comms on 7hills.space (commsrelay.py, 0.30.0): what Link reports and which presses it obeys."""
 
 import json
+import threading
 import time
 
 from sevenhills_link import api, commsrelay, voicenet
@@ -33,18 +34,32 @@ def test_7net_says_that_the_party_changed(tmp_path, monkeypatch):
 
 def test_a_word_from_7net_makes_one_look_now_and_a_bunch_of_them_one_more(tmp_path, monkeypatch):
     v, sent, _ = make(tmp_path, monkeypatch)
-    monkeypatch.setattr(voicenet, "NETS_GAP_S", 0.4)
     v._wake.clear()
     v.nets_changed()                                      # nothing asked lately: at once
     assert v._wake.is_set()
+    before = time.time()
     v._tick()
+    assert v._nets_at >= before                           # every look is counted from when it was asked
+    # A clock and a timer of the test's own from here: a look takes as long as the network does.
+    timers = []
+
+    class Timer:
+        def __init__(self, wait, then):
+            self.wait, self.then = wait, then
+
+        def start(self):
+            timers.append(self)
+
+        def is_alive(self):
+            return True
+    monkeypatch.setattr(threading, "Timer", Timer)
     v._wake.clear()
+    v._nets_at = time.time() + 60                         # asked just now, and a clock set back never makes it wait longer
     for _ in range(12):                                   # twelve people leave right after
         v.nets_changed()
-    assert not v._wake.is_set()                           # not twelve questions: 7Net takes six in ten seconds
-    assert v._wake.wait(3.0)                              # one, when the gap is over
-    v._wake.clear()
-    assert not v._wake.wait(0.6)
+    assert not v._wake.is_set() and [t.wait for t in timers] == [voicenet.NETS_GAP_S]      # not twelve questions: 7Net takes six in ten seconds
+    timers[0].then()
+    assert v._wake.is_set()                               # one, when the gap is over
 
 
 def test_payload_for_the_comms_card(tmp_path, monkeypatch):
