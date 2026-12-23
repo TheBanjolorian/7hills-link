@@ -525,6 +525,36 @@ def test_every_drawing_can_be_shown_and_every_button_on_it_found(tmp_path):
     assert out["after"][0] == "button5" and out["after"][1] != "4"
 
 
+LEFT = r"""
+const J = require(process.argv[2]), out = {}, stick = numbers => ({ usb: '', inputs: {}, axes: [], numbers })
+const on = (key, input, numbers = null) => {
+  const at = J.wiring(key, stick(numbers)).at(input)
+  return at && J.DEV[key].parts.find(p => p.rows.some(r => String(r[0]) === at.place)).name
+}
+out.left = [on('alphaL', 'button6'), on('alphaL', 'button12')]
+out.right = [on('alpha', 'button6'), on('alpha', 'button12')]
+out.newer = ['alpha', 'alphaL'].map(k => [on(k, 'button6', { as: 'newer', own: {} }), on(k, 'button17', { as: 'newer', own: {} })])
+// what Wrong button lights up? kept on a PC before this was put right
+out.shown = [on('alphaL', 'button6', { as: 'plain', own: { 6: '12', 12: '6' } }), on('alphaL', 'button12', { as: 'plain', own: { 6: '12', 12: '6' } })]
+out.others = J.places('alphaL').filter(([p, m]) => J.wiring('alphaL', stick(null)).of(p, m) !== J.wiring('alpha', stick(null)).of(p, m)).map(p => p[0]).sort()
+console.log(JSON.stringify(out))
+"""
+
+
+@pytest.mark.skipif(not NODE, reason="node is not installed")
+def test_the_red_and_the_black_button_have_traded_numbers_on_a_left_alpha(tmp_path):
+    # Seen on a real one 2026-12-23: 6 and 12 lit each other's place. Everything else is numbered as on the right one.
+    f = tmp_path / "left.js"
+    f.write_text(LEFT, encoding="utf-8")
+    r = subprocess.run([NODE, str(f), str(UI / "joysticks.js")], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-1500:]
+    out = json.loads(r.stdout)
+    assert out["left"] == ["Red button", "Push button"] and out["right"] == ["Push button", "Red button"]
+    assert out["newer"] == [["Red button", "Push button"]] * 2          # Virpil's newer numbering has both hands alike
+    assert out["shown"] == out["left"]                                  # who had shown Link already is not turned back
+    assert out["others"] == ["12", "6"]
+
+
 @pytest.mark.skipif(not NODE, reason="node is not installed")
 def test_the_script_in_the_page_reads(tmp_path):
     code = re.findall(r"<script>(.*?)</script>", page(), re.S)
