@@ -340,6 +340,12 @@ With several contracts active the card showed the one taken last. Now, in this o
 
 `changelog/<version>.md` holds what each version means for the member, in plain words: one file per version, written in the same pull request as the version itself. 7Net reads this folder once an hour and shows each file as a page in the wiki category "Link Changelog", open to every member. A fix to an old entry is made here, not in the wiki.
 
+## The page about your data
+
+[`docs/your-data.md`](docs/your-data.md) is what members read to see what Link sends, who sees it, for how long, and what they miss if they keep it to themselves. 7Net copies it to the wiki once an hour, with its own looks and with each code link turned into the exact lines of the latest release. A change to the text is made here, not in the wiki, so that its history is as open as the code's.
+
+It says that it lists every kind of data. [`tests/test_data_page.py`](tests/test_data_page.py) holds it to that: a new address on 7Net or another host, another kind of line from the game's log, a new field with the place or the comms report, or a switch that starts otherwise fails the tests until the page says so.
+
 ## Two callout fixes (0.39.3)
 
 - **Dive countdown**: reads the filtered radar height, like "Pull up" does. A height that drops for a fraction of a second no longer gives an early "Pull up" and a lost countdown.
