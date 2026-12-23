@@ -427,8 +427,9 @@ def fill(rig):
     until("shown again it fills the screen", lambda: fills() and rig.cock == first, 6, lambda: edgekit.window_rect(rig.cock))
 
     rig.page("window.pywebview.api.edge_place('window')", edgewin.TITLE)
-    until("let to float it is a window beside Link", lambda: rig.seen() and rig.cock != first and not edgekit.overlap(edgekit.window_rect(rig.cock), edgekit.window_rect(rig.link)), 30,
-          lambda: (edgekit.window_rect(rig.cock), edgekit.window_rect(rig.link)))
+    floats = edgekit.shape_rect(next(m for m in edgekit.monitors() if m["main"])["work"], "standard")
+    until("let to float it is a window on the same screen", lambda: rig.seen() and rig.cock != first and edgekit.window_rect(rig.cock) == floats, 30,
+          lambda: (edgekit.window_rect(rig.cock), floats))
     until("signed in since before", lambda: rig.site.served >= 2 and rig.site.used == 1, 20, lambda: (rig.site.served, rig.site.used))
     picture("2-floating")
     second = rig.cock
