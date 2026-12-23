@@ -377,6 +377,7 @@ From v0.4.0 the client checks this repository's latest release at start and ever
 ## What it does not do
 
 - It does not read game memory, inject anything, or touch Easy Anti-Cheat. It only uses the telemetry server the game itself provides.
+- Its window loads nothing from other hosts. From v0.47.1 the fonts are files in the app; before that they came from Google at every start. A test ([`test_ui_offline.py`](tests/test_ui_offline.py)) stops a page that loads something from outside.
 - It sends nothing to the game except the nine Edge window buttons (15) and, from v0.33.0, the twelve Edge key presses (your own keyboard binds, only into the game while it is in front), and those only when you press one.
 - From v0.38.0, and only when you switched it on under *Assist*: one press of the game's helmet button when your oxygen is gone. Nothing else is pressed for you.
 - It writes the game's settings files only in three ways: Copy (never into LIVE), Restore (after `RESTORE` is typed) and the binding editor's Save (LIVE only after *Unlock LIVE*). Never while that channel's game runs.
