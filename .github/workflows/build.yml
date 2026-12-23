@@ -43,7 +43,7 @@ jobs:
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /out:game\StarCitizen.exe tests\windows\game.cs
           if ($LASTEXITCODE -ne 0) { throw 'the stand-in for the game was not built' }
           $wrong = @()
-          foreach ($how in 'window', 'clock') {
+          foreach ($how in 'window', 'clock', 'fill') {
             Write-Host "---- $how"
             python -u tests\windows\cockpit_check.py $how game\StarCitizen.exe cockpit-pictures
             if ($LASTEXITCODE -ne 0) { $wrong += $how }

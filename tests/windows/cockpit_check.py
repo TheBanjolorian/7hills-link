@@ -1,6 +1,6 @@
 """Cockpit on a real Windows: the job "cockpit" in .github/workflows/build.yml.
 
-    python tests/windows/cockpit_check.py window|clock <StarCitizen.exe> <folder for the pictures>
+    python tests/windows/cockpit_check.py window|clock|fill <StarCitizen.exe> <folder for the pictures>
 
 Link's own windows, page and menu by the clock, the real core without its loops, and nothing else that is
 real: a small site here stands in for 7Net, and game.cs for the game. What is looked at is what Windows
@@ -10,6 +10,8 @@ are Windows' own.
   window   Link starts with its window: Cockpit comes up beside it and is signed in, is hidden with ✕ and
            brought back from the card, lies over the game without taking its focus, and goes back.
   clock    Link starts by the clock: Cockpit comes with the game, and goes back to waiting with it.
+  fill     Cockpit fills a screen, as on an Edge screen (here the only one there is, picked by hand), is hidden
+           and shown, floats and fills again, and leaves the game alone.
 
 Exit code 0 when all is well, 1 when something is not, 3 when it did not get through in time."""
 
@@ -244,6 +246,8 @@ class Rig:
         core.prefs.set("guide_done", True)
         core.prefs.set("cockpit_settled", True)
         app.Core = lambda: core
+        if HOW == "fill":
+            edgewin.save_choice(edgewin.monitor_id(next(m for m in edgekit.monitors() if m["main"])), "fill")
         rig = self
 
         class Seen(tray_mod.Tray):
@@ -408,6 +412,39 @@ def clock(rig):
     picture("2-link")
 
 
+def fill(rig):
+    whole = next(m for m in edgekit.monitors() if m["main"])["rect"]
+    fills = lambda: rig.seen() and edgekit.window_rect(rig.cock) == whole  # noqa: E731
+    until("Cockpit fills the screen", fills, 60, lambda: edgekit.window_rect(rig.cock))
+    until("and is signed in", lambda: rig.site.served and rig.site.used == 1, 40, lambda: (rig.site.served, rig.site.used))
+    ordinary(rig, "filled, without the game")
+    picture("1-filled")
+    first = rig.cock
+    rig.page("window.pywebview.api.edge_hide()", edgewin.TITLE)
+    until("Hide Cockpit in its own menu", lambda: not rig.seen() and u.IsWindow(first), 5)
+    until("Link's page has the card", rig.card, 6)
+    rig.page("document.getElementById('cockBtn').click()")
+    until("shown again it fills the screen", lambda: fills() and rig.cock == first, 6, lambda: edgekit.window_rect(rig.cock))
+
+    rig.page("window.pywebview.api.edge_place('window')", edgewin.TITLE)
+    until("let to float it is a window beside Link", lambda: rig.seen() and rig.cock != first and not edgekit.overlap(edgekit.window_rect(rig.cock), edgekit.window_rect(rig.link)), 30,
+          lambda: (edgekit.window_rect(rig.cock), edgekit.window_rect(rig.link)))
+    until("signed in since before", lambda: rig.site.served >= 2 and rig.site.used == 1, 20, lambda: (rig.site.served, rig.site.used))
+    picture("2-floating")
+    second = rig.cock
+    rig.page("window.pywebview.api.edge_place('fill')", edgewin.TITLE)
+    until("and fills it again", lambda: fills() and rig.cock != second, 30, lambda: edgekit.window_rect(rig.cock))
+
+    game = Game()
+    time.sleep(2)
+    ok("a game on the same screen is not covered", not edgekit.is_topmost(rig.cock) and over(game.hwnd(), rig.cock) and front() == game.hwnd(), title(front()))
+    ok("and Cockpit cannot take its focus", style(rig.cock) & edgekit.WS_EX_NOACTIVATE, hex(style(rig.cock)))
+    game.close()
+    time.sleep(4)
+    ok("after the game it still fills the screen", fills(), edgekit.window_rect(rig.cock))
+    ordinary(rig, "after the game")
+
+
 def memory():
     import psutil
     me = psutil.Process()
@@ -420,7 +457,7 @@ def main():
 
     def run():
         try:
-            {"window": window, "clock": clock}[HOW](rig)
+            {"window": window, "clock": clock, "fill": fill}[HOW](rig)
         except Exception as e:  # noqa: BLE001
             import traceback
             traceback.print_exc()
