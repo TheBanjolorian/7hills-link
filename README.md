@@ -398,4 +398,4 @@ python -m sevenhills_link            # window
 python -m sevenhills_link --headless
 ```
 
-Tests: `PYTHONPATH=src python -m pytest -q tests`. Builds: GitHub Actions builds `7HillsLink.exe` on every push; every push to `main` publishes the release for the version in `src/sevenhills_link/__init__.py`.
+Tests: `PYTHONPATH=src python -m pytest -q tests`. Builds: GitHub Actions builds `7HillsLink.exe` on every push; a push to `main` with a new version in `src/sevenhills_link/__init__.py` publishes its release, and a version that is out is never built over, so its checksum stays the one members compare with.
