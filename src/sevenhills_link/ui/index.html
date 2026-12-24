@@ -158,6 +158,7 @@
   .actbtn { margin-left: 6px; padding: 0 7px; height: 18px; border: 1px solid #3A3A3A; border-radius: 9px; background: transparent; color: #9A9A9A; font: 600 10.5px 'Barlow Condensed', Barlow, sans-serif; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; vertical-align: middle; }
   .actbtn:hover, .actbtn:focus-visible { border-color: var(--gold); color: var(--gold); }
   .actbtn.on { border-color: var(--gold); background: var(--gold); color: #0D0D0D; cursor: default; }
+  .actbtn.wait, .actbtn.wait:hover { border-color: #5A4A24; color: #B98F3E; cursor: default; }
   .vactive { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; border: 1px solid #222; border-radius: 10px; background: #111; padding: 8px 12px; }
   .vactive .akey { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #9A9A9A; }
   .vname { font: 600 15px "Barlow Condensed", sans-serif; display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; }
@@ -743,7 +744,7 @@
             <span class="sd" style="flex:1;min-width:200px">Hold a channel's talk button to speak in it. You hear every channel that is on.</span>
             <button type="button" class="info" aria-label="About channels" onclick="toggleInfoEl('vNetsPop', this)" aria-expanded="false">i</button>
           </div>
-          <div class="notice gold hidden" id="vNetsPop" style="margin:0 0 4px;font-size:12px">Push to talk only. 7Net puts you in the channels your party, event, squadrons and rank give you. Nothing is sent unless you hold a talk button; the button keeps working in the game. Click a talk button to change it (Esc cancels). Org, Squadron Leads and squadrons can be switched off here; party and event channels end when you leave. Volume, which ear, the PIN and Make active are behind ⋯ on each row.</div>
+          <div class="notice gold hidden" id="vNetsPop" style="margin:0 0 4px;font-size:12px">Push to talk only. 7Net puts you in the channels your party, event, squadrons and rank give you. Nothing is sent unless you hold a talk button; the button keeps working in the game. Click a talk button to change it (Esc cancels). Party is one button for whichever party you are in, and silent while you are in none. Org, Squadron Leads and squadrons can be switched off here; party and event channels end when you leave. Volume, which ear, the PIN and Make active are behind ⋯ on each row.</div>
           <div id="vList" style="display:flex;flex-direction:column;gap:6px"></div>
           <div class="err" id="vErr"></div>
         </section>
@@ -1972,7 +1973,10 @@
     // Mute comms (0.30.0): you hear nobody here; who talks is still shown, greyed.
     if (S && S.voice && S.voice.deaf && n.state === 'connected') return '<span style="color:var(--crit)">Muted</span>' + ((n.talking || []).length ? ' <span class="mute">· ' + esc(n.talking.join(', ')) + '</span>' : '')
     if ((n.talking || []).length) return '<span style="color:var(--ok);display:inline-flex;align-items:center;gap:5px">' + BARS + esc(n.talking.join(', ')) + '</span>'
-    const st = { off: 'Off', idle: '<span title="Opens when you are aboard a ship with others">Not aboard yet</span>', waiting: '—', connecting: 'Connecting…', reconnecting: 'Reconnecting…', disconnected: 'Reconnecting…', failed: 'Could not connect', leaving: '—' }[n.state]
+    // A stand-in (Party, Ship): its button can be set now, and it opens when 7Net puts you there.
+    // With voice off Link does not ask 7Net where you are, so it does not say.
+    const idle = S && S.voice && !S.voice.on ? 'Voice is off' : n.type === 'party' ? '<span title="Opens when you join or start a party on 7Net">No party right now</span>' : '<span title="Opens when you are aboard a ship with others">Not aboard yet</span>'
+    const st = { off: 'Off', idle, waiting: '—', connecting: 'Connecting…', reconnecting: 'Reconnecting…', disconnected: 'Reconnecting…', failed: 'Could not connect', leaving: '—' }[n.state]
     if (st) return '<span' + (n.state === 'failed' ? ' style="color:var(--warn)" title="' + esc(n.error || '') + '"' : '') + '>' + st + '</span>'
     return n.type === 'direct' ? 'Listening' : n.people + ' in voice'
   }
@@ -2002,7 +2006,9 @@
       (n.home ? ' <svg width="13" height="13" viewBox="0 0 24 24" fill="#F0B443" role="img" aria-label="Home squadron"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21.1l1.4-7L2 9.3l7-.8z"/></svg>' : '') +
       (n.muted ? ' <span class="badge2" style="background:rgba(226,75,74,.14);color:var(--crit)">muted</span>' : '') +
       // The active channel (0.22.0): the one "Talk on active channel" talks in.
-      (n.active ? ' <span class="actbtn on" title="The active talk button talks here">Active</span>' : '') +
+      // 0.51.0: hollow while the active talk button is set to this one and it is closed or off: the button is silent.
+      (n.active ? ' <span class="actbtn on" title="The active talk button talks here">Active</span>'
+        : n.waits ? ' <span class="actbtn wait" title="The active talk button is set to this channel, and silent until it is open. Make another active, or press Next, to talk there">Active</span>' : '') +
       (n.pin && n.pin !== '00000' ? ' <span class="badge2" title="Only those on the same PIN hear each other">PIN</span>' : '')
     const sub = [n.type === 'event_squad' ? 'Event squad · ' + n.sub : n.type === 'squadron_leads' && roleOf ? 'You lead ' + roleOf : n.sub, n.type === 'command' && roleOf ? roleOf : '',
       n.type !== 'direct' && n.members ? n.members + ' members' : ''].filter(Boolean).join(' · ')
@@ -2407,7 +2413,7 @@
     $('vFoot').innerHTML = '<span class="bub ' + (v.running ? 'g' : 'x') + '"></span><span>' + esc((v.server || {}).url ? String(v.server.url).replace(/^wss?:\/\//, '') : 'voice') + '</span><span class="grow"></span><span>' +
       (v.learning ? 'Press a key, a combo (e.g. Ctrl+F9) or a joystick button, then let go · Esc cancels' : 'Hold a talk button to talk. Nothing is sent otherwise.') + '</span>'
     // The rows: drawn again only when something in them changed, and never under a slider being dragged.
-    const sig = JSON.stringify([nets.map(n => [n.id, n.label, n.sub, n.role, n.home, n.muted, n.silenced, n.on, n.binding, n.can_talk, n.state, n.people, n.talking, n.me, n.members, n.volume, n.pan, n.pin, n.active, n.can_active]), v.learning, v.event_all, [...V_OPEN], V_SECT])
+    const sig = JSON.stringify([nets.map(n => [n.id, n.label, n.sub, n.role, n.home, n.muted, n.silenced, n.on, n.binding, n.can_talk, n.state, n.people, n.talking, n.me, n.members, n.volume, n.pan, n.pin, n.active, n.can_active, n.waits]), v.learning, v.event_all, [...V_OPEN], V_SECT])
     // ... nor under a PIN being typed.
     const dragging = document.activeElement && $('vList').contains(document.activeElement) && (document.activeElement.type === 'range' || document.activeElement.dataset.act === 'pin')
     if ((sig === vDrawn && !force) || dragging) return
@@ -2436,9 +2442,11 @@
     const v = s.voice || {}, nets = v.nets || []
     // The active channel. One talk button for whichever net is active, and two to step.
     const act = v.active || { keys: [] }
+    // 0.51.0: silent, because the channel it is set to is closed or switched off. Say which.
+    const actName = act.on === false ? 'off' : act.label || (act.waits ? (act.waits.label || 'the one you picked') + (act.waits.off ? ' (off, so silent)' : ' (closed, so silent)') : 'none')
     const actHtml = !(act.keys || []).length || !nets.length ? '' :
-      '<div style="flex:1 1 220px;min-width:0"><div class="vname">Active channel · <span style="color:var(--gold)">' + esc(act.on === false ? 'off' : act.label || 'none') + '</span></div>' +
-      '<div class="vsub">One talk button for the active channel. Step with Next and Previous, or press Make active on a row; its name is said when it changes. The button per channel keeps working.</div></div>' +
+      '<div style="flex:1 1 220px;min-width:0"><div class="vname">Active channel · <span style="color:var(--gold)">' + esc(actName) + '</span></div>' +
+      '<div class="vsub">One talk button for the active channel. Step with Next and Previous, or press Make active on a row; its name is said when it changes. When that channel closes the button is silent, until it opens again or you pick another. The button per channel keeps working.</div></div>' +
       act.keys.map(k => '<span class="akey">' + esc(k.name.replace(' on active channel', '').replace(' channel', '')) + '<span class="keycell"><button type="button" class="key' + (v.learning === k.key ? ' learn' : k.binding ? '' : ' unset') +
         '" data-act="learn" data-key="' + esc(k.key) + '" aria-label="' + esc(k.name) + ' button: ' + esc(k.binding || 'not set') + '. Change">' + (v.learning === k.key ? 'Press…' : esc(k.binding || 'Set')) + '</button>' +
         (k.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(k.key) + '" aria-label="Remove ' + esc(k.name) + ' button" title="Remove button">✕</button>' : '') + '</span></span>').join('') +

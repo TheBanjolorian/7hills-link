@@ -561,6 +561,53 @@ def test_ship_is_always_listed_so_its_button_can_be_set_before_boarding(tmp_path
     assert len(sent.ops("ptt")) == before
 
 
+# ------------------------------------------------------------ Party (0.51.0)
+
+PARTY_B = "party:33333333-3333-3333-3333-333333333333"
+F8 = {"kind": "key", "label": "F8", "vk": 119}
+
+
+def nets_with(*party, ship=False):
+    """7Net's list for a member who is in this party, or in none; aboard a ship with others or not."""
+    nets = json.loads(json.dumps(NETS))
+    rest = [n for n in nets["nets"] if n["type"] != "party"]
+    # 7Net lists the ship first, then the party (ORDER in lib/voice-nets-server.ts).
+    here = [{"id": "ship:S1", "type": "ship", "label": "Ship", "sub": "Idris", "optional": True, "can_talk": True, "version": "0.0.0"}] if ship else []
+    nets["nets"] = here + [{"id": p, "type": "party", "label": "Party", "sub": "Run", "optional": False, "can_talk": True, "version": "0.0.0"} for p in party] + rest
+    return nets
+
+
+def test_party_is_always_listed_so_its_button_can_be_set_before_a_party(tmp_path, monkeypatch):
+    now = nets_with()                                                                 # in no party
+    v, sent, tokens = make(tmp_path, monkeypatch, now)
+    v._tick()
+    first = v.status()["nets"][0]
+    assert (first["id"], first["bind_key"], first["state"], first["placeholder"]) == ("party", "party", "idle", True)
+    assert {"key": "party", "name": "Talk on Party", "button": None} in v.own_keys()  # Assist > Bindings and Home
+    # Not joined, no talk key of its own on the deck or in Cockpit, and talking in it sends nothing.
+    assert "party" not in tokens and all(n["type"] != "party" for n in v.deck_payload()["nets"])
+    n = len(sent.ops("ptt"))
+    v.ptt("party", True)
+    assert len(sent.ops("ptt")) == n
+    v.p["bind"]["party"] = F8
+    v._tick()
+    assert F8 not in sent.ops("bindings")[-1]["map"].values()                         # set, and heard nowhere yet
+
+
+def test_one_party_button_follows_you_from_party_to_party_and_is_silent_between(tmp_path, monkeypatch):
+    now = nets_with()
+    v, sent, _ = make(tmp_path, monkeypatch, now)
+    v.p["bind"]["party"] = F8
+    heard = []
+    for party in ((PARTY,), (PARTY_B,), (), (PARTY,)):
+        now["nets"] = nets_with(*party)["nets"]
+        v._tick()
+        heard.append([net for net, b in sent.ops("bindings")[-1]["map"].items() if b == F8])
+        assert [n["id"] for n in v.status()["nets"] if n["type"] == "party"] == list(party or ("party",))      # one row, always
+    assert heard == [[PARTY], [PARTY_B], [], [PARTY]]
+    assert [m["net"] for m in sent.ops("leave")] == [PARTY, PARTY_B]
+
+
 def test_a_new_group_shows_at_once_even_when_the_people_list_fails(tmp_path, monkeypatch):
     v, sent, tokens = make_direct(tmp_path, monkeypatch)
     v._tick()
@@ -671,8 +718,67 @@ def test_next_and_previous_step_round_the_nets_that_are_on_and_tell_the_window(t
     assert v.active_net()["id"] == PARTY                 # round again; the squadron is listen only
     v._on_engine({"op": "action", "key": "prev"})
     assert v.active_net()["id"] == "org" and stepped == ["org", "party", "org"]
-    v.set_net("org", on=False)                           # switched off: no longer a step, the first one is active
-    assert v.active_net()["id"] == PARTY
+    v.set_net("org", on=False)                           # switched off: no longer a step, and the button is silent (0.51.0)
+    assert v.active_net() is None and v.status()["active"]["waits"] == {"key": "org", "label": "Org", "off": True}
+    v._on_engine({"op": "action", "key": "prev"})
+    assert v.active_net()["id"] == PARTY                 # a step from there picks one again
+
+
+def test_the_active_button_is_silent_when_the_picked_party_ends_and_talks_again_in_the_next(tmp_path, monkeypatch):
+    now = nets_with(PARTY)
+    v, sent, _ = make(tmp_path, monkeypatch, now)
+    v._tick()
+    v.p["bind"][voicenet.ACTIVE_TALK] = F10
+    assert v.set_active(PARTY)
+    now["nets"] = nets_with()["nets"]                    # the party ends
+    v._tick()
+    # Before 0.51.0 the button went on to Org: the whole org heard what was meant for the party.
+    assert v.active_net() is None and sent.ops("bindings")[-1]["map"] == {} and v._ptt_rooms(voicenet.DECK_ACTIVE) == []
+    st = v.status()
+    assert st["active"]["on"] and st["active"]["net"] is None and st["active"]["waits"] == {"key": "party", "label": "Party", "off": False}
+    assert [n["id"] for n in st["nets"] if n["waits"]] == ["party"] and not any(n["active"] for n in st["nets"])
+    assert v.comms_payload()["active"]["label"] == "Party (closed)"
+    assert v.deck_payload()["active"] == {"on": True, "net": None, "label": None}       # the deck's key says NO CHANNEL
+    now["nets"] = nets_with(PARTY_B)["nets"]             # the next party: no new choice needed
+    v._tick()
+    assert v.active_net()["id"] == PARTY_B and sent.ops("bindings")[-1]["map"] == {PARTY_B: [F10]}
+    assert v.status()["active"]["waits"] is None and v.comms_payload()["active"]["label"] == "Party"
+
+
+def test_a_picked_party_is_kept_silent_when_link_starts_without_one(tmp_path, monkeypatch):
+    v, _, _ = make(tmp_path, monkeypatch, nets_with(PARTY))
+    v._tick()
+    v.set_active(PARTY)
+    v2, _, _ = make(tmp_path, monkeypatch, nets_with())
+    assert v2.status()["active"]["waits"] is None        # nothing is said about it before 7Net has answered
+    v2._tick()
+    assert v2.active_net() is None and v2.status()["active"]["waits"]["label"] == "Party"
+    assert v2.step_active(-1)["id"] == "org"             # Previous goes in from the end, Next from the top
+    v2.p["active"] = "squadron:gone"                     # a squadron you left: no name to give
+    assert v2.active_net() is None and v2.status()["active"]["waits"] == {"key": "squadron:gone", "label": None, "off": False}
+    assert v2.comms_payload()["active"]["label"] == "Your channel (closed)"
+    assert v2.step_active(1)["id"] == "org"
+
+
+def test_with_nothing_picked_the_active_button_never_goes_on_to_a_net_that_was_open_all_along(tmp_path, monkeypatch):
+    now = nets_with()
+    v, _, _ = make(tmp_path, monkeypatch, now)
+
+    def after(**kw):
+        now["nets"] = nets_with(*kw.pop("party", ()), **kw)["nets"]
+        v._tick()
+        net = v.active_net()
+        return net and net["type"]
+    assert after() == "org"                              # nothing picked: the first you can talk in, as before
+    assert after(party=(PARTY,)) == "party"              # a party opens: it goes there by itself, as before
+    assert after() is None                               # it ends: not on to Org
+    assert v.status()["active"]["waits"]["label"] == "Party"
+    assert after(party=(PARTY_B,)) == "party"
+    assert after(party=(PARTY_B,), ship=True) == "ship"  # aboard with others: the ship is first in 7Net's list
+    assert after(party=(PARTY_B,)) is None               # off the ship: the party was open all along
+    assert after() is None
+    assert after(party=(PARTY,)) == "party"              # a new one is a new one
+    assert v.p["active"] is None                         # and none of this was stored as a choice
 
 
 def test_the_active_talk_button_is_one_more_talk_button_of_the_active_net(tmp_path, monkeypatch):

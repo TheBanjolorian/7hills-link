@@ -13,6 +13,10 @@ Two small loops, both only while this PC is linked and voice runs:
            press on the phone reaches this PC at once. Only these are done: mute, unmute,
            toggle, Comms - and +, and a level from 0 to 150. A press older than 15 seconds is
            dropped by 7Net, so nothing waits for a PC that was off.
+           From 0.51.0 7Net also says here that the member's party changed ("nets"): someone
+           joined, left or ended it. Link then asks for its nets at once (voicenet.nets_changed)
+           and changes nothing else; an older Link leaves the word alone and sees it within
+           20 seconds, as before.
 
 Nothing else from the site is obeyed here, and no file, key or setting other than those two
 leaves or changes this way.
@@ -133,6 +137,9 @@ class CommsRelay:
         v = self._voice
         src = SOURCE.get(str(cmd.get("from") or ""), "7hills.space")
         what = str(cmd.get("action") or "")
+        if what == "nets":
+            v.nets_changed()                     # not a press: nothing to log or to report back
+            return True
         if what == "toggle":
             v.toggle_mute(src)
         elif what in ("mute", "unmute"):
