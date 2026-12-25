@@ -1244,7 +1244,8 @@
     const p = where(s, U.heard.input), spotName = (p.part && p.part.short) || !p.part ? p.name : 'the ' + p.name.charAt(0).toLowerCase() + p.name.slice(1)
     U.said = r.how === 'same' ? 'Button ' + n + ' is already ' + spotName + '. Nothing moved.'
       : r.how === 'swap' ? 'Button ' + n + ' is now ' + spotName + '. Link remembers it for this joystick.'
-      : r.numbers.as === 'newer' ? 'Button ' + n + ' is ' + spotName + '. That is how Virpil\'s newer software counts, so every button on ' + who + ' moved with it.'
+      : r.numbers.as === 'newer' ? 'Button ' + n + ' is ' + spotName + (JOY.other(x.key).hat ? '. The hat on ' + who + ' sends buttons, so all four ways moved with it.'
+        : '. That is how Virpil\'s newer software counts, so every button on ' + who + ' moved with it.')
       : 'Button ' + n + ' is ' + spotName + '. Every button on ' + who + ' is back where the drawing has it.'
     go(s.id, U.heard.input)
   }

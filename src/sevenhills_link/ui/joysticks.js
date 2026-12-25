@@ -1,7 +1,9 @@
 /* 7Hills Link: the joysticks, drawn (0.48.0). Used by bindings.html, and by tests/test_joysticks_js.py through node.
 
    These are our own schematic views: every control in its place with its number, no maker's marks and nothing traced.
-   A drawing is { w, h, body, parts, left }. body is still SVG. parts are the named controls:
+   A drawing is { w, h, body, parts, left, hand }. body is still SVG. left: the page turns it over, for the other hand.
+   hand: 'left' is a left hand that is drawn as it is, for a joystick whose two hands are not each other's mirror image.
+   parts are the named controls:
      { name, side, at, via, rows, art, lit, back, short, arm, mode }
        side   0 or 1: its words stand on the left or the right        at, via  where the line to the words starts, and bends
        rows   [place, glyph, words]                                   lit      [place, path that lights, kind, larger path to click]
@@ -12,8 +14,9 @@
      PU PR PD PL            the hat (hat1_up ...)          K1-K6  keys that count anew in each mode of the dial M1-M5
 
    The numbers are the ones the maker's own default profile sends. Virpil has two such numberings: the drawings carry the one
-   from the VPC Software, NEWER holds what its newer configurator makes of them. A member whose profile counts another way shows
-   Link one button at a time ("Wrong button lights up?"), and it is kept per joystick. */
+   from the VPC Software, NEWER holds what its newer configurator makes of them, and a SOL-R whose hat is set to send buttons.
+   A member whose profile counts another way shows Link one button at a time ("Wrong button lights up?"), and it is kept per
+   joystick. */
 'use strict'
 const JOY = (() => {
   // helpers: rounded polygon and smooth closed curve
@@ -768,23 +771,33 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
   })()
 
   // ---- Thrustmaster SOL-R
-  const { right: solr } = (() => {
-    ns('so')
+  // The numbers are those in the maker's manual. The head and the base are the same for both hands: the left hat is 30 to 34 and
+  // the right one 40 to 44 on either. What changes sides is the triggers and the rests, and which of the hats is the PoV hat:
+  // the one away from the thumb rest, the right one in a right hand and the left one in a left hand.
+  const { solr, solrForLeft } = ((make) => ({ solr: make(false), solrForLeft: make(true) }))((left) => {
+    ns(left ? 'sl' : 'so')
+    const X = (x) => left ? 392 - x : x, M = (pts) => pts.map(([x, ...z]) => [X(x), ...z])
+    const over = (d) => left ? d.replace(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g, (_, x, y) => f(X(Number(x))) + ' ' + y) : d
+    const own = left ? 1 : 0, away = 1 - own
+    const HL = { p: 30, u: 32, r: 33, d: 34, l: 31 }, HR = { p: 40, u: 42, r: 43, d: 44, l: 41 }, POV = { u: 'PU', r: 'PR', d: 'PD', l: 'PL' }
+    const hl = left ? { ...POV, p: 30 } : HL, hr = left ? HR : { ...POV, p: 40 }
+    const four = (h) => [[h.p, 'p', 'press'], [h.u, 'u', 'up'], [h.r, 'r', 'right'], [h.d, 'd', 'down'], [h.l, 'l', 'left']]
     const L = [[150, 170], [156, 214], [154, 262], [148, 300], [140, 330]], Rr = [[242, 170], [240, 214], [244, 262], [250, 300], [258, 330]]
     const head = smooth([[196, 8], [252, 12], [298, 40], [308, 88], [284, 134], [248, 164], [236, 204], [196, 216], [156, 204], [144, 164], [108, 134], [84,
       88], [94, 40], [140, 12]], true, .5)
     const face = smooth([[196, 22], [248, 26], [286, 50], [294, 88], [272, 126], [236, 156], [224, 194], [196, 204], [168, 194], [156, 156], [120, 126], [98,
       88], [106, 50], [144, 26]], true, .5)
-    const flip = 'M150 138C98 142 56 162 48 194C45 212 60 220 69 207C80 188 104 178 156 176Z'
-    const main = 'M176 172C122 182 94 206 92 234C92 250 108 254 113 240C120 224 140 216 180 210Z'
-    const paddle = rpoly([[86, 262, 12], [146, 250, 10], [164, 262, 8], [164, 300, 8], [146, 308, 10], [104, 296, 14]])
-    const rest = rpoly([[222, 296, 10], [252, 280, 14], [308, 278, 20], [326, 302, 16], [312, 332, 18], [214, 340, 14], [204, 318, 12]])
+    const flip = over('M150 138C98 142 56 162 48 194C45 212 60 220 69 207C80 188 104 178 156 176Z')
+    const main = over('M176 172C122 182 94 206 92 234C92 250 108 254 113 240C120 224 140 216 180 210Z')
+    const paddle = rpoly(M([[86, 262, 12], [146, 250, 10], [164, 262, 8], [164, 300, 8], [146, 308, 10], [104, 296, 14]]))
+    const rest = rpoly(M([[222, 296, 10], [252, 280, 14], [308, 278, 20], [326, 302, 16], [312, 332, 18], [214, 340, 14], [204, 318, 12]]))
     const cuff = rpoly([[134, 318, 14], [258, 318, 14], [286, 338, 12], [270, 354, 10], [122, 354, 10], [106, 338, 12]])
     const base = rpoly([[62, 378, 12], [330, 378, 12], [384, 424, 14], [392, 584, 14], [342, 638, 16], [50, 638, 16], [0, 584, 14], [8, 424, 14]])
     const deck = rpoly([[68, 386, 10], [324, 386, 10], [374, 428, 12], [380, 572, 12], [334, 616, 14], [58, 616, 14], [12, 572, 12], [18, 428, 12]])
     const mid = rpoly([[120, 388, 4], [272, 388, 4], [276, 612, 4], [116, 612, 4]])
-    const right = {
-      id: 'solr',
+    return {
+      id: left ? 'solrl' : 'solr',
+      ...(left ? { hand: 'left' } : {}),
       w: 392,
       h: 640,
       body: cast(base, { x: 4, y: 8 }) + vol(base, { base: 'url(#gBase)', lw: 20 }) + P(deck, 'url(#gPanel)', '#0A0B0C', 1.4)
@@ -810,30 +823,29 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
           inside: seam('M196 200V330') + P(tube([[140, 216], [140, 262], [130, 310]], [[166, 216], [164, 262], [162, 310]]), 'url(#pGrip)')
             + P(tube([[230, 216], [234, 262], [240, 310]], [[256, 216], [260, 262], [266, 310]]), 'url(#pGrip)')
         })
-        + cast(rest) + vol(rest, { base: 'url(#gPod)', lw: 16 }) + seam('M226 318L300 306')
+        + cast(rest) + vol(rest, { base: 'url(#gPod)', lw: 16 }) + seam(over('M226 318L300 306'))
         + cast(paddle) + vol(paddle, { base: 'url(#gKey)', lw: 12, hw: 6 })
         + cast(head, { x: 4, y: 12, a: .75 }) + vol(head, { base: 'url(#gHead)', lw: 22, hw: 9 }) + P(face, 'url(#gFace)', '#0A0B0C', 1.5)
         + line(face, '#FFF', .9, 'stroke-opacity=".12" transform="translate(1 1.400)"')
         + line('M70 398H42L26 412M322 398H350L366 412', '#8A8F96', 1, 'stroke-opacity=".5"'),
-      parts: [part('Front trigger', 0, [54, 204], [[27, 'u', 'pushed'], [26, 'd', 'pulled']], blade(flip, [27, 26], { base: 'url(#gBrake)' }), { back: 1 }),
-        part('Trigger', 0, [98, 240], [[24, 'a', 'first stage'], [25, 'b', 'second stage']], blade(main, [24, 25]), { back: 1 }),
-        part('Left hat', 0, [104, 74], [[30, 'p', 'press'], [31, 'u', 'up'], [32, 'r', 'right'], [33, 'd', 'down'], [34, 'l', 'left']],
-          hat(128, 76, 24, { u: 31, r: 32, d: 33, l: 34, p: 30 })),
-        part('Mini stick', 1, [212, 38], [[29, 'p', 'press'], ['RX', 'x', 'left / right'], ['RY', 'y', 'up / down']],
+      parts: [part('Front trigger', own, [X(54), 204], [[27, 'u', 'pushed'], [26, 'd', 'pulled']], blade(flip, [27, 26], { base: 'url(#gBrake)' }), { back: 1 }),
+        part('Trigger', own, [X(98), 240], [[24, 'a', 'first stage'], [25, 'b', 'second stage']], blade(main, [24, 25]), { back: 1 }),
+        part('Left hat', 0, [104, 74], four(hl), hat(128, 76, 24, hl)),
+        part('Mini stick', away, [X(212), 38], [[29, 'p', 'press'], ['RX', 'x', 'left / right'], ['RY', 'y', 'up / down']],
           mini(196, 60, 27, 29, { ax: [['RX', -40, 40], ['RX', 140, 220], ['RY', 230, 310], ['RY', 50, 130]] })),
-        part('Right hat', 1, [288, 74], [[40, 'p', 'press'], [41, 'u', 'up'], [42, 'r', 'right'], [43, 'd', 'down'], [44, 'l', 'left']],
-          hat(264, 76, 24, { u: 41, r: 42, d: 43, l: 44, p: 40 }, { cap: 'rib' })), part('Left button', 0, [142, 128], [[35, 'p', '']], btn(154, 126, 12, 35)),
+        part('Right hat', 1, [288, 74], four(hr), hat(264, 76, 24, hr, { cap: 'rib' })),
+        part('Left button', 0, [142, 128], [[35, 'p', '']], btn(154, 126, 12, 35)),
         part('Right button', 1, [250, 128], [[39, 'p', '']], btn(238, 126, 12, 39)),
-        part('Scroll wheel', 1, [208, 172], [[37, 'u', 'up'], [36, 'p', 'press'], [38, 'd', 'down']], slot(196, 170, 20, 48, { u: 37, p: 36, d: 38 })),
-        part('Grip button', 0, [142, 322], [[28, 'p', '']], btn(150, 320, 8, 28)),
+        part('Scroll wheel', away, [X(208), 172], [[37, 'u', 'up'], [36, 'p', 'press'], [38, 'd', 'down']], slot(196, 170, 20, 48, { u: 37, p: 36, d: 38 })),
+        part('Grip button', own, [X(142), 322], [[28, 'p', '']], btn(X(150), 320, 8, 28)),
         part('Left switch 1', 0, [28, 430], [[1, 'u', 'up'], [2, 'd', 'down']], slot(44, 432, 24, 48, { u: 1, d: 2 })),
         part('Left switch 2', 0, [92, 404], [[3, 'u', 'up'], [4, 'd', 'down']], slot(92, 432, 24, 48, { u: 3, d: 4 }), { via: [62, 382] }),
         part('Key 5', 0, [22, 484], [[5, 'p', '']], merge(key(44, 484, 34, 5, { h: 28 }), { art: text(52, 493, '5', { z: 11 }), lit: [] }), { short: '5' }),
         part('Key 6', 0, [70, 484], [[6, 'p', '']], merge(key(92, 484, 34, 6, { h: 28 }), { art: text(100, 493, '6', { z: 11 }), lit: [] }), { short: '6' }),
         part('Key 7', 0, [22, 526], [[7, 'p', '']], merge(key(44, 526, 34, 7, { h: 28 }), { art: text(52, 535, '7', { z: 11 }), lit: [] }), { short: '7' }),
         part('Key 8', 0, [70, 526], [[8, 'p', '']], merge(key(92, 526, 34, 8, { h: 28 }), { art: text(100, 535, '8', { z: 11 }), lit: [] }), { short: '8' }),
-        part('Knob', 0, [42, 580], [[9, 'r', 'turn right'], [11, 'p', 'press'], [10, 'l', 'turn left']], knob(70, 580, 17, { l: 10, r: 9, p: 11 })),
-        part('Throttle slider', 1, [226, 554], [['S1', 'x', 'move']], slider(196, 546, 16, 84, 'S1', { cw: 56, ch: 30, v: .05 }), { via: [268, 628] }),
+        part('Knob', 0, [42, 580], [[9, 'l', 'turn left'], [11, 'p', 'press'], [10, 'r', 'turn right']], knob(70, 580, 17, { l: 9, r: 10, p: 11 })),
+        part('Throttle slider', away, [X(226), 554], [['S1', 'x', 'move']], slider(196, 546, 16, 84, 'S1', { cw: 56, ch: 30, v: .05 }), { via: [X(268), 628] }),
         part('Right switch 1', 1, [300, 404], [[14, 'u', 'up'], [15, 'd', 'down']], slot(300, 432, 24, 48, { u: 14, d: 15 }), { via: [330, 382] }),
         part('Right switch 2', 1, [364, 430], [[12, 'u', 'up'], [13, 'd', 'down']], slot(348, 432, 24, 48, { u: 12, d: 13 })),
         part('Key 17', 1, [322, 484], [[17, 'p', '']], merge(key(300, 484, 34, 17, { h: 28 }), { art: text(308, 493, '17', { z: 11 }), lit: [] }), {
@@ -851,9 +863,7 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
         part('Rotary', 1, [364, 584], [[20, 'p', 'position 1'], [21, 'p', 'position 2'], [22, 'p', 'position 3'], [23, 'p', 'position 4']],
           mode(322, 574, 17, [20, 21, 22, 23], 150, 30, { at: 2 }))]
     }
-
-    return { right }
-  })()
+  })
 
   // ---- Virpil Control Panels
   const { one, two, three } = (() => {
@@ -1174,7 +1184,7 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
     gunf,
     gunfL: mirror(gunfForLeft, true),
     solr,
-    solrL: mirror(solr, false),
+    solrL: solrForLeft,
     one,
     two,
     three,
@@ -1285,12 +1295,18 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
         ...run(47, 51, -8)
       },
       ax: { Y: 'RY', X: 'RX', RX: 'X', RY: 'Y', RZ: 'Z' }
-    }
+    },
+    // Not newer but a setting: Thrustmaster's control panel can turn the PoV hat off, and then its four ways are buttons.
+    solr: { n: { PU: 42, PR: 43, PD: 44, PL: 41 }, ax: {}, hat: 1 },
+    solrL: { n: { PU: 32, PR: 33, PD: 34, PL: 31 }, ax: {}, hat: 1 }
   }
 
   // Where a left hand is not the right one mirrored: place -> the number it sends. On an ALPHA the red and the black button have traded
-  // numbers (0.50.1, seen on a real one; a published map had it wrong). Virpil's newer numbering has both hands alike.
-  const LEFT = { alphaL: pairs('6:12 12:6') }
+  // numbers (seen on a real one), and so have the two hats on the head and the wheel's two presses. That is how three maps made by
+  // owners have it; the one Link went by before had the two buttons wrong as well. Virpil's newer numbering has both hands alike.
+  const LEFT = { alphaL: pairs('6:12 12:6 7:13 8:14 9:15 10:16 11:17 13:7 14:8 15:9 16:10 17:11 21:22 22:21') }
+  /** The other numbering of a drawing, when there is one. */
+  const other = (key) => NEWER[key] || NEWER[base(key)]
 
   const HAT = { PU: 'hat1_up', PR: 'hat1_right', PD: 'hat1_down', PL: 'hat1_left' }
   const GAME = { X: 'x', Y: 'y', Z: 'z', RX: 'rotx', RY: 'roty', RZ: 'rotz', S1: 'slider1', S2: 'slider2', ...HAT }
@@ -1301,10 +1317,11 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
     const key = USB[s.usb] || ''
     return BY_BUTTONS[s.usb] && s.buttons === 31 ? BY_BUTTONS[s.usb] : key
   }
-  const title = (key) => NAMES[base(key)] + (HANDED.includes(base(key)) ? (DEV[key].left ? ', left hand' : ', right hand') : '')
+  const lefty = (key) => !!(DEV[key].left || DEV[key].hand)
+  const title = (key) => NAMES[base(key)] + (HANDED.includes(base(key)) ? (lefty(key) ? ', left hand' : ', right hand') : '')
 
   /** One word for it, where there is no room for its name. */
-  const word = (key) => (HANDED.includes(base(key)) ? (DEV[key].left ? 'Left' : 'Right') : { t16000: 'Stick', twcs: 'Throttle', mongoos: 'Throttle', vmax: 'Throttle', pedals: 'Pedals' }[base(key)] || 'Panel')
+  const word = (key) => (HANDED.includes(base(key)) ? (lefty(key) ? 'Left' : 'Right') : { t16000: 'Stick', twcs: 'Throttle', mongoos: 'Throttle', vmax: 'Throttle', pedals: 'Pedals' }[base(key)] || 'Panel')
 
   /** Every place on a drawing that sends something: [place, mode]. Keys that count anew in each mode are there once per mode. */
   function places(key) {
@@ -1321,11 +1338,16 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
   const plain = (key, place, mode) => (/^K\d$/.test(place) ? String(DEV[key].modes.K[mode - 1] + Number(place[1]) - 1) : String(place))
 
   /** Which of the two numberings fits: the one whose axes the joystick has. Seen from the stick when it is plugged in,
-      else from the axes that are bound. On a stick the twist moves from Z to RZ. */
+      else from the axes that are bound. On a stick the twist moves from Z to RZ. A hat that can be set to send buttons does
+      when its buttons are bound and the hat is not. */
   function guess(key, s) {
-    const n = NEWER[base(key)]
-    if (!n || !Object.keys(n.ax).length) return 'plain'
+    const n = other(key)
     const bound = () => Object.entries(s.inputs || {}).filter(([, v]) => v.items.some((x) => x.src !== 'default')).map(([k]) => k)
+    if (n && n.hat) {
+      const b = bound()
+      return Object.values(n.n).some((v) => b.includes('button' + v)) && !Object.values(HAT).some((v) => b.includes(v)) ? 'newer' : 'plain'
+    }
+    if (!n || !Object.keys(n.ax).length) return 'plain'
     const seen = (s.axes && s.axes.length ? s.axes : bound()).filter((a) => AXES.some((x) => GAME[x] === a))
     if (!seen.length) return 'plain'
     const mine = [...new Set(places(key).map((p) => p[0]).filter((p) => AXES.includes(p)))]
@@ -1339,7 +1361,7 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
   /** Between a drawing and the game, for one joystick. of("12") -> "button12", at("button12") -> { place, mode }.
       s.numbers is what the member has shown Link about it: { as, own: { place's own number: the number it sends } }. */
   function wiring(key, s) {
-    const kept = s.numbers || null, as = (kept && kept.as) || guess(key, s), own = (kept && kept.own) || {}, n = as === 'newer' ? NEWER[base(key)] : null
+    const kept = s.numbers || null, as = (kept && kept.as) || guess(key, s), own = (kept && kept.own) || {}, n = as === 'newer' ? other(key) : null
     const loose = LOOSE.includes(s.usb), back = new Map()
     const of = (place, mode) => {
       if (loose || /^M\d$/.test(place)) return null
@@ -1361,7 +1383,7 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
     const w = wiring(key, s), now = w.of(place, mode), number = (g) => (g === null ? 'NO' : g.replace('button', ''))
     if (now === heard) return { how: 'same', numbers: s.numbers || null }
     for (const as of ['plain', 'newer']) {
-      if (as === 'newer' && !NEWER[base(key)]) continue
+      if (as === 'newer' && !other(key)) continue
       if (wiring(key, { ...s, numbers: { as, own: {} } }).of(place, mode) === heard) return { how: 'all', numbers: { as, own: {} } }
     }
     const own = { ...w.own }, was = w.at(heard)
@@ -1383,6 +1405,6 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
   }
   const turn = (a, mode) => `translate(${a.x} ${a.y}) rotate(${a.a0 + (mode - 1) * a.step})`
 
-  return { DEV, DEFS, USB, NEWER, WHOLE, LOOSE, GAME, AXES, base, drawing, title, word, places, plain, guess, wiring, teach, layers, turn }
+  return { DEV, DEFS, USB, NEWER, WHOLE, LOOSE, GAME, AXES, base, other, drawing, title, word, places, plain, guess, wiring, teach, layers, turn }
 })()
 if (typeof module !== 'undefined') module.exports = JOY

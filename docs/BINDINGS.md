@@ -58,14 +58,18 @@ Not from here yet: two buttons held together, mouse buttons, and keys whose name
 
 By its USB ids, so there is nothing to choose. `JOY.USB` holds the ids, `JOY.DEV` the drawings. A joystick without a drawing is shown by its numbers, a virtual one as text.
 
-Every control on a drawing has a **place** (`17`, `K3`, `S1`, `PU`), and `wiring()` says which input of the game's it is. The numbers come from published button maps; only the numbers are used, never pictures or files from other tools. Virpil's newer software counts another way, so those drawings have two sets: the axes tell which one it is (`guess()`). A left hand is drawn from the right one (`mirror`), and `LEFT` holds the numbers that differ there: on an ALPHA the red button is 6 and the black one 12, the other way round than on the right (0.50.1; before that they lit each other's place). When the wrong button lights up all the same, *Wrong button lights up?* lets the member press the button and click where it sits: `teach()` then swaps two numbers, or takes the other set when that explains it. It is kept per joystick in `joysticks.json` (`numbers`).
+Every control on a drawing has a **place** (`17`, `K3`, `S1`, `PU`), and `wiring()` says which input of the game's it is. The numbers come from published button maps; only the numbers are used, never pictures or files from other tools. Virpil's newer software counts another way, so those drawings have two sets (`NEWER`): the axes tell which one it is (`guess()`). When the wrong button lights up all the same, *Wrong button lights up?* lets the member press the button and click where it sits: `teach()` then swaps two numbers, or takes the other set when that explains it. It is kept per joystick in `joysticks.json` (`numbers`).
+
+A left hand is drawn from the right one (`mirror`), and `LEFT` holds the numbers that differ there. On a left ALPHA the red button is 6 and the black one 12, the other way round than on the right (0.50.1). The two hats on the head have traded numbers as well, 7 to 11 on top and 13 to 17 in the middle, and so have the wheel's two presses, 22 and then 21 (after 0.51.0).
+
+A Thrustmaster SOL-R is not a mirror image, so its left hand is a drawing of its own (`solrForLeft`). The head and the base are the same for both hands. The triggers, the grip button and the rests change sides, and so does the PoV hat: the right hat in a right hand, the left hat in a left hand. The numbers are those in the maker's manual. The PoV hat can be turned off in Thrustmaster's control panel, and then its four ways are buttons. Link sees that when those buttons are bound and the hat is not, or when the member shows it one of them.
 
 To add a joystick: a drawing in `DEV` (body in three layers, controls with a name, a side, a point to draw the line to, rows and the shapes that light), its ids in `USB`, and its whole-stick axes in `WHOLE`. `tests/test_bindings_window.py` runs through every drawing with node: every place must light and have an input, and no input may sit in two places.
 
 ## Not checked on a real joystick
 
-- The two hats on the head of a left ALPHA. One published map has them the other way round too (7 to 11 on top, 13 to 17 in the middle); those who have the stick name only the two buttons.
+- The two hats and the wheel on a left ALPHA. Three maps made by owners agree about them, but only the red and the black button have been seen on a real one. The maps do not agree about which way of the wheel is 23 and which is 24.
 - Virpil's newer numbering, and telling an ALPHA from an ALPHA Prime where both have been seen with one id (43E8, 83E8: 31 or 32 buttons).
-- Thrustmaster SOL-R: buttons 25, 26, 27 and 29, and the whole left-hand version.
+- Thrustmaster SOL-R, either hand. The numbers are from the maker's manual, which does not say which way the knob turns for 9 and for 10.
 - VKB Gunfighter, left hand: buttons 21 and 22.
 - Rudder pedals 044F:B678, 231D:011F and 4098:BEF0: which axis is which. Their bindings stand by the game's own names.
