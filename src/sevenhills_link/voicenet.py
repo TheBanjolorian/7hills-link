@@ -69,6 +69,8 @@ DEFAULTS = {
     # 0.39.6: nets muted for you alone, by net id: you stay in the net and can talk there, but
     # hear nobody in it until you unmute it. By id, so muting one party never mutes the next.
     "silenced": {},
+    # 0.55.0: a talk button held on Live › Chat on 7hills.space may open the microphone here (commsrelay.py).
+    "page_talk": True,
     # 0.29.0: a five-digit PIN per net, by bind_key (the ship's sections, event squads). Only
     # members on the same PIN hear each other. It is kept on this PC and never sent anywhere.
     "pin": {},
@@ -382,7 +384,7 @@ class VoiceNets:
         with self._lock:
             if key in ("input", "output"):
                 self.p[key] = str(value) if value else None
-            elif key in ("noise", "click", "rx_click", "on_start", "with_game"):
+            elif key in ("noise", "click", "rx_click", "on_start", "with_game", "page_talk"):
                 self.p[key] = bool(value)
             elif key == "release_ms":
                 self.p[key] = int(max(0, min(1000, float(value))))
@@ -512,6 +514,8 @@ class VoiceNets:
         return {
             "on": bool(s.get("on")) and bool(s.get("running")),
             "muted": bool(s.get("deaf")), "voices": s.get("voices"),
+            # 0.55.0: whether Live › Chat may hold a talk button here. An older Link says nothing about it.
+            "talk": bool(s.get("page_talk")),
             "keys": {"mute": keys.get(COMMS_MUTE), "down": keys.get(COMMS_DOWN), "up": keys.get(COMMS_UP)},
             "active": {"label": active if act.get("on") else None,
                        "keys": {k["key"].split(":", 1)[1]: k.get("binding") for k in act.get("keys") or []}},
@@ -1699,6 +1703,7 @@ class VoiceNets:
                 "out_error": eng.get("out_error"),
                 "devices": eng.get("devices") or {"inputs": [], "outputs": []},
                 "joysticks": eng.get("joysticks") or [],
+                "page_talk": bool(self.p["page_talk"]),
                 "input": self.p["input"], "output": self.p["output"], "noise": self.p["noise"], "click": self.p["click"], "rx_click": self.p["rx_click"],
                 # A talk button pressed while comms are muted (0.30.2): nothing was sent; Mute comms in the window blinks.
                 "muted_press_ago": round(time.time() - self._muted_press_at, 1) if self._muted_press_at else None,

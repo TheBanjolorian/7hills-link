@@ -1015,6 +1015,7 @@
             <div class="srow"><div class="grow"><div>Noise suppression</div><div class="sd">Takes keyboard and fan noise out of your microphone.</div></div><button class="switch" id="vNoise" onclick="call('voice_option', 'noise', !(S && S.voice && S.voice.noise))" aria-label="Noise suppression"><span></span></button></div>
           </div></div>
           <div class="sg"><div class="sgl">Advanced</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Talk from Live</div><div class="sd">The talk buttons under Live › Chat on 7hills.space use this PC's microphone, while you hold one.</div></div><button class="switch" id="vPageTalk" onclick="call('voice_option', 'page_talk', !(S && S.voice && S.voice.page_talk))" aria-label="Talk from Live"><span></span></button></div>
             <div class="srow"><div class="grow"><label for="vRelease">Release delay</label><div class="sd">How long you keep sending after you let go of a talk button.</div></div><input type="range" id="vRelease" min="0" max="500" step="10" style="width:160px" oninput="$('vReleasePct').textContent = this.value + ' ms'" onchange="call('voice_option', 'release_ms', this.value)"><span class="mono" id="vReleasePct" style="min-width:46px;text-align:right"></span></div>
             <div class="srow"><div class="grow"><div>Joysticks</div><div class="sd" id="vJoys">—</div></div></div>
             <div class="srow"><div class="grow"><div>Joining voice by itself</div><div class="sd">When Link starts and when Star Citizen starts.</div></div><button class="btn outline small" onclick="sShow('startup')">Open Startup</button></div>
@@ -2541,7 +2542,7 @@
     $('vCommsNote').textContent = canSet ? 'Comms \u2212 and + move Voices 10 at a time. Mute comms is silence both ways: nothing is sent, nothing others say is heard. Callouts and the AI keep working.'
       : 'Turn voice on to set these keys.'
     // Microphone, headphones, volumes, sounds
-    setSwitch('vNoise', v.noise); setSwitch('vClick', v.click); setSwitch('vRxClick', v.rx_click !== false)
+    setSwitch('vNoise', v.noise); setSwitch('vClick', v.click); setSwitch('vRxClick', v.rx_click !== false); setSwitch('vPageTalk', v.page_talk !== false)
     if (document.activeElement !== $('vVoices')) { $('vVoices').value = Math.round((v.voices ?? 0.85) * 100); $('vVoicesPct').textContent = $('vVoices').value }
     if (document.activeElement !== $('vRelease')) { $('vRelease').value = v.release_ms ?? 150; $('vReleasePct').textContent = (v.release_ms ?? 150) + ' ms' }
     $('vLevel').style.width = Math.round((v.level || 0) * 100) + '%'

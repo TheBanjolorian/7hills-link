@@ -318,6 +318,16 @@ The right side of Cockpit's Chat is every channel and player the member can talk
 - **Mute comms** is one button in the header, on every tab, at the same place and as wide whether it is on or off. It blinks when a talk button is pressed and nothing is sent. In a narrow window with an update or a status beside it, it says *Mute* and *Unmute*.
 - **Who talks**, in the header, is grey with a crossed speaker when you do not hear them: comms are muted, or that one channel is.
 
+## Talk from Live (0.55.0)
+
+*Live › Chat* on 7hills.space is Cockpit's Chat in a browser (decided 2026-12-25): the same chats, and the same button for every channel and player. A browser cannot reach Link as Cockpit does, so a press goes through 7Net, over the request Link already holds open for Mute comms ([`commsrelay.py`](src/sevenhills_link/commsrelay.py)).
+
+- **The microphone is this PC's**, and so is the talk: Link opens it in a channel the member may talk in, with the start blip, exactly as for a button in Cockpit (`page_ptt`). The page says it again every second while the button is held and Link lets go 2.5 seconds after the last word, so a closed browser or a lost connection never leaves it open.
+- **A button turns gold when Link says that it is sending**, not before: the way over 7Net takes a moment, and what is said in it would be lost.
+- **While the talk panel is open** Link's reports also hold what Cockpit reads here itself: the channels with who talks, All squads, and the players the member may talk to. 7Net keeps it in memory and shows it to the member alone. Nothing of it is sent when the panel is closed.
+- **One channel can be muted** there, for the member alone, as in Cockpit.
+- **Talk from Live**, under Settings › Voice › *Advanced*, switches the talk buttons there off. It starts on. Mute comms and the level still work.
+
 ## The game server (0.47.0)
 
 A shard is run by many game servers, each with its own part of the space, and the game moves you between them on the way. `Game.log` and the telemetry do not say which one you are on. From Star Citizen 5.0 the debug text does (`r_displayinfo 3`):

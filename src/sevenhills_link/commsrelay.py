@@ -1,4 +1,5 @@
-"""Comms on 7hills.space (0.30.0): Mute comms and the comms level from /live, /mobile and /edge.
+"""Comms on 7hills.space: Mute comms and the comms level from /live, /mobile and /edge (0.30.0), and the talk
+buttons of Live › Chat (0.55.0).
 
 Two small loops, both only while this PC is linked and voice runs:
 
@@ -18,8 +19,17 @@ Two small loops, both only while this PC is linked and voice runs:
            and changes nothing else; an older Link leaves the word alone and sees it within
            20 seconds, as before.
 
-Nothing else from the site is obeyed here, and no file, key or setting other than those two
-leaves or changes this way.
+Live › Chat (0.55.0) is Cockpit's Chat in a browser. While its talk panel is open 7Net answers a report with
+"panel", and the reports then hold what Cockpit reads here itself (voicenet.page_payload), and the players
+it may list when they changed. Two more presses are done for it:
+
+  talk      a talk button held there, said again every second (voicenet.page_ptt). It opens the microphone of
+            this PC, in a channel the member may talk in and nowhere else, and closes it 2.5 seconds after
+            the last word, or at once when the button is let go. The start blip plays as for any talk button.
+            Not done when Talk from Live is off in Settings › Voice.
+  net_mute  one channel muted for the member alone, or heard again.
+
+Nothing else from the site is obeyed here, and no file, key or other setting leaves or changes this way.
 """
 
 from __future__ import annotations
@@ -33,8 +43,10 @@ from . import api
 
 log = logging.getLogger(__name__)
 
+MAX_PEOPLE = 200           # the same as on 7Net
 REPORT_EVERY_S = 30.0      # unchanged state is told again this often, so 7Net knows Link is there
 MIN_GAP_S = 0.5            # at most two reports a second
+PANEL_GAP_S = 0.2          # five while a talk panel is open: the button there turns gold when Link says it sends
 WAIT_S = 25                # how long 7Net may hold the commands request
 RETRY_S = 5.0
 SOURCE = {"live": "7hills.space/live", "mobile": "phone", "edge": "7hills.space/edge"}
@@ -54,7 +66,11 @@ class CommsRelay:
         self._stop = threading.Event()
         self._nudge = threading.Event()
         self._seen: list[str] = []
-        self.watching = False              # 7Net: the member's Comms card is open
+        self._press = ""                   # the talk button held on the page now
+        self.watching = False              # 7Net: a page that shows who talks is open
+        self.panel = False                 # 7Net: so is the talk panel of Live › Chat
+        self._force = False                # report now, although nothing changed: a page was opened
+        self._people = ""                  # the players 7Net has, as they were sent
         self.error: str | None = None
 
     def start(self) -> None:
@@ -75,10 +91,31 @@ class CommsRelay:
 
     # ------------------------------------------------------------ report
 
+    def _body(self) -> dict:
+        body = self._voice.comms_payload()
+        if self.panel and body.get("talk"):
+            page = self._voice.page_payload()
+            body["panel"] = {k: page.get(k) for k in ("nets", "event_all", "sends", "can_send", "mic_error", "refused", "talkers")}
+        return body
+
+    def _players(self) -> list[dict] | None:
+        """The players for the panel, when 7Net does not have them as they are now. Asking also keeps the
+        squads' rooms joined for All squads, as Cockpit's own panel does."""
+        if not self.panel or not self._voice.p.get("page_talk"):
+            return None
+        people = self._voice.page_people()
+        if people is None:
+            return None
+        # Those who are away are not in the panel: friends and whoever has voice on first, if there are too many.
+        there = [p for p in people if p.get("online") or p.get("lamp") not in (None, "offline")]
+        there = sorted(there, key=lambda p: (not p["friend"], not p["online"]))[:MAX_PEOPLE]
+        return there if json.dumps(there, sort_keys=True) != self._people else None
+
     def _report_loop(self) -> None:
         last_json, last_at, was_on = "", 0.0, False
         while not self._stop.is_set():
-            self._nudge.wait(MIN_GAP_S)
+            gap = PANEL_GAP_S if self.panel else MIN_GAP_S
+            self._nudge.wait(gap)
             self._nudge.clear()
             if self._stop.is_set():
                 break
@@ -89,19 +126,25 @@ class CommsRelay:
             if not on and not was_on:
                 continue                    # voice off: told once, then quiet
             try:
-                body = self._voice.comms_payload() if on else {"on": False}
+                body = self._body() if on else {"on": False}
+                people = self._players() if on else None
             except Exception:  # noqa: BLE001 - a report must never take voice down
                 log.exception("comms report")
                 continue
             text = json.dumps(body if self.watching else _quiet(body), sort_keys=True)
             now = time.time()
-            if text == last_json and now - last_at < REPORT_EVERY_S:
+            if text == last_json and people is None and not self._force and now - last_at < REPORT_EVERY_S:
                 continue
-            if now - last_at < MIN_GAP_S:
+            if now - last_at < gap:
                 continue
             try:
-                answer = api.post_voice_comms(token, body)
-                self.watching = bool(answer.get("watching"))
+                self._force = False
+                answer = api.post_voice_comms(token, body if people is None else {**body, "people": people})
+                self.watching, self.panel = bool(answer.get("watching")), bool(answer.get("panel"))
+                if people is not None:
+                    self._people = json.dumps(people, sort_keys=True)
+                if answer.get("people") or not self.panel:
+                    self._people = ""            # 7Net was restarted, or the panel closed: told anew next time
                 last_json, last_at, was_on, self.error = text, now, on, None
             except api.ApiError as e:
                 self.error = e.message
@@ -139,17 +182,38 @@ class CommsRelay:
         what = str(cmd.get("action") or "")
         if what == "nets":
             v.nets_changed()                     # not a press: nothing to log or to report back
+            if cmd.get("from") == "live":        # the talk panel was opened: it waits for what this PC has
+                self.watching = self.panel = self._force = True
+                self.nudge()
             return True
+        if what == "talk":
+            return self._talk(cmd, src)
         if what == "toggle":
             v.toggle_mute(src)
         elif what in ("mute", "unmute"):
             v.set_mute(what == "mute", src)
         elif what in ("down", "up"):
             v.step_voices(-1 if what == "down" else 1, src)
+        elif what == "net_mute" and isinstance(cmd.get("on"), bool):
+            if v.set_silenced(str(cmd.get("net") or ""), cmd["on"], src) is None:
+                return False
         elif what == "set" and isinstance(cmd.get("level"), (int, float)):
             v.set_voices(max(0.0, min(1.5, float(cmd["level"]))), src)
         else:
             return False
         log.info("comms from %s: %s", src, what)
+        self.nudge()
+        return True
+
+    def _talk(self, cmd: dict, src: str) -> bool:
+        """A talk button on Live › Chat: held (again) or let go. Letting go is always done."""
+        net, down = str(cmd.get("net") or ""), cmd.get("down")
+        if not net or not isinstance(down, bool) or (down and not self._voice.p.get("page_talk")):
+            return False
+        press = str(cmd.get("press") or "")
+        if press != self._press or not down:
+            log.info("comms from %s: %s %s", src, "talk on" if down else "let go of", net.split(":")[0])
+            self._press = press if down else ""
+        self._voice.page_ptt(net, down)
         self.nudge()
         return True
