@@ -10,6 +10,7 @@ import subprocess
 import pytest
 
 from gamefix import game, home  # noqa: F401 - the fixtures
+from sevenhills_link import bindwin
 from sevenhills_link.game import bindlist, keycaps, keyfind, press
 from test_bindings_window import GEAR, LIST, NODE, UI, desk, page  # noqa: F401 - desk is a fixture
 from test_bindlist import LAND, longer, row, rows
@@ -254,3 +255,8 @@ def test_the_keyboard_is_a_view_of_its_own_beside_the_joysticks():
     assert re.findall(r"\['(\w+)', '[^']*(?:\\'[^']*)*', 'i?o?n? ", html[html.index("const PLACE = ["):html.index("const MODE = {")]) == ALL
     modes = set(re.findall(r"(\w+): '\w+ mode'", html[html.index("const MODE = {"):html.index("const MODES = [")]))
     assert modes == {v for v in press.OPERATOR.values() if v}
+
+
+def test_the_self_test_on_windows_asks_for_what_is_there():
+    ids = set(re.findall(r'\bid="([\w-]+)"', page()))
+    assert set(re.findall(r"getElementById\('(\w+)'\)", bindwin._KEYS)) <= ids and set(re.findall(r"#(\w+) ", bindwin._KEYS)) <= ids

@@ -21,7 +21,7 @@ import threading
 import time
 
 from . import edgekit
-from .game import bindlist, editor, layout, ops, writer
+from .game import bindlist, editor, keyfind, layout, ops, writer
 from .paths import data_dir, resource
 
 log = logging.getLogger("sevenhills")
@@ -416,6 +416,10 @@ _SAYS = """JSON.stringify({url: location.pathname, sticks: L ? L.sticks.map(s =>
  lit: document.querySelectorAll('#stage .hit').length, size: innerWidth + 'x' + innerHeight, font: document.fonts.check('13px Barlow')})"""
 # The same question to the page under Assist, which is a frame in Link's main window.
 _INSIDE = "(() => { try { return document.getElementById('bindFrame').contentWindow.eval(%s) } catch (e) { return '' } })()" % json.dumps(_SAYS)
+# The axes under the drawing, and the keyboard: how many keys stand there, and what Windows says is printed on them (0.53.0).
+_KEYS = """(() => { const axes = [...document.querySelectorAll('#cards .pv')].map(e => e.textContent); openPage('keys')
+ const r = JSON.stringify({axes, keys: document.querySelectorAll('#keys .key').length, zoom: document.getElementById('kBody').style.zoom,
+ signs: KEYB.signs(K.printed)}); openPage('one'); return r })()"""
 
 
 def selftest(path) -> int:
@@ -439,7 +443,8 @@ def selftest(path) -> int:
     game = GameSettings(token=lambda: None, installs=list, prefs=SimpleNamespace(get=lambda k: None), on_refused=lambda e: None,
                         owner=lambda: None, telemetry_ok=lambda ch: None, base="", user_agent="", api_module=api)
     heard: list = []
-    game.live = SimpleNamespace(want=True, error=None, via="dinput", events=[], watch=lambda on, who: heard.append([who, on]), sticks=[
+    game.live = SimpleNamespace(want=True, error=None, via="dinput", events=[], watch=lambda on, who: heard.append([who, on]),
+                                axes_of=lambda dev: {"now": {"x": 0.25, "y": -0.5, "z": 0.0}, "reach": {"x": [-1.0, 1.0]}}, sticks=[
         stick(1, "RIGHT VPC Stick WarBRD", 0x3344, 0x40CC, 31, "x y z rotx roty slider1"), stick(2, "T.16000M", 0x044F, 0xB10A, 16, "x y rotz slider1")])
     core = SimpleNamespace(game=game, bindings=SimpleNamespace(items={}), voice=SimpleNamespace(own_keys=list, button_of=lambda k: None))
 
@@ -479,6 +484,8 @@ def selftest(path) -> int:
             out["ok"] = bool(out.get("lit") and out["inside"].get("lit"))
             if out.get("lit"):
                 time.sleep(1.5)
+                out.update(says(window._window, _KEYS))
+                out["vk"] = [keyfind.vk_name(v) for v in (0x4E, 0x25, 0x2E, 0x6F, 0xA3, 0xA5)]     # N, ←, Delete, Num /, Right Ctrl, Right Alt
                 at, screens = edgekit.window_rect(edgekit.find_window(TITLE)), edgekit.monitors()
                 work = home_screen(at, screens) if at else None
                 out["stands"], out["screens"] = at, [m["work"] for m in screens]
