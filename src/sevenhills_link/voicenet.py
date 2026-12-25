@@ -112,6 +112,13 @@ PEOPLE_S = 60               # the People list again after a minute
 CALLER_KEEP_S = 10 * 60     # "Last from …" on the Direct row for ten minutes
 MAX_TARGETS = 10            # direct sends at once
 DECK_HOLD_S = 2.5           # a Stream Deck talk key is repeated every second; let go when it stops
+# Cockpit's talk panel (0.52.0, Chat on www.7hills.space/edge): a button to hold for every channel, player and all
+# squads. Its presses are repeated every second too and are held beside the Stream Deck's keys, under names of
+# their own. While the panel is open it asks for the players every ten seconds; PANEL_S after the last time it
+# counts as closed, and what was joined for it alone is left.
+PAGE = "page|"
+PANEL_S = 30.0
+REFUSED_S = 1.5             # how long the page is told that a talk button was pressed while comms are muted
 # The active channel (0.22.0, asked for by Zedian): three buttons of their own, on top of the talk
 # button each net can have. Talk talks in whichever net is active; Next and Previous step through
 # the nets you have on and may talk in. Kept in "bind" like every other button.
@@ -239,6 +246,7 @@ class VoiceNets:
         # Stream Deck talk keys held now: net id -> (engine rooms pressed, last repeat).
         self._deck: dict[str, tuple[list[str], float]] = {}
         self._deck_watch: threading.Thread | None = None
+        self._panel_at = 0.0                      # when Cockpit's talk panel last asked for the players
         # People picked on the Stream Deck's Talk to… (no send binding): profile id -> until when
         # their inbox stays joined, so a press talks at once.
         self.adhoc: dict[str, float] = {}
@@ -600,9 +608,10 @@ class VoiceNets:
         return ea[0] if ea else None
 
     def _event_rooms(self) -> list[str]:
-        """Every squad room of that event, once the button is set (nothing is joined before)."""
+        """Every squad room of that event, once the button is set or while Cockpit's talk panel is open,
+        which has a button for it (nothing is joined before)."""
         e = self._event_all()
-        if not e or not isinstance(self.p["bind"].get(EVENT_ALL), dict):
+        if not e or not (isinstance(self.p["bind"].get(EVENT_ALL), dict) or self.panel_open()):
             return []
         return [r for r in e.get("rooms") or [] if isinstance(r, str) and r not in self.event_errors]
 
@@ -640,16 +649,36 @@ class VoiceNets:
         repeated for DECK_HOLD_S is let go here, so a closed plugin or a lost key-up never
         leaves the microphone open. The rooms are kept for the whole press, so a send key lets
         go of the same people it started sending to."""
+        self._hold(str(net_id), str(net_id), bool(down))
+
+    def page_ptt(self, net_id: str, down: bool) -> None:
+        """A button held on Cockpit's talk panel (0.52.0): a channel, one player ("to:<profile id>") or all
+        squads of the event (EVENT_ALL). The page repeats it as the Stream Deck does, so a page that
+        is gone lets go by itself. A player 7Net refused before is asked about again at every press."""
         net_id = str(net_id)
         if down and net_id.startswith(TO):
-            self.deck_prepare([net_id[len(TO):]])
+            with self._lock:
+                if PAGE + net_id not in self._deck:
+                    self.send_errors.pop(net_id[len(TO):], None)
+        self._hold(PAGE + net_id, net_id, bool(down))
+
+    def _hold(self, key: str, net_id: str, down: bool) -> None:
+        """A talk button that is repeated while it is held: `key` is the button, `net_id` what it talks in."""
+        pid = net_id[len(TO):] if net_id.startswith(TO) else None
+        with self._lock:
+            fresh = down and key not in self._deck
+            if down and pid in self.adhoc:
+                self.adhoc[pid] = time.time() + ADHOC_S      # held: their inbox stays joined
+        if fresh and pid:
+            # Once per press, not at every repeat: each time wakes the loop, which asks 7Net for the nets.
+            self.deck_prepare([pid])
         with self._lock:
             if down:
-                have = self._deck.get(net_id)
+                have = self._deck.get(key)
                 rooms = have[0] if have else self._ptt_rooms(net_id)
-                self._deck[net_id] = (rooms, time.time())
+                self._deck[key] = (rooms, time.time())
             else:
-                have = self._deck.pop(net_id, None)
+                have = self._deck.pop(key, None)
                 rooms = have[0] if have else self._ptt_rooms(net_id)
             if down and self._deck_watch is None:
                 self._deck_watch = threading.Thread(target=self._watch_deck, name="voice-deck", daemon=True)
@@ -658,9 +687,9 @@ class VoiceNets:
             self._send({"op": "ptt", "net": room, "down": bool(down)})
 
     def release_deck(self) -> None:
-        """Let go of every Stream Deck talk key (the plugin went away)."""
+        """Let go of every Stream Deck talk key (the plugin went away). A button held in Cockpit goes on."""
         with self._lock:
-            held, self._deck = self._deck, {}
+            held = {k: self._deck.pop(k) for k in list(self._deck) if not k.startswith(PAGE)}
         for rooms, _ in held.values():
             for room in rooms:
                 self._send({"op": "ptt", "net": room, "down": False})
@@ -999,9 +1028,10 @@ class VoiceNets:
                 if bl:
                     mapping[room] = bl
             # All squads: one more talk button in every squad room of the event, the member's own squad too.
-            for room in self._event_rooms():
+            all_key = self.p["bind"].get(EVENT_ALL)
+            for room in self._event_rooms() if isinstance(all_key, dict) else []:
                 have = mapping.get(room)
-                mapping[room] = (have if isinstance(have, list) else [have] if have else []) + [self.p["bind"][EVENT_ALL]]
+                mapping[room] = (have if isinstance(have, list) else [have] if have else []) + [all_key]
             holds = {"ai": self.p["bind"][AI_TALK]} if isinstance(self.p["bind"].get(AI_TALK), dict) else {}
             holds.update({k: b for k, b in self.p["bind"].items() if k.startswith(GAME) and isinstance(b, dict)})
         self._send({"op": "bindings", "map": mapping, "actions": actions, "holds": holds})
@@ -1657,7 +1687,7 @@ class VoiceNets:
                 "devices": eng.get("devices") or {"inputs": [], "outputs": []},
                 "joysticks": eng.get("joysticks") or [],
                 "input": self.p["input"], "output": self.p["output"], "noise": self.p["noise"], "click": self.p["click"], "rx_click": self.p["rx_click"],
-                # A talk button pressed while comms are muted (0.30.2): nothing was sent; the window blinks COMMS MUTED.
+                # A talk button pressed while comms are muted (0.30.2): nothing was sent; Mute comms in the window blinks.
                 "muted_press_ago": round(time.time() - self._muted_press_at, 1) if self._muted_press_at else None,
                 "release_ms": self.p["release_ms"], "voices": self.p["voices"], "hear_self": self.hear_self,
                 "learning": self.learning, "learn_error": self.learn_error, "clash": self.clash_status(),
@@ -1695,6 +1725,57 @@ class VoiceNets:
             "me": bool(isinstance(b, dict) and any((states.get(r) or {}).get("me") for r in reach)),
             "error": None if len(reach) == len(rooms) else f"{len(rooms) - len(reach)} of {len(rooms)} squads cannot be reached",
         }
+
+    # ------------------------------------------------------------ Cockpit's talk panel (0.52.0)
+
+    def panel_open(self) -> bool:
+        return time.time() - self._panel_at < PANEL_S
+
+    def page_people(self) -> list[dict] | None:
+        """The players the panel may list: those 7Net gives this member (GET /api/voice/people), who are the
+        ones they may see and send to. None: not asked for yet. The panel asks while it is open, so this
+        also tells Link to join all squads now and not at the first press."""
+        opened = not self.panel_open()
+        self._panel_at = time.time()
+        with self._lock:
+            if opened and self._event_all() and self.p["on"]:
+                self._wake.set()
+            if not self.people.get("me"):
+                return None
+            return [{"id": p["id"], "name": p.get("name") or "?", "friend": bool(p.get("friend")), "online": bool(p.get("online")),
+                     "lamp": p.get("lamp"), "dnd": bool(p.get("dnd")), "reachable": bool(p.get("reachable", True)) and not p.get("blocked")}
+                    for p in self.people.get("people") or []]
+
+    def page_payload(self) -> dict:
+        """What the Cockpit page draws voice from: the Stream Deck's picture, and what the panel needs beside it."""
+        out = self.deck_payload()
+        with self._lock:
+            eng, states = self.engine, self.engine.get("nets") or {}
+            mine = {n["id"]: n for n in self.nets}
+            for n in out["nets"]:
+                # Which event a squad or Command belongs to and when it starts, and which section of the ship.
+                more = mine.get(n["id"], {})
+                n.update({k: more[k] for k in ("event_id", "start_at", "section") if more.get(k)})
+            # The players joined for a talk now, and why 7Net refused one.
+            sends = {}
+            for pid in self.adhoc:
+                st = states.get("direct:" + pid) or {}
+                sends[pid] = {"state": st.get("state"), "me": bool(st.get("me")), "error": None}
+            for pid, why in self.send_errors.items():
+                sends[pid] = {"state": None, "me": False, "error": why}
+            e, squads = self._event_all(), None
+            if e:
+                rooms = [r for r in e.get("rooms") or [] if isinstance(r, str)]
+                reach = [r for r in rooms if r not in self.event_errors]
+                squads = {"event_id": e.get("event_id"), "sub": e.get("sub"), "start_at": e.get("start_at"), "squads": len(rooms),
+                          "state": "connected" if reach and all((states.get(r) or {}).get("state") == "connected" for r in reach) else "connecting",
+                          # Every squad, not only your own: talking in that one alone is not talking to all.
+                          "me": bool(reach) and all((states.get(r) or {}).get("me") for r in reach),
+                          "error": None if len(reach) == len(rooms) else f"{len(rooms) - len(reach)} of {len(rooms)} squads cannot be reached"}
+        out.update(event_all=squads, sends=sends, mic_error=eng.get("mic_error"),
+                   # A talk key on the keyboard or the stick, pressed while comms are muted: the page says so too.
+                   refused=self.deaf and time.time() - self._muted_press_at < REFUSED_S)
+        return out
 
     def _talking_to_me(self) -> dict[str, str]:
         """Who talks in your inbox now (Direct): profile id -> name. Someone talking from Comms in a
