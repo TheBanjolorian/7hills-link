@@ -127,16 +127,24 @@ def test_game_answers():
 
 def test_voice_nets_and_touch_talk_buttons_only_for_the_site():
     calls = []
-    voice = SimpleNamespace(deck_payload=lambda: {"on": True, "deaf": False, "nets": [{"id": "org"}]},
-                            ptt=lambda net, down: calls.append((net, down)))
+    voice = SimpleNamespace(page_payload=lambda: {"on": True, "deaf": False, "nets": [{"id": "org"}]},
+                            ptt=lambda net, down: calls.append((net, down)),
+                            page_ptt=lambda net, down: calls.append(("page", net, down)),
+                            page_people=lambda: [{"id": "p1", "name": "Vexa"}])
     a, core = api()
     core.voice = voice
     assert a.edge_voice()["nets"] == [{"id": "org"}]
     assert a.edge_ptt("org", True) == {"ok": True} and calls == [("org", True)]
+    # The talk panel (0.54.0): a press of its own, and the players.
+    assert a.edge_talk("to:p1", 1) == {"ok": True} and calls[-1] == ("page", "to:p1", True)
+    assert a.edge_people() == {"people": [{"id": "p1", "name": "Vexa"}]}
+    calls.clear()
     evil, core2 = api("https://evil.example/edge")
     core2.voice = voice
-    assert evil.edge_voice() is None
-    assert evil.edge_ptt("org", True)["ok"] is False and calls == [("org", True)]
+    assert evil.edge_voice() is None and evil.edge_people() is None
+    assert evil.edge_ptt("org", True)["ok"] is False and evil.edge_talk("to:p1", True)["ok"] is False and calls == []
+    core.voice = None
+    assert a.edge_talk("org", True)["ok"] is False and a.edge_people() == {"people": None}
 
 
 def test_edge_mutes_comms_and_steps_the_level_only_for_the_site():

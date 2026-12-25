@@ -275,6 +275,9 @@ def poll_link(code: str, poll_secret: str) -> dict:
 
 
 _UNSET = object()
+# The newest upload 7Net took, as it was sent, for Settings › Your data (0.54.0): {"at", "body"}. In
+# memory only.
+last_ingest: dict = {}
 
 
 def ingest(token: str, frame: dict | None, events: list[str], location=_UNSET, why: str | None = None) -> dict:
@@ -285,7 +288,10 @@ def ingest(token: str, frame: dict | None, events: list[str], location=_UNSET, w
         body["location"] = location
     if frame is None and why:
         body["tele"] = {"why": why}
-    return _call("POST", "/api/telemetry/ingest", body, token=token)
+    reply = _call("POST", "/api/telemetry/ingest", body, token=token)
+    global last_ingest
+    last_ingest = {"at": time.time(), "body": body}
+    return reply
 
 
 def send_blueprints(token: str, live: bool, sessions: list[dict]) -> dict:

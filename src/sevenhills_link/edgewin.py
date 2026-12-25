@@ -64,6 +64,14 @@ the window it gets, wide, ordinary or upright, so the window need not fill the E
 - the window's ✕ hides it too. Hidden, it is ready to come back; after five minutes it is closed;
 - without the game it is an ordinary window that can be typed in; with it, it is as below.
 
+0.54.0 (decided 2026-12-25): the talk panel on Chat, a button to hold for every channel and player.
+
+- edge_talk(id, down): a channel, one player ("to:<profile id>") or all squads ("event:all"). Said
+  again every second while it is held, and let go by itself when that stops;
+- edge_people(): the players the panel may list;
+- edge_voice() also has the event of each event channel, the players that are joined for a talk, all
+  squads, a fault on the microphone, and whether a talk key was just pressed while comms are muted.
+
 Focus (0.33.0): WS_EX_NOACTIVATE on the window alone was not enough, as WebView2 draws into child
 windows of its own process and a tap on those activated them. Now every child window gets the
 style too, again as WebView2 adds them, and a focus guard gives the focus straight back to the
@@ -619,11 +627,12 @@ class EdgeApi:
         return {"frame": without_uec(frame), "age": round(time.time() - at, 2) if at else None}
 
     def edge_voice(self):
-        """The voice nets for the page: one touch talk button per net, as the Stream Deck gets."""
+        """The voice nets for the page: one touch talk button per net, as the Stream Deck gets, and what the
+        talk panel on Chat needs beside them (0.54.0)."""
         if not self._ok_page():
             return None
         voice = getattr(self._core, "voice", None)
-        return voice.deck_payload() if voice else {"on": False, "deaf": False, "nets": []}
+        return voice.page_payload() if voice else {"on": False, "deaf": False, "nets": []}
 
     def edge_ptt(self, net_id, down):
         """A touch talk button held (down) or let go on the page."""
@@ -634,6 +643,25 @@ class EdgeApi:
             return {"ok": False, "error": "Voice is not running"}
         voice.ptt(str(net_id or ""), bool(down))
         return {"ok": True}
+
+    def edge_talk(self, net_id, down):
+        """The same for the talk panel (0.54.0): a channel, one player ("to:<profile id>") or all squads
+        ("event:all"). The page says it again every second while the button is held; when that stops
+        Link lets go by itself, so a page that is lost never leaves the microphone open."""
+        if not self._ok_page():
+            return {"ok": False, "error": "Only www.7hills.space may talk"}
+        voice = getattr(self._core, "voice", None)
+        if not voice:
+            return {"ok": False, "error": "Voice is not running"}
+        voice.page_ptt(str(net_id or ""), bool(down))
+        return {"ok": True}
+
+    def edge_people(self):
+        """The players the talk panel may list (0.54.0). It asks every ten seconds while it is open."""
+        if not self._ok_page():
+            return None
+        voice = getattr(self._core, "voice", None)
+        return {"people": voice.page_people() if voice else None}
 
     def edge_net_mute(self, net_id, on=None):
         """The speaker button on a net on the page (0.39.6): mute that one net for the member,

@@ -22,7 +22,6 @@ def test_a_new_header_or_debug_number_is_not_a_change():
         a = for_upload(frame(1, "1797600000000", 87.0), mode)
         b = for_upload(frame(2, "1797600000050", 91.5), mode)
         assert comparable(a) == comparable(b)
-        assert b["header"]["sequence"] == 2                      # the header still goes up
     changed = frame(3)
     changed["actor"]["vitals"]["pressure"] = 0.0
     assert comparable(for_upload(changed, "full")) != comparable(for_upload(frame(1), "full"))

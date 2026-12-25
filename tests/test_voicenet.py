@@ -1282,3 +1282,134 @@ def test_one_net_can_be_muted_for_you_and_stays_so(tmp_path, monkeypatch):
     assert v.set_silenced("org") is False
     assert sent.ops("volume")[-1]["volume"] == 0.8 and sent.ops("tone")[-1]["kind"] == "unmute"
     assert v.set_silenced("nope", True) is None
+
+
+# ---------------------------------------------------------------- Cockpit's talk panel (0.54.0)
+
+def on_net(v, **nets):
+    """The engine says how these rooms stand: net id -> its fields ("_" for ":")."""
+    v._on_engine({"op": "state", "nets": {k: {"state": "connected", "me": False, "talking": [], "talking_ids": {}, **d} for k, d in nets.items()}})
+
+
+def test_a_button_held_on_the_page_is_let_go_when_the_page_is_lost(tmp_path, monkeypatch):
+    v, sent, tokens = make(tmp_path, monkeypatch)
+    v._tick()
+    sent.clear()
+    v.page_ptt("org", True)
+    v.page_ptt("org", True)                                       # said again every second
+    v._expire_deck(time.time() + 1.0)
+    assert [m["down"] for m in sent.ops("ptt")] == [True, True]
+    v._expire_deck(time.time() + voicenet.DECK_HOLD_S + 0.1)      # the page is gone
+    assert sent.ops("ptt")[-1] == {"op": "ptt", "net": "org", "down": False}
+    sent.clear()
+    v.page_ptt("org", True)
+    v.release_deck()                                              # the Stream Deck's plugin went away: not this button
+    assert [m["down"] for m in sent.ops("ptt")] == [True]
+    v.page_ptt("org", False)
+    assert sent.ops("ptt")[-1] == {"op": "ptt", "net": "org", "down": False}
+    v.stop()
+
+
+def test_a_player_is_joined_at_the_press_and_asked_for_once(tmp_path, monkeypatch):
+    v, sent, tokens = make_direct(tmp_path, monkeypatch)
+    v._tick()
+    room = "direct:" + VEXA
+    assert room not in tokens
+    woken = []
+    monkeypatch.setattr(v._wake, "set", lambda: woken.append(1))
+    v.page_ptt("to:" + VEXA, True)
+    assert sent.ops("ptt")[-1] == {"op": "ptt", "net": room, "down": True}      # the engine sends as soon as it is in
+    for _ in range(5):
+        v.page_ptt("to:" + VEXA, True)
+    assert len(woken) == 1                                        # not a question to 7Net every second
+    v._tick()
+    assert tokens.count(room) == 1
+    on_net(v, **{room: {"me": True}})
+    assert v.page_payload()["sends"][VEXA] == {"state": "connected", "me": True, "error": None}
+    v.page_ptt("to:" + VEXA, False)
+    assert sent.ops("ptt")[-1] == {"op": "ptt", "net": room, "down": False}
+    v._tick()
+    assert room not in [m["net"] for m in sent.ops("leave")]      # joined a while longer, for the answer
+    v.stop()
+
+
+def test_a_player_7net_refuses_says_why_and_is_asked_about_at_the_next_press(tmp_path, monkeypatch):
+    v, sent, tokens = make_direct(tmp_path, monkeypatch)
+    v._tick()
+    plain, asked = api.get_voice_token, []
+
+    def refuse(tok, net):
+        if net == "direct:" + VEXA:
+            asked.append(net)
+            raise api.ApiError(403, "They have Do not disturb on")
+        return plain(tok, net)
+    monkeypatch.setattr(api, "get_voice_token", refuse)
+    v.page_ptt("to:" + VEXA, True)
+    v._tick()
+    v.page_ptt("to:" + VEXA, True)
+    v._tick()
+    assert len(asked) == 1
+    assert v.page_payload()["sends"][VEXA] == {"state": None, "me": False, "error": "They have Do not disturb on"}
+    v.page_ptt("to:" + VEXA, False)
+    v.page_ptt("to:" + VEXA, True)
+    assert VEXA not in v.send_errors
+    v._tick()
+    assert len(asked) == 2
+    v.stop()
+
+
+def test_all_squads_from_the_panel_needs_no_key(tmp_path, monkeypatch):
+    v, sent, tokens = all_squads(tmp_path, monkeypatch)
+    v._tick()
+    assert SQ_B not in tokens and not v.panel_open()
+    p = v.page_payload()
+    assert p["event_all"] == {"event_id": "e1", "sub": "Op", "start_at": None, "squads": 2, "state": "connecting", "me": False, "error": None}
+    assert voicenet.EVENT_ALL not in [n["id"] for n in p["nets"]]        # the Stream Deck still shows it only with a key
+    v.page_people()                                               # the panel opens
+    v._tick()
+    assert tokens.count(SQ_B) == 1 and SQ_C not in tokens
+    v._send_bindings()                                            # no key to hand to the engine
+    assert SQ_B not in sent.ops("bindings")[-1]["map"]
+    on_net(v, **{SQ_A: {"me": True}, SQ_B: {}})
+    assert v.page_payload()["event_all"]["state"] == "connected"
+    assert v.page_payload()["event_all"]["me"] is False           # your own squad alone is not all of them
+    v.page_ptt(voicenet.EVENT_ALL, True)
+    assert {m["net"] for m in sent.ops("ptt") if m["down"]} == {SQ_A, SQ_B}
+    on_net(v, **{SQ_A: {"me": True}, SQ_B: {"me": True}})
+    assert v.page_payload()["event_all"]["me"] is True
+    v.page_ptt(voicenet.EVENT_ALL, False)
+    v._panel_at -= voicenet.PANEL_S + 1                           # closed: what was joined for it is left
+    v._tick()
+    assert SQ_B in [m["net"] for m in sent.ops("leave")]
+    v.stop()
+
+
+def test_the_page_gets_the_event_of_a_channel_and_the_players(tmp_path, monkeypatch):
+    v, sent, tokens = make_direct(tmp_path, monkeypatch)
+    assert v.page_people() is None                                # not asked for yet: the page says so
+    v._tick()
+    people = {p["id"]: p for p in v.page_people()}
+    assert ME not in people and people[VEXA]["name"] == "Vexa" and people[VEXA]["reachable"] is True
+    assert set(people[VEXA]) == {"id", "name", "friend", "online", "lamp", "dnd", "reachable"}
+    v.nets[0].update(event_id="e1", start_at="2026-12-25T20:00:00Z")
+    got = v.page_payload()["nets"][0]
+    assert (got["event_id"], got["start_at"]) == ("e1", "2026-12-25T20:00:00Z")
+    assert "event_id" not in v.deck_payload()["nets"][0]          # the Stream Deck's picture is as it was
+    v.stop()
+
+
+def test_a_talk_key_pressed_while_muted_is_told_to_the_page_for_a_moment(tmp_path, monkeypatch):
+    v, sent, tokens = make(tmp_path, monkeypatch)
+    v._tick()
+    assert v.page_payload()["refused"] is False
+    v.set_mute(True)
+    v._on_engine({"op": "muted_talk"})
+    assert v.page_payload()["refused"] is True
+    v._muted_press_at -= voicenet.REFUSED_S
+    assert v.page_payload()["refused"] is False
+    v._on_engine({"op": "muted_talk"})
+    v.set_mute(False)
+    assert v.page_payload()["refused"] is False                   # opened again: nothing to say
+    v._on_engine({"op": "state", "mic_error": "Microphone: gone", "nets": {}})
+    assert v.page_payload()["mic_error"] == "Microphone: gone"
+    v.stop()
