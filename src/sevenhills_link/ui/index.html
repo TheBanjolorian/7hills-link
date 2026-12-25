@@ -201,6 +201,7 @@
   .ppanel { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
   .ppanel input { background: #141414; color: var(--text); border: 1px solid #2A2A2A; border-radius: 6px; padding: 7px 10px; font: 13px Barlow, sans-serif; }
   .plist { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-y: auto; }
+  #vPeople { max-height: 420px; }
   /* Chats (0.20.0): the list of chats, then one chat, in a card above People. */
   .crow { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: 13px Barlow, sans-serif; text-align: left; cursor: pointer; }
   .crow:hover, .crow:focus-visible { background: #1A1A1A; }
@@ -277,6 +278,13 @@
   .prow .pname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .prow .psub { font-size: 11px; color: var(--mute, #888); white-space: nowrap; }
   .prow .link { font-size: 11px; }
+  /* 0.55.0: hold it to talk to that one person. As wide in every state, so it stays under the pointer. */
+  .prow .phold { flex: none; width: 88px; height: 28px; border-radius: 6px; border: 1px solid #8A6727; background: #0D0D0D; color: var(--gold); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; touch-action: none; user-select: none; }
+  .prow .phold:hover { border-color: var(--gold); }
+  .prow .phold.wait { background: #241C0E; }
+  .prow .phold.live { background: var(--gold); color: #0D0D0D; }
+  .prow .phold.no { border-color: #DC2626; color: #FCA5A5; }
+  .pgroup { font-size: 11px; color: var(--mute, #888); padding: 6px 6px 2px; }
   .btn.grey { color: #aaa; border-color: #333; }
   .btn.outline.red { color: var(--crit); border-color: rgba(226,75,74,.55); }
   .apanel { flex: 0 1 300px; min-width: 260px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
@@ -764,10 +772,10 @@
         <aside class="card ppanel" style="flex:0 1 300px;min-width:260px" aria-labelledby="vPeopleH">
           <div class="row" style="gap:8px;align-items:baseline">
             <h2 class="display" id="vPeopleH" style="font-size:18px">People</h2>
-            <span class="sd">Talk straight to someone.</span>
+            <span class="sd" id="vPeopleN">Hold Talk beside a name.</span>
           </div>
           <input id="vSearch" type="search" placeholder="Search members" aria-label="Search members" oninput="paintPeople(true)">
-          <div id="vPeople" class="plist" role="list" aria-label="Members with 7Hills Link"></div>
+          <div id="vPeople" class="plist" role="list" aria-label="Members online, then the others"></div>
           <input id="vGroupName" placeholder="Group name (for Make group)" aria-label="Group name" maxlength="40">
           <div class="row" style="gap:6px">
             <button type="button" class="btn outline small" style="flex:1" onclick="addBinding('send')" title="One talk button that sends to each ticked person">Send to them</button>
@@ -777,7 +785,7 @@
           <div class="err" id="vPeopleErr" style="margin:0"></div>
           <div class="label" id="vGroupsH">Your talk buttons and groups</div>
           <div id="vGroups" class="plist" style="max-height:none"></div>
-          <details class="smore"><summary>How it works</summary>Tick people, then <b>Send to them</b>: one talk button that sends to each of them, heard in their Direct. Or <b>Make group</b> (two or more): a channel for everyone in it, where all can talk. Only the people in a group see it. Right-click a name to block.</details>
+          <details class="smore"><summary>How it works</summary>Hold <b>Talk</b> beside a name to talk to that one person. For a key that works in the game, tick people, then <b>Send to them</b>: one talk button that sends to each of them, heard in their Direct. Or <b>Make group</b> (two or more): a channel for everyone in it, where all can talk. Only the people in a group see it. Right-click a name to block.</details>
           <div class="row" style="gap:10px;border-top:1px solid var(--line);padding-top:10px">
             <div class="grow"><div style="font-size:13px">Do not disturb</div><div class="sd">Nobody can talk straight to you.</div></div>
             <button class="switch" id="vDnd" onclick="voiceDnd()" aria-label="Do not disturb"><span></span></button>
@@ -2582,14 +2590,37 @@
     return '<div class="prow' + (on ? ' on' : '') + (canTick ? '' : ' off') + '" role="listitem" data-id="' + esc(p.id) + '"' + (canTick ? ' tabindex="0" aria-pressed="' + on + '"' : '') + ' title="Right-click to ' + (p.blocked ? 'unblock' : 'block') + '">' +
       '<span class="tickbox">' + (on ? '✓' : '') + '</span><span class="pdot' + (lamp === 'dnd' ? ' dnd' : '') + '" style="background:' + dot + '" title="' + esc(why) + '"></span>' +
       '<span class="pname">' + esc(p.name) + (p.friend ? ' <span title="Your friend on 7Net" style="color:#4ADE80">★</span>' : '') + '</span>' +
-      (menuFor === p.id ? '<button type="button" class="link" data-act="block" data-on="' + (!p.blocked) + '">' + (p.blocked ? 'Unblock' : 'Block') + '</button>' : '<span class="psub">' + esc(why) + '</span>') + '</div>'
+      (menuFor === p.id ? '<button type="button" class="link" data-act="block" data-on="' + (!p.blocked) + '">' + (p.blocked ? 'Unblock' : 'Block') + '</button>' : canTick && lamp === 'voice' ? '<button type="button" class="phold" data-act="hold" aria-label="Hold to talk to ' + esc(p.name) + '">Talk</button>'
+        : '<span class="psub">' + esc(why) + '</span>') + '</div>'
   }
+  // Hold to talk to one person (0.55.0). Said again three times a second: Link lets go by itself 2.5 s after the last
+  // time, and the answer says how it stands. The list is not drawn again while a button is held (paintPeople).
+  let hold = null, lookedAt = 0
+  const holdBtn = () => hold && $('vPeople').querySelector('[data-id="' + CSS.escape(hold) + '"] .phold')
+  function holdSay(cls, text) { const b = holdBtn(); if (b) { b.className = 'phold ' + cls; b.textContent = text } }
+  async function holdStep(id) {
+    const r = await api('voice_talk_to', id, true)
+    if (hold !== id) { api('voice_talk_to', id, false); return }      // let go while the answer was on its way
+    if (r && r.muted) holdSay('no', 'Muted')
+    else if (r && r.error) { holdSay('no', 'Not sent'); $('vPeopleErr').textContent = r.error }
+    else if (r && r.me) holdSay('live', 'Talking')
+    else holdSay('wait', 'Opening…')
+    setTimeout(() => { if (hold === id) holdStep(id) }, 300)
+  }
+  function holdStart(id) { if (hold) return; hold = id; $('vPeopleErr').textContent = ''; holdSay('wait', 'Opening…'); holdStep(id) }
+  function holdEnd() { if (!hold) return; const id = hold; holdSay('', 'Talk'); hold = null; api('voice_talk_to', id, false); paintPeople(true) }
+  window.addEventListener('pointerup', holdEnd); window.addEventListener('pointercancel', holdEnd); window.addEventListener('blur', holdEnd)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) holdEnd() })
   function paintPeople(force) {
     const v = (S && S.voice) || {}
     const q = ($('vSearch').value || '').trim().toLowerCase()
-    // Friends on 7Net first (7Net sorts them so; kept here for an older 7Net).
+    // Who is online is read more often while the list is looked at.
+    if (!document.hidden && Date.now() - lookedAt > 10000) { lookedAt = Date.now(); api('voice_people_seen') }
+    if (hold) return
+    // Everyone in voice first, then who else is online, then the others (0.55.0); friends first in each.
+    const place = p => p.lamp ? { voice: 0, online: 1, dnd: 1 }[p.lamp] ?? 2 : p.online ? 0 : 2
     const people = (v.people || []).filter(p => !q || p.name.toLowerCase().includes(q))
-      .map((p, i) => [p, i]).sort((a, b) => Number(!!b[0].friend) - Number(!!a[0].friend) || a[1] - b[1]).map(x => x[0])
+      .map((p, i) => [p, i]).sort((a, b) => place(a[0]) - place(b[0]) || Number(!!b[0].friend) - Number(!!a[0].friend) || a[1] - b[1]).map(x => x[0])
     const ticked = (v.ticked || []).map(id => (v.people || []).find(p => p.id === id)).filter(Boolean)
     // Ticked first, so they stay in view while searching.
     const shown = ticked.filter(p => !people.includes(p)).concat(people)
@@ -2602,7 +2633,10 @@
         : !(v.direct && v.direct.can_send) ? 'Sending to people is not open to you right now (7Net voice settings).' : '')
     if (!force && sig === pDrawn) return
     pDrawn = sig
-    $('vPeople').innerHTML = shown.length ? shown.map(p => personRow(p, v)).join('')
+    const n = (v.people || []).filter(p => place(p) < 2).length
+    $('vPeopleN').textContent = n ? n + ' online. Hold Talk to speak to one.' : 'Nobody else is online.'
+    const HEAD = ['In voice', 'Online, voice off', 'Offline']
+    $('vPeople').innerHTML = shown.length ? shown.map((p, i) => (i === 0 || place(shown[i - 1]) !== place(p) ? '<div class="pgroup">' + HEAD[place(p)] + '</div>' : '') + personRow(p, v)).join('')
       : '<div class="mute" style="font-size:12px;padding:6px">' + (q ? 'Nobody by that name.' : 'Nobody else has 7Hills Link yet.') + '</div>'
     show('vGroupsH', binds.length > 0)
     $('vGroups').innerHTML = binds.map(b => {
@@ -2632,7 +2666,13 @@
     if (r && !r.error && mode === 'group') $('vGroupName').value = ''
   }
   $('vGroupName').addEventListener('input', () => { $('vPeopleErr').textContent = '' })
+  $('vPeople').addEventListener('pointerdown', e => {
+    const b = e.target.closest('.phold'), row = e.target.closest('[data-id]')
+    if (b && row && e.button === 0) { e.preventDefault(); try { b.setPointerCapture(e.pointerId) } catch { /* lifted already */ } holdStart(row.dataset.id) }
+  })
+  $('vPeople').addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') holdEnd() })
   $('vPeople').addEventListener('click', e => {
+    if (e.target.closest('.phold')) return
     const row = e.target.closest('[data-id]'); if (!row) return
     if (e.target.closest('[data-act="block"]')) { const on = e.target.closest('[data-act="block"]').dataset.on === 'true'; menuFor = null; peopleCall('voice_block', row.dataset.id, on); return }
     if (menuFor) { menuFor = null; paintPeople(true); return }
@@ -2640,6 +2680,7 @@
     call('voice_tick', row.dataset.id, !row.classList.contains('on'))
   })
   $('vPeople').addEventListener('keydown', e => {
+    if (e.target.closest('.phold')) { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); holdStart(e.target.closest('[data-id]').dataset.id) } return }
     const row = e.target.closest('[data-id]')
     if (row && (e.key === ' ' || e.key === 'Enter') && !row.classList.contains('off')) { e.preventDefault(); call('voice_tick', row.dataset.id, !row.classList.contains('on')) }
   })

@@ -328,6 +328,12 @@ The right side of Cockpit's Chat is every channel and player the member can talk
 - **One channel can be muted** there, for the member alone, as in Cockpit.
 - **Talk from Live**, under Settings › Voice › *Advanced*, switches the talk buttons there off. It starts on. Mute comms and the level still work.
 
+## Everyone online, one button each (0.55.0)
+
+*People* on the Voice tab lists everyone online the member may see (decided 2026-12-25): in voice first, then online with voice off, then the others with Link; friends first in each. 7Net's list (`GET /api/voice/people`) now also holds who is in voice in a browser or has 7Net open. It is read every 20 seconds while it is looked at, here or in Cockpit, else once a minute.
+
+**Talk** beside somebody in voice is a button to hold (`voice_talk_to`, `talk_to` in [`voicenet.py`](src/sevenhills_link/voicenet.py)): their inbox is joined at the press, as from Cockpit. The page says it again three times a second and Link lets go 2.5 seconds after the last time. It turns gold when Link is sending. It says *Muted* while comms are muted, and why when 7Net refuses. Ticking, *Send to them* and *Make group* are as before, for a key that works in the game.
+
 ## The game server (0.47.0)
 
 A shard is run by many game servers, each with its own part of the space, and the game moves you between them on the way. `Game.log` and the telemetry do not say which one you are on. From Star Citizen 5.0 the debug text does (`r_displayinfo 3`):

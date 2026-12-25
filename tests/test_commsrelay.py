@@ -172,3 +172,28 @@ def test_the_panel_and_the_players_go_only_while_the_panel_is_open(tmp_path, mon
     r._people = json.dumps(r._players(), sort_keys=True)
     assert r._players() is None                                              # told once, until somebody comes or goes
     json.dumps(r._body())
+
+
+def test_hold_talk_beside_a_name_in_links_own_window(tmp_path, monkeypatch):
+    from test_voicenet import PEOPLE, make_direct
+    v, sent, _ = make_direct(tmp_path, monkeypatch)
+    v._tick()
+    pid = next(p["id"] for p in PEOPLE["people"] if p.get("reachable", True))
+    r = v.talk_to(pid, True)
+    assert r["me"] is False and "direct:" + pid in [n for n in v._ptt_rooms("to:" + pid)] or pid in v.adhoc
+    v.engine = {"nets": {"direct:" + pid: {"state": "connected", "me": True}}}
+    assert v.talk_to(pid, True) == {"state": "connected", "me": True, "muted": False, "error": None}
+    sent.clear()
+    v.talk_to(pid, False)
+    assert all(not m["down"] for m in sent if m.get("op") == "ptt")
+    assert not v._deck                                            # nothing is held any more
+
+
+def test_the_people_list_is_read_more_often_while_it_is_looked_at(tmp_path, monkeypatch):
+    v, _, _ = make(tmp_path, monkeypatch)
+    assert v._people_every() == voicenet.PEOPLE_S
+    v.people_seen()
+    assert v._people_every() == voicenet.PEOPLE_SEEN_S
+    v._people_seen = 0
+    v.page_people()                                               # Cockpit's panel
+    assert v._people_every() == voicenet.PEOPLE_SEEN_S

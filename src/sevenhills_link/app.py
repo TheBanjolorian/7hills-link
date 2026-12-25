@@ -447,6 +447,14 @@ class JsApi:
     def voice_delete_group(self, group_id):
         return {"error": self._core.voice.delete_group(str(group_id)), "status": self.status()}
 
+    def voice_people_seen(self):
+        """The Voice tab shows the People list."""
+        self._core.voice.people_seen()
+
+    def voice_talk_to(self, profile_id, down):
+        """Hold to talk beside a name in People: said again while it is held."""
+        return self._core.voice.talk_to(str(profile_id or ""), bool(down))
+
     def voice_dnd(self, on):
         return {"error": self._core.voice.set_dnd(bool(on)), "status": self.status()}
 
