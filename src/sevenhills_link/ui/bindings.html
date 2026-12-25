@@ -6,8 +6,8 @@
 <link href="fonts/fonts.css" rel="stylesheet">
 <!-- The member's bindings in the game (bindwin.py): the joysticks drawn, all that is set as a list, and a new one. Mockup
      "7Hills Link – Bindings och joystickar", 2026-12-23. One page in two places: a frame under Assist (body.in, 0.50.0) and a
-     window of its own (0.48.0). The drawings and what is known about each joystick: joysticks.js. Finding an action: bindfind.js.
-     What is on the buttons: game/layout.py. The lists: game/bindlist.py. -->
+     window of its own (0.48.0). The drawings and what is known about each joystick: joysticks.js. The keyboard: keyboard.js. Finding an
+     action: bindfind.js. What is on the buttons: game/layout.py. The lists: game/bindlist.py. The words on the keys: game/keycaps.py. -->
 <style>
   :root { --gold:#F0B443; --gold2:#F5C35A; --bg:#0D0D0D; --line:#1C1C1C; --text:#E8E8E8; --mute:#A3A3A3; --ok:#5DCAA5; --warn:#EF9F27; --red:#FF8A82; --dim:#A58B4E; color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -32,7 +32,7 @@
   .box { border: 1px solid #262626; border-radius: 10px; background: #111; padding: 12px 13px; display: flex; flex-direction: column; gap: 9px; flex: none; }
 
   #app { height: 100%; display: flex; flex-direction: column; }
-  #app > * { flex: none; } #one, #mine, #new, #all { flex: 1 !important; min-height: 0; }
+  #app > * { flex: none; } #one, #keys, #mine, #new, #all { flex: 1 !important; min-height: 0; }
   header { display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 20px; border-bottom: 1px solid var(--line); min-width: 0; }
   header h1 { font-size: 24px; line-height: 1; letter-spacing: .02em; white-space: nowrap; }
   header .btn, header .t2 { flex: none; white-space: nowrap; }
@@ -92,11 +92,26 @@
   .axc { display: flex; align-items: center; gap: 10px; border: 1px solid #222; border-radius: 9px; background: #111; color: var(--text); padding: 7px 12px; text-align: left; min-width: 0; }
   .axc:hover { border-color: rgba(240,180,67,.5); } .axc[aria-pressed=true] { border-color: #FFF; background: rgba(240,180,67,.12); }
   .axc .k { font-size: 12px; color: var(--mute); white-space: nowrap; } .axc b { font-weight: 600; font-size: 13.5px; flex: 1; min-width: 0; } .axc b .k { white-space: normal; }
+  /* An axis, live: what it gives, and a track with how far it has been. From the middle both ways, or from 0 to 100 % for a lever (half). */
+  .pv { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--gold); } .pv.rest { color: var(--mute); }
+  .rw .pv { display: inline-block; min-width: 38px; } .rw.on .pv { color: var(--bg); }
+  .trk { position: relative; display: block; height: 4px; border-radius: 2px; background: #232323; } .trk i { position: absolute; top: 0; height: 100%; border-radius: inherit; }
+  .trk .rc { background: #46402F; } .trk .vl { background: var(--gold); } .trk .md { left: calc(50% - 1px); width: 2px; border-radius: 0; background: #8A8A8A; } .trk.half .md { display: none; }
+  .trk .th { top: -3px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #F7E3B5; }
+  .trk.wide { height: 10px; border-radius: 5px; margin: 11px 2px 8px; } .trk.wide .th { top: -4px; width: 18px; height: 18px; margin-left: -9px; box-shadow: 0 0 0 3px #111; }
+  .trk.none { visibility: hidden; }
+  .axc.lv { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; position: relative; height: 53px; padding: 5px 12px 0; } .axc.lv .a { display: flex; align-items: baseline; gap: 8px; line-height: 17px; } .axc.lv .k { line-height: 16px; } .axc.lv .a > :first-child { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .axc.lv .pv { font-size: 13px; }
+  .axc.lv .trk { position: absolute; left: 10px; right: 10px; bottom: 6px; }
+  /* One line: what is bound stays readable, the name of the axis gives way. The number has its width from the start, so nothing moves with it. */
+  .low .axc.lv { flex-direction: row; align-items: baseline; gap: 6px; height: 35px; padding: 6px 9px 0; } .low .axc.lv .trk { bottom: 1px; } .low .axc.lv .a { display: contents; } .low .axc.lv .a > .k { flex: 0 1000 auto; order: 1; } .low .axc.lv b { flex: 1 1 auto; order: 2; } .low .axc.lv .pv { order: 3; min-width: 43px; text-align: right; } .low .axc.lv .mono { display: none; }
+  #look.ax { gap: 8px; } #look.ax .card { padding: 7px 12px; }
+  .ends { display: flex; justify-content: space-between; font-size: 12.5px; line-height: 16px; color: var(--mute); }
   .modes { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .modes button { display: flex; align-items: baseline; gap: 7px; border: 1px solid #222; border-radius: 9px; background: #111; color: var(--text); padding: 7px 13px; } .modes button[aria-pressed=true] { border-color: var(--gold); background: rgba(240,180,67,.1); color: var(--gold); }
   .numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; align-content: start; padding: 2px; }
   .num { display: flex; gap: 9px; align-items: flex-start; border: 1px solid #222; border-radius: 9px; background: #111; color: var(--text); padding: 8px 10px; text-align: left; min-height: 40px; font: 400 13px/17px Barlow, "Segoe UI", sans-serif; }
   .num:hover { border-color: rgba(240,180,67,.5); } .num[aria-pressed=true] { border-color: #FFF; background: rgba(240,180,67,.12); } .num .mono { line-height: 17px; min-width: 24px; }
+  .num.lv { position: relative; padding-bottom: 13px; } .num.lv .pv { margin-left: auto; } .num.lv .trk { position: absolute; left: 9px; right: 9px; bottom: 5px; }
 
   aside { grid-area: look; border-left: 1px solid var(--line); padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
   #look, #ask { display: flex; flex-direction: column; gap: 12px; min-height: 0; } #look { flex: 1 1 auto; margin: 0 -8px; padding: 0 8px; }
@@ -122,9 +137,38 @@
   .row .where { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; min-width: 0; color: #D0D0D0; } .row .how { color: var(--mute); } .row .mono { font-size: 12px; color: #8F8F8F; }
   .row .do { display: flex; justify-content: flex-end; gap: 14px; } .row .t2 { font-size: 14px; } .row small { display: block; font-size: 12.5px; line-height: 16px; color: var(--mute); } .row small.red { color: var(--red); }
 
+  /* ---- Keyboard, mouse: every key as it lies, with a word for what it does. Drawn at one size (keyboard.js) and made larger as a whole. */
+  #keys { display: flex; flex-direction: column; gap: 11px; padding: 14px 20px 12px; } #keys > * { flex: none; }
+  #kWhere, #kHold { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } #kWhere .chip { padding: 7px 12px; font-size: 13px; } #kHold { gap: 8px 10px; }
+  #kHold .chip { padding: 8px 12px; font-size: 13px; } #kHold .seg button { padding: 9px 13px; font-size: 13px; } #kHold .seg b { font-weight: 500; }
+  .legs { display: flex; flex-wrap: wrap; gap: 4px 13px; } .leg { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--mute); white-space: nowrap; } .leg i { width: 14px; height: 3px; border-radius: 2px; } .push { margin-left: auto; }
+  #kBox { flex: 1 1 0 !important; min-height: 0; overflow: hidden; } #kBody { margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .case { position: relative; flex: none; border: 1px solid #26282C; border-radius: 12px; background: linear-gradient(178deg, #1C1D20, #111214 72%); box-shadow: inset 0 1px 0 rgba(255,255,255,.05); }
+  #kMain { height: 308px; } #kLow { flex: 1; min-height: 0; display: grid; grid-template-columns: 265px 268px minmax(0, 1fr); gap: 10px; }
+  .key { position: absolute; display: flex; flex-direction: column; margin: 0; border: 1px solid #050506; border-radius: 6px; background: linear-gradient(180deg, #2C2E32, #212327 55%, #1A1B1E); box-shadow: inset 0 1px 0 rgba(255,255,255,.08); color: #8C8F95; padding: 3px 2px 3px 5px; text-align: left; font: 500 11px/12px Barlow, "Segoe UI", sans-serif; overflow: hidden; }
+  .key:hover { border-color: rgba(240,180,67,.7); }
+  .key .lg { display: flex; justify-content: space-between; font: 600 13px/14px "Barlow Condensed", "Segoe UI", sans-serif; letter-spacing: .02em; white-space: nowrap; } .key .lg i { font: 500 11px/14px Barlow, "Segoe UI", sans-serif; letter-spacing: 0; opacity: .75; padding-right: 2px; }
+  .key .wd { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; hyphens: manual; letter-spacing: -.005em; } .key.one .wd { display: block; white-space: nowrap; text-overflow: ellipsis; }
+  .key .wd.nar { font: 500 12px/12px "Barlow Condensed", "Segoe UI", sans-serif; letter-spacing: 0; overflow-wrap: anywhere; }
+  .key.std { background: linear-gradient(180deg, #38342B, #28251F 55%, #201E1A); box-shadow: inset 0 1px 0 rgba(255,255,255,.09), inset 0 -2px 0 var(--dim); color: #E4DECD; }
+  .key.mine { background: linear-gradient(180deg, #4A3B1C, #332912 55%, #271F0F); box-shadow: inset 0 1px 0 rgba(255,255,255,.1), inset 0 -2px 0 var(--gold); color: #F7CF7F; }
+  .key.link { background: linear-gradient(180deg, #1D3B32, #162A24 55%, #11201C); box-shadow: inset 0 1px 0 rgba(255,255,255,.1), inset 0 -2px 0 var(--ok); color: #A6E6D0; }
+  .key.bad { box-shadow: inset 0 1px 0 rgba(255,255,255,.09), inset 0 -2px 0 var(--red); } .key.none .wd { color: #94969B; text-decoration: line-through; }
+  .key.want { box-shadow: inset 0 0 0 1.5px #D8D8D8; color: var(--text); } .key.held { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); color: var(--gold); } .key.dim { opacity: .32; }
+  .key[aria-pressed=true] { background: var(--gold); border-color: var(--gold); box-shadow: none; color: var(--bg); opacity: 1; } .key[aria-pressed=true] .wd { color: var(--bg); }
+  .key.sm { padding: 0; border-radius: 5px; flex-direction: row; align-items: center; justify-content: center; font: 600 12px/1 "Barlow Condensed", "Segoe UI", sans-serif; } .key.sm.xs { font-size: 10.5px; }
+  .key.ent { clip-path: polygon(0 0, 100% 0, 100% 100%, 16.8% 100%, 16.8% 48.5%, 0 48.5%); }
+  #kMouse { display: flex; align-items: center; gap: 6px; padding: 0 6px 0 12px; } #kMouse > div { flex: 1; min-width: 0; }
+  .mrow { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-radius: 5px; background: transparent; color: #D8D8D8; text-align: left; padding: 3px 6px; font: 400 13px/17px Barlow, "Segoe UI", sans-serif; } .mrow:hover { background: #1C1C1C; } .mrow .k { flex: none; width: 52px; font-size: 12px; color: var(--mute); } .mrow .w { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mrow .no { color: #8C8C8C; } .mrow .n { flex: none; font-size: 12px; color: var(--mute); }
+  .mrow[aria-pressed=true] { background: var(--gold); } .mrow[aria-pressed=true] > * { color: var(--bg); }
+  #kLook { border: 1px solid #222; border-radius: 12px; background: #111; display: flex; flex-direction: column; min-height: 0; overflow: hidden; } #kLook > div:first-child { display: flex; align-items: center; gap: 9px; padding: 9px 14px 7px; flex: none; } #kLook .cap { font-size: 14px; padding: 5px 9px; color: var(--gold); border-color: rgba(240,180,67,.55); }
+  #kLook .scroll { flex: 1; min-height: 0; padding: 0 14px 8px; }
+  .it { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 12px; align-items: baseline; padding: 4px 0 3px; font-size: 13.5px; line-height: 17px; border-top: 1px solid #1E1E1E; } .it:first-of-type { border-top: 0; } .it small { font-size: 12.5px; color: var(--mute); } .it small.sub { display: block; line-height: 15px; } .it .wide { grid-column: 1 / -1; padding: 1px 0 3px; } .it .red { color: var(--red); } .it .t2 { font-size: 13px; padding: 0; } .it .do { display: flex; gap: 11px; }
+  .sec { font: 600 12.5px/1 "Barlow Condensed", "Segoe UI", sans-serif; letter-spacing: .06em; color: var(--mute); padding: 9px 0 3px; }
+
   /* ---- New binding: where in the game's list, what it should do, which button */
   #new { display: flex; flex-direction: column; padding: 14px 20px 12px; }
-  #nOther { display: flex; align-items: center; gap: 14px; width: 100%; max-width: 1500px; margin: 0 auto 11px; border: 1px solid rgba(240,180,67,.45); border-radius: 12px; background: #15130D; padding: 9px 12px 9px 16px; font-size: 14px; line-height: 19px; color: #D8D8D8; } #nOther span { flex: 1; min-width: 0; }
+  #nOther, #kNote { display: flex; align-items: center; gap: 14px; width: 100%; max-width: 1500px; margin: 0 auto 11px; border: 1px solid rgba(240,180,67,.45); border-radius: 12px; background: #15130D; padding: 9px 12px 9px 16px; font-size: 14px; line-height: 19px; color: #D8D8D8; } #nOther span, #kNote span { flex: 1; min-width: 0; } #kNote { margin-bottom: 0; }
   #pickers { flex: 1; display: grid; grid-template-columns: minmax(190px, 1fr) minmax(0, 1.75fr) minmax(280px, 1.3fr); max-width: 1500px; width: 100%; margin: 0 auto; }
   #pickers > div { display: flex; flex-direction: column; min-height: 0; min-width: 0; } #pickers > div + div { border-left: 1px solid #1E1E1E; }
   .ct2 { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-radius: 6px; background: transparent; padding: 7px 10px; text-align: left; font: 400 14px/17px Barlow, "Segoe UI", sans-serif; color: #D0D0D0; } .ct2:hover { background: #1A1A1A; } .ct2[aria-pressed=true] { background: rgba(240,180,67,.14); color: var(--gold); } .ct2 span:first-child { flex: 1; min-width: 0; } .ct2 .n { color: #8F8F8F; font-size: 13px; }
@@ -161,13 +205,14 @@
   #sheets .axc { padding: 6px 12px; }
   .plist { columns: 260px; column-gap: 18px; } .plist .rw { break-inside: avoid; }
 
+  @media (max-height: 720px) { body:not(.in)[data-page=keys] #strip:not(.stay) { display: none; } }       /* the keys need the room more than the line about the backup */
   @media (max-width: 1240px) {
     .mhead { flex-direction: column; gap: 5px; } .chips { flex: none; justify-content: flex-start; gap: 4px; } .chip { padding: 4px 8px; font-size: 11.5px; }
     .cards { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); } #modes > span { display: none; }
   }
   /* ---- in Link's main window, under Assist */
   body.in { overflow-y: auto; }
-  .in #app { min-height: 480px; gap: 11px; padding: 3px 24px 0; } .in[data-page=one] #app { min-height: 742px; }
+  .in #app { min-height: 480px; gap: 11px; padding: 3px 24px 0; } .in[data-page=one] #app { min-height: 742px; } .in[data-page=keys] #app { min-height: 660px; }
   .in header { height: 38px; padding: 0; border: 0; gap: 10px; } .in header h1 { font-size: 26px; margin-right: 4px; }
   #from { display: flex; align-items: center; gap: 14px; padding: 0; font-size: 14px; line-height: 20px; color: #C9C9C9; } #from .saved { flex: 1; min-width: 0; } #from .t2 { flex: none; font-size: 14px; padding: 0; }
   .in #one { grid-template: "sticks sticks" auto "mid look" minmax(0, 1fr) "ear ear" auto / minmax(0, 1fr) 282px; row-gap: 11px; }
@@ -177,12 +222,12 @@
   .in #mid { border: 1px solid #222; border-radius: 12px 0 0 12px; padding: 12px 14px 10px; } .in aside { border: 1px solid #222; border-radius: 0 12px 12px 0; margin-left: -1px; padding: 14px 16px 12px; background: #111; }
   .in .mhead { flex-direction: column; gap: 5px; min-height: 0; } .in .chips { flex: none; justify-content: flex-start; gap: 4px; } .in #chips .chip { padding: 5px 9px; font-size: 12px; } .in .cards { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); } .in #modes > span { display: none; }
   .in #ear { padding: 0; border: 0; } .in #ear > div { padding: 0; border: 0; background: none; align-items: center; font-size: 13px; } .in #ear i { margin: 0; } .in #ear .words { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; } .in #ear .t2 { display: inline; padding: 0; margin-right: 14px; font-size: 13px; }
-  .in #mine, .in #new, .in #all { padding: 0; } .in #strip { padding: 0 0 12px; } .in #strip.stay { position: sticky; bottom: 0; z-index: 5; background: linear-gradient(rgba(13,13,13,0), #0D0D0D 10px); padding-top: 10px; margin-top: -10px; } .in footer { display: none; } .in #sheets { grid-template-columns: minmax(0, 1fr); padding-right: 10px; }
+  .in #keys, .in #mine, .in #new, .in #all { padding: 0; } .in #strip { padding: 0 0 12px; } .in #strip.stay { position: sticky; bottom: 0; z-index: 5; background: linear-gradient(rgba(13,13,13,0), #0D0D0D 10px); padding-top: 10px; margin-top: -10px; } .in footer { display: none; } .in #sheets { grid-template-columns: minmax(0, 1fr); padding-right: 10px; }
   .in #pickers { grid-template-columns: 222px minmax(0, 1fr) 292px; }
   body:not(.in) #from { display: none; } body:not(.in) #list, body:not(.in) #devs, body[data-page=mine]:not(.in) #strip > div { width: 100%; max-width: 1180px; margin: 0 auto; }
   .in .many .ct span { display: none; }
   @media (min-width: 1100px) { .in .row { grid-template-columns: minmax(0, 1.1fr) 72px minmax(190px, 1fr) 140px 128px; } }
-  @media (max-width: 860px) { .in .dev .ct span { display: none; } .in #pickers { grid-template-columns: 176px minmax(0, 1fr) 262px; } .row { grid-template-columns: minmax(0, 1fr) 58px 150px 88px 122px; gap: 8px; padding: 5px 12px; } .gh { padding-left: 12px; } .in #one { grid-template-columns: minmax(0, 1fr) 256px; } }
+  @media (max-width: 860px) { #kWhere .legs { flex: 1 0 100%; } #kHold .push { display: none; } .in .dev .ct span { display: none; } .in #pickers { grid-template-columns: 176px minmax(0, 1fr) 262px; } .row { grid-template-columns: minmax(0, 1fr) 58px 150px 88px 122px; gap: 8px; padding: 5px 12px; } .gh { padding-left: 12px; } .in #one { grid-template-columns: minmax(0, 1fr) 256px; } }
 
   /* On paper: as large as one page allows (forPaper), dark words on white. */
   #paperHead { display: none; }
@@ -191,7 +236,7 @@
     @page { size: landscape; margin: 9mm; }
     :root { color-scheme: light; --text:#111; --mute:#555; --gold:#7A5200; --dim:#7A6A45; --ok:#0B6B4C; --red:#B3261E; --line:#CCC; }
     html, body { height: auto; overflow: visible; background: #FFF; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    header, footer, #from, #strip, #toast, #dlg, #one, #mine, #new { display: none !important; }
+    header, footer, #from, #strip, #toast, #dlg, #one, #keys, #mine, #new { display: none !important; }
     #app { display: block; min-height: 0 !important; padding: 0 !important; } #all.paper { zoom: var(--z, .74); }
     .rw .g { color: #555; } #sheets .axc { background: #FFF; border-color: #BBB; color: #111; }
   }
@@ -202,10 +247,11 @@
 <div id="app">
   <!-- What stands here goes by the view (data-on). In the frame the channel is chosen above it, in Link's own window. -->
   <header>
-    <div class="chans" id="chans" role="group" aria-label="Channel" data-on="one mine new"></div>
-    <div class="seg" role="group" aria-label="Show" data-on="one mine"><button type="button" id="segOne" onclick="openPage('one')">Joysticks</button><button type="button" id="segMine" onclick="openPage('mine')">My bindings<b id="mineN"></b></button></div>
-    <div class="find" id="findBox" data-on="one mine"><input class="inp" id="q" type="text" aria-label="Find an action, a button or a key" placeholder="Find an action, a button or a key" autocomplete="off" spellcheck="false" oninput="typed()"><button type="button" id="keyBtn" onclick="pressAndSee()" title="Press a key or a button and see what it does in the game">Press it</button><div class="hits hidden" id="hits"></div></div>
-    <button type="button" class="btn" id="newBtn" data-on="one mine" onclick="openNew()">New binding</button>
+    <div class="chans" id="chans" role="group" aria-label="Channel" data-on="one keys mine new"></div>
+    <div class="seg" role="group" aria-label="Show" data-on="one keys mine"><button type="button" id="segOne" onclick="openPage('one')">Joysticks</button><button type="button" id="segKeys" onclick="openPage('keys')">Keyboard, mouse</button><button type="button" id="segMine" onclick="openPage('mine')">My bindings<b id="mineN"></b></button></div>
+    <div class="find" id="findBox" data-on="one keys mine"><input class="inp" id="q" type="text" aria-label="Find an action, a button or a key" placeholder="Find an action, a button or a key" autocomplete="off" spellcheck="false" oninput="typed()"><button type="button" id="keyBtn" onclick="pressAndSee()" title="Press a key or a button and see what it does in the game">Press it</button><div class="hits hidden" id="hits"></div></div>
+    <button type="button" class="btn" id="newBtn" data-on="one keys mine" onclick="openNew()">New binding</button>
+    <button type="button" class="t2" data-framed data-on="keys" onclick="HOST.openBindings()">Own window ↗</button>
     <button type="button" class="t2" data-own data-on="one mine" onclick="openPage('all')">All on one page</button>
     <button type="button" class="t2" data-own data-on="one mine" onclick="toMain('backup')">Copy and back up</button>
     <h1 class="disp" id="newHead" data-on="new">New binding</h1>
@@ -242,6 +288,21 @@
     <div id="ear" aria-live="polite"><div><i aria-hidden="true"></i><div class="words" style="min-width:0"><span id="earText"></span><div id="earDoes"></div></div></div></div>
   </div>
 
+  <!-- A key is pressed or clicked and says what it does: in the place chosen above, and with what is held. -->
+  <div id="keys" class="hidden">
+    <div id="kWhere" role="group" aria-label="Where you are"></div>
+    <div id="kHold"></div>
+    <div id="kNote" class="hidden" role="status"><span></span><button type="button" class="btn sm ol" onclick="newerList()">Look for a newer list</button></div>
+    <div id="kBox"><div id="kBody">
+      <div class="case" id="kMain" role="group" aria-label="Keyboard"></div>
+      <div id="kLow">
+        <div class="case" id="kPads" role="group" aria-label="Arrows and number pad"></div>
+        <div class="case" id="kMouse" role="group" aria-label="Mouse"></div>
+        <div id="kLook" aria-live="polite"></div>
+      </div>
+    </div></div>
+  </div>
+
   <div id="mine" class="hidden">
     <div id="devs" role="group" aria-label="Show"></div>
     <div id="list" class="frame scroll"></div>
@@ -261,8 +322,8 @@
   <div id="strip" class="hidden"></div>
   <footer>
     <span class="saved"></span>
-    <span class="k"><i style="background:#F0B443"></i>In the game</span><span class="k" data-on="one"><i style="background:#A58B4E"></i>Game default</span>
-    <span class="k"><i style="background:#5DCAA5"></i>7Hills Link's own</span><span class="k"><i style="background:#FF8A82"></i><span id="kRed">Two at once</span></span><span class="k" data-on="one"><i style="background:#5B5F66"></i>Free</span>
+    <span class="k" data-on="one mine new all"><i style="background:#F0B443"></i>In the game</span><span class="k" data-on="one"><i style="background:#A58B4E"></i>Game default</span>
+    <span class="k" data-on="one mine new all"><i style="background:#5DCAA5"></i>7Hills Link's own</span><span class="k" data-on="one mine new all"><i style="background:#FF8A82"></i><span id="kRed">Two at once</span></span><span class="k" data-on="one"><i style="background:#5B5F66"></i>Free</span>
   </footer>
 </div>
 <div id="dlg" class="hidden"></div>
@@ -270,11 +331,12 @@
 
 <script src="joysticks.js"></script>
 <script src="bindfind.js"></script>
+<script src="keyboard.js"></script>
 <script>
   const $ = id => document.getElementById(id), show = (id, on) => $(id).classList.toggle('hidden', !on)
   const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
   const GOLD = '#F0B443', GREEN = '#5DCAA5', RED = '#FF8A82', GREY = '#5B5F66', DIM = '#A58B4E', OWN = '7Hills Link'
-  const BEAT_MS = 200, SLEEP_MS = 2000
+  const BEAT_MS = 200, SLEEP_MS = 2000, AXIS_MS = 50, AXIS_GAME_MS = 120
   // Up, down, right, left, press, press again, first stage, second stage, an axis across and one up and down
   const GLYPH = { u: 'M5 1.6L9 8H1Z', d: 'M5 8.4L1 2h8Z', r: 'M8.4 5L2 9V1Z', l: 'M1.6 5L8 1v8Z', p: 'M5 1.8a3.2 3.2 0 1 0 0 6.4a3.2 3.2 0 1 0 0-6.4Z', q: 'M5 1a4 4 0 1 0 0 8a4 4 0 1 0 0-8ZM5 3a2 2 0 1 1 0 4a2 2 0 1 1 0-4Z', a: 'M1 4h8v2H1Z', b: 'M1 2h8v2H1ZM1 6h8v2H1Z', x: 'M.5 5L3 2.6v1.6h4V2.6L9.5 5L7 7.4V5.8H3v1.6Z', y: 'M5 .5L7.4 3H5.8v4h1.6L5 9.5L2.6 7h1.6V3H2.6Z' }
   const glyph = (g, c, h) => '<svg width="10" height="' + h + '" viewBox="0 ' + (10 - h) / 2 + ' 10 ' + h + '" aria-hidden="true"><path d="' + GLYPH[g] + '" style="fill:' + c + '" fill-rule="evenodd"/></svg>'
@@ -302,10 +364,14 @@
     const t = $('toast'); t.textContent = text; t.classList.toggle('err', !!err); show('toast', true)
     clearTimeout(toastT); toastT = setTimeout(() => show('toast', false), err ? 7000 : 4000)
   }
-  let asked = 0
-  async function load() {
-    const n = ++asked, [r, o, b] = await Promise.all([api('layout', U.ch), api('own'), api('bound', U.ch)])
-    if (n !== asked || !r) return
+  let asked = 0, newest = null
+  /** Reads everything again. Asked for twice at once (a change here, and the beat that notices it) both wait for the last answer:
+      what is painted after it must not be the state from before. */
+  const load = () => (newest = read(++asked))
+  async function read(n) {
+    const [r, o, b] = await Promise.all([api('layout', U.ch), api('own'), api('bound', U.ch)])
+    if (n !== asked) return newest
+    if (!r) return
     if (r.error) return toast(r.error, true)
     L = r.ok; MINE = (o && o.ok) || []; B = (b && b.ok) || { groups: [], rows: [] }
     settleIn()
@@ -336,8 +402,9 @@
     let wait = BEAT_MS
     try {
       const kinds = listensFor(), since = kinds ? N.since : U.since
-      const r = document.hidden ? { asleep: true } : await api('beat', U.ch, since, kinds)
+      const dev = axisDev(), r = document.hidden ? { asleep: true } : await api('beat', U.ch, since, kinds, dev)
       if (r && r.asleep) wait = SLEEP_MS
+      if (r && r.axes && dev === axisDev()) hearAxes(dev, r.axes)
       if (r && r.press) { if (kinds) got(r.press, since); else hear(r.press) }
       // Once for each new state: a reading that fails is asked for again after ten seconds, not five times a second.
       if (r && r.revision && L && r.revision === L.revision) tried = ''
@@ -408,21 +475,24 @@
   function pickStick(id) { U.input = null; U.cat = 'All'; U.said = ''; U.teach = false; U.stick = id; settleIn(); go(id, U.input) }
 
   // ------------------------------------------------------------ the views
-  const PAGES = ['one', 'mine', 'new', 'all']
+  const PAGES = ['one', 'keys', 'mine', 'new', 'all']
   function openPage(p) {
     if (U.page === 'new' && p !== 'new') { Object.assign(N, fresh()); U.since = Date.now() / 1000 }
-    U.page = p; U.teach = false; U.view = 'look'; U.ask = null
+    U.page = p; U.teach = false; U.view = 'look'; U.ask = null; K.down = []; K.peek = null
     document.body.dataset.page = p
     PAGES.forEach(k => show(k, k === p))
-    document.querySelectorAll('[data-on]').forEach(e => e.classList.toggle('hidden', !e.dataset.on.split(' ').includes(p) || (!!HOST && 'own' in e.dataset) || (!!HOST && e.id === 'chans')))
-    $('segOne').setAttribute('aria-pressed', p === 'one'); $('segMine').setAttribute('aria-pressed', p === 'mine')
+    $('app').style.minHeight = ''             // a drawing that needed more room than there was has made the page longer
+    document.querySelectorAll('[data-on]').forEach(e => e.classList.toggle('hidden', !e.dataset.on.split(' ').includes(p) || (!!HOST && 'own' in e.dataset) || (!HOST && 'framed' in e.dataset) || (!!HOST && e.id === 'chans')))
+    $('segOne').setAttribute('aria-pressed', p === 'one'); $('segKeys').setAttribute('aria-pressed', p === 'keys'); $('segMine').setAttribute('aria-pressed', p === 'mine')
     show('hits', false)
     paint()
+    if (p === 'keys') window.focus()          // a key pressed now is for this page, not for the tab above it that was clicked
   }
   function paint() {
     if (!L) return
     paintHead(); paintStrip()
     if (U.page === 'one') { paintNav(); paintMid(); paintLook(); paintFoot(); paintHits() }
+    if (U.page === 'keys') { paintKeys(); paintHits() }
     if (U.page === 'mine') paintMine()
     if (U.page === 'new') paintNew()
     if (U.page === 'all') { paintArt(); paintAll() }
@@ -442,6 +512,7 @@
     $('mineN').textContent = n || ''
     $('kRed').textContent = B.rows.some(r => r.old && !r.state) ? 'Two at once, or does nothing' : 'Two at once'
     show('keyBtn', U.page === 'mine'); $('findBox').classList.toggle('key', U.page === 'mine')
+    $('q').placeholder = U.page === 'keys' ? 'Find an action or a key' : 'Find an action, a button or a key'
     $('newHead').textContent = N.slot ? 'Instead of ' + N.slot.short : N.line ? 'Change binding' : 'New binding'
   }
   function setChannel(ch) { if (ch === U.ch) return; U.ch = ch; U.view = 'look'; U.own = ''; U.wrote = null; M.only = null; M.dev = 'All'; closeDialog(); if (U.page === 'new') openPage(N.from); load() }
@@ -490,21 +561,21 @@
     return out
   }
   const heldWith = x => x.src === 'link' ? 'with another button held' : 'with ' + x.with.map(h => words(h).replace(/^Button /, 'B')).join(' and ') + ' held'
-  function lines(list, brief) {
+  function lines(list, brief, tail) {
     // Brief: the player's own only, and the rest as a number at the end of the line.
     const mine = brief ? list.filter(x => x.src !== 'default') : list, all = mine.length ? mine : list
     const few = brief ? all.slice(0, mine.length ? 2 : 1) : all.length > 3 ? all.slice(0, 2) : all, more = list.length - few.length
     const hint = x => x.with.length ? heldWith(x) : x.hint
-    return few.map((x, i) => '<span class="' + (x.src === 'default' ? 'g' : '') + '">' + esc(x.short) + (hint(x) ? '<span class="h"' + (x.old ? ' style="color:var(--red)"' : '') + '> · ' + esc(hint(x)) + '</span>' : '') +
+    return few.map((x, i) => '<span class="' + (x.src === 'default' ? 'g' : '') + '">' + esc(x.short) + (i ? '' : tail || '') + (hint(x) ? '<span class="h"' + (x.old ? ' style="color:var(--red)"' : '') + '> · ' + esc(hint(x)) + '</span>' : '') +
       (brief && more && i === few.length - 1 ? '<span class="h"> + ' + more + '</span>' : '') + '</span>').join('') + (more && !brief ? '<span class="g">+ ' + more + ' more</span>' : '')
   }
   const say = list => list.map(x => x.short + (x.old ? ' (' + x.says.toLowerCase() + ')' : '')).join(', ') || 'free'
   function rowHtml(r, o) {
     const on = !o.still && r.input === U.input, c = ink(r.list.length ? r.v : null), el = o.still ? 'div' : 'button type="button"'
-    const n = o.short || (/^button/.test(r.input) ? r.input.slice(6) : '')
+    const n = o.short || (/^button/.test(r.input) ? r.input.slice(6) : ''), tail = !o.still && axisDev() && isAxis(r.input) ? ' <span class="pv"' + axisData(now(), r.input) + '></span>' : ''
     return '<' + el + ' class="rw' + (o.short ? ' tag' : '') + (o.right ? ' r' : '') + (on ? ' on' : '') + (!o.still && !on && !fits(r.v) ? ' dimmed' : '') + '"' + (o.still ? '' : ' data-input="' + esc(r.input) + '" aria-label="' + esc((o.name + ' ' + r.words).trim() + ': ' + say(r.list)) + '"') + '>' +
       '<span class="mono n" style="color:' + c + '">' + esc(n) + '</span>' + (o.short && o.single ? '' : glyph(r.glyph, on ? 'var(--bg)' : c, o.lh)) +
-      '<span class="t">' + (r.list.length ? (r.lead ? '<span class="h">' + esc(r.lead) + '</span>' : '') + lines(r.list, o.brief) : '<span class="g">free</span>') + '</span></' + el.split(' ')[0] + '>'
+      '<span class="t">' + (r.list.length ? (r.lead ? '<span class="h">' + esc(r.lead) + '</span>' : '') + lines(r.list, o.brief, tail) : '<span class="g">free' + tail + '</span>') + '</span></' + el.split(' ')[0] + '>'
   }
   /** Puts the words at the height of their control, pushes them apart, and back up from the bottom. */
   function settle(gs, H, gap) {
@@ -533,11 +604,13 @@
     }).join('')
     const els = [...text.children]
     gs.forEach((g, i) => { const p = g.p; g.el = els[i]; g.h = els[i].offsetHeight; g.x = X0 + p.at[0] * k; g.y = Y0 + p.at[1] * k; g.vx = p.via && X0 + p.via[0] * k; g.vy = p.via && Y0 + p.via[1] * k; g.want = p.via ? g.vy : g.y; g.lift = p.short ? g.h / 2 : 18 })
-    const gap = d.parts.some(p => p.short) ? 4 : tight ? 6 : 9
-    const need = Math.max(...[0, 1].map(side => { const z = gs.filter(g => g.p.side === side); return z.reduce((t, g) => t + g.h, 0) + gap * Math.max(0, z.length - 1) }), 0)
+    // The air between the groups gives way first, down to 3 px: a few pixels too little must not cost the drawing a third of its size.
+    const air = d.parts.some(p => p.short) ? 4 : tight ? 6 : 9, sides = [0, 1].map(side => gs.filter(g => g.p.side === side)), sum = z => z.reduce((t, g) => t + g.h, 0)
+    const need = Math.max(...sides.map(z => sum(z) + 3 * Math.max(0, z.length - 1)), 0)
     if (need > H && step + 1 < (o.still ? 2 : STEPS.length)) return board(el, s, x, { ...o, ...STEPS[step + 1], step: step + 1 })
     H = Math.max(H, need, Y0 + d.h * k)
-    for (const side of [0, 1]) settle(gs.filter(g => g.p.side === side), H, gap)
+    Object.assign(el.dataset, { step, scale: k })
+    for (const z of sides) settle(z, H, Math.max(3, Math.min(air, (H - sum(z)) / Math.max(1, z.length - 1))))
     let path = ''
     gs.forEach(g => {
       g.el.style.top = f1(g.at) + 'px'
@@ -550,23 +623,24 @@
     const lit = lights(s, x, o), dial = d.parts.find(p => p.mode && p.arm), mode = o.mode || 1
     const at = 'translate(' + f1(X0) + ' ' + f1(Y0) + ') scale(' + Math.round(k * 1e4) / 1e4 + ')' + (d.left ? ' translate(' + d.w + ' 0) scale(-1 1)' : ''), here = '<g' + (d.left ? ' class="flip"' : '') + ' transform="' + at + '">'
     const size = '0 0 ' + W + ' ' + f1(H), still = x.key + at + size + mode
+    const hands = o.still ? '' : d.parts.filter(p => p.hand).map(p => '<path class="hand"' + axisData(s, x.w.of(p.hand.n, 1)) + ' data-dial="' + [p.hand.x, p.hand.y, p.hand.r, p.hand.at] + '" d="' + JOY.pointer(p.hand, p.hand.at) + '" fill="none" stroke="#E8E8E8" stroke-width="2.6" stroke-linecap="round"/>').join('')
     for (const v of [back, low, front, top]) { v.setAttribute('width', W); v.setAttribute('height', f1(H)); v.setAttribute('viewBox', size) }
     if (el.dataset.still !== still) {
-      const l = JOY.layers(x.key)
+      const l = JOY.layers(x.key, !o.still)
       el.dataset.still = still
       back.innerHTML = here + l.back + '</g>'
       front.innerHTML = here + l.body + l.front + (dial ? '<g transform="' + JOY.turn(dial.arm, mode) + '">' + dial.arm.svg + '</g>' : '') + '</g>'
       front.setAttribute('role', 'img'); front.setAttribute('aria-label', 'Drawing of the ' + JOY.title(x.key) + '. What is bound is lit.')
     }
     low.innerHTML = here + lit.low + '</g>'
-    top.innerHTML = here + lit.top + '</g>' + path + (o.still ? '' : here + lit.touch + '</g>')
+    top.innerHTML = here + lit.top + hands + '</g>' + path + (o.still ? '' : here + lit.touch + '</g>')
     el.style.width = W + 'px'; el.style.height = f1(H) + 'px'
     return H
   }
   function lights(s, x, o) {
     const used1 = i => !!i && items(s, i).some(y => y.src !== 'default')
     const inputOf = place => o.still && /^K/.test(place) ? x.d.modes.K.map((_, i) => x.w.of(place, i + 1)).find(used1) || null : x.w.of(place, o.mode || 1)
-    const all = x.d.parts.flatMap(p => p.lit.map(z => { const place = String(z[0]), dial = /^M\d$/.test(place); return { place, dial, input: dial ? null : inputOf(place), d: z[1], k: z[2], hit: z[3] || z[1], low: !!p.back } }))
+    const all = x.d.parts.flatMap(p => p.lit.map(z => { const place = String(z[0]), dial = /^M\d$/.test(place); return { place, dial, input: dial ? null : inputOf(place), d: z[1], k: z[2], hit: z[3] || z[1], low: !!p.back, hand: z[2] === 'axis' && p.hand && p.hand.n === place ? p.hand : null } }))
     const has = z => !!z.input && items(s, z.input).some(y => !o.still || y.src !== 'default')
     // One shape can stand for two inputs (a trigger with two stages, a hat that can be a mini stick): the chosen one shows, then the one in use.
     const rank = z => !o.still && z.input && z.input === U.input ? 0 : has(z) ? 1 : z.input ? 2 : 3, best = {}
@@ -580,7 +654,7 @@
       if (full && !used && !on && !want) return ''
       if (z.k === 'blade') return '<path d="' + z.d + '" fill="' + (want ? '#FFF' : c) + '" fill-opacity="' + (on ? .62 : ok ? want ? .3 : .6 : .14) + '" stroke="' + (want ? '#FFF' : c) + '" stroke-width="' + (ok ? 1.6 : .6) + '"/>'
       if (full) return '<path d="' + z.d + '" fill="' + (want ? '#FFF' : c) + '" fill-opacity="' + (on ? .88 : !ok ? .12 : want ? .5 : z.k === 'red' ? .28 : .66) + '"/>'
-      return '<path d="' + z.d + '" fill="' + (want ? '#FFF' : c) + '" fill-opacity="' + (ok ? 1 : .22) + '" fill-rule="evenodd" stroke="#0A0B0C" stroke-width="' + (z.k === 'ring' ? 0 : .8) + '"/>'
+      return '<path d="' + z.d + '"' + (z.hand && !o.still ? ' class="sweep" data-dial="' + [z.hand.x, z.hand.y, z.hand.r, z.hand.at] + '"' + axisData(s, z.input) : '') + ' fill="' + (want ? '#FFF' : c) + '" fill-opacity="' + (ok ? 1 : .22) + '" fill-rule="evenodd" stroke="#0A0B0C" stroke-width="' + (z.k === 'ring' ? 0 : .8) + '"/>'
     }
     const seen = {}
     const touch = o.still ? '' : shown.filter(z => { const k = z.place + z.hit; if (seen[k] || (z.k === 'ring' && all.some(y => y.place === z.place && y.k !== 'ring')) || (!z.input && !z.dial && !U.teach)) return false; seen[k] = 1; return true }).map(z => {
@@ -591,7 +665,8 @@
   }
 
   function paintMid() {
-    const s = now()
+    const s = now(), top = document.body.scrollTop
+    $('app').style.minHeight = ''
     if (!s) { for (const id of ['title', 'model', 'usb', 'tools', 'chips', 'stage']) $(id).textContent = ''; show('cards', false); show('modes', false); show('intro', false); return }
     const x = drawn(s), st = $('stage')
     $('title').textContent = (s.js ? tag(s) + ' · ' : '') + s.name + (s.nick ? ' “' + s.nick + '”' : '')
@@ -610,16 +685,27 @@
       : JOY.LOOSE.includes(s.usb) ? 'Link does not know yet which axis is which on these. What is bound stands below, by the name the game has for it.' : ''
     $('intro').textContent = intro; show('intro', !!intro)
     paintCards(s, x); paintModes(s, x)
-    if (!x) { paintNumbers(st, s); reach(st, '[aria-pressed=true]'); return }
+    if (!x) { paintNumbers(st, s); reach(st, '[aria-pressed=true]'); paintAxes(); return }
     if (!st.firstElementChild || !st.firstElementChild.classList.contains('board')) st.innerHTML = '<div class="board"></div>'
-    if (HOST) $('app').style.minHeight = ''
-    const r = st.getBoundingClientRect()
+    const el = st.firstElementChild, room = () => st.getBoundingClientRect(), draw = r => board(el, s, x, { W: Math.floor(r.width), H: Math.floor(r.height) - 2, col: 150, max: 1.6, mode: U.mode })
+    lowCards(s, room, draw, el)
+    const r = room()
     if (r.width > 50 && r.height > 50) {
-      const lack = Math.ceil(board(st.firstElementChild, s, x, { W: Math.floor(r.width), H: Math.floor(r.height) - 2, col: 150, max: 1.6, mode: U.mode }) - r.height)
+      const lack = Math.ceil(draw(r) - r.height)
       // In the frame the page grows with the drawing: one thing to scroll, not two.
-      if (HOST && lack > 0) $('app').style.minHeight = $('app').offsetHeight + lack + 'px'
+      if (HOST && lack > 0) { $('app').style.minHeight = $('app').offsetHeight + lack + 'px'; document.body.scrollTop = top }     // where it was scrolled to: measuring made it short for a moment
     }
     reach(st, '.rw.on')
+    paintAxes()
+  }
+  /** The cards of the axes take two lines when that costs the drawing neither words nor size, else one. Tried once for each size and state. */
+  let cardsFor = ''
+  function lowCards(s, room, draw, el) {
+    const box = $('cards'), key = [s.id, L.revision, innerWidth, innerHeight, U.mode, !!axisDev()].join()
+    if (cardsFor === key) return
+    cardsFor = key
+    const [two, one] = [false, true].map(low => { box.classList.toggle('low', low); const r = room(); if (r.width <= 50 || r.height <= 50) return { step: 0, scale: 1 }; const lack = draw(r) > r.height; return { step: +el.dataset.step, scale: +el.dataset.scale, lack } })
+    box.classList.toggle('low', two.lack || one.step < two.step || one.scale > two.scale * 1.1)
   }
   /** Whether Gremlin runs, and the vJoy device its log says it cannot find: then nothing it sends gets through. */
   function gremlinSays(s) {
@@ -663,14 +749,78 @@
     return out.filter(([, i]) => !still || items(s, i).some(z => z.src !== 'default'))
   }
   const cardHtml = (s, name, i, still) => {
+    const live = !still && isAxis(i) && axisDev()
     const every = items(s, i).filter(z => !still || z.src !== 'default'), mine = every.filter(z => z.src !== 'default'), list = mine.length ? mine : every, more = every.length - Math.min(2, list.length), el = still ? 'div' : 'button type="button"'
-    return '<' + el + ' class="axc"' + (still ? '' : ' aria-pressed="' + (U.input === i) + '" data-input="' + esc(i) + '"') + '><span class="k">' + esc(name) + '</span><b style="color:' + (s.inputs[i] && s.inputs[i].clash ? 'var(--red)' : list.length ? 'inherit' : 'var(--mute)') + '">' + esc(say(list.slice(0, 2))).replace(/^free$/, 'Free') + (more > 0 ? ' <span class="k">+ ' + more + ' more</span>' : '') + '</b>' + (name === words(i) ? '' : '<span class="mono mute">' + esc(words(i).replace(' axis', '').replace('Button ', 'B').replace(' rotation', ' rot')) + '</span>') + '</' + el.split(' ')[0] + '>'
+    const what = '<b style="color:' + (s.inputs[i] && s.inputs[i].clash ? 'var(--red)' : list.length ? 'inherit' : 'var(--mute)') + '">' + esc(say(list.slice(0, 2))).replace(/^free$/, 'Free') + (more > 0 ? ' <span class="k">+ ' + more + ' more</span>' : '') + '</b>' + (name === words(i) ? '' : '<span class="mono mute">' + esc(words(i).replace(' axis', '').replace('Button ', 'B').replace(' rotation', ' rot')) + '</span>')
+    return '<' + el + ' class="axc' + (live ? ' lv' : '') + '"' + (still ? '' : ' aria-pressed="' + (U.input === i) + '" data-input="' + esc(i) + '"') + '>' + (live ? '<span class="a"><span class="k">' + esc(name) + '</span><span class="pv"' + axisData(s, i) + '></span></span><span class="a">' + what + '</span>' + track(s, i) : '<span class="k">' + esc(name) + '</span>' + what) + '</' + el.split(' ')[0] + '>'
   }
   function paintCards(s, x) {
     const c = cardsOf(s, x)
     show('cards', !!c.length)
     $('cards').innerHTML = c.map(([n, i]) => cardHtml(s, n, i)).join('')
   }
+  // ---- the axes, live. Link reads the joysticks itself; the page asks with every beat, and more often while one of them moves.
+  // X: what the axes of one joystick gave last, and how far each has been since the page was opened.
+  const X = { dev: null, now: {}, reach: {}, still: 0, on: false, t: null }
+  /** The joystick whose axes can be shown now: it is looked at, plugged in, and read the way that names an axis as the game does. */
+  const axisDev = () => { const s = L && U.page === 'one' && L.reading && L.via === 'dinput' ? now() : null; return s && s.dev && (s.axes || []).length ? s.dev : null }
+  /** The two ends of an axis that rests in the middle. null for one that goes from 0 to 100 %: a lever, a dial, a wheel. */
+  function endsOf(s, input) {
+    const at = where(s, input), w = at.whole ? at.name : at.row ? at.row[2] : '', m = /^(\w+) ?(?:\/|or) ?(\w+)$/i.exec(w), big = t => t[0].toUpperCase() + t.slice(1)
+    return m ? [big(m[1]), big(m[2])] : w === 'Twist' ? ['Left', 'Right'] : at.part || at.whole || /^slider/.test(input) ? null : ['−100 %', '100 %']
+  }
+  const axisData = (s, i) => { if (!i) return ''; const e = endsOf(s, i); return ' data-ax="' + i + '"' + (e ? ' data-from="' + esc(e[0]) + '" data-to="' + esc(e[1]) + '"' : ' data-half="1"') }
+  const track = (s, i, wide) => '<span class="trk' + (wide ? ' wide' : '') + (endsOf(s, i) ? '' : ' half') + '"' + axisData(s, i) + '><i class="rc"></i><i class="vl"></i><i class="md"></i><i class="th"></i></span>'
+  function hearAxes(dev, r) {
+    if (!r.now) return
+    // A sensor is never quite still: what is less than half a percent is not a movement.
+    const moved = X.dev !== dev || Object.keys(r.now).some(i => !(Math.abs(r.now[i] - X.now[i]) <= .005))
+    if (!moved) { X.still++; return }
+    const first = X.dev !== dev
+    Object.assign(X, { dev, now: r.now, reach: r.reach || {}, still: 0 })
+    paintAxes()
+    if (!first && !X.on) { X.on = true; follow() }
+  }
+  async function follow() {
+    clearTimeout(X.t)
+    const dev = axisDev()
+    if (!AWAKE || document.hidden || !dev || X.still > 20) { X.on = false; return }
+    try { const r = await api('axes', dev); if (r && r.now && axisDev() === dev) hearAxes(dev, r); else X.still++ } catch (e) { X.still = 99 }
+    X.t = setTimeout(follow, L.game_running ? AXIS_GAME_MS : AXIS_MS)
+  }
+  const percent = (v, half) => Math.round(half ? (v + 1) * 50 : v * 100)
+  const side = (n, d) => /^\W?\d/.test(d.to) ? (n < 0 ? '−' : '') + Math.abs(n) + ' %' : Math.abs(n) + ' % ' + (n < 0 ? d.from : d.to).toLowerCase()
+  /** What an axis gives, in every place that shows it: the cards, the words by the drawing, its dials, and the chosen axis with its curve. */
+  function paintAxes() {
+    const s = now(), live = !!axisDev() && X.dev === s.dev
+    document.querySelectorAll('#one [data-ax]').forEach(e => {
+      const d = e.dataset, half = !!d.half, v = live ? X.now[d.ax] : undefined, has = v !== undefined, n = has ? percent(v, half) : 0, c = e.classList
+      if (d.dial) { const [x, y, r, at] = d.dial.split(',').map(Number); e.setAttribute('d', JOY[c.contains('hand') ? 'pointer' : 'sweep']({ x, y, r }, has ? (v + 1) / 2 : at)); return }
+      const r = has && X.reach[d.ax] ? X.reach[d.ax].map(z => percent(z, half)) : [n, n]
+      if (c.contains('trk')) {
+        const p = z => half ? z : (z + 100) / 2, from = half ? 0 : 50, [a, b, z] = [p(Math.min(r[0], n)), p(Math.max(r[1], n)), p(n)], put = (k, l, w) => { const i = e.querySelector(k).style; i.left = l + '%'; if (w !== undefined) i.width = w + '%' }
+        c.toggle('none', !has); put('.rc', a, b - a); put('.vl', Math.min(from, z), Math.abs(z - from)); put('.th', z)
+      } else if (c.contains('pv')) { e.textContent = !has ? '' : (half || !n ? '' : n > 0 ? '+' : '−') + Math.abs(n) + ' %'; c.toggle('rest', !n) }
+      else if (c.contains('big')) { e.textContent = Math.abs(n) + ' %'; e.style.color = n ? 'var(--gold)' : '#C9C9C9' }
+      else if (c.contains('way')) e.textContent = half ? '' : !n ? 'in the middle' : /^\W?\d/.test(d.to) ? n < 0 ? 'below the middle' : 'above the middle' : (n < 0 ? d.from : d.to).toLowerCase()
+      else if (c.contains('been')) e.textContent = !has ? '' : r[1] - r[0] < 3 ? 'Move it to see how far it reaches.' : half ? 'Reached ' + r[0] + ' % and ' + r[1] + ' %.' : 'Reached ' + side(Math.min(r[0], 0), { ...d, to: d.from }) + ', ' + side(Math.max(r[1], 0), d) + '.'
+      else if (c.contains('bend')) paintBend(e, half ? undefined : v)
+    })
+  }
+  // ---- the player's own curve in the game: what the axis gives, and what the game makes of it
+  const BX = v => f1(4 + 216 * v), BY = v => f1(82 - 78 * v)
+  const curveCard = (s, it, more) => '<div class="card bend"' + axisData(s, U.input) + ' data-points="' + esc(JSON.stringify(it.curve)) + '" data-dead="' + (it.dead || 0) + '"><div class="lab" style="letter-spacing:.1em">Your curve in the game</div>' + (more ? '<div class="own">' + esc(it.short) + '</div>' : '') +
+    '<svg width="100%" viewBox="0 0 224 88" aria-hidden="true" style="display:block;margin:7px 0 4px"><path d="M4 4V82H220" fill="none" stroke="#3A3A3A" stroke-width="1.5"/><path d="M4 82L220 4" fill="none" stroke="#3A3A3A" stroke-dasharray="3 4"/><text x="220" y="78" text-anchor="end" fill="#A3A3A3" font-size="12">your stick</text><text x="10" y="14" fill="#A3A3A3" font-size="12">the game</text>' +
+    '<path d="M' + it.curve.map(p => BX(p[0]) + ' ' + BY(p[1])).join('L') + '" fill="none" stroke="#A58B4E" stroke-width="2" stroke-linejoin="round"/><path class="gd" fill="none" stroke="#F0B443" stroke-opacity=".55" stroke-width="1.2"/><circle class="pt" r="5" fill="#F0B443"/></svg><div class="say gets"></div></div>'
+  function paintBend(e, v) {
+    const points = JSON.parse(e.dataset.points), dead = +e.dataset.dead, has = v !== undefined, m = has ? Math.min(1, Math.abs(v)) : 0
+    let got = 0
+    if (m > dead) { got = points[points.length - 1][1]; for (let i = 1; i < points.length; i++) if (m <= points[i][0]) { const [a, b] = [points[i - 1], points[i]]; got = a[1] + (b[1] - a[1]) * (m - a[0]) / ((b[0] - a[0]) || 1); break } }
+    e.querySelector('.gd').setAttribute('d', has ? 'M' + BX(m) + ' 82V' + BY(got) + 'H4' : '')
+    const dot = e.querySelector('.pt'); dot.style.display = has ? '' : 'none'; dot.setAttribute('cx', BX(m)); dot.setAttribute('cy', BY(got))
+    e.querySelector('.gets').textContent = (has ? Math.round(m * 100) + ' % here is ' + Math.round(got * 100) + ' % in the game.' : 'Without it the game would follow the dotted line.') + (dead ? ' The first ' + Math.round(dead * 1000) / 10 + ' % do nothing: the dead zone.' : '')
+  }
+
   function paintModes(s, x) {
     const m = x && x.d.modes
     show('modes', !!m)
@@ -688,8 +838,8 @@
     const hats = Array.from({ length: s.hats || 0 }, (_, i) => ['up', 'right', 'down', 'left'].map(z => 'hat' + (i + 1) + '_' + z)).flat()
     const all = [...new Set([...(s.axes || []), ...own.filter(isAxis), ...hats, ...own.filter(i => /^hat/.test(i)), ...buttons])]
     el.innerHTML = '<div class="numbers">' + all.map(i => {
-      const v = s.inputs[i], list = items(s, i), c = list.length ? tone(v) : '#8F8F8F'
-      return '<button type="button" class="num" aria-pressed="' + (U.input === i) + '" data-input="' + esc(i) + '"' + (fits(v) ? '' : ' style="opacity:.35"') + '><span class="mono" style="color:' + c + '">' + esc(/^button/.test(i) ? i.slice(6) : words(i).replace(' axis', '')) + '</span><span style="min-width:0;color:' + (list.length ? 'inherit' : '#8F8F8F') + '">' + (list.length ? esc(say(list.slice(0, 2)) + (list.length > 2 ? ' + ' + (list.length - 2) + ' more' : '')) : 'free') + '</span></button>'
+      const v = s.inputs[i], list = items(s, i), c = list.length ? tone(v) : '#8F8F8F', live = isAxis(i) && axisDev()
+      return '<button type="button" class="num' + (live ? ' lv' : '') + '" aria-pressed="' + (U.input === i) + '" data-input="' + esc(i) + '"' + (fits(v) ? '' : ' style="opacity:.35"') + '><span class="mono" style="color:' + c + '">' + esc(/^button/.test(i) ? i.slice(6) : words(i).replace(' axis', '').replace(' rotation', ' rot')) + '</span><span style="min-width:0;color:' + (list.length ? 'inherit' : '#8F8F8F') + '">' + (list.length ? esc(say(list.slice(0, 2)) + (list.length > 2 ? ' + ' + (list.length - 2) + ' more' : '')) : 'free') + '</span>' + (live ? '<span class="pv"' + axisData(s, i) + '></span>' + track(s, i) : '') + '</button>'
     }).join('') + '</div>'
   }
 
@@ -706,10 +856,20 @@
     $('look').innerHTML = '<div><div class="disp" style="font-size:23px;line-height:26px">' + esc(at.whole ? 'Whole stick, ' + at.name.toLowerCase() : at.name) + '</div><div class="mono mute" style="margin-top:5px;font-size:12px">' + esc((tag(s) ? tag(s) + ' · ' : '') + words(U.input)) + '</div></div>' +
       (sibs.length > 1 ? '<div class="sibs" role="group" aria-label="On the same control">' + sibs.map(z => { const on = z.i === U.input, l = items(s, z.i), c = on ? '#0D0D0D' : l.length ? tone(s.inputs[z.i]) : '#A3A3A3'
         return '<button type="button" class="sib" aria-pressed="' + on + '" data-input="' + esc(z.i) + '" aria-label="' + esc(at.part.name + ' ' + z.r[2] + ': ' + say(l)) + '">' + glyph(z.r[1], c, 10) + '<span class="mono" style="color:' + c + '">' + esc(/^button/.test(z.i) ? z.i.slice(6) : '') + '</span></button>' }).join('') + '</div>' : '') +
+      (axis && axisDev() ? axisCard(s) : '') +
       (v.items.length ? own.length ? stack(own) : '' : '<div class="say">Free. Nothing on it, in the game or in 7Hills Link.</div>') +
+      own.filter(it => it.curve).map(it => curveCard(s, it, own.length > 1)).join('') +
       (s.ghost || (!s.js && axis) ? '' : '<div><button type="button" class="btn' + (v.items.length ? ' ol sm' : '') + '" onclick="openNew({ stick: U.stick, input: U.input })">' + (v.items.length ? 'Add another action' : 'Put something here') + '</button></div>') +
       (v.note ? '<div class="say"' + (v.clash ? ' style="color:var(--red)"' : '') + '>' + esc(v.note) + (v.fix ? '<button type="button" class="t2" style="display:block;padding:7px 0 0" onclick="useFix()">' + esc(v.fix.text) + '</button>' : '') + '</div>' : '') +
       (v.note2 ? '<div class="say mute" style="font-size:12.5px;line-height:17px">' + esc(v.note2) + '</div>' + stack(v.items.filter(it => it.src === 'default')) : '')
+    $('look').classList.toggle('ax', axis)
+    if (axis) paintAxes()
+  }
+  /** The chosen axis, large: what it gives now, and how far it has been. */
+  function axisCard(s) {
+    const e = endsOf(s, U.input) || ['0 %', '100 %'], data = axisData(s, U.input)
+    return '<div class="card"><div style="display:flex;align-items:baseline;gap:8px"><span class="disp big"' + data + ' style="font-size:30px;line-height:30px"></span><span class="way"' + data + ' style="font-size:14px;color:#C9C9C9"></span></div>' + track(s, U.input, true) +
+      '<div class="ends"><span>' + esc(e[0]) + '</span><span>' + esc(e[1]) + '</span></div><div class="say been"' + data + ' style="margin-top:4px"></div></div>'
   }
   function cardOf(it, n, v, axis) {
     const link = it.src === 'link', held = it.with.length > 0, std = it.src === 'default'
@@ -809,6 +969,10 @@
     if (d === 'old') return !!r.old || !!r.moved
     return r.device === d && (r.src === 'mine' || !!r.state || (M.more && r.src === 'default'))
   }
+  /** How a line is pressed, or what has become of it. */
+  const howOf = r => r.state === 'gone' ? 'Off, not saved' : r.state === 'back' ? 'Back, not saved' : r.src === 'off' ? 'Taken off' : r.src === 'link' ? 'Link\'s own' : (r.axis ? 'Axis' : L.words[r.kind] || '') + (r.state ? ', not saved' : '')
+  /** What can be done with it: [what rowDo() calls it, the word on the button]. */
+  const actsOf = r => r.state ? [['undo', 'Undo']] : r.old ? [...(r.old === 'moved' ? [['move', 'Move it']] : []), ['off', 'Remove']] : r.src === 'off' ? [['back', 'Put back']] : r.with.length ? [] : r.device === 'gamepad' ? [['off', 'Remove']] : [['change', 'Change'], ['off', 'Remove']]
   function paintMine() {
     const all = parts()
     if (!all.some(p => p[0] === M.dev)) M.dev = 'All'
@@ -826,9 +990,7 @@
     M.rows.forEach((r, i) => {
       const head = far.get(r) + r.group
       if (head !== last) { last = head; html += '<div class="gh"><h2 class="lab"' + (r.src === 'link' ? ' style="color:var(--ok)"' : '') + '>' + esc(r.group) + '</h2><span class="mute">' + M.rows.filter(x => far.get(x) + x.group === last).length + '</span></div>' }
-      const [name, num] = spotOfRow(r), off = r.src === 'off', gone = r.state === 'gone', plain = r.src === 'default' || off, held = r.with.length > 0
-      const how = gone ? 'Off, not saved' : r.state === 'back' ? 'Back, not saved' : off ? 'Taken off' : r.src === 'link' ? 'Link\'s own' : (r.axis ? 'Axis' : L.words[r.kind] || '') + (r.state ? ', not saved' : '')
-      const acts = r.state ? [['undo', 'Undo']] : r.old ? [...(r.old === 'moved' ? [['move', 'Move it']] : []), ['off', 'Remove']] : off ? [['back', 'Put back']] : held ? [] : r.device === 'gamepad' ? [['off', 'Remove']] : [['change', 'Change'], ['off', 'Remove']]
+      const [name, num] = spotOfRow(r), off = r.src === 'off', gone = r.state === 'gone', plain = r.src === 'default' || off, held = r.with.length > 0, how = howOf(r), acts = actsOf(r)
       html += '<div class="row' + (plain ? ' plain' : '') + (r.state ? gone ? ' gone' : ' new' : '') + '" data-raw="' + esc(r.raw) + '"><span>' + esc(r.label) + (r.hint ? '<small>' + esc(r.hint) + '</small>' : '') +
         (r.clash && !gone ? '<small class="red">' + (r.clash === 'hold' ? 'Holding it also does ' : 'The same press also does ') + esc(twin(r)) + '</small>' : '') + (r.old && !r.state ? '<small class="red">' + esc(r.says) + '</small>' : '') + (r.moved ? '<small>Moved to where the game has it now</small>' : r.state === 'new' && r.was ? '<small>Was on ' + esc(rawText(r.was)) + '</small>' : '') + '</span>' +
         '<span class="dv' + (r.src === 'link' ? ' link' : plain || r.device === 'gamepad' || onKeys(r) ? ' plain' : '') + '">' + esc(devTag(r)) + '</span>' +
@@ -852,7 +1014,7 @@
     return placeText(r)
   }
   function rowDo(act, i) {
-    const r = M.rows[i], step = { map: r.map, action: r.action, input: r.raw }
+    const r = (U.page === 'keys' ? K.rows : M.rows)[i], step = { map: r.map, action: r.action, input: r.raw }
     if (act === 'change') return openNew({ line: r })
     if (act === 'undo') return call('undo_line', U.ch, r.map, r.action, r.prefix).then(() => load())
     if (act === 'back') return change([{ do: 'game', ...step }])
@@ -876,6 +1038,144 @@
     if (r && r.state === 'found' && r.unknown) toast('That joystick is not in the game\'s file yet. Start the game once with it plugged in.', true)
     else if (r && r.state === 'found') { M.only = (r.input || '').toLowerCase(); M.onlyText = rawText(M.only) }
     paintMine()
+  }
+
+  // ------------------------------------------------------------ Keyboard, mouse: every key with what it does, one place at a time
+  // at: where one is. held: what is held with the key, "" or "lalt". cap: the chosen key, as the game names it. free: the free ones stand out.
+  // down: what is held on the real keyboard now; peek: what is shown while it is; used: a key was pressed with it. rows: those beside the drawing.
+  // map: place|held|key -> the lines there. printed: what is on the keys, from Windows.
+  const K = { at: 'seat', held: '', cap: null, free: false, down: [], peek: null, used: false, rows: [], B: null, map: {}, printed: null, lay: KEYB.lay(null) }
+  const PLACE = [['seat', 'Pilot\'s seat', 'in the pilot\'s seat'], ['turret', 'Turret', 'in a turret'], ['foot', 'On foot', 'on foot'], ['eva', 'EVA', 'in EVA'], ['ground', 'Ground vehicle', 'in a ground vehicle']]
+  const MODE = { guns: 'Guns mode', missiles: 'Missile mode', quantum: 'Quantum mode', scanning: 'Scanning mode', mining: 'Mining mode', salvage: 'Salvage mode' }
+  const MODES = ['guns', 'missiles', '', 'quantum', 'scanning', 'mining', 'salvage'], PRESSED = ['tap', 'press', 'while', '', 'hold', 'double'], HELD = ['lshift', 'rshift', 'lctrl', 'rctrl', 'lalt', 'ralt'], LAYERS = ['', 'lshift', 'lctrl', 'lalt', 'ralt']
+  /** It does something when the key is pressed. What was taken off does not, nor what a patch has moved. */
+  const alive = r => r.src !== 'off' && r.state !== 'gone' && !r.old
+  /** What is printed on the member's keyboard and how it is shaped, once. Without an answer it is drawn as an American one. */
+  async function readKeys() {
+    if (K.printed) return
+    try { K.printed = Object.fromEntries(await navigator.keyboard.getLayoutMap()) } catch (e) { K.printed = {} }
+    K.lay = KEYB.lay(K.printed); FIND.signs(KEYB.signs(K.printed))
+    if (B) B.rows.forEach(r => { r.find = null })
+    if (L) paint()
+  }
+  function keyMap() {
+    if (K.B === B) return K.map
+    const map = {}
+    B.rows.forEach(r => { if (r.face) KEYB.on(r.face.cap).forEach(cap => r.face.at.forEach(at => { const k = at + '|' + r.face.held + '|' + cap; (map[k] = map[k] || []).push(r) })) })
+    // First what works, then the member's own, then what one is there for; what works everywhere (chat, notices) comes last.
+    const rank = r => [alive(r) ? 0 : r.old ? 1 : 2, r.src === 'mine' || r.src === 'link' ? 0 : 1, r.face.rank, MODES.indexOf(r.face.mode), PRESSED.indexOf(r.kind)]
+    Object.values(map).forEach(l => l.sort((a, b) => { const x = rank(a), y = rank(b), i = x.findIndex((v, n) => v !== y[n]); return i < 0 ? 0 : x[i] - y[i] }))
+    K.B = B; K.map = map
+    return map
+  }
+  const heldNow = () => K.peek === null ? K.held : K.peek
+  const onKey = (cap, held, at) => keyMap()[(at || K.at) + '|' + held + '|' + cap] || []
+  /** The same name twice for one way of pressing it is one thing on a key. */
+  const once = l => { const seen = {}; return l.filter(r => { const k = r.label + r.kind + r.face.mode; return seen[k] ? false : (seen[k] = true) }) }
+  const heldText = held => held.split('+').map(FIND.cap).join(' + '), comboText = (cap, held) => cap === 'move' ? (held ? heldText(held) + ' + ' : '') + 'Moving the mouse' : FIND.cap((held ? held + '+' : '') + cap)
+  const canBe = (cap, held) => !KEYB.NEVER.includes(cap) && !(held && HELD.includes(cap))
+  /** Whether Link knows what the game calls this key: from the game's own list, or because something is on it already. */
+  const named = cap => /^([a-z0-9]|f[1-9]|f1[0-2]|np_\d)$/.test(cap) || HELD.includes(cap) || FIND.known(cap) || B.rows.some(r => r.face && r.face.cap === cap)
+  function faceOf(cap, held) {
+    const l = onKey(cap, held), on = once(l.filter(alive)), first = on[0] || l[0]
+    return { word: first ? first.face.word : '', more: Math.max(0, on.length - 1), names: on.map(r => r.label).join(', '),
+      tone: !first ? '' : on.length ? on.some(r => r.clash) ? 'bad ' + (on.some(r => r.src === 'mine') ? 'mine' : 'std') : on.some(r => r.src === 'link') ? 'link' : on.some(r => r.src === 'mine') ? 'mine' : 'std' : first.old ? 'bad none' : 'none' }
+  }
+  function keyHtml(k, small) {
+    const held = heldNow(), down = held.split('+').includes(k.id), f = down || !canBe(k.id, held) ? { word: '', more: 0, names: '', tone: '' } : faceOf(k.id, held), free = canBe(k.id, held) && !f.names
+    const cls = 'key' + (small ? ' sm' + (k.t.length > 2 ? ' xs' : '') : k.h < 40 ? ' one' : '') + (k.tall ? ' ent' : '') + (f.tone ? ' ' + f.tone : '') + (down ? ' held' : '') + (K.free ? free ? ' want' : ' dim' : '')
+    const text = comboText(k.id, held) + ': ' + (down ? 'held' : f.names || (canBe(k.id, held) ? 'free' : 'the game cannot use it'))
+    return '<button type="button" class="' + cls + '" style="left:' + f1(k.x) + 'px;top:' + k.y + 'px;width:' + f1(k.w) + 'px;height:' + k.h + 'px" data-cap="' + k.id + '" aria-pressed="' + (K.cap === k.id) + '" aria-label="' + esc(text) + '" title="' + esc(text) + '">' +
+      (small ? esc(k.t) : '<span class="lg"><span>' + esc(k.t) + '</span><i>' + (f.more ? '+' + f.more : '') + '</i></span><span class="wd">' + esc(down ? 'held' : f.word) + '</span>') + '</button>'
+  }
+  function paintKeys() {
+    const held = heldNow(), faced = B.rows.filter(r => r.face), here = faced.filter(r => alive(r) && r.face.at.includes(K.at)), every = [...K.lay.main, ...K.lay.pads], red = faced.filter(r => r.face.at.includes(K.at) && (alive(r) ? r.clash : r.old && !r.state))
+    $('kWhere').innerHTML = PLACE.map(([p, t]) => '<button type="button" class="chip" aria-pressed="' + (K.at === p) + '" data-place-at="' + p + '">' + esc(t) + ' ' + faced.filter(r => alive(r) && r.face.at.includes(p)).length + '</button>').join('') +
+      '<span class="legs push">' + [['Yours', 'var(--gold)'], ['The game\'s own', 'var(--dim)'], ...(here.some(r => r.src === 'link') ? [['Link\'s own', 'var(--ok)']] : []), ...(red.length ? [[red.map(r => r.old ? 'Moved' : 'Two at once').sort().filter((t, i, a) => a.indexOf(t) === i).join(', '), 'var(--red)']] : [])].map(([t, c]) => '<span class="leg"><i style="background:' + c + '"></i>' + esc(t) + '</span>').join('') + '</span>'
+    const more = [...new Set(here.map(r => r.face.held))].filter(h => !LAYERS.includes(h)).sort(), layers = [...LAYERS, ...more, ...(LAYERS.includes(held) || more.includes(held) ? [] : [held])]
+    const free = every.filter(k => canBe(k.id, held) && !onKey(k.id, held).some(alive)).length
+    $('kHold').innerHTML = '<div class="seg" role="group" aria-label="Held together with">' + layers.map(h => '<button type="button" aria-pressed="' + (held === h) + '" data-held="' + esc(h) + '">' + esc(h ? '+ ' + heldText(h) : 'Key alone') + '<b>' + here.filter(r => r.face.held === h).length + '</b></button>').join('') + '</div>' +
+      '<button type="button" class="chip" aria-pressed="' + K.free + '" onclick="K.free = !K.free; paintKeys()">Free keys ' + free + '</button><span class="mute push" style="font-size:13px;line-height:17px">Press a key, or hold Alt, Ctrl or Shift.</span>'
+    const o = L.list_other, note = !L.saved_at ? savedWords() : !L.has_list ? 'The game\'s list of actions for ' + L.channel + ' is not here yet, so only what you have set yourself shows.' : o ? 'What the game itself has on the keys is from ' + o.list + ' here, and your game is ' + o.game + '.' : ''
+    $('kNote').firstElementChild.textContent = note; show('kNote', !!note); $('kNote').lastElementChild.classList.toggle('hidden', !L.saved_at)
+    fitKeys()
+    $('kMain').innerHTML = K.lay.main.map(k => keyHtml(k, false)).join(''); tighten()
+    $('kPads').innerHTML = K.lay.pads.map(k => keyHtml(k, true)).join('')
+    paintMouse(held); paintKey(held)
+  }
+  function paintMouse(held) {
+    const tone = (cap, off) => K.cap === cap ? ['#F0B443', .95] : onKey(cap, held).some(alive) ? [onKey(cap, held).some(r => r.src === 'mine') ? GOLD : DIM, .5] : ['#5B5F66', off], at = ([c, o]) => ' fill="' + c + '" fill-opacity="' + o + '" stroke="#0A0B0C"'
+    const wheel = ['mwheel_up', 'mwheel_down', 'mouse3'], w = wheel.includes(K.cap) ? K.cap : wheel.find(c => onKey(c, held).some(alive)) || 'mouse3'
+    $('kMouse').innerHTML = '<svg width="68" height="134" viewBox="0 0 76 150" aria-hidden="true" style="flex:none"><defs><linearGradient id="kmb" x1=".1" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#3A3C41"/><stop offset=".45" stop-color="#25272B"/><stop offset="1" stop-color="#17181A"/></linearGradient></defs>' +
+      '<path d="M38 4C61 4 72 20 72 46V98C72 128 58 146 38 146C18 146 4 128 4 98V46C4 20 15 4 38 4Z" fill="url(#kmb)" stroke="#0A0B0C" stroke-width="1.5"/><path d="M35 7C16 8 7 22 7 46V60C17 64 27 65 35 65Z"' + at(tone('mouse1', .16)) + '/><path d="M41 7C60 8 69 22 69 46V60C59 64 49 65 41 65Z"' + at(tone('mouse2', .16)) + '/>' +
+      '<rect x="31" y="20" width="14" height="32" rx="7" fill="#0E0F10" stroke="#0A0B0C"/><rect x="33.5" y="24" width="9" height="24" rx="4.5"' + at(tone(w, .8)) + '/><path d="M34 30H42M34 34H42M34 38H42M34 42H42" stroke="#0E0F10" stroke-width="1.4"/><path d="M4.5 74H8.5C10 74 10 88 8.5 88H4.5Z"' + at(tone('mouse5', .8)) + '/><path d="M4.5 91H8.5C10 91 10 105 8.5 105H5.2Z"' + at(tone('mouse4', .8)) + '/><path d="M18 20C24 12 30 10 34 10" fill="none" stroke="#FFF" stroke-opacity=".12" stroke-width="2" stroke-linecap="round"/></svg><div>' +
+      KEYB.MOUSE.map(([cap, name]) => {
+        const l = once(onKey(cap, held).filter(alive)), moves = cap === 'move'
+        return '<button type="button" class="mrow" aria-pressed="' + (K.cap === cap) + '" data-cap="' + cap + '"><span class="k">' + esc(name) + '</span><span class="w' + (l.length ? '' : ' no') + '">' + esc(!l.length ? 'free' : moves ? [...new Set(l.map(r => r.face.word))].join(', ') : l[0].face.word.replace(/\u00ad/g, '')) + '</span><span class="n">' + (l.length > 1 && !moves ? '+' + (l.length - 1) : '') + '</span></button>'
+      }).join('') + '</div>'
+  }
+  /** Beside the drawing: all that the chosen key does here, alone and with each thing held, and what it does somewhere else. */
+  function paintKey(held) {
+    const el = $('kLook'), cap = K.cap, words = PLACE.find(p => p[0] === K.at)[2], had = el.querySelector('.scroll'), top = had && el.dataset.cap === cap + held + K.at ? had.scrollTop : 0
+    K.rows = []
+    if (!cap) { el.innerHTML = '<div></div><div class="scroll say">Press a key, or click on one, and see all that it does.</div>'; return }
+    const here = onKey(cap, held), works = here.some(alive), order = [held, ...new Set(Object.keys(keyMap()).filter(k => k.startsWith(K.at + '|') && k.endsWith('|' + cap)).map(k => k.split('|')[1]))].filter((h, i, a) => a.indexOf(h) === i)
+      .sort((a, b) => (b === held) - (a === held) || (LAYERS.indexOf(a) + 9) % 9 - (LAYERS.indexOf(b) + 9) % 9)
+    const told = new Set()          // what one press sets off together is said once, by the first of them
+    const line = r => {
+      const i = K.rows.push(r) - 1, how = howOf(r), sub = [r.hint, MODE[r.face.mode]].filter(Boolean).join(' · '), bad = r.clash && alive(r), twin = bad && !told.has(r.raw) ? B.rows.filter(x => x !== r && x.raw === r.raw && x.clash).map(x => x.label).join(', ') : ''
+      if (bad) told.add(r.raw)
+      return '<div class="it"><span' + (alive(r) ? '' : ' style="color:#9A9A9A"') + '>' + esc(r.label) + (sub ? '<small class="sub">' + esc(sub) + '</small>' : '') + (r.old && !r.state ? '<small class="sub red">' + esc(r.says) + '</small>' : '') + '</span>' +
+        '<small' + (r.state === 'gone' || (bad && !r.state) ? ' class="red"' : r.state ? ' style="color:var(--gold)"' : r.src === 'link' ? ' style="color:var(--ok)"' : '') + '>' + esc(how) + '</small><span class="do">' + actsOf(r).map(([k, t]) => '<button type="button" class="t2" data-act="' + k + '" data-row="' + i + '" aria-label="' + esc(t + ' ' + r.label) + '">' + t + '</button>').join('') + '</span>' + (twin ? '<small class="sub red wide">' + (r.clash === 'hold' ? 'Holding it also does ' : 'The same press also does ') + esc(twin) + '.</small>' : '') + '</div>'
+    }
+    const groups = order.map(h => [h, onKey(cap, h)]).filter(g => g[1].length).map(([h, l]) => (h === held ? '' : '<div class="sec">' + esc(comboText(cap, h)) + '</div>') + l.map(line).join('')).join('')
+    const far = PLACE.filter(p => p[0] !== K.at).map(p => { const r = onKey(cap, held, p[0]).find(x => alive(x) && !x.face.at.includes(K.at)); return r ? r.label + ' ' + p[2] : '' }).filter(Boolean)
+    const mouse = KEYB.ofMouse(cap), add = !mouse && canBe(cap, held) && named(cap)
+    const none = works ? '' : HELD.includes(cap) && held ? 'Held together with the other keys.' : canBe(cap, held) ? 'Free ' + words + '.' : 'The game cannot use this key.'
+    const how = !canBe(cap, held) ? '' : mouse ? 'Something new on the mouse is bound in the game.' : !add ? 'Link does not know yet what the game calls this key. Bind it in the game.' : ''
+    el.innerHTML = '<div><span class="cap">' + esc(comboText(cap, held)) + '</span><span class="mute" style="flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(PLACE.find(p => p[0] === K.at)[1]) + '</span>' + (add ? '<button type="button" class="t2" style="font-size:13.5px" onclick="addKey()">' + (works ? 'Add another' : 'Put something here') + '</button>' : '') + '</div>' +
+      '<div class="scroll">' + (none ? '<div style="font-size:14px;line-height:19px;padding:2px 0 6px;color:' + (canBe(cap, held) ? 'var(--ok)' : '#C9C9C9') + '">' + esc(none) + '</div>' : '') + groups + (far.length ? '<div class="mute" style="font-size:12.5px;line-height:17px;padding:8px 0 2px">Somewhere else: ' + esc(far.join(', ')) + '.</div>' : '') + (how ? '<div class="mute" style="font-size:12.5px;line-height:17px;padding:8px 0 2px">' + how + '</div>' : '') + '</div>'
+    el.dataset.cap = cap + held + K.at; el.querySelector('.scroll').scrollTop = top
+  }
+  /** As large as there is room for, and no smaller than one can read. */
+  function fitKeys() {
+    const box = $('kBox'), body = $('kBody'), all = KEYB.HIGH + 10 + 198, was = body.style.zoom, top = document.body.scrollTop
+    if (HOST) $('app').style.minHeight = ''
+    let W = box.clientWidth, H = box.clientHeight
+    if (W < 50) return
+    // In the frame the page grows with the drawing, as under Joysticks: small keys are worse than something to scroll.
+    const lack = Math.ceil(Math.min(1, W / KEYB.WIDE) * all - H)
+    if (HOST && lack > 0) { $('app').style.minHeight = $('app').offsetHeight + lack + 'px'; W = box.clientWidth; H = box.clientHeight; document.body.scrollTop = top }
+    if (H < 50) return
+    const k = Math.round(Math.max(.72, Math.min(1.6, W / KEYB.WIDE, H / all)) * 1000) / 1000
+    body.style.zoom = k; body.style.width = KEYB.WIDE + 'px'; body.style.height = Math.floor(H / k) + 'px'
+    if (was && was !== body.style.zoom) tighten()
+  }
+  /** What does not fit on its key gets narrower letters. Measured, since that goes by the size of the window and by how Windows draws them. */
+  function tighten() {
+    const w = [...document.querySelectorAll('#kMain .wd')]
+    w.forEach(e => e.classList.remove('nar'))
+    w.filter(e => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 2).forEach(e => e.classList.add('nar'))
+  }
+  function choose(cap, held, at) { K.cap = cap; K.held = held; if (at) K.at = at; paintKeys() }
+  const addKey = () => openNew({ raw: 'kb1_' + (heldNow() ? heldNow() + '+' : '') + K.cap })
+  /** Pressed on the keyboard itself, a key is the chosen one; Alt, Ctrl or Shift held shows what the others do then. True when it was taken. */
+  function keyDown(e) {
+    if (U.page !== 'keys' || !L || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || !$('dlg').classList.contains('hidden') || e.metaKey || /^(Tab|Escape)$/.test(e.code) || (e.altKey && e.code === 'F4')) return false
+    const on = document.activeElement, cap = KEYB.byCode(e.code)
+    if (!cap || (/^(Enter|Space)$/.test(e.code) && on && on !== document.body && on.matches(':focus-visible'))) return false      // who goes by Tab presses what has the focus
+    e.preventDefault()
+    if (e.repeat) return true
+    if (FIND.HELD[e.code]) { K.down = FIND.hold(K.down, e.code); K.peek = HELD.filter(h => K.down.includes(h)).join('+'); K.used = false; paintKeys() }
+    else { K.used = true; choose(cap, K.peek || '') }         // what is held on the keyboard itself, whatever layer was looked at
+    return true
+  }
+  function keyUp(e) {
+    const k = FIND.HELD[e.code]
+    if (!k || !K.down.includes(k)) return
+    K.down = K.down.filter(h => h !== k)
+    K.peek = K.down.length ? HELD.filter(h => K.down.includes(h)).join('+') : null
+    if (K.peek === null && !K.used) choose(k, ''); else paintKeys()       // pressed by itself: what it does by itself
   }
 
   // ------------------------------------------------------------ New binding: where in the game's list, what it should do, which button
@@ -1035,7 +1335,7 @@
   }
   function typeKey(e) {
     if (e.code === 'Escape') { N.held = []; $('nq').focus(); return }
-    if (FIND.HELD[e.code]) { const k = FIND.HELD[e.code]; if (!N.held.includes(k)) N.held.push(k); return paintPress() }
+    if (FIND.HELD[e.code]) { N.held = FIND.hold(N.held, e.code); return paintPress() }
     const a = chosen(), k = FIND.keyOf(e.code)
     if (N.own) return toast('A key for this one is set on the Voice tab. Press a button on a joystick here.', true)
     if (a && a.ax === 2) return toast(a.label + ' is an axis: move it on the joystick.', true)
@@ -1133,6 +1433,7 @@
     steps.push({ do: 'on', map: a.map, action: a.action, input: g.raw, ...(N.how && !isAxis(g.input) ? { kind: N.how } : {}) })
     const said = off.length ? name + ' takes the place of ' + list3(off.map(x => x.label)) + ' on ' + at + '.' : name + ' goes on ' + at + '.'
     if (N.from === 'one' && g.stick) Object.assign(U, { stick: g.stick, input: g.input, cat: 'All' })
+    if (N.from === 'keys' && !g.stick) { const p = g.input.toLowerCase().split('+'); Object.assign(K, { cap: p.pop(), held: HELD.filter(h => p.includes(h)).join('+') }) }
     change(steps, null, said, async () => { for (const x of links) await call('own_off', x.key); await added(name + ' is on ' + at + '. Not saved yet.') })
   }
 
@@ -1158,7 +1459,7 @@
     if (L.error) out.push(['bad', '<b>' + esc(L.error) + '</b>', []])
     if (L.write_error) out.push(['bad', '<b>The last save did not go through:</b> ' + esc(L.write_error), []])
     if (U.own) out.push(['ok', '<b>' + esc(U.own) + '</b> 7Hills Link\'s own work at once.', [['Undo', 'undoOwn()']]])
-    if (c.length) out.push(['hot', '<b>' + (c.length === 1 ? '1 change, not saved.' : c.length + ' changes, not saved.') + '</b> ' + esc(c.slice(-2).map(z => z.label + (z.after ? ' on ' + (spotOf(z.after, z.after_text) || '').replace(/^Key /, '') : ' off')).join('. ') + (c.length > 2 ? '. And ' + (c.length - 2) + ' more' : '')), [['Undo', 'undo()'], ['Save in the game', 'openCheck()']]])
+    if (c.length) out.push(['hot', '<b>' + (c.length === 1 ? '1 change, not saved.' : c.length + ' changes, not saved.') + '</b> ' + esc([...c].reverse().sort((a, b) => !!b.after - !!a.after).slice(0, 2).map(z => z.label + (z.after ? ' on ' + (spotOf(z.after, z.after_text) || '').replace(/^Key /, '') : ' off')).join('. ') + (c.length > 2 ? '. And ' + (c.length - 2) + ' more' : '')), [['Undo', 'undo()'], ['Save in the game', 'openCheck()']]])
     else if (w.length) out.push(['ok', '<b>Saved.</b> ' + (w.length === 1 ? '1 change is' : w.length + ' changes are') + ' written to ' + esc(L.channel) + ' as soon as the game closes, with a backup first.', [['Take ' + (w.length === 1 ? 'it' : 'them') + ' back', 'dropWaiting()']]])
     else if (wroteNow()) out.push(['ok', '<b>Saved in the game.</b> Start ' + esc(L.channel) + ' to use ' + (L.last_write.n === 1 ? 'it' : 'them') + '. A backup was taken first.', [['Undo', 'undoWrite()']]])
     if (U.page === 'new') out.push(['plain', 'Nothing is written until you save. Then it is saved in Star Citizen\'s own file, with a backup first.', []])
@@ -1239,7 +1540,7 @@
   }
   function paintEar() {
     const s = now(), x = s && drawn(s), e = $('ear'), heard = U.heard && s && U.heard.stick === s.id && /^button/.test(U.heard.input) ? U.heard.input.slice(6) : null
-    let text = U.said || 'Listening. Press a button on any joystick and it lights up here.', does = []
+    let text = U.said || 'Listening. Press a button on any joystick and it lights up here.' + (axisDev() ? ' The axes show what this one gives.' : ''), does = []
     e.className = ''
     if (!L.reading) { e.className = 'deaf'; text = L.read_error ? L.read_error + '.' : 'Joysticks cannot be read here, so a press does not light up.' }
     else if (U.teach) {
@@ -1274,17 +1575,19 @@
   function typed() { M.only = null; if (U.page === 'mine') paintMine(); else paintHits() }
   function paintHits() {
     const text = $('q').value, w = FIND.split(text)
-    show('hits', w.length > 0 && U.page === 'one')
-    if (!w.length || U.page !== 'one') { U.hits = []; return }
-    const all = B.rows.filter(r => r.src !== 'off' && r.state !== 'gone').map(r => [FIND.score(findRow(r), w, text) + (r.src === 'default' ? 0 : 3), r]).filter(x => x[0] > (x[1].src === 'default' ? 0 : 3)).sort((a, b) => b[0] - a[0]).map(x => x[1])
+    const keys = U.page === 'keys', on = w.length > 0 && (U.page === 'one' || keys)
+    show('hits', on)
+    if (!on) { U.hits = []; return }
+    const all = B.rows.filter(r => r.src !== 'off' && r.state !== 'gone' && (!keys || r.face)).map(r => [FIND.score(findRow(r), w, text) + (r.src === 'default' ? 0 : 3), r]).filter(x => x[0] > (x[1].src === 'default' ? 0 : 3)).sort((a, b) => b[0] - a[0]).map(x => x[1])
     U.hits = all.slice(0, 8)
     $('hits').innerHTML = U.hits.map((r, n) => '<button type="button" class="act" data-hit="' + n + '"><span>' + esc(r.label) + (r.src === 'default' ? ' <span class="mute" style="font-size:12.5px">the game\'s own</span>' : r.old ? ' <span style="font-size:12.5px;color:var(--red)">does nothing</span>' : '') + '</span><span class="w">' + esc(placeText(r)) + '</span></button>').join('') +
       (all.length > 8 ? '<button type="button" class="act" onclick="openPage(\'mine\')"><span style="color:var(--gold)">All ' + all.length + ' in My bindings</span></button>' : '') +
-      (all.length ? '' : '<div class="say" style="padding:8px 9px;font-size:14px;line-height:19px">Not on any button or key. <button type="button" class="t2" style="font-size:14px" onclick="newFromHere()">Make a new binding</button></div>')
+      (all.length ? '' : '<div class="say" style="padding:8px 9px;font-size:14px;line-height:19px">Not on any ' + (keys ? '' : 'button or ') + 'key. <button type="button" class="t2" style="font-size:14px" onclick="newFromHere()">Make a new binding</button></div>')
   }
   function pickHit(n) {
     const r = U.hits[n]
     $('q').value = ''; $('q').blur()
+    if (U.page === 'keys' && r.face.at.length) { show('hits', false); K.free = false; return choose(KEYB.on(r.face.cap)[0], r.face.held, r.face.at.includes(K.at) ? K.at : r.face.at[0]) }
     if (stickOf(r)) return go(r.device, r.input, { cat: 'All' })
     M.only = r.raw; M.onlyText = rawText(r.raw); openPage('mine')
   }
@@ -1334,8 +1637,10 @@
     if (byKey) { const e = document.querySelector(same); if (e) e.focus({ preventScroll: true }) }
   }
   document.addEventListener('click', e => {
-    const el = e.target.closest('[data-input],[data-place],[data-cat],[data-hit],[data-ch],[data-stick],[data-dev],[data-act],[data-group],[data-pick],[data-kind],[data-how],[data-swap]')
+    const el = e.target.closest('[data-cap],[data-held],[data-place-at],[data-input],[data-place],[data-cat],[data-hit],[data-ch],[data-stick],[data-dev],[data-act],[data-group],[data-pick],[data-kind],[data-how],[data-swap]')
     if (!e.target.closest('#findBox')) show('hits', false)
+    // Clicked with the mouse, a button must not keep Enter and Space for itself: they are keys to look at too.
+    if (U.page === 'keys' && e.detail && e.target.closest('button')) e.target.closest('button').blur()
     if (!el) return
     const d = el.dataset
     if (d.ch) return setChannel(d.ch)
@@ -1344,6 +1649,9 @@
     if (d.hit !== undefined) return pickHit(+d.hit)
     if (d.dev !== undefined) { M.only = null; if (d.dev) M.dev = d.dev; $('list').scrollTop = 0; paintMine(); return }
     if (d.act) return rowDo(d.act, +d.row)
+    if (d.cap && U.page === 'keys') { choose(d.cap, heldNow()); if (!e.detail) { const k = document.querySelector('#keys [data-cap="' + d.cap + '"]'); if (k) k.focus() } return }
+    if (d.held !== undefined) { K.held = d.held; paintKeys(); return }
+    if (d.placeAt) { K.at = d.placeAt; paintKeys(); return }
     if (d.group !== undefined) { N.group = +d.group; $('nList').scrollTop = 0; paintMenu(); return }
     if (d.pick !== undefined) return pickAction(+d.pick)
     if (d.kind !== undefined) return pickKind(+d.kind)
@@ -1352,20 +1660,22 @@
     press(el, !e.detail)
   })
   $('q').addEventListener('focus', () => paintHits())
-  $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && U.page === 'one' && U.hits.length) pickHit(0) })
+  $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && (U.page === 'one' || U.page === 'keys') && U.hits.length) pickHit(0) })
   $('nq').addEventListener('keydown', e => { if (e.key === 'Enter' && N.q && N.list.length) pickAction(0) })
   // While the box that waits for a press has the focus, every key is an answer to it. Esc leaves it.
   document.addEventListener('keydown', e => {
     if (document.activeElement && document.activeElement.id === 'nPress') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) typeKey(e); return }
+    if (keyDown(e)) return
     if (M.key && e.target.id === 'keyBtn') return e.preventDefault()        // it listens to the whole keyboard: this press is what it hears
     if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('hit')) { e.preventDefault(); press(e.target, true) }
     if (e.key !== 'Escape') return
     if (U.ask) askNo(); else if (CK) closeDialog(); else if (U.page === 'new') { if (N.q) { N.q = ''; N.group = -1; paintNew() } else closeNew() } else if ($('q').value || M.only) { $('q').value = ''; M.only = null; paint() } else if (U.teach) setTeach(false); else if (U.page === 'all') openPage('one')
   }, true)
-  document.addEventListener('keyup', e => { const k = FIND.HELD[e.code]; if (k && N.held.includes(k)) { N.held = N.held.filter(x => x !== k); paintPress() } }, true)
+  document.addEventListener('keyup', e => { keyUp(e); const k = FIND.HELD[e.code]; if (k && N.held.includes(k)) { N.held = N.held.filter(x => x !== k); paintPress() } }, true)
+  window.addEventListener('blur', () => { if (K.down.length) { K.down = []; K.peek = null; if (U.page === 'keys') paintKeys() } })
   for (const ev of ['focusin', 'focusout']) document.addEventListener(ev, e => { if (e.target.id === 'nPress') { N.held = []; setTimeout(paintPress, 0) } })
   let sizeT = null
-  window.addEventListener('resize', () => { clearTimeout(sizeT); sizeT = setTimeout(() => { if (L && AWAKE) { if (U.page === 'all') paintAll(); else if (U.page === 'one') paintMid() } }, 80) })
+  window.addEventListener('resize', () => { clearTimeout(sizeT); sizeT = setTimeout(() => { if (L && AWAKE) { if (U.page === 'all') paintAll(); else if (U.page === 'one') paintMid(); else if (U.page === 'keys') fitKeys() } }, 80) })
   async function begin(ch) {
     if (ch) U.ch = ch
     U.since = Date.now() / 1000
@@ -1375,6 +1685,7 @@
   }
   document.body.classList.toggle('in', !!HOST)
   openPage('one')
+  readKeys()
   /** Assist shows this page, or leaves it: left alone it asks Link for nothing. ch: the channel chosen up there. */
   window.shown = (on, ch) => {
     AWAKE = on
@@ -1382,6 +1693,7 @@
     if (!L) return begin(ch)
     U.since = N.since = Date.now() / 1000
     if (ch && ch !== U.ch) setChannel(ch); else paint()
+    if (U.page === 'keys') window.focus()
     beat()
   }
   if (!HOST) window.addEventListener('pywebviewready', async () => { const r = await api('start'); begin(r && r.channel) })

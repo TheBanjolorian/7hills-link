@@ -19,7 +19,7 @@ const FIND = (() => {
     missile: 'missiles', rocket: 'missiles', rockets: 'missiles', gun: 'guns', lock: 'lock target, lock', eva: 'e.v.a.', throttle: 'throttle', eject: 'eject'
   }
   const phrases = (w) => (Object.hasOwn(SAME, w) ? SAME[w].split(', ') : []).map((t) => t.split(' '))
-  const split = (t) => String(t || '').toLowerCase().split(/[^a-z0-9.\-+]+/).map((w) => w.replace(/^[.\-+]+(?=.)|(?<=[^.])[\-+]+$/g, '')).filter((w) => /[a-z0-9]/.test(w))
+  const split = (t) => String(t || '').toLowerCase().split(/[^\p{L}\p{N}.\-+]+/u).map((w) => w.replace(/^[.\-+]+(?=.)|(?<=[^.])[\-+]+$/g, '')).filter((w) => /[\p{L}\p{N}]/u.test(w))
 
   // ---- keys, in words
   const KEYS = {
@@ -30,11 +30,14 @@ const FIND = (() => {
     pgup: 'Page Up', pgdn: 'Page Down', capslock: 'Caps Lock', numlock: 'Num Lock', escape: 'Esc'
   }
   const MODS = ['lalt', 'ralt', 'lctrl', 'rctrl', 'lshift', 'rshift']
+  let SIGN = {}
+  /** What is printed on the member's own keyboard, by the game's name for the key (keyboard.js): "lbracket" is Å on a Swedish one. */
+  const signs = (s) => { SIGN = s || {} }
   /** "lalt+n" -> "Left Alt + N", with what is held first. */
   function cap(key) {
     const parts = String(key || '').toLowerCase().split('+').filter(Boolean)
     return [...parts.filter((p) => MODS.includes(p)), ...parts.filter((p) => !MODS.includes(p))]
-      .map((p) => KEYS[p] || (/^np_\d$/.test(p) ? 'Num ' + p.slice(3) : p.length < 4 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1).replace(/_/g, ' '))).join(' + ')
+      .map((p) => SIGN[p] || KEYS[p] || (/^np_\d$/.test(p) ? 'Num ' + p.slice(3) : p.length < 4 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1).replace(/_/g, ' '))).join(' + ')
   }
 
   // ---- the search
@@ -89,6 +92,8 @@ const FIND = (() => {
     NumpadAdd: 'np_add', NumpadSubtract: 'np_subtract', NumpadMultiply: 'np_multiply', NumpadDivide: 'np_divide', NumpadDecimal: 'np_period'
   }
   const HELD = { AltLeft: 'lalt', AltRight: 'ralt', ControlLeft: 'lctrl', ControlRight: 'rctrl', ShiftLeft: 'lshift', ShiftRight: 'rshift' }
+  /** What is held once this key went down too. AltGr is the game's Right Alt; Windows says Left Ctrl along with it on most European keyboards. */
+  const hold = (held, code) => { const k = HELD[code]; return !k || held.includes(k) ? held : [...(k === 'ralt' ? held.filter((h) => h !== 'lctrl') : held), k] }
   function keyOf(code) {
     let m
     if ((m = /^Key([A-Z])$/.exec(code))) return m[1].toLowerCase()
@@ -96,7 +101,9 @@ const FIND = (() => {
     if ((m = /^F([1-9]|1[0-2])$/.exec(code))) return 'f' + m[1]
     return CODES[code] || null
   }
-  return { SAME, split, cap, combo, make, score, mark, keyOf, HELD }
+  /** The game's name for a key is in its own list. */
+  const known = (name) => Object.values(CODES).includes(name)
+  return { SAME, split, cap, signs, combo, make, score, mark, keyOf, known, hold, HELD }
 })()
 
 if (typeof module !== 'undefined') module.exports = FIND

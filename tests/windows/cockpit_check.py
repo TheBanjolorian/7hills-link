@@ -331,7 +331,8 @@ def window(rig):
         click((a + c) // 2, b + 40 + (d - b - 40) * 3 // 4)
         has = rig.page("document.hasFocus() + ' ' + document.activeElement.tagName", edgewin.TITLE)
         keys("hej")
-        ok(f"without the game it can be typed in ({n})", rig.site.typed == text and front() == rig.cock, (rig.site.typed, title(front()), typing_goes_to(), has))
+        # The page tells the site about every letter: the last one can still be on its way.
+        until(f"without the game it can be typed in ({n})", lambda: rig.site.typed == text and front() == rig.cock, 5, lambda: (rig.site.typed, title(front()), typing_goes_to(), has))
 
     first = rig.cock
     u.PostMessageW(first, WM_CLOSE, 0, 0)

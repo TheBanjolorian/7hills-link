@@ -4,12 +4,14 @@
 
 | File | What |
 |---|---|
-| `ui/bindings.html` | The page: *Joysticks*, *My bindings*, *New binding*, *Check and save*, *All on one page* |
+| `ui/bindings.html` | The page: *Joysticks*, *Keyboard, mouse*, *My bindings*, *New binding*, *Check and save*, *All on one page* |
 | `ui/joysticks.js` | The drawings and everything known about each joystick |
+| `ui/keyboard.js` | The keyboard and the mouse: where every key lies and what is printed on it |
 | `ui/bindfind.js` | The search, and keys in words |
 | `bindwin.py` | `BindApi`, what the page can call, and the window (open, close, where it stands) |
 | `game/layout.py` | What is on every button (`layout`), and changing it (`change`) |
 | `game/bindlist.py` | The lists: what is set (`bound`), what there is to pick from (`choices`), what is on a button before something is added (`look`) |
+| `game/keycaps.py` | What stands on a key: the words, and where each action answers |
 | `game/press.py` | How a button is pressed, and when one press does two things |
 | `game/moved.py` | Where the game has every action now, for bindings a patch has left behind |
 
@@ -25,12 +27,32 @@ The page looks for something new five times a second (`beat`): a press, and whet
 
 1. The player's own bindings in `actionmaps.xml`, with changes that wait for the game to close and changes that are not saved yet already in place (edited in memory, never on disk).
 2. The game's own defaults. They count on joystick 1 only, and only for actions the player has not touched. Shown greyer, and left out of *All on one page*.
-3. Link's own buttons: talk keys, the 7Net AI, comms, and the sequences under Assist. Found by the joystick itself when it is plugged in, else by its USB ids.
+3. Link's own buttons: talk keys, the 7Net AI, comms, and the sequences under Assist. Found by the joystick itself when it is plugged in, else by its USB ids. Those on a key or a mouse button stand in the lists and on the drawn keyboard (0.53.0).
 4. Two buttons held together (`button3+button1`) stand under the last of them, with the other one named. Link leaves those alone.
 
 A joystick number with nothing behind it is listed as *No joystick*, and one that is plugged in but not in the game's file yet as *New* (only Link's own buttons can be put on it).
 
 `bound()` is the same the other way round, for every device: one line for each action and device type, in the game's groups and order and under its names. `src` says whose it is: `mine`, `default` (the game's own until it is changed), `off` (taken off, and the game has something to put back) or `link`. `state` marks what is not saved yet: `new`, `gone` or `back`.
+
+## The axes, live
+
+Every axis on *Joysticks* shows what it gives right now (0.53.0): the cards under the drawing, the words beside a lever or a dial, the dials themselves, and the chosen axis in large with how far it has been. A lever that stops at 86 % shows by it. When the player has a curve on what the axis does, or a dead zone, it is drawn with the point where the axis is now and what the game makes of it.
+
+- `joysticks.LiveSticks` has read the joysticks with DirectInput all along; `axes_of(dev)` gives one joystick's axes and their `reach`, which is forgotten when nobody looks any more. The old way of reading (SDL) does not name an axis as the game does, so nothing is shown then.
+- The page gets them with the beat (`beat(…, dev)`), and asks for them alone (`axes(dev)`) 20 times a second while something moves, 8 while the game runs. When nothing has moved for a second it goes back to the beat. Less than half a percent is not a movement.
+- An axis that rests in the middle says its two ways (*34 % back*); a lever or a dial goes from 0 to 100 %. `endsOf()` in the page takes that from the words in `JOY.WHOLE` and on the drawing.
+- The curve comes from `<options>` in `actionmaps.xml`: the points the player has drawn, or its `exponent`. The dead zone comes from `<deviceoptions>`, by the joystick's name. Link shows them and does not change them.
+
+## The keyboard and the mouse
+
+*Keyboard, mouse* (0.53.0) draws every key with a word for what it does, in one place at a time: the pilot's seat, a turret, on foot, in EVA or in a ground vehicle. The same key does different things in each. Another layer shows what the keys do with Shift, Ctrl or Alt held, and *Free keys* what nothing is on. Press a key, or click on it, and everything on it stands beside the drawing, alone and with each thing held, with *Change*, *Remove* and *Add another*. Keys are listened to only while this view is in front, and nothing is kept.
+
+- **Where a key lies counts, not what is printed on it.** The game's `lbracket` is the key right of P, which is Å on a Swedish keyboard. What is printed comes from Windows (`navigator.keyboard.getLayoutMap`), and the shape with it: a European keyboard has a key more beside the left Shift and a tall Enter. When Windows says nothing it is an American one.
+- **AltGr is the game's Right Alt.** Windows says Left Ctrl along with it, and `FIND.hold` leaves that out.
+- **The words** are Link's own (`keycaps.WORDS`), since the game's names are too long for a key. An action that is not in the list gets its name from the game, cut down. After a patch, look for new ones there. A word that is still too wide is set in narrower letters, measured on the page.
+- **Where an action answers** goes by its section in the game's list (`press.PLACE`), as everywhere else. The film maker's and the spectator's cameras are left out, because their defaults would cover half the keyboard; what the player has put there himself is shown everywhere.
+- The colours: gold is the player's own, dim gold the game's own, green Link's own, struck through what was taken off, red a clash or a line a patch has moved.
+- New bindings on mouse buttons, and on the few keys whose name in the game Link does not know, are still made in the game. The page says so on those.
 
 ## Finding an action
 
@@ -89,6 +111,7 @@ That a line under a section its action has left does nothing comes from the game
 
 ## Not checked on a real joystick
 
+- The live axes: tried with made-up movements, not with a joystick in the hand.
 - The two hats and the wheel on a left ALPHA. Three maps made by owners agree about them, but only the red and the black button have been seen on a real one. The maps do not agree about which way of the wheel is 23 and which is 24.
 - Virpil's newer numbering, and telling an ALPHA from an ALPHA Prime where both have been seen with one id (43E8, 83E8: 31 or 32 buttons).
 - Thrustmaster SOL-R, either hand. The numbers are from the maker's manual, which does not say which way the knob turns for 9 and for 10.

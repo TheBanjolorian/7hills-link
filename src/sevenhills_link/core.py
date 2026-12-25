@@ -378,7 +378,7 @@ class Core:
                                  on_refused=self._lost_key, owner=self._handle, telemetry_ok=self._cfg_ok,
                                  base=api.BASE, user_agent=api.UA, api_module=api,
                                  # 0.34.2: a tone when a stick drops off USB, and Link's own talk buttons.
-                                 tone=lambda name: self._tone(name, 90), link_buttons=self.voice.joy_buttons,
+                                 tone=lambda name: self._tone(name, 90), link_buttons=self.voice.joy_buttons, link_keys=self.voice.key_buttons,
                                  # 0.35.0: the limiter check only while the player sits in a ship's own seat.
                                  seated=self._seated_own_seat)
 

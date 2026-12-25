@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 
-from . import actionmaps, guard, joysticks, layout, moved, press
+from . import actionmaps, guard, joysticks, keycaps, layout, moved, press
 
 NO_GROUP = "Other"
 MOUSE = ("mouse", "mwheel", "maxis")
@@ -102,14 +102,20 @@ def _row(m, ch: str, names: Names, kinds, actionmap: str, action: str, raw: str,
     group, label, hint, order = names.of(m, ch, names.places.home(actionmap, action), action)
     prefix, _, key = raw.partition("_")
     dev = prefix[:2].lower()
+    if dev in ("kb", "mo"):         # the game writes "f5+lalt" and "lalt+n" alike: here what is held always stands first
+        key = keycaps.joined(key)
+        raw = f"{prefix}_{key}"
     main, held = layout.split(key) if dev == "js" else (key.lower(), [])
     axis = guard.is_axis(raw)
-    return {"map": actionmap, "action": action, "prefix": dev, "group": group, "label": label, "hint": hint,
+    row = {"map": actionmap, "action": action, "prefix": dev, "group": group, "label": label, "hint": hint,
             "device": f"js{prefix[2:]}" if dev == "js" else "mouse" if dev == "mo" or any(k.startswith(MOUSE) for k in key.split("+"))
             else "gamepad" if dev == "gp" else "keyboard",
             "input": main, "with": held, "raw": raw.lower(), "kind": "" if axis else kinds(actionmap, action, mode, taps), "axis": axis,
             "src": src, "state": "", "clash": "", "key": "", "order": order,
             "old": names.places.old(actionmap, action), "home": names.places.home(actionmap, action), "says": names.places.words(actionmap, action)}
+    if dev in ("kb", "mo"):         # what it looks like on the keyboard: where it answers, with what held, and a word that fits
+        row["face"] = keycaps.face(row | {"map": row["home"]})
+    return row
 
 
 def _set(m, ch: str, prof, names: Names, kinds) -> dict[tuple, dict]:
@@ -139,7 +145,8 @@ def _set(m, ch: str, prof, names: Names, kinds) -> dict[tuple, dict]:
 
 
 def _mark_clashes(rows: list[dict]) -> None:
-    """Which lines one press sets off together. On a joystick the game's defaults are left out, as on the drawing."""
+    """Which lines one press sets off together. On a joystick the game's defaults are left out, as on the drawing, and Link's own
+    keys are not held against them either: the game has something on nearly every key, somewhere."""
     by: dict[str, list[dict]] = {}
     for r in rows:
         if r["src"] in ("mine", "link") or r["src"] == "default" and r["prefix"] != "js":
@@ -148,7 +155,7 @@ def _mark_clashes(rows: list[dict]) -> None:
     for same in by.values():
         for i, a in enumerate(same):
             for b in same[i + 1:]:
-                if "default" in (a["src"], b["src"]) and a["src"] == b["src"]:
+                if "default" in (a["src"], b["src"]) and (a["src"] == b["src"] or "link" in (a["src"], b["src"])):
                     continue                # the game's own way of using one key twice
                 got = "press" if a["axis"] and press.together(a["map"], b["map"]) else "" if a["axis"] else \
                     press.meet((a["map"], a["kind"]), (b["map"], b["kind"]))
@@ -198,6 +205,13 @@ def bound(m, channel: str, own: dict[str, str] | None = None) -> dict:
         rows.append({"map": "", "action": "", "prefix": "js", "group": layout.OWN, "label": name, "hint": "", "device": sid, "input": x["input"],
                      "with": x["with"], "raw": f"{sid}_{x['input']}".lower(), "kind": x["kind"], "axis": False, "src": "link", "state": "", "clash": "",
                      "key": x["key"], "order": len(names.rows) + 1, "old": "", "home": "", "says": ""})
+    for x in m.link_keys():             # and Link's own on the keyboard and the mouse, which are read by Windows' key
+        inp = keycaps.joined(x["input"])
+        dev = "mouse" if keycaps.split(inp)[1].startswith(MOUSE) else "keyboard"
+        row = {"map": "", "action": "", "prefix": "mo" if dev == "mouse" else "kb", "group": layout.OWN, "label": (own or {}).get(x["key"]) or x["name"],
+               "hint": "", "device": dev, "input": inp, "with": [], "raw": f"{'mo' if dev == 'mouse' else 'kb'}1_{inp}", "kind": press.WHILE, "axis": False,
+               "src": "link", "state": "", "clash": "", "key": x["key"], "order": len(names.rows) + 1, "old": "", "home": "", "says": ""}
+        rows.append(row | {"face": keycaps.face(row)})
     _mark_clashes(rows)
     # Without the game's list the groups are Link's own, in the order of the drawing's filters.
     more = sorted({r["group"] for r in rows} - {*names.groups, layout.OWN}, key=lambda g: (layout.AREAS.index(g) if g in layout.AREAS else 99, g))
@@ -248,6 +262,8 @@ def look(m, channel: str, actionmap: str, action: str, raw: str, kind: str | Non
      pressed, "was": how it is pressed today}."""
     ch, raw = str(channel).upper(), str(raw or "").lower()
     prefix = raw[:2]
+    if prefix in ("kb", "mo") and "_" in raw:
+        raw = raw.partition("_")[0] + "_" + keycaps.joined(raw.partition("_")[2])
     entry = m.catalogue.entry(ch, actionmap, action) or {}
     kinds = m.kinds(ch) or press.kinds_from(lambda am, act: None)
     axis = guard.is_axis(raw)

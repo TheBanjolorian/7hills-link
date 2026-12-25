@@ -57,7 +57,7 @@ def desk(home, game, monkeypatch):  # noqa: F811
     prefs = SimpleNamespace(get=lambda k: {"game_backup": True, "game_cloud": False}.get(k))
     m = GameSettings(token=lambda: None, installs=lambda: installs, prefs=prefs, on_refused=lambda e: None, owner=lambda: "Test",
                      telemetry_ok=lambda ch: True, base="https://example.invalid", user_agent="test", api_module=api,
-                     link_buttons=voice.joy_buttons)
+                     link_buttons=voice.joy_buttons, link_keys=voice.key_buttons)
     for ch in ("LIVE", "PTU"):
         m.catalogue.load(LIST, ch)
     monkeypatch.setattr(m.live, "_ensure", lambda: None)
@@ -326,6 +326,50 @@ def test_beat_says_what_was_pressed_and_when_to_read_again(desk):
     assert desk.api.beat("LIVE", 0)["revision"] != second
     # Minimized: nothing is read, nothing is asked for.
     assert bindwin.BindApi(desk.core, SimpleNamespace(asleep=True)).beat("LIVE", 0) == {"asleep": True}
+
+
+# ------------------------------------------------------------------ the axes, live (0.53.0)
+
+def moved(desk, n: int, **axes) -> None:
+    """What the thread that reads the joysticks does with one reading."""
+    desk.m.live.axes["{I%d}" % n] = axes
+    desk.m.live._reached({"{I%d}" % n: axes})
+
+
+def test_an_axis_says_what_it_gives_and_how_far_it_has_been(desk):
+    for x in (0.0, -1.0, 0.86, -0.12345):
+        moved(desk, 2, x=x, y=0.0)
+    assert desk.api.axes("{I2}") == {"now": {"x": -0.123, "y": 0.0}, "reach": {"x": [-1.0, 0.86], "y": [0.0, 0.0]}}
+    assert desk.api.axes("{I4}") == desk.api.axes(None) == desk.api.axes("nothing") == {}
+    # With the beat it comes for the joystick that is looked at, and only when it is asked for.
+    assert desk.api.beat("LIVE", 0, None, "{I2}")["axes"]["now"]["x"] == -0.123 and "axes" not in desk.api.beat("LIVE", 0)
+    asleep = bindwin.BindApi(desk.core, SimpleNamespace(asleep=True))
+    assert asleep.axes("{I2}") == {} and asleep.beat("LIVE", 0, None, "{I2}") == {"asleep": True}
+
+
+def test_how_far_begins_again_when_somebody_comes_to_look(desk):
+    moved(desk, 2, x=1.0)
+    desk.m.watch_sticks(True)                    # one more looks: nothing is forgotten
+    assert desk.api.axes("{I2}")["reach"] == {"x": [1.0, 1.0]}
+    for who in ((), (bindwin.WHO,)):
+        desk.m.watch_sticks(False, *who)
+    assert desk.api.axes("{I2}") == {}           # nobody looks: the reading is slow and says nothing
+    desk.m.watch_sticks(True, bindwin.WHO)
+    assert desk.api.axes("{I2}") == {"now": {"x": 1.0}, "reach": {}}
+
+
+def test_axes_are_only_shown_when_they_have_the_games_names(desk):
+    moved(desk, 2, x=.5)
+    desk.m.live.via = "sdl"
+    assert desk.api.axes("{I2}") == {}
+
+
+def test_an_axis_brings_the_players_own_curve(desk):
+    on_y = [x for x in desk.look()["js2"]["inputs"]["y"]["items"] if x["src"] == "mine"]
+    assert [x["short"] for x in on_y] == ["Throttle"] and on_y[0]["inverted"] and on_y[0]["dead"] is None
+    assert on_y[0]["curve"][0] == [0, 0] and on_y[0]["curve"][1] == [.1265, .073]
+    assert [x["curve"] for x in desk.look()["js4"]["inputs"]["y"]["items"] if x["src"] == "mine"] == [None]
+    assert all("curve" in x and "dead" in x for s in desk.look().values() for v in s["inputs"].values() for x in v["items"])
 
 
 # ------------------------------------------------------------------ how a stick is numbered
@@ -608,6 +652,31 @@ def test_one_way_of_the_hat_shown_to_link_moves_all_four(tmp_path):
     assert right["how"] == left["how"] == "all" and right["numbers"] == left["numbers"] == {"as": "newer", "own": {}}
     assert wrong["how"] == "swap"           # 42 is on the other hat of a left hand: only that one moves
     assert "The hat on ' + who + ' sends buttons" in page()
+
+
+DIALS = r"""
+const J = require(process.argv[2]), out = { dials: {} }
+for (const k of Object.keys(J.DEV)) {
+  const hands = J.DEV[k].parts.filter(p => p.hand), still = J.layers(k).front, live = J.layers(k, true).front
+  if (hands.length) out.dials[k] = [hands.map(p => p.hand.n), hands.every(p => still.includes(J.pointer(p.hand, p.hand.at)) && !live.includes(J.pointer(p.hand, p.hand.at)))]
+  else if (still !== live) out.dials[k] = 'is not the same without a dial'
+}
+const h = { x: 100, y: 100, r: 20 }, end = d => d.split('L')[1].split(' ').map(Number)
+out.ends = [0, .5, 1].map(t => end(J.pointer(h, t)))
+out.sweeps = [0, .5, 1].map(t => J.sweep(h, t).length > 20 && !/NaN/.test(J.sweep(h, t)))
+console.log(JSON.stringify(out))
+"""
+
+
+@pytest.mark.skipif(not NODE, reason="node is not installed")
+def test_a_dial_turns_with_its_axis(tmp_path):
+    out = drawn(tmp_path, DIALS)
+    # The page turns these itself, so the drawing comes without their pointers; on paper they stand still.
+    assert out["dials"] and all(isinstance(v, list) and v[1] is True for v in out["dials"].values()), out["dials"]
+    assert {k: v[0] for k, v in out["dials"].items()} == {"one": ["S1", "S2"], "twcs": ["S1"], "vmax": ["S2"]}
+    (x0, y0), (x1, y1), (x2, y2) = out["ends"]
+    assert x0 < 100 < x2 and y0 > 100 and y2 > 100 and abs(x1 - 100) < .1 and y1 < 100       # half past seven, noon, half past four
+    assert out["sweeps"] == [True] * 3
 
 
 @pytest.mark.skipif(not NODE, reason="node is not installed")
