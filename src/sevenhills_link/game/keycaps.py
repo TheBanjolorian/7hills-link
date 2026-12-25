@@ -31,7 +31,7 @@ FIRST = {"attack1", "zoom", "sprint", "fixed_speed_increment", "fixed_speed_decr
 
 # action=word, with 7Hills Link's own keys last. "~" is where a long word may be split over two lines.
 _WORDS = """
-v_emergency_exit=Emergency exit|v_eject=Eject|v_view_look_behind=Look behind|v_cycle_industrial_mode=Industrial mode|v_toggle_refuel_mode=Refuel mode
+v_emergency_exit=Emerg. exit|v_eject=Eject|v_view_look_behind=Look behind|v_cycle_industrial_mode=Industrial mode|v_toggle_refuel_mode=Refuel mode
 v_toggle_scan_mode=Scan mode|v_toggle_mining_mode=Mining mode|v_toggle_salvage_mode=Salvage mode|v_toggle_quantum_mode=Quantum mode|v_toggle_missile_mode=Missile mode
 v_toggle_guns_mode=Guns mode|v_toggle_flight_mode=Flight mode|v_set_mining_mode=Mining mode|v_set_salvage_mode=Salvage mode|v_set_refuel_mode=Refuel mode
 v_set_scan_mode=Scan mode|v_set_quantum_mode=Quantum mode|v_set_missile_mode=Missile mode|v_set_guns_mode=Guns mode|v_set_flight_mode=Flight mode
