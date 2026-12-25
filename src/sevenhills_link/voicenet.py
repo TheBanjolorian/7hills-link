@@ -1612,6 +1612,19 @@ class VoiceNets:
                                     "combo": len(parts or []) > 1})
             return out
 
+    def key_buttons(self) -> list[dict]:
+        """The same on the keyboard and the mouse, for the drawn keyboard (0.53.0): key, a name, and Windows' numbers for
+        what is pressed, more than one when it is held together. One with a joystick button in it stands with the joysticks."""
+        with self._lock:
+            names = self._names()
+            out = []
+            for key, b in (self.p.get("bind") or {}).items():
+                parts = (b.get("parts") if b.get("kind") == "combo" else [b]) if isinstance(b, dict) else None
+                if parts and all(isinstance(p, dict) and p.get("kind") == "key" and p.get("vk") for p in parts):
+                    out.append({"key": key, "name": names.get(key) or ("Talk to " + key[len(SEND):] if key.startswith(SEND) else key),
+                                "vks": [int(p["vk"]) for p in parts]})
+            return out
+
     def _names(self) -> dict[str, str]:
         """Every button of Link's own that can be set now, by bind key. Call with the lock held."""
         names = dict(ACTIVE_LABELS) | {AI_TALK: "Talk to the 7Net AI"} | dict(COMMS_LABELS)

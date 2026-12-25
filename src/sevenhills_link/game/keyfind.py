@@ -31,6 +31,25 @@ def name_of(scan: int, ext: bool) -> str | None:
     return (_BY_EXT if ext else _BY_SCAN).get(int(scan))
 
 
+# Asked where these lie, Windows points at the number pad, which has them too.
+_ARROWS = {0x21: "pgup", 0x22: "pgdn", 0x23: "end", 0x24: "home", 0x25: "left", 0x26: "up", 0x27: "right", 0x28: "down",
+           0x2D: "insert", 0x2E: "delete"}
+
+
+def vk_name(vk: int) -> str | None:
+    """One of Windows' numbers for a key or a mouse button, as Star Citizen names it: Link keeps its own talk keys by those."""
+    vk = int(vk)
+    if vk in MOUSE or vk in _ARROWS:
+        return MOUSE.get(vk) or _ARROWS[vk]
+    if IS_WINDOWS:
+        import ctypes  # pragma: no cover - Windows only
+        sc = ctypes.windll.user32.MapVirtualKeyW(vk, 4)
+        return name_of(sc & 0xFF, (sc >> 8) == 0xE0)
+    return chr(vk).lower() if 0x30 <= vk <= 0x39 or 0x41 <= vk <= 0x5A else f"np_{vk - 0x60}" if 0x60 <= vk <= 0x69 else \
+        f"f{vk - 0x6F}" if 0x70 <= vk <= 0x87 else {0x20: "space", 0xA0: "lshift", 0xA1: "rshift", 0xA2: "lctrl", 0xA3: "rctrl",
+                                                    0xA4: "lalt", 0xA5: "ralt"}.get(vk)
+
+
 def combo(held: list[str]) -> str | None:
     """Keys held together as one input: modifiers first, then the one key. Modifiers alone count as
     the last modifier pressed."""

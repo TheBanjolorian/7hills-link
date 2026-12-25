@@ -27,6 +27,8 @@ class Device:
     guid: str | None = None    # "02593344-0000-0000-0000-504944564944"
     curves: list[str] = field(default_factory=list)     # actions with a custom curve
     inverted: list[str] = field(default_factory=list)   # actions set to invert
+    shapes: dict[str, list[list[float]]] = field(default_factory=dict)  # the curve of each: [[in, out], ...], 0 to 1
+    dead: dict[str, float] = field(default_factory=dict)                # input -> its dead zone, 0 to 1
 
     @property
     def key(self) -> str:
@@ -100,6 +102,26 @@ def parse_input(raw: str) -> tuple[str | None, int | None, str]:
     return PREFIX_KIND[m.group(1).lower()], int(m.group(2)), m.group(3).strip()
 
 
+def _number(text: str | None) -> float | None:
+    try:
+        n = float(text or "")
+    except ValueError:
+        return None
+    return n if n == n else None
+
+
+def _shape(option: ET.Element) -> list[list[float]] | None:
+    """How the game bends an axis: the points the player has drawn, or the ones its exponent makes. None when it is straight."""
+    points = [(_number(p.get("in")), _number(p.get("out"))) for p in option.iterfind("nonlinearity_curve/point")]
+    got = sorted([a, b] for a, b in points if a is not None and b is not None and 0 <= a <= 1 and 0 <= b <= 1)
+    if len(got) < 2:
+        power = _number(option.get("exponent"))
+        if not power or not 0 < power <= 10 or power == 1:
+            return None
+        got = [[i / 20, (i / 20) ** power] for i in range(21)]
+    return None if all(abs(a - b) < .0005 for a, b in got) else [[round(a, 4), round(b, 4)] for a, b in got]
+
+
 def parse(data: bytes | str) -> Profile:
     root = ET.fromstring(data)
     prof = root.find("ActionProfiles") if root.tag != "ActionProfiles" else root
@@ -120,7 +142,15 @@ def parse(data: bytes | str) -> Profile:
                 d.curves.append(child.tag)
             if child.get("invert") == "1":
                 d.inverted.append(child.tag)
+            shape = _shape(child)
+            if shape:
+                d.shapes[child.tag] = shape
         devices.append(d)
+    for opt in prof.findall("deviceoptions"):       # by the device's name, not by its number
+        name = split_product(opt.get("name") or "")
+        for d in devices:
+            if d.product and (d.name, d.guid) == name:
+                d.dead.update({(o.get("input") or "").lower(): z for o in opt if (z := _number(o.get("deadzone"))) and 0 < z < 1})
     bindings: list[Binding] = []
     for am in prof.findall("actionmap"):
         amname = am.get("name") or ""
