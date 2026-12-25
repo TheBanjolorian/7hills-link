@@ -107,7 +107,7 @@
 <table class="data three">
 <thead><tr><th scope="col">What is sent</th><th scope="col">What you get for it</th><th scope="col">Who sees it, and for how long</th></tr></thead>
 <tbody>
-<tr><th scope="row"><strong>Ship and body</strong> Ship, seat, shields, hull, power, speed, altitude, weapons, turret and force feedback. Health, oxygen, pulse, hunger, thirst and body temperature, and the air around you. The game's FPS and ping. On Full also your crime stat. When the game sends nothing, the reason why. What a patch adds to the game's telemetry goes along too, until we have sorted it. <span class="meta"><a href="../src/sevenhills_link/core.py#without_uec..for_upload">Code</a></span></th>
+<tr><th scope="row"><strong>Ship and body</strong> Ship, hull, shields, power, fuel, gear, doors, lights, warnings, weapons, speed, altitude and heading. Your seat, and whether you walk, float or fly. Health, oxygen, pulse, hunger, thirst, body temperature and intoxication, and the air around you. The game's FPS and ping. On Full also your crime stat and the contract you track. When the game sends nothing, the reason why. What a patch adds to the game's telemetry stays on your PC until it is written here. <span class="meta"><a href="../src/sevenhills_link/outgoing.py#SENT..for_upload">Code</a></span></th>
 <td>Your Live page, Cockpit and your phone, and your crew's view of the ship.</td>
 <td>You. Your party, as its leader has chosen. Org Command on Full. 24 hours.</td></tr>
 <tr><th scope="row"><strong>Your place</strong> The station, moon or planet you are at, the game's own number for it, the jurisdiction, whether you are landed, flying or on foot, where you are jumping, and your shard. <span class="meta"><a href="../src/sevenhills_link/location.py#Tracker.snapshot">Code</a></span></th>
@@ -156,7 +156,7 @@
 <p class="btns"><a class="solid" href="https://github.com/TheBanjolorian/7hills-link">Read the code</a> <a href="https://github.com/TheBanjolorian/7hills-link/actions/workflows/build.yml">Watch it being built</a> <a href="https://github.com/TheBanjolorian/7hills-link/releases">Releases and checksums</a></p>
 
 <h3>You do not read code?</h3>
-<p>Ask someone who does, and who is not in 7Hills. Send them <a href="../src/sevenhills_link/core.py#without_uec..for_upload">these lines</a>. They decide what is taken out before your ship and body are sent.</p>
+<p>Ask someone who does, and who is not in 7Hills. Send them <a href="../src/sevenhills_link/outgoing.py#SENT..for_upload">these lines</a>. They name every value of your ship and body that is sent. What is not named there stays on your PC.</p>
 
 <h3>Check your own copy</h3>
 <p>Paste this in PowerShell and compare the answer with <a href="https://github.com/TheBanjolorian/7hills-link/releases">the checksum of your version</a>.</p>

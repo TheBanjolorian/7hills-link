@@ -10,7 +10,7 @@ from pathlib import Path
 import grpc
 from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
 
-from sevenhills_link import api, core, detect, protoset
+from sevenhills_link import api, core, detect, outgoing, protoset
 from sevenhills_link.stream import GameStream
 
 
@@ -109,6 +109,7 @@ def test_stream_and_upload(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(protoset, "load", lambda exe: fds)
     monkeypatch.setattr(core.gamecfg, "env_enabled", lambda: True)
     monkeypatch.setattr(core, "MIN_GAP", 0.2)
+    monkeypatch.setitem(outgoing.SENT, "speed", outgoing.YES)     # the one value this made-up game has
 
     c = core.Core()
     t = threading.Thread(target=c.run, daemon=True)

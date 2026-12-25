@@ -16,6 +16,7 @@ from pathlib import Path
 
 from . import __version__, aivoice, api, assist, bindings, blackbox, cockpitlogin, dropout, gameprofile, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, injuries, loadout, location, miningread, overlay, protoset, rrr, screen, shipview, situation, tones, updater, voice, voicenet
 from .log import log
+from .outgoing import for_upload
 from .paths import data_dir
 from .pills import pills as pills_of
 from .talkers import Talkers
@@ -107,7 +108,8 @@ def aged(loc: dict | None, now: float) -> dict | None:
 
 
 def without_uec(frame: dict | None) -> dict | None:
-    """The frame as it is uploaded: the aUEC balance never leaves the PC."""
+    """The frame as Cockpit and the Stream Deck get it on this PC: all of it but the aUEC balance.
+    What goes to 7Net is picked out field by field in outgoing.py."""
     st = ((frame or {}).get("actor") or {}).get("state")
     if not isinstance(st, dict) or "uec_balance" not in st:
         return frame
@@ -116,38 +118,12 @@ def without_uec(frame: dict | None) -> dict | None:
     return {**frame, "actor": actor}
 
 
-# What Star Citizen 5.0 added to the frame and 7Net does not read yet (docs/TELEMETRY.md).
-# Decided 2026-12-18: none of it leaves the PC while the member shares "Online only"; with "Full"
-# the tracked contract and the crime stat go; the place (location) goes only with the map's own
-# setting (Exact position); the player's name never goes (7Net knows who you are). What 7Net
-# already reads for the member's own pages (operator mode, the quantum drive, the game's FPS and
-# ping for Cockpit's bottom bar) goes as before: who else may see it is 7Net's to decide.
-NEW_STATE_KEYS = ("location", "tracked_contract", "crime_stat", "player_name")
-
-
-def for_upload(frame: dict | None, mode: str = "online", place: bool = False) -> dict | None:
-    """The frame as it is uploaded: never the aUEC balance, and the 5.0 fields by share level."""
-    frame = without_uec(frame)
-    if not isinstance(frame, dict):
-        return frame
-    full = mode == "full"
-    out = dict(frame)
-    actor = frame.get("actor")
-    st = actor.get("state") if isinstance(actor, dict) else None
-    if isinstance(st, dict) and any(k in st for k in NEW_STATE_KEYS):
-        keep = {"tracked_contract", "crime_stat"} if full else set()
-        if full and place:
-            keep.add("location")
-        out["actor"] = {**actor, "state": {k: v for k, v in st.items() if k not in NEW_STATE_KEYS or k in keep}}
-    return out
-
-
 def comparable(frame: dict | None) -> str:
     """The frame for "did anything change?". Not the header (its counter and the game's clock)
     and not the game's debug numbers (FPS, frame times, ping): from 5.0 on they are new in every
     frame, which made every frame look changed and Link upload four times a second for nothing
-    (found 2026-12-18). Both are still uploaded, with the next frame that did change or the
-    heartbeat."""
+    (found 2026-12-18). The debug numbers that are sent (outgoing.py) go with the next frame that
+    did change or the heartbeat."""
     if frame is None:
         return ""
     rest = {k: v for k, v in frame.items() if k != "header"}
