@@ -1167,7 +1167,7 @@
     e.preventDefault()
     if (e.repeat) return true
     if (FIND.HELD[e.code]) { K.down = FIND.hold(K.down, e.code); K.peek = HELD.filter(h => K.down.includes(h)).join('+'); K.used = false; paintKeys() }
-    else { K.used = true; choose(cap, heldNow()) }
+    else { K.used = true; choose(cap, K.peek || '') }         // what is held on the keyboard itself, whatever layer was looked at
     return true
   }
   function keyUp(e) {
