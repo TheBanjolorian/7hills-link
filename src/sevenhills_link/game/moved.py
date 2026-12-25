@@ -54,6 +54,17 @@ class Places:
         """The old lines of this one."""
         return [k for k in rb if self.old(k[0], k[1]) == MOVED and self.line(k) == tuple(line)]
 
+    def counting(self, rb: dict) -> dict:
+        """Without what has moved: those lines do nothing."""
+        return {k: v for k, v in rb.items() if self.old(k[0], k[1]) != MOVED}
+
+    def today(self, rb: dict) -> dict:
+        """As it would be written now: what has moved stands where the game has it, unless something is there already."""
+        out = self.counting(rb)
+        for k, v in rb.items():
+            out.setdefault(self.line(k), v)
+        return out
+
     def shown(self, bindings: list) -> list[tuple]:
         """(binding, old()) for each of a file's bindings, once. Left out: an old line when the action has a line of its
         own where the game has it now, and the second of two that say the same (the doors of a ship and of a ground

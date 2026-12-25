@@ -1249,8 +1249,11 @@ class GameSettings:
         files = self.store.files(meta["id"])
         if gamefiles.ACTIONMAPS not in files:
             raise ops.OpError("That backup has no bindings")
-        back = self._rebinds_of(files[gamefiles.ACTIONMAPS])
-        now = self._rebinds_of(self._current(channel))
+        # As this version of the game has them: what it has moved since the backup goes where it is now (moved.py), and an
+        # old line in the file as it is counts for nothing.
+        at = self.places(channel)
+        back = at.today(self._rebinds_of(files[gamefiles.ACTIONMAPS]))
+        now = at.counting(self._rebinds_of(self._current(channel)))
         rows = putback.diff(now, back, self.label_of(channel), self.lookup(channel) if self.catalogue.has(channel) else None)
         return {"channel": channel, "backup": dict(meta, what=backup.describe(meta)), "rows": rows,
                 "known_good": self.pins.good.get(channel) == meta["id"], "game_running": self.game_running(channel)}
@@ -1259,9 +1262,12 @@ class GameSettings:
     def put_back_lines(self, channel: str, backup_id: str, keys: list[str]) -> dict:
         """Writes the ticked lines back as the backup had them (and what goes with them)."""
         channel = channel.upper()
-        d = self.backup_diff(channel, backup_id)
-        back = self._rebinds_of(self.store.files(d["backup"]["id"]).get(gamefiles.ACTIONMAPS))
+        d, at = self.backup_diff(channel, backup_id), self.places(channel)
+        back = at.today(self._rebinds_of(self.store.files(d["backup"]["id"]).get(gamefiles.ACTIONMAPS)))
         changes = putback.changes(d["rows"], [str(k) for k in keys], back)
+        now = self._rebinds_of(self._current(channel))
+        changes += [editor.Change(k[0], k[1], f"{k[2]}1_ ", remove=True, label=c.label, note="putback", acks=[guard.ALL])
+                    for c in changes for k in at.left(now, (c.actionmap, c.action, c.prefix))]
         if not changes:
             return {"written": False, "waiting": False, "nothing": True}
         return self.apply_now(channel, changes, "putback")
@@ -1290,7 +1296,7 @@ class GameSettings:
             mt = (inst.folder / gamefiles.ACTIONMAPS).stat().st_mtime if inst else None
         except OSError:
             mt = None
-        sig = (bid, mt, self.catalogue.has(channel))
+        sig = (bid, mt, self.places(channel))
         cached = self._known_cache.get(channel)
         if cached and cached[0] == sig:
             return cached[1]
@@ -1322,8 +1328,7 @@ class GameSettings:
             d = self.backup_diff(channel, prev["id"])
         except Exception:  # noqa: BLE001
             return None
-        cat = self.catalogue.info(channel) or {}
-        cat_ok = bool(cat) and (cat.get("build") or "") == build
+        cat_ok = self.places(channel).sure
         rows = [r for r in d["rows"] if r["status"] == "back" and (not cat_ok or r.get("exists") is not False)]
         if not rows:
             return None

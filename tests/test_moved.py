@@ -1,4 +1,5 @@
-"""Bindings a patch has left behind (game/moved.py): what is said about them, moving them and binding again.
+"""Bindings a patch has left behind (game/moved.py): what is said about them, moving them, binding again, and what an
+older backup puts back.
 
 The bindings are Costas's own LIVE file from 4.10, on the desk from test_bindings_window.py. 5.0 moved the door commands from
 the cockpit and the ground vehicle to the seats, and the ones for remote turrets from one turret section to the other."""
@@ -69,7 +70,8 @@ def test_what_has_moved_and_what_is_gone():
     assert p.old("car", "map") == "gone" and p.home("car", "map") == "car" and p.home("ship", "doors") == "seat"
     assert p.words("ship", "doors") == SAYS and p.words("car", "map") == "Not in 5.0, does nothing" and p.words("ship", "lights") == ""
     rb = {("ship", "doors", "js"): ("js1_button1", None, None), ("car", "doors", "js"): ("js1_button2", None, None), ("ship", "lights", "js"): ("js1_button3", None, None)}
-    assert len(p.left(rb, ("seat", "doors", "js"))) == 2
+    assert p.today(rb) == {("seat", "doors", "js"): ("js1_button1", None, None), ("ship", "lights", "js"): ("js1_button3", None, None)}
+    assert list(p.counting(rb)) == [("ship", "lights", "js")] and len(p.left(rb, ("seat", "doors", "js"))) == 2
 
 
 @pytest.mark.parametrize("listed, game_", [("4.10", "5.0"), ("5.0", "4.10"), ("5.0", None), (None, "5.0")])
@@ -247,6 +249,44 @@ def test_before_it_is_added_the_old_one_is_not_in_the_way(desk):
     assert (r["on"], r["now"], r["clash"]) == ([], "", "")
     r = desk.api.look("LIVE", "spaceship_movement", "v_toggle_landing_system", "js1_button11")["ok"]
     assert [x["label"] for x in r["on"]] == ["Autoland"]
+
+
+# ------------------------------------------------------------------ an older backup
+
+def test_put_back_from_before_the_patch_goes_where_the_game_has_it_now(desk):
+    before = backup.backup_channel(desk.m.store, "LIVE", desk.game["LIVE"])["backup"]
+    desk.m.set_known_good("LIVE", before["id"])
+    assert desk.m.known_good("LIVE")["n"] == 0
+    # 5.0 writes the file again without what it does not know any more.
+    write(desk, (*DOORS, "js1_ ", None, None, "", "", "a", True), (*LOCKS, "js1_ ", None, None, "", "", "b", True))
+    patch(desk)
+    backup.backup_channel(desk.m.store, "LIVE", desk.game["LIVE"])
+    day = desk.m.patch_day("LIVE")
+    assert (day["n"], day["from_version"], day["to_version"], day["catalogue_current"]) == (2, "4.10", "5.0", True)
+    d = {r["key"]: r for r in desk.m.backup_diff("LIVE", before["id"])["rows"]}
+    assert set(d) == {"|".join((*SEAT_DOORS, "js")), "|".join((*SEAT_LOCKS, "js"))}
+    assert {(r["status"], r["exists"], r["now_label"]) for r in d.values()} == {("back", True, "none")}
+    desk.m.put_back_lines("LIVE", before["id"], list(d))
+    assert lines(desk, DOORS[1]) == [("seat_general", "js1_button12", None)] and lines(desk, LOCKS[1]) == [("seat_general", "js1_button11", None)]
+    assert desk.m.backup_diff("LIVE", before["id"])["rows"] == [] and desk.m.known_good("LIVE")["n"] == 0
+
+
+def test_put_back_also_takes_an_old_line_away(desk):
+    before = backup.backup_channel(desk.m.store, "LIVE", desk.game["LIVE"])["backup"]
+    patch(desk)                             # the old lines are still in the file: they count for nothing
+    keys = [r["key"] for r in desk.m.backup_diff("LIVE", before["id"])["rows"]]
+    assert sorted(keys) == sorted(["|".join((*SEAT_DOORS, "js")), "|".join((*SEAT_LOCKS, "js"))])
+    desk.m.put_back_lines("LIVE", before["id"], ["|".join((*SEAT_DOORS, "js"))])
+    assert lines(desk, DOORS[1]) == [("seat_general", "js1_button12", None)] and lines(desk, LOCKS[1]) == [("spaceship_general", "js1_button11", None)]
+    w = desk.m.last_write("LIVE")
+    assert (w["kind"], w["n"]) == ("putback", 1)
+
+
+def test_with_an_old_list_a_backup_goes_back_as_it_was(desk):
+    before = backup.backup_channel(desk.m.store, "LIVE", desk.game["LIVE"])["backup"]
+    write(desk, (*DOORS, "js1_ ", None, None, "", "", "a", True))
+    game_is(desk, BUILD)
+    assert [r["key"] for r in desk.m.backup_diff("LIVE", before["id"])["rows"]] == ["|".join((*DOORS, "js"))]
 
 
 def test_the_sheet_says_it_about_the_bindings_now_and_not_about_an_old_backup(desk, monkeypatch):
