@@ -60,7 +60,7 @@ def _same(a, b) -> bool:
 
 class GameSettings:
     def __init__(self, *, token, installs, prefs, on_refused, owner, telemetry_ok, base: str, user_agent: str,
-                 api_module, notify=None, tone=None, link_buttons=None, seated=None) -> None:
+                 api_module, notify=None, tone=None, link_buttons=None, link_keys=None, seated=None) -> None:
         self._token = token            # () -> device key or None
         self._installs = installs      # () -> list[detect.Install]
         self.prefs = prefs             # Link's Prefs: game_backup, game_cloud
@@ -71,6 +71,7 @@ class GameSettings:
         self._notify = notify          # (title, text) -> None: the tray's notification (0.34.2)
         self._tone = tone              # (name) -> None: a tone through the callout player
         self._link_buttons = link_buttons   # () -> 7Hills Link's own stick buttons (voice, AI)
+        self._link_keys = link_keys         # () -> the same on the keyboard and the mouse (0.53.0)
         self._seated = seated          # () -> True when the player sits in a ship's own seat (0.35.0)
         self.lock = threading.RLock()
         self.store = Store()
@@ -531,6 +532,19 @@ class GameSettings:
                     cands = named or cands[:1]
                 js = cands[0]["js"] if cands else None
             out.append({**it, "js": js, "input": f"js{js}_button{int(it['button'])}" if js and it.get("button") else None})
+        return out
+
+    def link_keys(self) -> list[dict]:
+        """7Hills Link's own keys and mouse buttons, each with the input as the game would write it ("lctrl+f9")."""
+        try:
+            items = list(self._link_keys() or []) if self._link_keys else []
+        except Exception:  # noqa: BLE001
+            return []
+        out = []
+        for it in items:
+            keys = [keyfind.vk_name(v) for v in it.get("vks") or []]
+            if keys and all(keys):          # a key the game has no name for is not on the drawing either
+                out.append({"key": it["key"], "name": it.get("name") or it["key"], "input": "+".join(keys)})
         return out
 
     def link_buttons(self, channel: str) -> list[dict]:

@@ -57,7 +57,7 @@ def desk(home, game, monkeypatch):  # noqa: F811
     prefs = SimpleNamespace(get=lambda k: {"game_backup": True, "game_cloud": False}.get(k))
     m = GameSettings(token=lambda: None, installs=lambda: installs, prefs=prefs, on_refused=lambda e: None, owner=lambda: "Test",
                      telemetry_ok=lambda ch: True, base="https://example.invalid", user_agent="test", api_module=api,
-                     link_buttons=voice.joy_buttons)
+                     link_buttons=voice.joy_buttons, link_keys=voice.key_buttons)
     for ch in ("LIVE", "PTU"):
         m.catalogue.load(LIST, ch)
     monkeypatch.setattr(m.live, "_ensure", lambda: None)

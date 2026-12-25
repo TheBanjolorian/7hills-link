@@ -376,7 +376,7 @@ def layout(m, channel: str, names: dict[str, str] | None = None) -> dict:
 def revision(m, channel: str, names: dict[str, str] | None = None) -> str:
     """Changes when layout() would: asked several times a second, so it reads no more than it must."""
     ch = str(channel).upper()
-    own = [(it["key"], str(it.get("guid")), it.get("button"), it.get("name")) for it in m._link_inputs(ch)]
+    own = [(it["key"], str(it.get("guid")), it.get("button"), it.get("name")) for it in m._link_inputs(ch)] + [sorted(it.items()) for it in m.link_keys()]
     live = [(str(s.get("dev")), s.get("buttons"), len(s.get("axes") or [])) for s in m.live.sticks] if m.live.want else None
     virtual = _gremlin(m, None) if any("vjoy" in (s.get("name") or "").lower() for s in m.live.sticks) else None
     what = [ch, _saved_at(m, ch), [c.id for c in m.pending.draft.get(ch) or []], [c.id for c in m.pending.waiting(ch)],

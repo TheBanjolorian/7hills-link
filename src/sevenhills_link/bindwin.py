@@ -1,9 +1,9 @@
 """The member's bindings in the game: the joysticks drawn as they look, all that is set as a list, and a new one.
 
 One page, ui/bindings.html, in two places: Assist › Bindings in Link's main window (0.50.0), and a window of
-its own (0.48.0), opened with "Own window" there. The drawings are in ui/joysticks.js and the search in
-ui/bindfind.js; what is on the buttons comes from game/layout.py, the lists from game/bindlist.py. Link knows
-the joystick by its USB ids, so there is nothing to choose.
+its own (0.48.0), opened with "Own window" there. The drawings are in ui/joysticks.js and ui/keyboard.js, the
+search in ui/bindfind.js; what is on the buttons comes from game/layout.py, the lists from game/bindlist.py, the
+words on the keys from game/keycaps.py. Link knows the joystick by its USB ids, so there is nothing to choose.
 
 The window is an ordinary one: it takes the keyboard, stands in the taskbar and is where it was left the next
 time. While the page shows, the sticks are read, so a press shows which button it is; closed, minimized or on
