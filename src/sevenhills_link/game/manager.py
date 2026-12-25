@@ -34,8 +34,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .. import detect
-from . import (actionmaps, backup, devwatch, editor, export, flight, gamefiles, gremlin, guard, joysticks, keyfind, ops, press,
-               putback, version, writer)
+from . import (actionmaps, backup, devwatch, editor, export, flight, gamefiles, gremlin, guard, joysticks, keyfind, moved, ops,
+               press, putback, version, writer)
 from .catalogue import Catalogue, mode_label
 from .paths import sub
 from .store import Store, decode
@@ -117,6 +117,7 @@ class GameSettings:
         self.pins = putback.Pins()
         self.gremlin = gremlin.Status()
         self._known_cache: dict[str, tuple] = {}
+        self._places: dict[str, tuple] = {}       # channel -> (what it was made from, moved.Places)
         # 0.44.0: press anything and see what it does (keyfind.py), here and on the Edge screen.
         self._find_channel = "LIVE"
         self._find_watch = False
@@ -160,10 +161,33 @@ class GameSettings:
         ch = str(channel).upper()
         return lambda name: self.catalogue.action(ch, name)
 
-    def kinds(self, channel: str):
-        """How each binding is pressed, from the game's own list (press.py), or None while Link has no list."""
+    def places(self, channel: str) -> moved.Places:
+        """Where the game has every action now, for the bindings a patch has left behind (moved.py)."""
         ch = str(channel).upper()
-        return press.kinds_from(lambda am, act: self.catalogue.entry(ch, am, act)) if self.catalogue.has(ch) else None
+        inst, listed, pairs = self.install(ch), self.catalogue.info(ch) or {}, self.catalogue.pairs.get(ch)
+        folder, stamp = inst.folder if inst else None, []
+        for name in version.FILES if inst else ():
+            try:
+                stamp.append((folder / name).stat().st_mtime_ns)
+            except OSError:
+                stamp.append(None)
+        made = (str(folder), tuple(stamp), listed.get("build"), listed.get("version"))
+        kept = self._places.get(ch)
+        if kept and kept[0] == made and kept[1].pairs is pairs:
+            return kept[1]
+        p = moved.Places(pairs, version.short(listed.get("build") or listed.get("version")),
+                         version.game_build(folder)["version"] if inst else None)
+        self._places[ch] = (made, p)
+        return p
+
+    def kinds(self, channel: str, now: bool = True):
+        """How each binding is pressed, from the game's own list (press.py), or None while Link has no list.
+        "" for one that does nothing any more, unless now is False: bindings from another version of the game."""
+        ch = str(channel).upper()
+        if not self.catalogue.has(ch):
+            return None
+        of, at = press.kinds_from(lambda am, act: self.catalogue.entry(ch, am, act)), self.places(ch)
+        return (lambda am, act, mode=None, taps=None: "" if at.old(am, act) else of(am, act, mode, taps)) if now else of
 
     def label_of(self, channel: str):
         ch = str(channel).upper()
@@ -171,7 +195,7 @@ class GameSettings:
 
     def _assess(self, channel: str, old: bytes, new: bytes, changes=None, mode: str = "edit") -> guard.Report:
         return guard.assess(old, new, lookup=self.lookup(channel), label_of=self.label_of(channel),
-                            changes=changes, mode=mode)
+                            changes=changes, mode=mode, idle=self.places(channel).old)
 
     def _current(self, channel: str) -> bytes:
         inst = self.install(channel)
@@ -187,7 +211,7 @@ class GameSettings:
             rb = guard.rebinds(actionmaps.parse(new)) if new else {}
         except ET.ParseError:
             ra, rb = {}, {}
-        lines = []
+        lines, at = [], self.places(channel)
         for r in rows or []:
             k = (r.actionmap, r.action, r.prefix)
             if ra.get(k) == rb.get(k):
@@ -196,15 +220,39 @@ class GameSettings:
                           "flight": r.flight, "before": list(ra[k]) if k in ra else None,
                           "after": list(rb[k]) if k in rb else None,
                           "before_label": r.before_label, "after_label": r.after_label})
+        # An old line (moved.py) goes with the one that took its place where the game has the action now, or with the other old
+        # one that said the same. To the player that is one line.
+        tells: dict[tuple, dict] = {}
+        for x in sorted(lines, key=lambda x: bool(at.old(x["actionmap"], x["action"]))):
+            line, was = at.line((x["actionmap"], x["action"], x["prefix"])), (x["before"] or [""])[0]
+            if at.old(x["actionmap"], x["action"]):
+                to = tells.get(line) or tells.setdefault((*line, was.lower()), x)
+            else:
+                to = tells[line] = x
+            if to is not x:
+                x["with"] = "|".join((to["actionmap"], to["action"], to["prefix"]))
+                if to["before"] is None and actionmaps.parse_input(was)[2]:
+                    to["before_label"] = guard.label_input(was) + ", old place"
         if not lines:
             return None
         entry = {"id": uuid.uuid4().hex[:12], "at": time.time(), "channel": channel, "kind": kind,
                  "backup": backup_id, "lines": lines}
         self.writes.append(entry)
-        shown = "; ".join(f"{x['label']}: {x['before_label']} -> {x['after_label']}" for x in lines[:12])
+        told = self._told(entry)
+        shown = "; ".join(f"{x['label']}: {x['before_label']} -> {x['after_label']}" for x in told[:12])
         log.info("bindings written %s (%s, backup %s): %s%s", channel, kind, backup_id, shown,
-                 f" (+{len(lines) - 12} more)" if len(lines) > 12 else "")
+                 f" (+{len(told) - 12} more)" if len(told) > 12 else "")
         return entry
+
+    def _lines(self, channel: str, changes: list) -> int:
+        """How many bindings these are to the player: an old line that goes along with the new one is not one of its own."""
+        at = self.places(channel)
+        return len({at.line((c.actionmap, c.action, c.prefix)) for c in changes})
+
+    @staticmethod
+    def _told(entry: dict) -> list[dict]:
+        """The lines of a write as the player knows them: without the old ones that went along with another."""
+        return [x for x in entry["lines"] if not x.get("with")]
 
     def _write_changes(self, channel: str, changes: list, kind: str) -> tuple[bytes, str | None, dict | None]:
         """Check, back up, write and log. Raises when the check says no."""
@@ -232,11 +280,11 @@ class GameSettings:
             return {"written": False, "waiting": False, "nothing": True}
         if self.game_running(channel):
             self.pending.add_waiting(channel, changes)
-            self.log(f"{channel}: {len(changes)} binding(s) to put back, written when the game closes")
+            self.log(f"{channel}: {self._lines(channel, changes)} binding(s) to put back, written when the game closes")
             return {"written": False, "waiting": True}
         _new, _bid, entry = self._write_changes(channel, changes, kind)
         self._last_sync = 0
-        self.log(f"{channel}: {kind} · {len(changes)} binding(s) written")
+        self.log(f"{channel}: {kind} · {self._lines(channel, changes)} binding(s) written")
         return {"written": True, "waiting": False, "write": entry["id"] if entry else None}
 
     def check(self, channel: str) -> dict:
@@ -258,7 +306,7 @@ class GameSettings:
         e = self.writes.get(str(write_id))
         if not e:
             raise ops.OpError("That change is not in the log any more")
-        sel = [x for x in e["lines"] if not keys or f"{x['actionmap']}|{x['action']}|{x['prefix']}" in keys]
+        sel = [x for x in e["lines"] if not keys or (x.get("with") or f"{x['actionmap']}|{x['action']}|{x['prefix']}") in keys]
         changes = []
         for x in sel:
             b = x.get("before")
@@ -378,8 +426,8 @@ class GameSettings:
         if not items:
             return None
         e = items[0]
-        return {"id": e["id"], "at": e["at"], "kind": e["kind"], "n": len(e["lines"]), "backup": e.get("backup"),
-                "lines": e["lines"][:60]}
+        told = self._told(e)
+        return {"id": e["id"], "at": e["at"], "kind": e["kind"], "n": len(told), "backup": e.get("backup"), "lines": told[:60]}
 
     def keep_card(self, channel: str) -> dict | None:
         """'You flew one session with the N bindings saved at …': once, after the first session."""
@@ -389,7 +437,7 @@ class GameSettings:
         e = self.writes.get(a["write"])
         if not e:
             return None
-        return {"write": e["id"], "at": e["at"], "n": len(e["lines"])}
+        return {"write": e["id"], "at": e["at"], "n": len(self._told(e))}
 
     # Game.log: the order the game gave the sticks this session ("Connected joystick0: …").
 
@@ -488,7 +536,7 @@ class GameSettings:
     def link_buttons(self, channel: str) -> list[dict]:
         out = []
         for it in self._link_inputs(channel):
-            game_uses = [u["label"] for u in self.uses(channel, it["input"], link=False)] if it["input"] else []
+            game_uses = [u["label"] for u in self.uses(channel, it["input"], link=False) if not u.get("idle")] if it["input"] else []
             out.append({"key": it["key"], "name": it.get("name") or it["key"],
                         "label_js": f"JS{it['js']} B{int(it['button'])}" if it["js"] else None, "game": game_uses})
         return out
@@ -705,7 +753,10 @@ class GameSettings:
             meta = {"channel": inst.channel, "game_version": v["version"], "game_build": v["build"],
                     "created_at": time.strftime("%Y-%m-%dT%H:%M")}
             files = gamefiles.read_channel(inst.folder)
-        out = export.write_exports(files, meta or {}, self._owner(), self.kinds(str((meta or {}).get("channel") or "LIVE")))
+        ch = str((meta or {}).get("channel") or "LIVE")
+        at = self.places(ch)
+        now = (meta or {}).get("game_version") == at.game       # a backup from before a patch is as it was then
+        out = export.write_exports(files, meta or {}, self._owner(), self.kinds(ch, now), at.words if now else None)
         export.open_path(out["html"])
         return out
 
@@ -916,11 +967,13 @@ class GameSettings:
         out = []
         mine = set()
         if prof:
-            for b in prof.active:
-                if b.input.lower() == inp_l:
+            at = self.places(channel)
+            for b, old in at.shown(prof.bindings):
+                if not b.removed and b.input.lower() == inp_l:
                     mine.add((b.actionmap, b.action))
-                    out.append({"actionmap": b.actionmap, "action": b.action, "label": actionmaps.action_label(b.action),
-                                "press": b.activation or b.press, "source": "mine"})
+                    said = f" ({at.words(b.actionmap, b.action).lower()})" if old else ""
+                    out.append({"actionmap": b.actionmap, "action": b.action, "label": actionmaps.action_label(b.action) + said,
+                                "press": b.activation or b.press, "source": "mine"} | ({"idle": True} if old else {}))
         prefix = inp_l[:2]
         key = inp_l.split("_", 1)[1] if "_" in inp_l else ""
         changed = {(b.actionmap, b.action) for b in prof.bindings if (b.input or "").lower()[:2] == prefix} if prof else set()
@@ -965,7 +1018,7 @@ class GameSettings:
                 c.acks = sorted(set(c.acks or []) | set(extra))
         self.pending.save(channel)
         if self.game_running(channel):
-            self.log(f"{channel}: {len(changes)} change(s) saved, written when the game closes")
+            self.log(f"{channel}: {self._lines(channel, changes)} change(s) saved, written when the game closes")
             return {"written": False, "waiting": True, **self.editor_status(channel)}
         self._write_waiting(channel)
         return {"written": True, "waiting": False, **self.editor_status(channel)}
@@ -982,7 +1035,7 @@ class GameSettings:
             n = len(actionmaps.parse(new).active)
             self.pending.written(channel, changes, n, bid, (entry or {}).get("id") if kind == "editor" else None)
             self.pending.edit_error = None
-            self.log(f"{channel}: {len(changes)} binding change(s) written")
+            self.log(f"{channel}: {self._lines(channel, changes)} binding change(s) written")
             self._last_sync = 0
         except (editor.EditError, writer.Refused, OSError, ET.ParseError) as e:
             self.log(f"{channel}: changes not written ({str(e)[:100]})")

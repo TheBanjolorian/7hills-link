@@ -260,7 +260,7 @@
   <footer>
     <span class="saved"></span>
     <span class="k"><i style="background:#F0B443"></i>In the game</span><span class="k" data-on="one"><i style="background:#A58B4E"></i>Game default</span>
-    <span class="k"><i style="background:#5DCAA5"></i>7Hills Link's own</span><span class="k"><i style="background:#FF8A82"></i>Two at once</span><span class="k" data-on="one"><i style="background:#5B5F66"></i>Free</span>
+    <span class="k"><i style="background:#5DCAA5"></i>7Hills Link's own</span><span class="k"><i style="background:#FF8A82"></i><span id="kRed">Two at once</span></span><span class="k" data-on="one"><i style="background:#5B5F66"></i>Free</span>
   </footer>
 </div>
 <div id="dlg" class="hidden"></div>
@@ -317,12 +317,12 @@
   function settleIn() {
     const list = L.sticks
     if (!list.some(s => s.id === U.stick)) {
-      const best = list.find(s => Object.values(s.inputs).some(v => v.clash)) || list.find(s => s.n && drawn(s)) || list.find(s => s.n) || list[0]
+      const best = list.find(s => Object.values(s.inputs).some(wrong)) || list.find(s => s.n && drawn(s)) || list.find(s => s.n) || list[0]
       U.stick = best ? best.id : null; U.input = null; U.cat = 'All'
     }
     const s = now()
     if (s && !U.input) {
-      const bad = Object.entries(s.inputs).find(([, v]) => v.clash), own = Object.entries(s.inputs).filter(([k, v]) => /^button/.test(k) && v.items.some(x => x.src !== 'default')).map(([k]) => k).sort(byNumber)
+      const bad = Object.entries(s.inputs).find(([, v]) => wrong(v)), own = Object.entries(s.inputs).filter(([k, v]) => /^button/.test(k) && v.items.some(x => x.src !== 'default')).map(([k]) => k).sort(byNumber)
       U.input = bad ? bad[0] : own[0] || Object.keys(s.inputs)[0] || (drawn(s) ? drawn(s).w.of(JOY.places(drawn(s).key)[0][0], 1) : null)
       toMode(s, U.input)
     }
@@ -391,7 +391,9 @@
     const s = m && L.sticks.find(z => z.id === 'js' + m[1])
     return s && !m[2].includes('+') ? spot(s, m[2]) : text
   }
-  const tone = v => !v || !v.items.length ? GREY : v.clash ? RED : v.items.some(x => x.src === 'link') ? GREEN : v.items.every(x => x.src === 'default') ? DIM : GOLD
+  /** One press does two things, or a patch has moved what is here, so it does nothing (game/moved.py). */
+  const wrong = v => !!v && (!!v.clash || v.items.some(x => x.old))
+  const tone = v => !v || !v.items.length ? GREY : wrong(v) ? RED : v.items.some(x => x.src === 'link') ? GREEN : v.items.every(x => x.src === 'default') ? DIM : GOLD
   // The same colour for words: a name, so that paper can have a darker one.
   const INK = { [GOLD]: 'var(--gold)', [GREEN]: 'var(--ok)', [RED]: 'var(--red)', [DIM]: 'var(--dim)', [GREY]: 'var(--mute)' }, ink = v => INK[tone(v)]
   const fits = v => U.cat === 'All' || (U.cat === 'Free' ? !v || !v.items.length : !!v && v.items.some(x => x.area === U.cat))
@@ -436,6 +438,7 @@
     document.querySelectorAll('.saved').forEach(e => { e.textContent = savedWords() })
     const n = B.rows.filter(ownRow).length
     $('mineN').textContent = n || ''
+    $('kRed').textContent = B.rows.some(r => r.old && !r.state) ? 'Two at once, or does nothing' : 'Two at once'
     show('keyBtn', U.page === 'mine'); $('findBox').classList.toggle('key', U.page === 'mine')
     $('newHead').textContent = N.slot ? 'Instead of ' + N.slot.short : N.line ? 'Change binding' : 'New binding'
   }
@@ -490,10 +493,10 @@
     const mine = brief ? list.filter(x => x.src !== 'default') : list, all = mine.length ? mine : list
     const few = brief ? all.slice(0, mine.length ? 2 : 1) : all.length > 3 ? all.slice(0, 2) : all, more = list.length - few.length
     const hint = x => x.with.length ? heldWith(x) : x.hint
-    return few.map((x, i) => '<span class="' + (x.src === 'default' ? 'g' : '') + '">' + esc(x.short) + (hint(x) ? '<span class="h"> · ' + esc(hint(x)) + '</span>' : '') +
+    return few.map((x, i) => '<span class="' + (x.src === 'default' ? 'g' : '') + '">' + esc(x.short) + (hint(x) ? '<span class="h"' + (x.old ? ' style="color:var(--red)"' : '') + '> · ' + esc(hint(x)) + '</span>' : '') +
       (brief && more && i === few.length - 1 ? '<span class="h"> + ' + more + '</span>' : '') + '</span>').join('') + (more && !brief ? '<span class="g">+ ' + more + ' more</span>' : '')
   }
-  const say = list => list.map(x => x.short).join(', ') || 'free'
+  const say = list => list.map(x => x.short + (x.old ? ' (' + x.says.toLowerCase() + ')' : '')).join(', ') || 'free'
   function rowHtml(r, o) {
     const on = !o.still && r.input === U.input, c = ink(r.list.length ? r.v : null), el = o.still ? 'div' : 'button type="button"'
     const n = o.short || (/^button/.test(r.input) ? r.input.slice(6) : '')
@@ -711,6 +714,9 @@
     const kinds = L.kinds.includes(it.kind) ? L.kinds : [it.kind, ...L.kinds]
     const heldWords = held ? heldWith(it).replace(/^w/, 'W') : ''
     const sub = link ? '7Hills Link\'s own' : it.area + (it.inverted ? ' · inverted' : '') + (std ? ' · default' : '') + (it.draft ? ' · not saved' : '')
+    if (it.old) return '<div class="card bad"><b style="display:block;font-weight:600;font-size:15px;line-height:19px">' + esc(it.short) + '</b>' + (it.full.toLowerCase() !== it.short.toLowerCase() ? '<div class="own">' + esc(it.full) + '</div>' : '') +
+      '<div style="margin-top:4px;font-size:13px;line-height:18px;color:var(--red)">' + esc(it.says) + '.</div><div style="display:flex;justify-content:flex-end;gap:14px;margin-top:4px">' + (it.old === 'moved' ? '<button type="button" class="t2" onclick="moveCard(' + n + ')" aria-label="Move ' + esc(it.short) + ' to where the game has it now">Move it</button>' : '') +
+      '<button type="button" class="t2" onclick="takeOff(' + n + ')" aria-label="Remove ' + esc(it.short) + '">Remove</button></div></div>'
     return '<div class="card' + (v.clash && !std && !held ? ' bad' : '') + '"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1;min-width:0;font-weight:600;font-size:15px;line-height:19px;color:' + (std ? '#C9C9C9' : 'inherit') + '">' + esc(it.short) + '</b>' +
       (link || held || axis || !L.kinds.length ? '' : '<select class="sel" aria-label="How to press it" onchange="setKind(' + n + ', this.value)">' + kinds.map(k => '<option value="' + k + '"' + (k === it.kind ? ' selected' : '') + '>' + esc(L.words[k]) + '</option>').join('') + '</select>') + '</div>' +
       (it.full.toLowerCase() !== it.short.toLowerCase() ? '<div class="own">' + esc(it.full) + '</div>' : '') + (it.wrong ? '<div class="own" style="color:var(--red)">This takes no axis, so it does nothing here.</div>' : '') +
@@ -739,6 +745,8 @@
   }
   /** Back to what was looked at, with what is there now. */
   async function done() { U.view = 'look'; U.ask = null; closeDialog(); await load() }
+  /** The same button, where the game has the action now. */
+  function moveCard(n) { const it = itemAt(n); change([{ do: 'move', map: it.map, action: it.action, input: now().id + '_' + U.input }]) }
   function setKind(n, kind) { const it = itemAt(n); change([{ ...onStick(it), kind }]) }
   function useFix() { const f = now().inputs[U.input].fix; change([{ do: 'on', map: f.map, action: f.action, input: now().id + '_' + U.input, kind: f.kind }]) }
   function takeOff(n) { const it = itemAt(n); if (it.src === 'link') ownOff(it.key, it.short); else change([offStick(it)]) }
@@ -785,7 +793,7 @@
       ...L.sticks.filter(s => rows.some(r => r.device === s.id && r.src === 'mine')).map(s => [s.id, (tag(s) || 'New') + ' ' + nickOf(s), count(r => r.device === s.id && ownRow(r))]),
       ['keys', 'Keyboard, mouse', count(r => onKeys(r) && r.src !== 'off' && r.state !== 'gone')],
       ['gamepad', 'Gamepad', count(r => r.device === 'gamepad' && ownRow(r))],
-      ['off', 'Taken off', count(r => r.src === 'off')], ['link', 'Link', count(r => r.src === 'link')], ['two', 'Two at once', twos]].filter(p => p[0] === 'All' || p[2] || (p[0] === M.dev && /^(js|dev)/.test(p[0])))
+      ['off', 'Taken off', count(r => r.src === 'off')], ['link', 'Link', count(r => r.src === 'link')], ['two', 'Two at once', twos], ['old', 'Does nothing', count(r => !!r.old && !r.state)]].filter(p => p[0] === 'All' || p[2] || (p[0] === M.dev && (/^(js|dev)/.test(p[0]) || (p[0] === 'old' && rows.some(r => r.moved)))))
   }
   function inPart(r, finding) {
     if (M.only) return r.raw === M.only
@@ -796,12 +804,13 @@
     if (d === 'off') return r.src === 'off' || !!r.was_off || r.state === 'gone'
     if (d === 'link') return r.src === 'link'
     if (d === 'two') return !!r.clash
+    if (d === 'old') return !!r.old || !!r.moved
     return r.device === d && (r.src === 'mine' || !!r.state || (M.more && r.src === 'default'))
   }
   function paintMine() {
     const all = parts()
     if (!all.some(p => p[0] === M.dev)) M.dev = 'All'
-    $('devs').innerHTML = all.map(([k, t, n]) => '<button type="button" class="chip' + (k === 'two' ? ' red' : '') + '" aria-pressed="' + (!M.only && M.dev === k) + '" data-dev="' + esc(k) + '">' + esc(t) + ' ' + n + '</button>').join('') +
+    $('devs').innerHTML = all.map(([k, t, n]) => '<button type="button" class="chip' + (k === 'two' || k === 'old' ? ' red' : '') + '" aria-pressed="' + (!M.only && M.dev === k) + '" data-dev="' + esc(k) + '">' + esc(t) + ' ' + n + '</button>').join('') +
       (M.only ? '<button type="button" class="chip" aria-pressed="true" data-dev="" aria-label="Show everything again">Only ' + esc(M.onlyText) + ' ✕</button>' : '')
     $('keyBtn').setAttribute('aria-pressed', !!M.key); $('keyBtn').textContent = M.key ? 'Listening ' + M.key.left + ' s' : 'Press it'
     const text = $('q').value, w = FIND.split(text)
@@ -817,13 +826,13 @@
       if (head !== last) { last = head; html += '<div class="gh"><h2 class="lab"' + (r.src === 'link' ? ' style="color:var(--ok)"' : '') + '>' + esc(r.group) + '</h2><span class="mute">' + M.rows.filter(x => far.get(x) + x.group === last).length + '</span></div>' }
       const [name, num] = spotOfRow(r), off = r.src === 'off', gone = r.state === 'gone', plain = r.src === 'default' || off, held = r.with.length > 0
       const how = gone ? 'Off, not saved' : r.state === 'back' ? 'Back, not saved' : off ? 'Taken off' : r.src === 'link' ? 'Link\'s own' : (r.axis ? 'Axis' : L.words[r.kind] || '') + (r.state ? ', not saved' : '')
-      const acts = r.state ? [['undo', 'Undo']] : off ? [['back', 'Put back']] : held ? [] : r.device === 'gamepad' ? [['off', 'Remove']] : [['change', 'Change'], ['off', 'Remove']]
+      const acts = r.state ? [['undo', 'Undo']] : r.old ? [...(r.old === 'moved' ? [['move', 'Move it']] : []), ['off', 'Remove']] : off ? [['back', 'Put back']] : held ? [] : r.device === 'gamepad' ? [['off', 'Remove']] : [['change', 'Change'], ['off', 'Remove']]
       html += '<div class="row' + (plain ? ' plain' : '') + (r.state ? gone ? ' gone' : ' new' : '') + '" data-raw="' + esc(r.raw) + '"><span>' + esc(r.label) + (r.hint ? '<small>' + esc(r.hint) + '</small>' : '') +
-        (r.clash && !gone ? '<small class="red">' + (r.clash === 'hold' ? 'Holding it also does ' : 'The same press also does ') + esc(twin(r)) + '</small>' : '') + (r.state === 'new' && r.was ? '<small>Was on ' + esc(rawText(r.was)) + '</small>' : '') + '</span>' +
+        (r.clash && !gone ? '<small class="red">' + (r.clash === 'hold' ? 'Holding it also does ' : 'The same press also does ') + esc(twin(r)) + '</small>' : '') + (r.old && !r.state ? '<small class="red">' + esc(r.says) + '</small>' : '') + (r.moved ? '<small>Moved to where the game has it now</small>' : r.state === 'new' && r.was ? '<small>Was on ' + esc(rawText(r.was)) + '</small>' : '') + '</span>' +
         '<span class="dv' + (r.src === 'link' ? ' link' : plain || r.device === 'gamepad' || onKeys(r) ? ' plain' : '') + '">' + esc(devTag(r)) + '</span>' +
         '<span class="where">' + (onKeys(r) ? '<span class="cap">' + esc(FIND.cap(r.input)) + '</span>' : '<span>' + esc(name) + (held ? ' ' + esc(heldWith({ src: r.src, with: r.with })) : '') + '</span>' + (num ? '<span class="mono">' + esc(num) + '</span>' : '')) + '</span>' +
         '<span class="how"' + (gone ? ' style="color:var(--red)"' : r.state ? ' style="color:var(--gold)"' : r.src === 'link' ? ' style="color:var(--ok)"' : '') + '>' + esc(how) + '</span>' +
-        '<span class="do">' + (held && !r.state ? '<small>Changed in ' + (r.src === 'link' ? 'Voice' : 'the game') + '</small>' : '') + acts.map(([k, t]) => '<button type="button" class="t2" data-act="' + k + '" data-row="' + i + '" aria-label="' + esc(t + ' ' + r.label) + '"' + (k === 'back' ? ' title="What Star Citizen itself has here counts again"' : '') + '>' + t + '</button>').join('') + '</span></div>'
+        '<span class="do">' + (held && !r.state && !r.old ? '<small>Changed in ' + (r.src === 'link' ? 'Voice' : 'the game') + '</small>' : '') + acts.map(([k, t]) => '<button type="button" class="t2" data-act="' + k + '" data-row="' + i + '" aria-label="' + esc(t + ' ' + r.label) + '"' + (k === 'back' ? ' title="What Star Citizen itself has here counts again"' : '') + '>' + t + '</button>').join('') + '</span></div>'
     })
     const s = L.sticks.find(z => z.id === M.dev), std = s && s.js === 1 && !M.only ? B.rows.filter(r => r.device === s.id && r.src === 'default').length : 0
     if (std) html += '<div class="row plain" style="grid-template-columns:1fr"><span>Star Citizen itself has ' + std + ' more on joystick 1, until you change them. <button type="button" class="t2" onclick="M.more = !M.more; paintMine()">' + (M.more ? 'Hide them' : 'Show them') + '</button></span></div>'
@@ -845,6 +854,7 @@
     if (act === 'change') return openNew({ line: r })
     if (act === 'undo') return call('undo_line', U.ch, r.map, r.action, r.prefix).then(() => load())
     if (act === 'back') return change([{ do: 'game', ...step }])
+    if (act === 'move') return change([{ do: 'move', ...step }])
     if (r.src === 'link') return ownOff(r.key, r.label)
     change([{ do: 'off', ...step }], null, r.label + ' goes off ' + placeText(r) + '.')
   }
@@ -1048,8 +1058,8 @@
     else if (row) h += '<div style="gap:2px"><h2 class="disp" style="font-size:23px;line-height:26px">' + esc(row.name) + '</h2><div style="font-size:13.5px;line-height:19px;color:var(--mute)">' + esc([row.hint, c.groups[row.g]].filter(Boolean).join(' · ')) + '</div></div>' +
       (row.kinds.length > 1 ? '<div class="pills" style="flex-direction:row" role="group" aria-label="Which of them">' + row.kinds.map((k, i) => '<button type="button" class="pill" aria-pressed="' + (i === N.kind) + '" data-kind="' + i + '">' + esc(k.t) + '</button>').join('') + '</div>' : '')
     if (N.own || a) {
-      const on = B.rows.filter(r => r.state !== 'gone' && (N.own ? r.src === 'link' && r.key === N.own.key : r.map === a.map && r.action === a.action && (r.src === 'mine' || r.src === 'default')))
-      h += '<div style="gap:6px"><div class="lab" style="color:var(--mute)">On now</div>' + (on.map(r => { const [name, num] = spotOfRow(r), std = r.src === 'default'; return '<div class="line">' + (onKeys(r) ? '<span class="cap">' + esc(FIND.cap(r.input)) + '</span>' : '<span class="dv' + (N.own ? ' link' : std ? ' plain' : '') + '">' + esc(devTag(r)) + '</span>' + esc(name + (num ? ' (' + num + ')' : ''))) + (std ? ' <span class="mute">the game\'s own</span>' : onKeys(r) ? ' yours' : '') + '</div>' }).join('') || '<div class="line">Nothing yet</div>') + '</div>'
+      const on = B.rows.filter(r => r.state !== 'gone' && (N.own ? r.src === 'link' && r.key === N.own.key : r.home === a.map && r.action === a.action && (r.src === 'mine' || r.src === 'default')))
+      h += '<div style="gap:6px"><div class="lab" style="color:var(--mute)">On now</div>' + (on.map(r => { const [name, num] = spotOfRow(r), std = r.src === 'default'; return '<div class="line">' + (onKeys(r) ? '<span class="cap">' + esc(FIND.cap(r.input)) + '</span>' : '<span class="dv' + (N.own ? ' link' : std ? ' plain' : '') + '">' + esc(devTag(r)) + '</span>' + esc(name + (num ? ' (' + num + ')' : ''))) + (r.old ? ' <span style="color:var(--red)">' + esc(r.says.charAt(0).toLowerCase() + r.says.slice(1)) + '</span>' : std ? ' <span class="mute">the game\'s own</span>' : onKeys(r) ? ' yours' : '') + '</div>' }).join('') || '<div class="line">Nothing yet</div>') + '</div>'
     }
     h += '<div>' + '<div class="lab">' + (N.own || a ? 'Put it on' : 'Which button') + '</div>'
     if (!N.own && !a) h += '<div style="font-size:14.5px;line-height:21px;color:#C9C9C9">' + (g ? 'Now pick what it should do.' : 'Pick what it should do, then press the button you want it on. Or the button first.') + '</div>'
@@ -1072,7 +1082,7 @@
   function noteHtml(p, s, g, a) {
     const line = (t, c) => '<div style="font-size:14px;line-height:19px;color:' + (c || '#C9C9C9') + '">' + t + '</div>'
     if (!N.own && !a) {
-      const there = B.rows.filter(r => r.raw === g.raw && r.src !== 'off' && r.state !== 'gone' && !r.with.length)
+      const there = B.rows.filter(r => r.raw === g.raw && r.src !== 'off' && r.state !== 'gone' && !r.with.length && !r.old)
       return line(there.length ? esc(list3(there.map(r => r.label))) + (there.length === 1 ? ' is' : ' are') + ' on it now.' : 'Free.', there.length ? '' : 'var(--ok)') +
         (s && !s.js ? line('Star Citizen has not seen this joystick yet, so only 7Hills Link\'s own fit on it. Start the game once with it plugged in, then close it.', 'var(--mute)') : '')
     }
@@ -1119,7 +1129,7 @@
 
   // ------------------------------------------------------------ what is not saved yet, and what was
   const both = (spotText, press, other) => esc(spotText || 'nothing') + (press && press !== other ? ', ' + esc(press.toLowerCase()) : '')
-  const fromTo = c => { const same = c.before === c.after; return [both(spotOf(c.before, c.before_text), c.before_press, same ? '' : c.before_press), both(spotOf(c.after, c.after_text), c.after_press, same ? '' : c.after_press)] }
+  const fromTo = c => { const same = c.before === c.after; return [both(spotOf(c.before, c.before_text), c.before_press, same ? '' : c.before_press) + (c.moved && c.before ? ', old place' : ''), both(spotOf(c.after, c.after_text), c.after_press, same ? '' : c.after_press)] }
   const wroteNow = () => !!U.wrote && !!L.last_write && L.last_write.id === U.wrote
   /** In the window of its own, under the chosen button: the changes, line by line. Under Assist the line at the bottom says it. */
   function paintFoot() {
@@ -1259,7 +1269,7 @@
     if (!w.length || U.page !== 'one') { U.hits = []; return }
     const all = B.rows.filter(r => r.src !== 'off' && r.state !== 'gone').map(r => [FIND.score(findRow(r), w, text) + (r.src === 'default' ? 0 : 3), r]).filter(x => x[0] > (x[1].src === 'default' ? 0 : 3)).sort((a, b) => b[0] - a[0]).map(x => x[1])
     U.hits = all.slice(0, 8)
-    $('hits').innerHTML = U.hits.map((r, n) => '<button type="button" class="act" data-hit="' + n + '"><span>' + esc(r.label) + (r.src === 'default' ? ' <span class="mute" style="font-size:12.5px">the game\'s own</span>' : '') + '</span><span class="w">' + esc(placeText(r)) + '</span></button>').join('') +
+    $('hits').innerHTML = U.hits.map((r, n) => '<button type="button" class="act" data-hit="' + n + '"><span>' + esc(r.label) + (r.src === 'default' ? ' <span class="mute" style="font-size:12.5px">the game\'s own</span>' : r.old ? ' <span style="font-size:12.5px;color:var(--red)">does nothing</span>' : '') + '</span><span class="w">' + esc(placeText(r)) + '</span></button>').join('') +
       (all.length > 8 ? '<button type="button" class="act" onclick="openPage(\'mine\')"><span style="color:var(--gold)">All ' + all.length + ' in My bindings</span></button>' : '') +
       (all.length ? '' : '<div class="say" style="padding:8px 9px;font-size:14px;line-height:19px">Not on any button or key. <button type="button" class="t2" style="font-size:14px" onclick="newFromHere()">Make a new binding</button></div>')
   }

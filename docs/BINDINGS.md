@@ -11,6 +11,7 @@
 | `game/layout.py` | What is on every button (`layout`), and changing it (`change`) |
 | `game/bindlist.py` | The lists: what is set (`bound`), what there is to pick from (`choices`), what is on a button before something is added (`look`) |
 | `game/press.py` | How a button is pressed, and when one press does two things |
+| `game/moved.py` | Where the game has every action now, for bindings a patch has left behind |
 
 ## One page in two places
 
@@ -54,6 +55,21 @@ Link's own buttons are Link's own setting: they work at once, with *Undo* beside
 
 Not from here yet: two buttons held together, mouse buttons, and keys whose name is not in the game's own list (`bindfind.js`, `keyOf`). Bind those in the game.
 
+## What a patch has moved
+
+The game keeps a binding under the section (action map) its action belongs to. When a patch moves the action to another section, the player's line in `actionmaps.xml` is still under the old one. It does nothing, and the game does not say so. 5.0 moved the nine door and port commands from the cockpit and the ground vehicle to the seats, and the two that change remote turret from one turret section to the other.
+
+`manager.places(channel)` gives a `moved.Places`, which holds the player's lines against the game's own list:
+
+- **It is said.** In *My bindings* the line stands in the group the action is in now, with *Moved, does nothing in 5.0* under it. *Does nothing* above the list shows only those. The drawing says it beside the button. Such a line is no clash, and it is in nobody's way in *New binding*.
+- **Move it** (`{"do": "move"}`) puts the same button in the new section, with the press type the player had given it, and takes the old line away. To the player that is one binding: one change, one *Undo*, one line under *Last change*.
+- **Any change takes the old lines along.** Binding the action again leaves nothing behind.
+- A door in a ship and a door in a ground vehicle were two lines and are one action now. With the same button on both it is said once. With two buttons the player moves the one to keep.
+- An action the game has dropped, or that is in several other sections, can only be removed: *Not in 5.0, does nothing*. Link does not guess where it went.
+- An old line beside one that works, for the same action and device type, is not shown.
+
+All this needs a list from the same version as the game in the folder. The version is the first two numbers of the build (5.0), so a new build of the same version changes nothing. With a list from 4.10 beside a game from 5.0 nothing is marked, because what is not in the list may be new. The list does not come with the dump: it is made on the gaming PC (`tools/gaming-pc/upload-bindings.ps1` in 7Net) and has to be run after every patch.
+
 ## Which joystick it is
 
 By its USB ids, so there is nothing to choose. `JOY.USB` holds the ids, `JOY.DEV` the drawings. A joystick without a drawing is shown by its numbers, a virtual one as text.
@@ -65,6 +81,10 @@ A left hand is drawn from the right one (`mirror`), and `LEFT` holds the numbers
 A Thrustmaster SOL-R is not a mirror image, so its left hand is a drawing of its own (`solrForLeft`). The head and the base are the same for both hands. The triggers, the grip button and the rests change sides, and so does the PoV hat: the right hat in a right hand, the left hat in a left hand. The numbers are those in the maker's manual. The PoV hat can be turned off in Thrustmaster's control panel, and then its four ways are buttons. Link sees that when those buttons are bound and the hat is not, or when the member shows it one of them.
 
 To add a joystick: a drawing in `DEV` (body in three layers, controls with a name, a side, a point to draw the line to, rows and the shapes that light), its ids in `USB`, and its whole-stick axes in `WHOLE`. `tests/test_bindings_window.py` runs through every drawing with node: every place must light and have an input, and no input may sit in two places.
+
+## Not tried in the game
+
+That a line under a section its action has left does nothing comes from the game's own files (the action is not in that section any more), not from pressing the button.
 
 ## Not checked on a real joystick
 

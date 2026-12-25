@@ -17,6 +17,9 @@ _BUILD_RE = re.compile(rb'BuildID="([0-9][0-9.]*)"')
 _VER_RE = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?")
 
 
+FILES = (DEFAULT_ACTIONS, "build_manifest.id")      # what game_build() reads, in a channel's folder
+
+
 def short(build: str | None) -> str | None:
     m = _VER_RE.search(build or "")
     return f"{m.group(1)}.{m.group(2)}" if m else None

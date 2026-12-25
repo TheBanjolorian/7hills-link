@@ -86,8 +86,9 @@ def together(a: str, b: str) -> bool:
 
 def meet(a: tuple[str, str], b: tuple[str, str]) -> str:
     """What one press does with two actions, each (action map, kind): "" when the game keeps them
-    apart, "hold" when holding does both, "press" when every press does."""
-    if not together(a[0], b[0]) or DOUBLE in (a[1], b[1]):
+    apart, "hold" when holding does both, "press" when every press does. No kind ("") is an action
+    that does nothing any more (moved.py)."""
+    if not together(a[0], b[0]) or DOUBLE in (a[1], b[1]) or "" in (a[1], b[1]):
         return ""
     kinds = {a[1], b[1]}
     if HOLD in kinds:
