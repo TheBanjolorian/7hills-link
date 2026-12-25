@@ -512,13 +512,18 @@ console.log(JSON.stringify(out))
 """
 
 
-@pytest.mark.skipif(not NODE, reason="node is not installed")
-def test_every_drawing_can_be_shown_and_every_button_on_it_found(tmp_path):
-    f = tmp_path / "check.js"
-    f.write_text(CHECK, encoding="utf-8")
+def drawn(tmp_path, script: str) -> dict:
+    """What a script answers about the drawings."""
+    f = tmp_path / "ask.js"
+    f.write_text(script, encoding="utf-8")
     r = subprocess.run([NODE, str(f), str(UI / "joysticks.js")], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr[-1500:]
-    out = json.loads(r.stdout)
+    return json.loads(r.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is not installed")
+def test_every_drawing_can_be_shown_and_every_button_on_it_found(tmp_path):
+    out = drawn(tmp_path, CHECK)
     assert out["problems"] == []
     assert all(out["known"]) and len(set(out["known"])) == 8 and out["unknown"] is None
     assert out["same"] == "same" and out["wrong"]["how"] in ("swap", "all")
@@ -533,6 +538,8 @@ const on = (key, input, numbers = null) => {
 }
 out.left = [on('alphaL', 'button6'), on('alphaL', 'button12')]
 out.right = [on('alpha', 'button6'), on('alpha', 'button12')]
+out.hats = [on('alphaL', 'button7'), on('alphaL', 'button13')]
+out.hats_right = [on('alpha', 'button7'), on('alpha', 'button13')]
 out.newer = ['alpha', 'alphaL'].map(k => [on(k, 'button6', { as: 'newer', own: {} }), on(k, 'button17', { as: 'newer', own: {} })])
 // what Wrong button lights up? kept on a PC before this was put right
 out.shown = [on('alphaL', 'button6', { as: 'plain', own: { 6: '12', 12: '6' } }), on('alphaL', 'button12', { as: 'plain', own: { 6: '12', 12: '6' } })]
@@ -542,17 +549,65 @@ console.log(JSON.stringify(out))
 
 
 @pytest.mark.skipif(not NODE, reason="node is not installed")
-def test_the_red_and_the_black_button_have_traded_numbers_on_a_left_alpha(tmp_path):
-    # Seen on a real one 2026-12-23: 6 and 12 lit each other's place. Everything else is numbered as on the right one.
-    f = tmp_path / "left.js"
-    f.write_text(LEFT, encoding="utf-8")
-    r = subprocess.run([NODE, str(f), str(UI / "joysticks.js")], capture_output=True, text=True, timeout=60)
-    assert r.returncode == 0, r.stderr[-1500:]
-    out = json.loads(r.stdout)
+def test_what_has_traded_numbers_on_a_left_alpha(tmp_path):
+    # The red and the black button were seen on a real one 2026-12-23: 6 and 12 lit each other's place. The two hats on the
+    # head and the wheel's two presses go by three maps that owners have made. The rest is numbered as on the right one.
+    out = drawn(tmp_path, LEFT)
     assert out["left"] == ["Red button", "Push button"] and out["right"] == ["Push button", "Red button"]
     assert out["newer"] == [["Red button", "Push button"]] * 2          # Virpil's newer numbering has both hands alike
     assert out["shown"] == out["left"]                                  # who had shown Link already is not turned back
-    assert out["others"] == ["12", "6"]
+    assert out["others"] == ["10", "11", "12", "13", "14", "15", "16", "17", "21", "22", "6", "7", "8", "9"]
+    assert out["hats"] == ["Top hat", "Centre hat"] and out["hats_right"] == ["Centre hat", "Top hat"]
+
+
+SOLR = r"""
+const J = require(process.argv[2]), out = {}, stick = (inputs = {}, numbers = null) => ({ usb: '', inputs, axes: [], numbers })
+const mine = { items: [{ src: 'mine' }] }, std = { items: [{ src: 'default' }] }
+const on = (key, s, input) => {
+  const at = J.wiring(key, s).at(input), p = at && J.DEV[key].parts.find(p => p.rows.some(r => String(r[0]) === at.place))
+  return p ? p.name + ', ' + p.rows.find(r => String(r[0]) === at.place)[2] : null
+}
+for (const key of ['solr', 'solrL']) {
+  const ways = [30, 31, 32, 33, 34, 40, 41, 42, 43, 44].map(n => 'button' + n)
+  out[key] = {
+    title: J.title(key), word: J.word(key),
+    hats: ways.map(i => on(key, stick(), i)), pov: ['up', 'right', 'down', 'left'].map(w => on(key, stick(), 'hat1_' + w)),
+    // The PoV hat turned off in Thrustmaster's control panel, as the bindings show it.
+    off: ways.map(i => on(key, stick(key === 'solr' ? { button42: mine } : { button32: mine }), i)),
+    both: J.guess(key, stick({ button42: mine, button32: mine, hat1_up: mine })), std: J.guess(key, stick({ button42: std, button32: std })),
+    side: Object.fromEntries(J.DEV[key].parts.map(p => [p.name, p.side])),
+  }
+}
+out.taught = [J.teach('solr', stick(), 'PU', 0, 'button42'), J.teach('solrL', stick(), 'PU', 0, 'button32'), J.teach('solrL', stick(), 'PU', 0, 'button42')]
+console.log(JSON.stringify(out))
+"""
+
+
+@pytest.mark.skipif(not NODE, reason="node is not installed")
+def test_a_sol_r_has_the_makers_numbers_in_either_hand(tmp_path):
+    # From the maker's manual: the head and the base are the same for both hands, and one of the two hats is the PoV hat.
+    out = drawn(tmp_path, SOLR)
+    left = ["Left hat, press", "Left hat, left", "Left hat, up", "Left hat, right", "Left hat, down"]
+    right = [x.replace("Left hat", "Right hat") for x in left]
+    assert out["solr"]["hats"] == left + [right[0], None, None, None, None] and out["solrL"]["hats"] == [left[0], None, None, None, None] + right
+    assert out["solr"]["pov"] == [right[2], right[3], right[4], right[1]] and out["solrL"]["pov"] == [left[2], left[3], left[4], left[1]]
+    # With the PoV hat turned off its four ways are buttons, and everything else stays where it is.
+    assert out["solr"]["off"] == out["solrL"]["off"] == left + right
+    assert [out[k][w] for k in ("solr", "solrL") for w in ("both", "std")] == ["plain"] * 4
+    assert (out["solr"]["title"], out["solrL"]["title"]) == ("Thrustmaster SOL-R, right hand", "Thrustmaster SOL-R, left hand")
+    assert (out["solr"]["word"], out["solrL"]["word"]) == ("Right", "Left")
+    # The triggers and the grip button change sides with the hand, the two buttons on the head do not.
+    r, l = out["solr"]["side"], out["solrL"]["side"]
+    assert [r[p] for p in ("Trigger", "Front trigger", "Grip button", "Left button", "Right button")] == [0, 0, 0, 0, 1]
+    assert [l[p] for p in ("Trigger", "Front trigger", "Grip button", "Left button", "Right button")] == [1, 1, 1, 0, 1]
+
+
+@pytest.mark.skipif(not NODE, reason="node is not installed")
+def test_one_way_of_the_hat_shown_to_link_moves_all_four(tmp_path):
+    right, left, wrong = drawn(tmp_path, SOLR)["taught"]
+    assert right["how"] == left["how"] == "all" and right["numbers"] == left["numbers"] == {"as": "newer", "own": {}}
+    assert wrong["how"] == "swap"           # 42 is on the other hat of a left hand: only that one moves
+    assert "The hat on ' + who + ' sends buttons" in page()
 
 
 @pytest.mark.skipif(not NODE, reason="node is not installed")

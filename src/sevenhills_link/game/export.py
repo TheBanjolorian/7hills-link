@@ -24,7 +24,17 @@ def _profile(files: dict[str, bytes]) -> actionmaps.Profile | None:
     return actionmaps.parse(data) if data else None
 
 
-def csv_text(files: dict[str, bytes], kind=None) -> str:
+def _rows(p: actionmaps.Profile, says=None) -> list[dict]:
+    """says (moved.Places.words): what there is to say about a line that does nothing any more, as a note on it."""
+    rows = actionmaps.rows(p)
+    for r in rows:
+        said = says(r["actionmap"], r["action"]) if says else ""
+        if said:
+            r["notes"].append(said[0].lower() + said[1:])
+    return rows
+
+
+def csv_text(files: dict[str, bytes], kind=None, says=None) -> str:
     """kind (press.kinds_from, 0.48.0): the game's own press types, for what counts as a clash."""
     p = _profile(files)
     buf = io.StringIO()
@@ -32,7 +42,7 @@ def csv_text(files: dict[str, bytes], kind=None) -> str:
     w.writerow(["device", "device_key", "input", "input_label", "press", "action", "action_label", "category", "source", "notes", "conflict"])
     if p:
         clash = _clashing(p, kind)
-        for r in actionmaps.rows(p):
+        for r in _rows(p, says):
             w.writerow([r["device"], r["device_key"], r["input"], r["input_label"], r["press"], r["action"],
                         r["action_label"], r["category"], r["source"], ";".join(r["notes"]),
                         "yes" if (r["input"].lower(), r["action"]) in clash and r["source"] == "mine" else ""])
@@ -51,7 +61,7 @@ def _sort_key(r: dict) -> tuple:
     return (r["source"] == "removed", axis, int(m.group(1)) if m else 0, r["input_label"], r["action_label"])
 
 
-def html_sheet(files: dict[str, bytes], meta: dict, owner: str | None = None, kind=None) -> str:
+def html_sheet(files: dict[str, bytes], meta: dict, owner: str | None = None, kind=None, says=None) -> str:
     p = _profile(files)
     e = html.escape
     title = f"{owner or 'My'} · bindings"
@@ -61,7 +71,7 @@ def html_sheet(files: dict[str, bytes], meta: dict, owner: str | None = None, ki
     cards = []
     if p:
         clash = _clashing(p, kind)
-        rows = actionmaps.rows(p)
+        rows = _rows(p, says)
         order = []
         for d in p.devices:
             if d.kind == "keyboard":
@@ -134,13 +144,13 @@ td{{border-color:#e3e3e3}}.key{{background:#f5f5f5;border-color:#bbb;color:#111}
 </body></html>"""
 
 
-def write_exports(files: dict[str, bytes], meta: dict, owner: str | None = None, kind=None) -> dict:
+def write_exports(files: dict[str, bytes], meta: dict, owner: str | None = None, kind=None, says=None) -> dict:
     out = sub("exports")
     stem = f"bindings-{meta.get('channel', 'X')}-{(meta.get('created_at') or 'now')[:16].replace(':', '').replace('T', '-')}"
     h = out / f"{stem}.html"
     c = out / f"{stem}.csv"
-    h.write_text(html_sheet(files, meta, owner, kind), encoding="utf-8")
-    c.write_text(csv_text(files, kind), encoding="utf-8-sig", newline="")
+    h.write_text(html_sheet(files, meta, owner, kind, says), encoding="utf-8")
+    c.write_text(csv_text(files, kind, says), encoding="utf-8-sig", newline="")
     return {"html": str(h), "csv": str(c)}
 
 

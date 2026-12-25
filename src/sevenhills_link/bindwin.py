@@ -163,9 +163,11 @@ class BindApi:
         return self._one(self._undo_line, str(channel).upper(), (str(actionmap), str(action), str(prefix)))
 
     def _undo_line(self, channel: str, line: tuple) -> bool:
+        """With the old lines that went away for it (game/moved.py): to the member that is one line."""
         g = self._core.game
+        at = g.places(channel)
         now = list(g.pending.draft.get(channel) or [])
-        g.pending.put_draft(channel, [c for c in now if (c.actionmap, c.action, c.prefix) != line])
+        g.pending.put_draft(channel, [c for c in now if at.line((c.actionmap, c.action, c.prefix)) != at.line(line)])
         self._before.pop(channel, None)         # the steps kept for Undo do not fit any more: one at a time from here
         return True
 
@@ -180,8 +182,7 @@ class BindApi:
         if trail and trail[-1][1] == [c.id for c in now]:
             g.pending.put_draft(channel, trail.pop()[0])
         elif now:
-            trail.clear()
-            g.pending.put_draft(channel, now[:-1])
+            self._undo_line(channel, (now[-1].actionmap, now[-1].action, now[-1].prefix))
         return True
 
     def check(self, channel):
