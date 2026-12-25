@@ -1,4 +1,4 @@
-"""Settings › Your data (0.52.0): the newest upload as it went, and how a member checks this copy."""
+"""Settings › Your data (0.54.0): the newest upload as it went, and how a member checks this copy."""
 
 import json
 import re

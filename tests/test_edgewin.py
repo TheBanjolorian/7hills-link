@@ -135,7 +135,7 @@ def test_voice_nets_and_touch_talk_buttons_only_for_the_site():
     core.voice = voice
     assert a.edge_voice()["nets"] == [{"id": "org"}]
     assert a.edge_ptt("org", True) == {"ok": True} and calls == [("org", True)]
-    # The talk panel (0.52.0): a press of its own, and the players.
+    # The talk panel (0.54.0): a press of its own, and the players.
     assert a.edge_talk("to:p1", 1) == {"ok": True} and calls[-1] == ("page", "to:p1", True)
     assert a.edge_people() == {"people": [{"id": "p1", "name": "Vexa"}]}
     calls.clear()

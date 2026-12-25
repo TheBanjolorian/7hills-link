@@ -64,7 +64,7 @@ the window it gets, wide, ordinary or upright, so the window need not fill the E
 - the window's ✕ hides it too. Hidden, it is ready to come back; after five minutes it is closed;
 - without the game it is an ordinary window that can be typed in; with it, it is as below.
 
-0.52.0 (decided 2026-12-25): the talk panel on Chat, a button to hold for every channel and player.
+0.54.0 (decided 2026-12-25): the talk panel on Chat, a button to hold for every channel and player.
 
 - edge_talk(id, down): a channel, one player ("to:<profile id>") or all squads ("event:all"). Said
   again every second while it is held, and let go by itself when that stops;
@@ -628,7 +628,7 @@ class EdgeApi:
 
     def edge_voice(self):
         """The voice nets for the page: one touch talk button per net, as the Stream Deck gets, and what the
-        talk panel on Chat needs beside them (0.52.0)."""
+        talk panel on Chat needs beside them (0.54.0)."""
         if not self._ok_page():
             return None
         voice = getattr(self._core, "voice", None)
@@ -645,7 +645,7 @@ class EdgeApi:
         return {"ok": True}
 
     def edge_talk(self, net_id, down):
-        """The same for the talk panel (0.52.0): a channel, one player ("to:<profile id>") or all squads
+        """The same for the talk panel (0.54.0): a channel, one player ("to:<profile id>") or all squads
         ("event:all"). The page says it again every second while the button is held; when that stops
         Link lets go by itself, so a page that is lost never leaves the microphone open."""
         if not self._ok_page():
@@ -657,7 +657,7 @@ class EdgeApi:
         return {"ok": True}
 
     def edge_people(self):
-        """The players the talk panel may list (0.52.0). It asks every ten seconds while it is open."""
+        """The players the talk panel may list (0.54.0). It asks every ten seconds while it is open."""
         if not self._ok_page():
             return None
         voice = getattr(self._core, "voice", None)

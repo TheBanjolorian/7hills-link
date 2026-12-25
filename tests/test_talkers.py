@@ -90,7 +90,7 @@ def test_header_has_the_talk_row_and_footer_has_what_left_the_header_and_the_sta
 
 
 def test_mute_comms_is_one_button_in_the_header():
-    """0.52.0: it was an icon on Home, a button on Voice and a pill in the header. Now it is one, on every tab, and
+    """0.54.0: it was an icon on Home, a button on Voice and a pill in the header. Now it is one, on every tab, and
     it is as wide muted as not, so it stays under the pointer."""
     assert HTML.count('onclick="voiceDeafen()"') == 1
     head = HTML[HTML.index("<header>"):HTML.index("</header>")]

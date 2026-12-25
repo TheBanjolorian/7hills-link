@@ -112,7 +112,7 @@ PEOPLE_S = 60               # the People list again after a minute
 CALLER_KEEP_S = 10 * 60     # "Last from …" on the Direct row for ten minutes
 MAX_TARGETS = 10            # direct sends at once
 DECK_HOLD_S = 2.5           # a Stream Deck talk key is repeated every second; let go when it stops
-# Cockpit's talk panel (0.52.0, Chat on www.7hills.space/edge): a button to hold for every channel, player and all
+# Cockpit's talk panel (0.54.0, Chat on www.7hills.space/edge): a button to hold for every channel, player and all
 # squads. Its presses are repeated every second too and are held beside the Stream Deck's keys, under names of
 # their own. While the panel is open it asks for the players every ten seconds; PANEL_S after the last time it
 # counts as closed, and what was joined for it alone is left.
@@ -652,7 +652,7 @@ class VoiceNets:
         self._hold(str(net_id), str(net_id), bool(down))
 
     def page_ptt(self, net_id: str, down: bool) -> None:
-        """A button held on Cockpit's talk panel (0.52.0): a channel, one player ("to:<profile id>") or all
+        """A button held on Cockpit's talk panel (0.54.0): a channel, one player ("to:<profile id>") or all
         squads of the event (EVENT_ALL). The page repeats it as the Stream Deck does, so a page that
         is gone lets go by itself. A player 7Net refused before is asked about again at every press."""
         net_id = str(net_id)
@@ -1739,7 +1739,7 @@ class VoiceNets:
             "error": None if len(reach) == len(rooms) else f"{len(rooms) - len(reach)} of {len(rooms)} squads cannot be reached",
         }
 
-    # ------------------------------------------------------------ Cockpit's talk panel (0.52.0)
+    # ------------------------------------------------------------ Cockpit's talk panel (0.54.0)
 
     def panel_open(self) -> bool:
         return time.time() - self._panel_at < PANEL_S

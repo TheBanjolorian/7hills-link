@@ -1284,7 +1284,7 @@ def test_one_net_can_be_muted_for_you_and_stays_so(tmp_path, monkeypatch):
     assert v.set_silenced("nope", True) is None
 
 
-# ---------------------------------------------------------------- Cockpit's talk panel (0.52.0)
+# ---------------------------------------------------------------- Cockpit's talk panel (0.54.0)
 
 def on_net(v, **nets):
     """The engine says how these rooms stand: net id -> its fields ("_" for ":")."""

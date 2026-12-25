@@ -26,7 +26,7 @@
   .tpill .tg { font: 700 11px "Barlow Condensed", sans-serif; letter-spacing: .06em; color: var(--mute); text-transform: uppercase; }
   .tpill.was { border-color: var(--line2); color: var(--mute); }
   .tpill.was b { font-weight: 400; }
-  .tpill.not { border-color: var(--line2); color: var(--mute); }   /* 0.52.0: muted, so you do not hear it */
+  .tpill.not { border-color: var(--line2); color: var(--mute); }   /* 0.54.0: muted, so you do not hear it */
   .tpill.not svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .tmore { flex: none; font-size: 12px; color: var(--mute); }
   .wm { position: absolute; left: 50%; top: 54%; width: 380px; height: 380px; transform: translate(-50%, -50%); opacity: .06; pointer-events: none; z-index: 0; }
@@ -137,7 +137,7 @@
   .info:hover, .info[aria-expanded="true"] { border-color: var(--gold); color: var(--gold); background: rgba(240,180,67,.12); }
   .pop { position: absolute; z-index: 5; top: 40px; left: 10px; right: 10px; min-width: 300px; background: #1A1A1A; border: 1px solid #3A3A3A; border-radius: 10px; padding: 12px 14px; box-shadow: 0 12px 28px rgba(0,0,0,.55); font-size: 12px; line-height: 1.5; color: #C9C9C9; }
   .pop b { display: block; font: 600 14px "Barlow Condensed", sans-serif; color: var(--text); margin-bottom: 4px; }
-  /* 0.52.0: what is sent, what you get for it, and what you miss without it, in the boxes that send something. */
+  /* 0.54.0: what is sent, what you get for it, and what you miss without it, in the boxes that send something. */
   .pop p { margin: 0 0 7px; } .pop p strong { color: var(--text); font-weight: 600; }
   .link.all, .tcatr .link { font-size: 12px; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
   .tcatr { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; line-height: 15px; }
@@ -291,7 +291,7 @@
   .ckrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; }
   /* Mute comms on: a red frame round the whole window */
   .app.cmuted::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--crit); pointer-events: none; z-index: 60; }
-  /* Mute comms (0.52.0): one button, in the header, on every tab. The same size and place muted or not, as in Cockpit. */
+  /* Mute comms (0.54.0): one button, in the header, on every tab. The same size and place muted or not, as in Cockpit. */
   .cmbtn { width: 136px; height: 34px; display: flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid #8A6727; border-radius: 6px; background: var(--bg); color: var(--gold); cursor: pointer; white-space: nowrap; font: 600 13px "Barlow Condensed", sans-serif; letter-spacing: .08em; text-transform: uppercase; }
   .cmbtn:hover { border-color: var(--gold); }
   .cmbtn svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -448,7 +448,7 @@
     </nav>
     <!-- Who talks now (0.37.0): up to three, and each stays a few seconds after its talk ended. -->
     <div class="talkrow" id="talkRow" role="status" aria-label="Talking now"></div>
-    <!-- Mute comms (0.52.0): was a button on Home, another on Voice and a pill here. -->
+    <!-- Mute comms (0.54.0): was a button on Home, another on Voice and a pill here. -->
     <button type="button" class="cmbtn hidden" id="cmBtn" onclick="voiceDeafen()" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="live" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="off" d="m16 9 5 6M21 9l-5 6"/></svg><span><span id="cmBtnT">Mute</span><span class="cw"> comms</span></span></button>
     <!-- Own status (0.28.0, 7Net migration 235): the dot on every view; the same choices as the account menu on 7Net. -->
     <div style="position:relative" id="pWrap">
@@ -1301,7 +1301,7 @@
     show('ppReplace', !need)
     $('ppReplace').textContent = PP_OPEN ? 'Close' : 'Replace'
   }
-  // Settings › Your data (0.52.0): the newest upload, as it went. Asked for only while it is open.
+  // Settings › Your data (0.54.0): the newest upload, as it went. Asked for only while it is open.
   let DATA_ALL = false
   async function paintSent(s) {
     const r = s.linked ? await api('last_sent', DATA_ALL) : null, who = s.member ? s.member.handle : ''
@@ -2701,7 +2701,7 @@
 
   // Who talks now (0.37.0), in the header: up to three pills, fewer when the window is narrow, the
   // rest as "+2". No pill fits: the number alone. A greyed pill is someone who stopped a moment ago, or,
-  // with a crossed speaker, someone you do not hear: comms are muted, or that one channel is (0.52.0).
+  // with a crossed speaker, someone you do not hear: comms are muted, or that one channel is (0.54.0).
   const T_MAX = 3
   let tDrawn = ''
   function paintTalkers(list) {

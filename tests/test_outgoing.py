@@ -1,4 +1,4 @@
-"""0.52.0: only the fields named in outgoing.py go to 7Net. What a patch adds to the game's telemetry
+"""0.54.0: only the fields named in outgoing.py go to 7Net. What a patch adds to the game's telemetry
 stays on the PC until somebody has written it there, and on the page about the member's data."""
 
 import copy
