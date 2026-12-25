@@ -5,7 +5,8 @@ layout.py answers "what is on this button?". This is the other way round, for ev
 - bound(): everything that is set in the game, read from the game's own file: what the player has bound, on
   joysticks, keys and mouse buttons, what the player has taken off, and what the game itself has there until
   the player changes it. In the game's own groups and order, under the game's own names. What is not saved yet
-  stands in it already, each line marked, so one line can be taken back.
+  stands in it already, each line marked, so one line can be taken back. A line that a patch has left behind
+  (moved.py) stands where the game has the action now, and is said to do nothing.
 - choices(): the game's list to pick from. The game has Landing System as three actions (Toggle, Deploy,
   Retract); here it is one line with three kinds, as one looks for it.
 - look(): before something is put on a button or a key: what is there now, and what one press would then do.
@@ -17,7 +18,7 @@ from __future__ import annotations
 
 import re
 
-from . import actionmaps, guard, joysticks, layout, press
+from . import actionmaps, guard, joysticks, layout, moved, press
 
 NO_GROUP = "Other"
 MOUSE = ("mouse", "mwheel", "maxis")
@@ -67,9 +68,11 @@ class Names:
     """The game's name for every action of a channel, told apart where the game uses one name twice."""
 
     def __init__(self, m, ch: str) -> None:
+        self.places = m.places(ch)
         self.rows = [a for a in m.catalogue.rows(ch) if a.get("ui", True)]
         self.at = {(a["map"], a["name"]): i for i, a in enumerate(self.rows)}
-        self.groups = list(dict.fromkeys(group_label(a, a["map"]) for a in self.rows))
+        self.group_of = {a["map"]: group_label(a, a["map"]) for a in self.rows}
+        self.groups = list(dict.fromkeys(self.group_of.values()))
         have = {a["name"] for a in self.rows}
         self.label, seen = {}, {}
         for a in self.rows:
@@ -90,13 +93,13 @@ class Names:
             return group_label(a, actionmap), self.label[k], self.hint.get(k, ""), self.at[k]
         entry = m.catalogue.entry(ch, actionmap, action)
         name = layout.clean((entry or {}).get("label") or actionmaps.action_label(action))
-        return group_label(entry, actionmap), name, "", len(self.rows)
+        return self.group_of.get(actionmap) or group_label(entry, actionmap), name, "", len(self.rows)
 
 
 # ------------------------------------------------------------------ what is set
 
 def _row(m, ch: str, names: Names, kinds, actionmap: str, action: str, raw: str, mode, taps, src: str) -> dict:
-    group, label, hint, order = names.of(m, ch, actionmap, action)
+    group, label, hint, order = names.of(m, ch, names.places.home(actionmap, action), action)
     prefix, _, key = raw.partition("_")
     dev = prefix[:2].lower()
     main, held = layout.split(key) if dev == "js" else (key.lower(), [])
@@ -105,14 +108,15 @@ def _row(m, ch: str, names: Names, kinds, actionmap: str, action: str, raw: str,
             "device": f"js{prefix[2:]}" if dev == "js" else "mouse" if dev == "mo" or any(k.startswith(MOUSE) for k in key.split("+"))
             else "gamepad" if dev == "gp" else "keyboard",
             "input": main, "with": held, "raw": raw.lower(), "kind": "" if axis else kinds(actionmap, action, mode, taps), "axis": axis,
-            "src": src, "state": "", "clash": "", "key": "", "order": order}
+            "src": src, "state": "", "clash": "", "key": "", "order": order,
+            "old": names.places.old(actionmap, action), "home": names.places.home(actionmap, action), "says": names.places.words(actionmap, action)}
 
 
 def _set(m, ch: str, prof, names: Names, kinds) -> dict[tuple, dict]:
     """(action map, action, device type) -> its line, for what the player has set or taken off and for the
     game's own keys and mouse buttons that are left as they were."""
     out: dict[tuple, dict] = {}
-    for b in prof.bindings:
+    for b, _old in names.places.shown(prof.bindings):
         dev = (b.input or "")[:2].lower()
         if b.kind is None:
             continue
@@ -139,7 +143,7 @@ def _mark_clashes(rows: list[dict]) -> None:
     by: dict[str, list[dict]] = {}
     for r in rows:
         if r["src"] in ("mine", "link") or r["src"] == "default" and r["prefix"] != "js":
-            if r["state"] != "gone" and not r["with"]:
+            if r["state"] != "gone" and not r["with"] and not r["old"]:
                 by.setdefault(r["raw"], []).append(r)
     for same in by.values():
         for i, a in enumerate(same):
@@ -162,9 +166,23 @@ def bound(m, channel: str, own: dict[str, str] | None = None) -> dict:
     rows: list[dict] = []
     if prof is not None:
         was, now = _set(m, ch, after, names, kinds), _set(m, ch, prof, names, kinds)
+        # What a patch had left behind and has a line where the game has it now: that is one line that is new.
+        came: dict[tuple, list[dict]] = {}
+        for k, a in was.items():
+            new = names.places.line(k)
+            if a["old"] == moved.MOVED and k not in now and now.get(new, {}).get("src") in ("mine", "off"):
+                came.setdefault(new, []).append(a)
+        there = {id(a) for old in came.values() for a in old}
         for k in {**was, **now}:
             a, b = was.get(k), now.get(k)
+            if id(a) in there:
+                continue
             on = b is not None and b["src"] != "off"
+            if on and k in came:
+                a = next((x for x in came[k] if x["raw"] == b["raw"]), came[k][0])
+                rows.append(b | {"state": "new", "was": "" if a["raw"] == b["raw"] or a["src"] == "off" else a["raw"], "moved": a["raw"] == b["raw"],
+                                 "was_off": a["src"] == "off"})
+                continue
             if a == b:
                 rows.append(b)
             elif a is not None and a["src"] != "off" and not on:
@@ -179,7 +197,7 @@ def bound(m, channel: str, own: dict[str, str] | None = None) -> dict:
         name = (own or {}).get(x["key"]) or x["short"]
         rows.append({"map": "", "action": "", "prefix": "js", "group": layout.OWN, "label": name, "hint": "", "device": sid, "input": x["input"],
                      "with": x["with"], "raw": f"{sid}_{x['input']}".lower(), "kind": x["kind"], "axis": False, "src": "link", "state": "", "clash": "",
-                     "key": x["key"], "order": len(names.rows) + 1})
+                     "key": x["key"], "order": len(names.rows) + 1, "old": "", "home": "", "says": ""})
     _mark_clashes(rows)
     # Without the game's list the groups are Link's own, in the order of the drawing's filters.
     more = sorted({r["group"] for r in rows} - {*names.groups, layout.OWN}, key=lambda g: (layout.AREAS.index(g) if g in layout.AREAS else 99, g))
@@ -240,9 +258,9 @@ def look(m, channel: str, actionmap: str, action: str, raw: str, kind: str | Non
     elif not axis and entry and layout.axis_of(entry) == 2:
         stop = f"{name} is an axis. Move the axis you want it on"
     mode, taps = layout.own_press(m, ch, actionmap, action, prefix)
-    mine = {"map": actionmap, "action": action, "short": name, "src": "mine", "with": [], "axis_input": axis,
+    mine = {"map": actionmap, "action": action, "short": name, "src": "mine", "with": [], "axis_input": axis, "old": "",
             "kind": "" if axis else kind or kinds(actionmap, action, mode, taps)}
-    rows = [r for r in bound(m, ch, own)["rows"] if r["src"] != "off" and r["state"] != "gone"]
+    rows = [r for r in bound(m, ch, own)["rows"] if r["src"] != "off" and r["state"] != "gone" and not r["old"]]
     now = next((r["raw"] for r in rows if action and (r["map"], r["action"], r["prefix"]) == (actionmap, action, prefix)), "")
     here = [r for r in rows if r["raw"] == raw and not r["with"] and not (r["map"] == actionmap and r["action"] == action and r["src"] != "link")]
     on, more = [], 0
@@ -254,7 +272,7 @@ def look(m, channel: str, actionmap: str, action: str, raw: str, kind: str | Non
         on.append({"label": layout.short(r["action"], r["label"]) if r["src"] != "link" else r["label"], "map": r["map"], "action": r["action"],
                    "raw": r["raw"], "prefix": r["prefix"], "src": r["src"], "key": r["key"], "kind": r["kind"], "meets": meets})
     beside = [mine, *({"map": x["map"], "action": x["action"], "short": x["label"], "src": "link" if x["src"] == "link" else "mine",
-                       "with": [], "axis_input": axis, "kind": x["kind"]} for x in on)]
+                       "with": [], "axis_input": axis, "old": "", "kind": x["kind"]} for x in on)]
     said = layout.note(beside, m.catalogue.mode_names(ch), m.catalogue.has(ch))
     return {"now": now, "on": on, "more": more, "clash": said["clash"], "note": said["note"], "stop": stop, "kind": mine["kind"],
             "was": "" if axis else kinds(actionmap, action, mode, taps)}

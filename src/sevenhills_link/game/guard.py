@@ -174,9 +174,12 @@ class Report:
 
 
 def assess(old: bytes, new: bytes, *, lookup: Lookup | None, label_of: Callable[[str, str], str] | None = None,
-           changes: list | None = None, mode: str = "edit") -> Report:
+           changes: list | None = None, mode: str = "edit", idle: Callable[[str, str], str] | None = None) -> Report:
     """mode 'edit': the editor, Undo and Put back (changes given); 'file': Restore and Copy, which
-    put a whole file in place."""
+    put a whole file in place. idle: is this a line that does nothing any more (moved.Places.old)?
+    Nothing is lost when one of those goes."""
+    def counts(k: tuple) -> bool:
+        return not (idle and idle(k[0], k[1]))
     try:
         a = actionmaps.parse(old) if old else actionmaps.Profile([], [])
     except ET.ParseError:
@@ -229,6 +232,8 @@ def assess(old: bytes, new: bytes, *, lookup: Lookup | None, label_of: Callable[
     for (am, act), (label, word) in FLIGHT.items():
         for prefix in ("js", "kb"):
             k = (am, act, prefix)
+            if not counts(k):
+                continue
             before, after = effective(ra, lookup, k), effective(rb, lookup, k)
             if before and not after:
                 text = (f"{label} loses {label_input(before)} and has no stick left" if prefix == "js"
@@ -241,13 +246,13 @@ def assess(old: bytes, new: bytes, *, lookup: Lookup | None, label_of: Callable[
 
     # Other actions that take axes keep them unless the player said yes.
     for k in keys:
-        if is_flight(k[0], k[1]):
+        if is_flight(k[0], k[1]) or not counts(k):
             continue
         r = row(k)
         if r.before and is_axis(r.before) and not is_axis(r.after) and takes_axis(lookup(k[1]) if lookup else None):
             add(k, "confirm", f"axis:{k[0]}:{k[1]}:{k[2]}", f"{r.label} loses its axis {label_input(r.before)}")
 
-    removed = [k for k in keys if row(k).before and not row(k).after]
+    removed = [k for k in keys if counts(k) and row(k).before and not row(k).after]
     if len(removed) > MANY:
         issues.append(Issue("many", "confirm", f"{len(removed)} bindings are removed in one go"))
 
