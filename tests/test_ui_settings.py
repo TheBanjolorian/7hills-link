@@ -55,7 +55,7 @@ def test_voice_tab_controls_moved_to_settings_are_all_there_once():
     tab = HTML[HTML.index('id="voiceView"'):HTML.index('id="assistView"')]
     assert 'id="vMic"' in pane and 'id="vActive"' in pane and 'id="vCommsKeys"' in pane
     # What you use while playing stays on the tab.
-    for i in ["vOn", "vDeafen2", "vList", "vPeople", "vDnd", "vGroups", "vBar"]:
+    for i in ["vOn", "vList", "vPeople", "vDnd", "vGroups", "vBar"]:
         assert 'id="%s"' % i in tab, i
 
 

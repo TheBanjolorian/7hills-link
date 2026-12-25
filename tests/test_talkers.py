@@ -84,9 +84,21 @@ def test_header_has_the_talk_row_and_footer_has_what_left_the_header_and_the_sta
     for i in ["steps", "delay", "traffic", "ver", "clock"]:
         assert 'id="%s"' % i in foot, i
     assert "open_dashboard" in foot
-    # The header keeps what you act on: the tabs, comms muted, your status, settings, quit.
-    for i in ["tabs", "cmPill", "pBtn", "gearBtn"]:
+    # The header keeps what you act on: the tabs, Mute comms, your status, settings, quit.
+    for i in ["tabs", "cmBtn", "pBtn", "gearBtn"]:
         assert 'id="%s"' % i in head, i
+
+
+def test_mute_comms_is_one_button_in_the_header():
+    """0.52.0: it was an icon on Home, a button on Voice and a pill in the header. Now it is one, on every tab, and
+    it is as wide muted as not, so it stays under the pointer."""
+    assert HTML.count('onclick="voiceDeafen()"') == 1
+    head = HTML[HTML.index("<header>"):HTML.index("</header>")]
+    assert 'id="cmBtn"' in head and 'onclick="voiceDeafen()"' in head
+    assert re.search(r"\.cmbtn \{ width: 136px;", HTML) and not re.search(r"\.cmbtn\.on \{[^}]*width", HTML)
+    # Pressed while muted it blinks, and a name you do not hear is not drawn as one you do.
+    assert "$('cmBtn').classList.add('blink')" in HTML
+    assert "' · muted, you do not hear it'" in HTML
 
 
 def test_page_paints_the_talkers_and_the_clock_from_the_status():

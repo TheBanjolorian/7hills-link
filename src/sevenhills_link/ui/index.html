@@ -26,12 +26,14 @@
   .tpill .tg { font: 700 11px "Barlow Condensed", sans-serif; letter-spacing: .06em; color: var(--mute); text-transform: uppercase; }
   .tpill.was { border-color: var(--line2); color: var(--mute); }
   .tpill.was b { font-weight: 400; }
+  .tpill.not { border-color: var(--line2); color: var(--mute); }   /* 0.52.0: muted, so you do not hear it */
+  .tpill.not svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .tmore { flex: none; font-size: 12px; color: var(--mute); }
   .wm { position: absolute; left: 50%; top: 54%; width: 380px; height: 380px; transform: translate(-50%, -50%); opacity: .06; pointer-events: none; z-index: 0; }
   header { position: relative; z-index: 10; display: flex; align-items: center; gap: 10px; padding: 0 22px; border-bottom: 1px solid var(--line); }
   header .name { font: 600 17px "Barlow Condensed", sans-serif; white-space: nowrap; }
-  /* 0.46.0: the header never gets wider than the window. The status, the gear and Quit always show; the talk
-     pills go first, then the name, then the words of the status. */
+  /* 0.46.0: the header never gets wider than the window. Mute comms, the status, the gear and Quit always show; the
+     talk pills go first, then the name, then the words of the status and of Mute comms. */
   header > * { flex: none; }
   header > #pWrap { flex: 0 1 auto; min-width: 36px; }
   header .short { display: none; }
@@ -287,14 +289,20 @@
   /* Comms keys (0.30.0): Comms -, Comms + and Mute comms under Audio */
   .ckeys { display: flex; flex-direction: column; gap: 6px; }
   .ckrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; }
-  /* Mute comms on: a red frame round the whole window and a pill in the header */
+  /* Mute comms on: a red frame round the whole window */
   .app.cmuted::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--crit); pointer-events: none; z-index: 60; }
-  .cmpill { white-space: nowrap; font: 600 11px "Barlow Condensed", sans-serif; letter-spacing: .1em; color: var(--crit); border: 1px solid rgba(226,75,74,.55); border-radius: 4px; padding: 3px 8px; background: rgba(226,75,74,.08); cursor: pointer; }
-  .cmpill:hover { background: rgba(226,75,74,.16); }
-  /* A talk button pressed while muted (0.30.2): nothing was sent, the pill blinks to say why */
-  .cmpill.blink { animation: cmblink .25s steps(2, start) 6; }
-  @keyframes cmblink { to { background: var(--crit); color: #fff; } }
-  #vDeafen.on { color: var(--crit); border-color: rgba(226,75,74,.55) !important; }
+  /* Mute comms (0.52.0): one button, in the header, on every tab. The same size and place muted or not, as in Cockpit. */
+  .cmbtn { width: 136px; height: 34px; display: flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid #8A6727; border-radius: 6px; background: var(--bg); color: var(--gold); cursor: pointer; white-space: nowrap; font: 600 13px "Barlow Condensed", sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+  .cmbtn:hover { border-color: var(--gold); }
+  .cmbtn svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .cmbtn .off, .cmbtn.on .live { display: none; } .cmbtn.on .off { display: inline; }
+  .cmbtn.on { background: #DC2626; border-color: #DC2626; color: #fff; }
+  /* A talk button pressed while muted (0.30.2): nothing was sent, the button blinks to say why */
+  .cmbtn.blink { animation: cmblink .375s linear 4; }
+  @keyframes cmblink { 0%, 49% { background: #fff; color: #B91C1C; } 50%, 100% { background: #7F1D1D; color: #fff; } }
+  @media (prefers-reduced-motion: reduce) { .cmbtn.blink { animation: none; background: #fff; color: #B91C1C; } }
+  /* An update or a status with words beside it in a narrow window: the button says it shorter. */
+  @media (max-width: 900px) { header.busy .cmbtn { width: 92px; } header.busy .cmbtn .cw { display: none; } }
   /* Assist (0.46.0): parts of a tab, one shown at a time. Backup, restore and the flight check (0.27.0, moved from the Game tab in 0.50.0). */
   .subtabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .subtabs button.st { font: 600 14px "Barlow Condensed", sans-serif; letter-spacing: .08em; text-transform: uppercase; min-height: 32px; padding: 0 16px; border-radius: 6px; border: 1px solid #2A2A2A; background: #111; color: var(--mute); cursor: pointer; }
@@ -440,7 +448,8 @@
     </nav>
     <!-- Who talks now (0.37.0): up to three, and each stays a few seconds after its talk ended. -->
     <div class="talkrow" id="talkRow" role="status" aria-label="Talking now"></div>
-    <button type="button" class="cmpill hidden" id="cmPill" onclick="voiceDeafen()" title="Comms are muted: nothing is sent and nothing others say is heard. Click to unmute"><span class="long">COMMS MUTED</span><span class="short">MUTED</span></button>
+    <!-- Mute comms (0.52.0): was a button on Home, another on Voice and a pill here. -->
+    <button type="button" class="cmbtn hidden" id="cmBtn" onclick="voiceDeafen()" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="live" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="off" d="m16 9 5 6M21 9l-5 6"/></svg><span><span id="cmBtnT">Mute</span><span class="cw"> comms</span></span></button>
     <!-- Own status (0.28.0, 7Net migration 235): the dot on every view; the same choices as the account menu on 7Net. -->
     <div style="position:relative" id="pWrap">
       <button type="button" class="pbtn" id="pBtn" onclick="togglePresenceMenu()" aria-haspopup="menu" aria-expanded="false" aria-label="Your status" title="Your status"><span class="cdot on" id="cMeDot" aria-hidden="true"></span></button>
@@ -567,7 +576,6 @@
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F0B443" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="5" height="7" rx="1.5"/><rect x="16" y="14" width="5" height="7" rx="1.5"/></svg>
       <span class="display" style="font-size:16px;margin-right:6px">Voice</span>
       <span id="vChips"></span>
-      <button type="button" class="icon" id="vDeafen" onclick="voiceDeafen()" aria-label="Mute comms" title="Mute comms: nothing sent, nothing heard" style="width:36px;height:36px;border:1px solid var(--line2);border-radius:8px;justify-content:center;align-items:center"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg></button>
       <button type="button" class="btn small hidden" id="vJoin" onclick="call('voice_on', true)">Join voice</button>
       <button type="button" class="btn outline small" onclick="showView('voice')">Open Voice</button>
       <div id="vHint" class="hidden" role="status" style="flex-basis:100%;font-size:12px;color:var(--gold)"></div>
@@ -738,7 +746,6 @@
       <div class="vbar" id="vBar">
         <span class="bub big" id="vBarBub"></span>
         <div class="grow" style="display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap"><span class="display" id="vBarTitle" style="font-size:19px">Voice</span><span class="sd" id="vBarSub"></span></div>
-        <button type="button" class="btn outline small" id="vDeafen2" onclick="voiceDeafen()">Mute comms</button>
         <span style="font-size:13px">Voice</span>
         <button class="switch" id="vOn" onclick="call('voice_on', !(S && S.voice && S.voice.on))" aria-label="Voice on"><span></span></button>
       </div>
@@ -2014,6 +2021,7 @@
     group: '<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2 20a6 6 0 0 1 12 0M10 20a6 6 0 0 1 12 0"/>',
   }
   const BARS = '<svg class="bars" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>'
+  const CROSSED = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6M21 9l-5 6"/></svg>'
   const okColor = c => /^#[0-9a-fA-F]{6}$/.test(String(c || '')) ? c : null
   function voiceDeafen() { call('voice_option', 'deafen', !(S && S.voice && S.voice.deaf)) }
   function netIcon(n) {
@@ -2441,19 +2449,19 @@
       : !v.learning && !v.learn_error && autoText && v.on ? ' · <button type="button" class="link" style="font-size:12px" data-act="voiceoff">Turn off</button>' : '')
     if ($('vHint').dataset.sig !== hintHtml) { $('vHint').innerHTML = hintHtml; $('vHint').dataset.sig = hintHtml }
     show('vHint', !!hint); $('vHint').classList.toggle('err', !v.learning && !!v.learn_error)
-    $('vDeafen').classList.toggle('on', !!v.deaf); $('vDeafen').setAttribute('aria-pressed', v.deaf ? 'true' : 'false')
-    $('vDeafen').setAttribute('title', v.deaf ? 'Unmute comms' : 'Mute comms: nothing sent, nothing heard')
-    // Mute comms (0.30.0): a red frame round the whole window and a pill in the header, on every view.
+    // Mute comms (0.30.0): a red frame round the whole window, and the button in the header, on every view.
     document.querySelector('.app').classList.toggle('cmuted', !!v.deaf)
-    show('cmPill', !!v.deaf)
-    if (v.deaf && v.muted_press_ago != null && v.muted_press_ago < 1.2 && $('cmPill').dataset.blinked !== String(Math.floor(Date.now() / 1000 - v.muted_press_ago))) {
-      $('cmPill').dataset.blinked = String(Math.floor(Date.now() / 1000 - v.muted_press_ago))
-      $('cmPill').classList.remove('blink'); void $('cmPill').offsetWidth; $('cmPill').classList.add('blink')
+    show('cmBtn', (!!v.available && !!v.on && !!s.linked) || !!v.deaf)
+    $('cmBtn').classList.toggle('on', !!v.deaf); $('cmBtn').setAttribute('aria-pressed', v.deaf ? 'true' : 'false')
+    $('cmBtnT').textContent = v.deaf ? 'Unmute' : 'Mute'
+    $('cmBtn').title = v.deaf ? 'You hear nobody and nobody hears you. Click to open comms again.' : 'Silence both ways: you hear nobody and nobody hears you. Callouts and the AI keep working.'
+    if (v.deaf && v.muted_press_ago != null && v.muted_press_ago < 1.2 && $('cmBtn').dataset.blinked !== String(Math.floor(Date.now() / 1000 - v.muted_press_ago))) {
+      $('cmBtn').dataset.blinked = String(Math.floor(Date.now() / 1000 - v.muted_press_ago))
+      $('cmBtn').classList.remove('blink'); void $('cmBtn').offsetWidth; $('cmBtn').classList.add('blink')
     }
+    if (!v.deaf) $('cmBtn').classList.remove('blink')
     // Everything below is the Voice tab: painted while it is showing (0.23.0). showView() paints it with force.
     if (VIEW !== 'voice' && !force) return
-    $('vDeafen2').textContent = v.deaf ? 'Unmute comms' : 'Mute comms'
-    $('vDeafen2').classList.toggle('red', !!v.deaf)
     setSwitch('vOn', v.on)
     const big = !v.available ? 'Voice is not in this build of 7Hills Link.' : !s.linked ? 'Link this PC to 7Net first.' : !v.on ? 'Switch it on to hear your channels and talk.'
       : !(v.server || {}).enabled ? ((v.server || {}).reason === 'not_configured' ? 'Voice is not set up on 7Net yet.' : (v.server || {}).reason === 'off' ? 'Voice is switched off on 7Net.' : 'Waiting for 7Net…')
@@ -2692,15 +2700,18 @@
   })
 
   // Who talks now (0.37.0), in the header: up to three pills, fewer when the window is narrow, the
-  // rest as "+2". No pill fits: the number alone. A greyed pill is someone who stopped a moment ago.
+  // rest as "+2". No pill fits: the number alone. A greyed pill is someone who stopped a moment ago, or,
+  // with a crossed speaker, someone you do not hear: comms are muted, or that one channel is (0.52.0).
   const T_MAX = 3
   let tDrawn = ''
   function paintTalkers(list) {
-    const row = $('talkRow'), sig = JSON.stringify(list.map(t => [t.net, t.name, t.tag, t.talking])) + '|' + row.clientWidth
+    const v = (S && S.voice) || {}, off = new Set((v.nets || []).filter(n => n.silenced).map(n => n.id))
+    const not = t => t.talking && (!!v.deaf || off.has(t.net))
+    const row = $('talkRow'), sig = JSON.stringify(list.map(t => [t.net, t.name, t.tag, t.talking, not(t)])) + '|' + row.clientWidth
     if (sig === tDrawn) return
     tDrawn = sig
-    const pill = t => '<span class="tpill' + (t.talking ? '' : ' was') + '" title="' + esc(t.label + (t.talking ? '' : ' · stopped just now')) + '">' + (t.talking ? BARS : '') +
-      '<span class="tg"' + (t.talking && okColor(t.color) ? ' style="color:' + okColor(t.color) + '"' : '') + '>' + esc(t.tag) + '</span><b>' + esc(t.name) + '</b></span>'
+    const pill = t => '<span class="tpill' + (not(t) ? ' not' : t.talking ? '' : ' was') + '" title="' + esc(t.label + (not(t) ? ' · muted, you do not hear it' : t.talking ? '' : ' · stopped just now')) + '">' + (not(t) ? CROSSED : t.talking ? BARS : '') +
+      '<span class="tg"' + (t.talking && !not(t) && okColor(t.color) ? ' style="color:' + okColor(t.color) + '"' : '') + '>' + esc(t.tag) + '</span><b>' + esc(t.name) + '</b></span>'
     // "+2" counts only those talking now that got no pill; someone who just stopped is not counted.
     const draw = n => { const more = list.slice(n).filter(t => t.talking).length
       row.innerHTML = list.slice(0, n).map(pill).join('') + (more ? '<span class="tmore">' + (n ? '+' + more : more + ' talking') + '</span>' : '') }
@@ -2742,7 +2753,7 @@
     show('hdrUpd', u.state === 'downloading' || u.state === 'ready' || u.state === 'installing')
     $('hdrUpd').innerHTML = u.state === 'installing' ? 'Updating…' : '<span class="long">' + (u.state === 'ready' ? 'Update to v' : 'Downloading v') + esc(u.latest) + '</span><span class="short">' + (u.state === 'ready' ? 'Update' : 'Downloading') + '</span>'
     // Something more than usual in the header: the app's name gives way to it in a window of ordinary width.
-    document.querySelector('header').classList.toggle('busy', u.state === 'downloading' || u.state === 'ready' || u.state === 'installing' || !!(s.voice && s.voice.deaf) || ((s.chats || {}).me_status || 'auto') !== 'auto')
+    document.querySelector('header').classList.toggle('busy', u.state === 'downloading' || u.state === 'ready' || u.state === 'installing' || ((s.chats || {}).me_status || 'auto') !== 'auto')
     $('hdrUpd').disabled = u.state !== 'ready'
     $('hdrUpd').title = u.state === 'ready' ? 'Restart 7Hills Link into v' + u.latest : ''
 
