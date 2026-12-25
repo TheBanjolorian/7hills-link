@@ -302,10 +302,14 @@
     const t = $('toast'); t.textContent = text; t.classList.toggle('err', !!err); show('toast', true)
     clearTimeout(toastT); toastT = setTimeout(() => show('toast', false), err ? 7000 : 4000)
   }
-  let asked = 0
-  async function load() {
-    const n = ++asked, [r, o, b] = await Promise.all([api('layout', U.ch), api('own'), api('bound', U.ch)])
-    if (n !== asked || !r) return
+  let asked = 0, newest = null
+  /** Reads everything again. Asked for twice at once (a change here, and the beat that notices it) both wait for the last answer:
+      what is painted after it must not be the state from before. */
+  const load = () => (newest = read(++asked))
+  async function read(n) {
+    const [r, o, b] = await Promise.all([api('layout', U.ch), api('own'), api('bound', U.ch)])
+    if (n !== asked) return newest
+    if (!r) return
     if (r.error) return toast(r.error, true)
     L = r.ok; MINE = (o && o.ok) || []; B = (b && b.ok) || { groups: [], rows: [] }
     settleIn()
