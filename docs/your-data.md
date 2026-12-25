@@ -116,8 +116,8 @@
 <tr><th scope="row"><strong>What you carry, and your contract</strong> The item in each slot, and the contract you follow with its objectives. <span class="meta"><a href="../src/sevenhills_link/loadout.py#Loadout.snapshot">Code</a> <a href="../src/sevenhills_link/contracts.py#Contracts.snapshot">Code</a></span></th>
 <td>The loadout and contract cards in Cockpit.</td>
 <td>Only you. Only the latest is kept.</td></tr>
-<tr><th scope="row"><strong>Your comms</strong> Muted or not, the volume, your channels and who talks on them, your talk keys, and the names of your microphone and headphones. <span class="meta"><a href="../src/sevenhills_link/voicenet.py#VoiceNets.comms_payload">Code</a></span></th>
-<td>Mute and see your comms from your phone or Cockpit.</td>
+<tr><th scope="row"><strong>Your comms</strong> Muted or not, the volume, your channels and who talks on them, your talk keys, and the names of your microphone and headphones. While Chat is open under Live on 7Net, also the players you can talk to. <span class="meta"><a href="../src/sevenhills_link/voicenet.py#VoiceNets.comms_payload">Code</a></span></th>
+<td>See your comms, mute them and talk from Live on 7Net, and mute them from your phone.</td>
 <td>Only you. Never saved.</td></tr>
 <tr><th scope="row"><strong>This PC</strong> Its name, the Windows version, Link's version, a random number for the installation, and the key and one-time codes that sign it in. <span class="meta"><a href="../src/sevenhills_link/api.py#device_name..start_link">Code</a></span></th>
 <td>You can tell your PCs apart, and unlink the right one.</td>
@@ -131,7 +131,7 @@
 
 <div class="pairs">
 <div><h3>Voice</h3>
-<p>Your microphone, while you hold a talk button. It is encrypted on your PC. Our voice server passes it on, has no key to it and records nothing. <a href="../src/sevenhills_link/api.py#get_voice_token">Code</a></p></div>
+<p>Your microphone, while you hold a talk button: a key, or a button in Cockpit, on your Stream Deck or on your Live page. The last you can switch off in Settings, Voice. It is encrypted on your PC. Our voice server passes it on, has no key to it and records nothing. <a href="../src/sevenhills_link/api.py#get_voice_token">Code</a></p></div>
 <div><h3>The 7Net AI</h3>
 <p>Microsoft turns your question into text while you hold the key. Anthropic writes the answer, and OpenAI searches our articles. Your ship and place go along, so that the answer fits. We keep the text for 90 days, and no sound. <a href="../src/sevenhills_link/api.py#ai_ask">Code</a></p></div>
 <div><h3>Chat and status</h3>

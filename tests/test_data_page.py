@@ -228,7 +228,11 @@ def test_what_is_said_about_this_pc_is_all_that_is_sent():
 
 def test_what_is_said_about_comms_is_all_that_is_sent():
     ret = next(n for n in ast.walk(_find("voicenet.py", "VoiceNets.comms_payload")) if isinstance(n, ast.Return))
-    assert {k.value for k in ret.value.keys} == {"on", "muted", "voices", "keys", "active", "nets", "sending", "devices", "log"}
+    assert {k.value for k in ret.value.keys} == {"on", "muted", "voices", "keys", "active", "nets", "sending", "devices", "log",
+                                                "talk"}          # 0.55.0: whether Talk from Live is on
+    # The talk panel of Live › Chat, while it is open (0.55.0): the same channels, who may be talked to, and why not.
+    body = ast.unparse(_find("commsrelay.py", "CommsRelay._body"))
+    assert "('nets', 'event_all', 'sends', 'can_send', 'mic_error', 'refused', 'talkers')" in body
     assert on_page("Muted or not, the volume, your channels and who talks on them, your talk keys")
 
 

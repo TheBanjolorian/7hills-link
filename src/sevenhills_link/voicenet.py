@@ -69,6 +69,8 @@ DEFAULTS = {
     # 0.39.6: nets muted for you alone, by net id: you stay in the net and can talk there, but
     # hear nobody in it until you unmute it. By id, so muting one party never mutes the next.
     "silenced": {},
+    # 0.55.0: a talk button held on Live › Chat on 7hills.space may open the microphone here (commsrelay.py).
+    "page_talk": True,
     # 0.29.0: a five-digit PIN per net, by bind_key (the ship's sections, event squads). Only
     # members on the same PIN hear each other. It is kept on this PC and never sent anywhere.
     "pin": {},
@@ -109,6 +111,7 @@ def bind_key(net: dict) -> str:
 
 SEND = "send:"              # bind key prefix for a send binding: one button, one or more people
 PEOPLE_S = 60               # the People list again after a minute
+PEOPLE_SEEN_S = 20          # while somebody looks at it, in Link's window or in Cockpit (0.55.0)
 CALLER_KEEP_S = 10 * 60     # "Last from …" on the Direct row for ten minutes
 MAX_TARGETS = 10            # direct sends at once
 DECK_HOLD_S = 2.5           # a Stream Deck talk key is repeated every second; let go when it stops
@@ -246,6 +249,7 @@ class VoiceNets:
         # Stream Deck talk keys held now: net id -> (engine rooms pressed, last repeat).
         self._deck: dict[str, tuple[list[str], float]] = {}
         self._deck_watch: threading.Thread | None = None
+        self._people_seen = 0.0                   # when Link's own window last showed the People list
         self._panel_at = 0.0                      # when Cockpit's talk panel last asked for the players
         # People picked on the Stream Deck's Talk to… (no send binding): profile id -> until when
         # their inbox stays joined, so a press talks at once.
@@ -382,7 +386,7 @@ class VoiceNets:
         with self._lock:
             if key in ("input", "output"):
                 self.p[key] = str(value) if value else None
-            elif key in ("noise", "click", "rx_click", "on_start", "with_game"):
+            elif key in ("noise", "click", "rx_click", "on_start", "with_game", "page_talk"):
                 self.p[key] = bool(value)
             elif key == "release_ms":
                 self.p[key] = int(max(0, min(1000, float(value))))
@@ -512,6 +516,8 @@ class VoiceNets:
         return {
             "on": bool(s.get("on")) and bool(s.get("running")),
             "muted": bool(s.get("deaf")), "voices": s.get("voices"),
+            # 0.55.0: whether Live › Chat may hold a talk button here. An older Link says nothing about it.
+            "talk": bool(s.get("page_talk")),
             "keys": {"mute": keys.get(COMMS_MUTE), "down": keys.get(COMMS_DOWN), "up": keys.get(COMMS_UP)},
             "active": {"label": active if act.get("on") else None,
                        "keys": {k["key"].split(":", 1)[1]: k.get("binding") for k in act.get("keys") or []}},
@@ -1515,7 +1521,7 @@ class VoiceNets:
                 log.info("voice: All squads from 7Net: %s", ", ".join(f"{e.get('sub')!r} ({len(e['rooms'])} squads)" for e in ea) or "none")
                 self.event_errors = {}
             self.event_all = ea
-        if self.server["enabled"] and time.time() - self._people_at > PEOPLE_S:
+        if self.server["enabled"] and time.time() - self._people_at > self._people_every():
             self._refresh_people(token)
         if not self.server["enabled"]:
             with self._lock:
@@ -1699,6 +1705,7 @@ class VoiceNets:
                 "out_error": eng.get("out_error"),
                 "devices": eng.get("devices") or {"inputs": [], "outputs": []},
                 "joysticks": eng.get("joysticks") or [],
+                "page_talk": bool(self.p["page_talk"]),
                 "input": self.p["input"], "output": self.p["output"], "noise": self.p["noise"], "click": self.p["click"], "rx_click": self.p["rx_click"],
                 # A talk button pressed while comms are muted (0.30.2): nothing was sent; Mute comms in the window blinks.
                 "muted_press_ago": round(time.time() - self._muted_press_at, 1) if self._muted_press_at else None,
@@ -1743,6 +1750,22 @@ class VoiceNets:
 
     def panel_open(self) -> bool:
         return time.time() - self._panel_at < PANEL_S
+
+    def _people_every(self) -> float:
+        return PEOPLE_SEEN_S if self.panel_open() or time.time() - self._people_seen < PANEL_S else PEOPLE_S
+
+    def people_seen(self) -> None:
+        """Link's own window shows the People list: who is online is read more often for as long as it does."""
+        self._people_seen = time.time()
+
+    def talk_to(self, pid: str, down: bool) -> dict:
+        """The Hold to talk button beside a name in Link's own window (0.55.0). As on Cockpit's panel the page says
+        it again while it is held, so it lets go by itself. How the talk stands is the answer."""
+        self.page_ptt(TO + pid, bool(down))
+        with self._lock:
+            st = (self.engine.get("nets") or {}).get("direct:" + pid) or {}
+            return {"state": st.get("state"), "me": bool(st.get("me")), "muted": self.deaf,
+                    "error": self.send_errors.get(pid) or self.engine.get("mic_error")}
 
     def page_people(self) -> list[dict] | None:
         """The players the panel may list: those 7Net gives this member (GET /api/voice/people), who are the
