@@ -4,11 +4,12 @@
    A drawing is { w, h, body, parts, left, hand }. body is still SVG. left: the page turns it over, for the other hand.
    hand: 'left' is a left hand that is drawn as it is, for a joystick whose two hands are not each other's mirror image.
    parts are the named controls:
-     { name, side, at, via, rows, art, lit, back, short, arm, mode }
+     { name, side, at, via, rows, art, lit, back, short, arm, hand, mode }
        side   0 or 1: its words stand on the left or the right        at, via  where the line to the words starts, and bends
        rows   [place, glyph, words]                                   lit      [place, path that lights, kind, larger path to click]
        back   drawn behind the body                                   short    the tag printed on the device itself
        arm    the pointer of a dial, turned by the mode
+       hand   the pointer of a dial that is an axis, turned by what the axis gives (0.53.0)
    A place is the number of a button. What is no button has a name instead:
      X Y Z RX RY RZ S1 S2   axes, as the game's x y z rotx roty rotz slider1 slider2
      PU PR PD PL            the hat (hat1_up ...)          K1-K6  keys that count anew in each mode of the dial M1-M5
@@ -275,7 +276,7 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
     }
   }
   const dial = (x, y, r, n, o = {}) => {
-    const v = o.v ?? -40, V = v + 360 > 405 ? v : v + 360, e = pt(x, y, r * .84, v), b = pt(x, y, r * .3, v)
+    const v = o.v ?? -40, V = v + 360 > 405 ? v : v + 360
     const t = Array.from({ length: 11 }, (_, i) => {
       const a = 135 + i * 27, p = pt(x, y, r + 12, a), q = pt(x, y, r + 16, a)
       return `M${f(p[0])} ${f(p[1])}L${f(q[0])} ${f(q[1])}`
@@ -285,11 +286,14 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
         + `<circle cx="${x}" cy="${y}" r="${
           f(r + 1.6)
         }" fill="#08090A"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#gCap)" stroke="url(#gEdge)" stroke-width="1"/>` + knurl(x, y, r * .84, r, 32)
-        + `<circle cx="${x}" cy="${y}" r="${f(r * .72)}" fill="url(#gCap)" stroke="#0E0F10" stroke-width="1.300"/>`
-        + line(`M${f(b[0])} ${f(b[1])}L${f(e[0])} ${f(e[1])}`, '#E8E8E8', 2.6),
-      lit: n == null ? [] : [[n, arc(x, y, r + 4, r + 8.5, 135, V), 'axis', circ(x, y, r + 10)]]
+        + `<circle cx="${x}" cy="${y}" r="${f(r * .72)}" fill="url(#gCap)" stroke="#0E0F10" stroke-width="1.300"/>`,
+      hand: { n, x, y, r, at: (V - 135) / 270 },
+      lit: n == null ? [] : [[n, sweep({ x, y, r }, (V - 135) / 270), 'axis', circ(x, y, r + 10)]]
     }
   }
+  // The pointer of a dial and what lights beside it, for how far it is turned: 0 to 1, from half past seven to half past four.
+  const pointer = (h, t) => { const a = 135 + 270 * t, b = pt(h.x, h.y, h.r * .3, a), e = pt(h.x, h.y, h.r * .84, a); return `M${f(b[0])} ${f(b[1])}L${f(e[0])} ${f(e[1])}` }
+  const sweep = (h, t) => arc(h.x, h.y, h.r + 4, h.r + 8.5, 135, 135 + 270 * Math.max(t, .004))
   const ell = (x, y, rx, ry) => `M${f(x - rx)} ${f(y)}a${f(rx)} ${f(ry)} 0 1 0 ${f(2 * rx)} 0a${f(rx)} ${f(ry)} 0 1 0 ${f(-2 * rx)} 0Z`
   const mode = (x, y, r, ns_, a0, a1, o = {}) => {
     const lit = [], at = o.at ?? 3, step = (a1 - a0) / ((ns_ ? ns_.length : 5) - 1), a = a0 + (at - 1) * step
@@ -387,7 +391,7 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
     })
     return out
   }
-  const merge = (...c) => ({ art: c.map((z) => z.art).join(''), lit: c.flatMap((z) => z.lit) })
+  const merge = (...c) => ({ art: c.map((z) => z.art).join(''), lit: c.flatMap((z) => z.lit), hand: (c.find((z) => z.hand) || {}).hand })
   const hrock = (x, y, l, r, o = {}) => ({
     art: drop(x + 3, y + 5, 34, 28, .8) + P(box(x - 25, y - 19, 50, 38, 4), '#070809', 'url(#gEdge)', 1.1) + cast(box(x - 8, y - 16, 16, 32, 3), { x: 2, y: 3 })
       + P(box(x - 8, y - 16, 16, 32, 3), 'url(#gRed)', '#3A0E0C', 1) + line(`M${x - 3} ${y - 12}V${y + 12}`, '#FFF', 1.4, 'stroke-opacity=".35"'),
@@ -1395,16 +1399,18 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
   // ---- to put one on a page: DEFS once, then the three layers with what lights between them
   const arm = (p) =>
     !p.arm ? '' : `<g class="arm" transform="translate(${p.arm.x} ${p.arm.y}) rotate(${p.arm.a0 + (p.arm.at - 1) * p.arm.step})">${p.arm.svg}</g>`
-  const layers = (key) => {
+  const hand = (p) => !p.hand ? '' : line(pointer(p.hand, p.hand.at), '#E8E8E8', 2.6)
+  /** live: without the pointers of its dials, which the page turns itself. */
+  const layers = (key, live) => {
     const d = DEV[key]
     return {
       back: d.parts.filter((p) => p.back).map((p) => p.art).join(''),
       body: d.body,
-      front: d.parts.filter((p) => !p.back).map((p) => p.art + (p.mode ? '' : arm(p))).join('')
+      front: d.parts.filter((p) => !p.back).map((p) => p.art + (p.mode ? '' : arm(p)) + (live ? '' : hand(p))).join('')
     }
   }
   const turn = (a, mode) => `translate(${a.x} ${a.y}) rotate(${a.a0 + (mode - 1) * a.step})`
 
-  return { DEV, DEFS, USB, NEWER, WHOLE, LOOSE, GAME, AXES, base, other, drawing, title, word, places, plain, guess, wiring, teach, layers, turn }
+  return { DEV, DEFS, USB, NEWER, WHOLE, LOOSE, GAME, AXES, base, other, drawing, title, word, places, plain, guess, wiring, teach, layers, turn, pointer, sweep }
 })()
 if (typeof module !== 'undefined') module.exports = JOY

@@ -99,16 +99,17 @@ class BindApi:
     def _revision(self, channel: str) -> str:
         return layout.revision(self._core.game, channel, self._names())
 
-    def beat(self, channel, since=0, kinds=None):
+    def beat(self, channel, since=0, kinds=None, dev=None):
         """Asked for a few times a second: has anything changed, and what was pressed since then? With kinds
         ("button", "hat", "axis") it is the first of those instead of the last: a new binding waits for one
-        press, and a joystick that moves on its own afterwards changes nothing."""
+        press, and a joystick that moves on its own afterwards changes nothing. dev: the joystick that is looked
+        at, whose axes come along (axes())."""
         if self._owner is not None and self._owner.asleep:
             return {"asleep": True}
         ch, at = str(channel), float(since or 0)
         try:
             press = self._first(ch, at, [str(k) for k in kinds]) if kinds else layout.last_press(self._core.game, ch, at)
-            return {"revision": self._revision(ch), "press": press}
+            return {"revision": self._revision(ch), "press": press} | ({"axes": self.axes(dev)} if dev is not None else {})
         except Exception as e:  # noqa: BLE001 - the next one is a moment away
             log.debug("bindings window: beat: %s", e)
             return {}
@@ -119,6 +120,13 @@ class BindApi:
             return p and {"unknown": True, "at": p["at"]}
         stick, _, inp = p["input"].partition("_")
         return {"stick": stick, "input": inp, "at": p["at"]}
+
+    def axes(self, dev):
+        """What the axes of one joystick give right now, and how far each has been. The page asks for it while one of them
+        moves, so it is only what has been read already (joysticks.LiveSticks)."""
+        if self._owner is not None and self._owner.asleep:
+            return {}
+        return self._core.game.live.axes_of(dev)
 
     def bound(self, channel):
         """My bindings: everything that is set in the game, on every device."""

@@ -92,11 +92,26 @@
   .axc { display: flex; align-items: center; gap: 10px; border: 1px solid #222; border-radius: 9px; background: #111; color: var(--text); padding: 7px 12px; text-align: left; min-width: 0; }
   .axc:hover { border-color: rgba(240,180,67,.5); } .axc[aria-pressed=true] { border-color: #FFF; background: rgba(240,180,67,.12); }
   .axc .k { font-size: 12px; color: var(--mute); white-space: nowrap; } .axc b { font-weight: 600; font-size: 13.5px; flex: 1; min-width: 0; } .axc b .k { white-space: normal; }
+  /* An axis, live: what it gives, and a track with how far it has been. From the middle both ways, or from 0 to 100 % for a lever (half). */
+  .pv { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--gold); } .pv.rest { color: var(--mute); }
+  .rw .pv { display: inline-block; min-width: 38px; } .rw.on .pv { color: var(--bg); }
+  .trk { position: relative; display: block; height: 4px; border-radius: 2px; background: #232323; } .trk i { position: absolute; top: 0; height: 100%; border-radius: inherit; }
+  .trk .rc { background: #46402F; } .trk .vl { background: var(--gold); } .trk .md { left: calc(50% - 1px); width: 2px; border-radius: 0; background: #8A8A8A; } .trk.half .md { display: none; }
+  .trk .th { top: -3px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #F7E3B5; }
+  .trk.wide { height: 10px; border-radius: 5px; margin: 11px 2px 8px; } .trk.wide .th { top: -4px; width: 18px; height: 18px; margin-left: -9px; box-shadow: 0 0 0 3px #111; }
+  .trk.none { visibility: hidden; }
+  .axc.lv { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; position: relative; height: 53px; padding: 5px 12px 0; } .axc.lv .a { display: flex; align-items: baseline; gap: 8px; line-height: 17px; } .axc.lv .k { line-height: 16px; } .axc.lv .a > :first-child { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .axc.lv .pv { font-size: 13px; }
+  .axc.lv .trk { position: absolute; left: 10px; right: 10px; bottom: 6px; }
+  /* One line: what is bound stays readable, the name of the axis gives way. The number has its width from the start, so nothing moves with it. */
+  .low .axc.lv { flex-direction: row; align-items: baseline; gap: 6px; height: 35px; padding: 6px 9px 0; } .low .axc.lv .trk { bottom: 1px; } .low .axc.lv .a { display: contents; } .low .axc.lv .a > .k { flex: 0 1000 auto; order: 1; } .low .axc.lv b { flex: 1 1 auto; order: 2; } .low .axc.lv .pv { order: 3; min-width: 43px; text-align: right; } .low .axc.lv .mono { display: none; }
+  #look.ax { gap: 8px; } #look.ax .card { padding: 7px 12px; }
+  .ends { display: flex; justify-content: space-between; font-size: 12.5px; line-height: 16px; color: var(--mute); }
   .modes { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .modes button { display: flex; align-items: baseline; gap: 7px; border: 1px solid #222; border-radius: 9px; background: #111; color: var(--text); padding: 7px 13px; } .modes button[aria-pressed=true] { border-color: var(--gold); background: rgba(240,180,67,.1); color: var(--gold); }
   .numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; align-content: start; padding: 2px; }
   .num { display: flex; gap: 9px; align-items: flex-start; border: 1px solid #222; border-radius: 9px; background: #111; color: var(--text); padding: 8px 10px; text-align: left; min-height: 40px; font: 400 13px/17px Barlow, "Segoe UI", sans-serif; }
   .num:hover { border-color: rgba(240,180,67,.5); } .num[aria-pressed=true] { border-color: #FFF; background: rgba(240,180,67,.12); } .num .mono { line-height: 17px; min-width: 24px; }
+  .num.lv { position: relative; padding-bottom: 13px; } .num.lv .pv { margin-left: auto; } .num.lv .trk { position: absolute; left: 9px; right: 9px; bottom: 5px; }
 
   aside { grid-area: look; border-left: 1px solid var(--line); padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
   #look, #ask { display: flex; flex-direction: column; gap: 12px; min-height: 0; } #look { flex: 1 1 auto; margin: 0 -8px; padding: 0 8px; }
@@ -274,7 +289,7 @@
   const $ = id => document.getElementById(id), show = (id, on) => $(id).classList.toggle('hidden', !on)
   const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
   const GOLD = '#F0B443', GREEN = '#5DCAA5', RED = '#FF8A82', GREY = '#5B5F66', DIM = '#A58B4E', OWN = '7Hills Link'
-  const BEAT_MS = 200, SLEEP_MS = 2000
+  const BEAT_MS = 200, SLEEP_MS = 2000, AXIS_MS = 50, AXIS_GAME_MS = 120
   // Up, down, right, left, press, press again, first stage, second stage, an axis across and one up and down
   const GLYPH = { u: 'M5 1.6L9 8H1Z', d: 'M5 8.4L1 2h8Z', r: 'M8.4 5L2 9V1Z', l: 'M1.6 5L8 1v8Z', p: 'M5 1.8a3.2 3.2 0 1 0 0 6.4a3.2 3.2 0 1 0 0-6.4Z', q: 'M5 1a4 4 0 1 0 0 8a4 4 0 1 0 0-8ZM5 3a2 2 0 1 1 0 4a2 2 0 1 1 0-4Z', a: 'M1 4h8v2H1Z', b: 'M1 2h8v2H1ZM1 6h8v2H1Z', x: 'M.5 5L3 2.6v1.6h4V2.6L9.5 5L7 7.4V5.8H3v1.6Z', y: 'M5 .5L7.4 3H5.8v4h1.6L5 9.5L2.6 7h1.6V3H2.6Z' }
   const glyph = (g, c, h) => '<svg width="10" height="' + h + '" viewBox="0 ' + (10 - h) / 2 + ' 10 ' + h + '" aria-hidden="true"><path d="' + GLYPH[g] + '" style="fill:' + c + '" fill-rule="evenodd"/></svg>'
@@ -340,8 +355,9 @@
     let wait = BEAT_MS
     try {
       const kinds = listensFor(), since = kinds ? N.since : U.since
-      const r = document.hidden ? { asleep: true } : await api('beat', U.ch, since, kinds)
+      const dev = axisDev(), r = document.hidden ? { asleep: true } : await api('beat', U.ch, since, kinds, dev)
       if (r && r.asleep) wait = SLEEP_MS
+      if (r && r.axes && dev === axisDev()) hearAxes(dev, r.axes)
       if (r && r.press) { if (kinds) got(r.press, since); else hear(r.press) }
       // Once for each new state: a reading that fails is asked for again after ten seconds, not five times a second.
       if (r && r.revision && L && r.revision === L.revision) tried = ''
@@ -494,21 +510,21 @@
     return out
   }
   const heldWith = x => x.src === 'link' ? 'with another button held' : 'with ' + x.with.map(h => words(h).replace(/^Button /, 'B')).join(' and ') + ' held'
-  function lines(list, brief) {
+  function lines(list, brief, tail) {
     // Brief: the player's own only, and the rest as a number at the end of the line.
     const mine = brief ? list.filter(x => x.src !== 'default') : list, all = mine.length ? mine : list
     const few = brief ? all.slice(0, mine.length ? 2 : 1) : all.length > 3 ? all.slice(0, 2) : all, more = list.length - few.length
     const hint = x => x.with.length ? heldWith(x) : x.hint
-    return few.map((x, i) => '<span class="' + (x.src === 'default' ? 'g' : '') + '">' + esc(x.short) + (hint(x) ? '<span class="h"' + (x.old ? ' style="color:var(--red)"' : '') + '> · ' + esc(hint(x)) + '</span>' : '') +
+    return few.map((x, i) => '<span class="' + (x.src === 'default' ? 'g' : '') + '">' + esc(x.short) + (i ? '' : tail || '') + (hint(x) ? '<span class="h"' + (x.old ? ' style="color:var(--red)"' : '') + '> · ' + esc(hint(x)) + '</span>' : '') +
       (brief && more && i === few.length - 1 ? '<span class="h"> + ' + more + '</span>' : '') + '</span>').join('') + (more && !brief ? '<span class="g">+ ' + more + ' more</span>' : '')
   }
   const say = list => list.map(x => x.short + (x.old ? ' (' + x.says.toLowerCase() + ')' : '')).join(', ') || 'free'
   function rowHtml(r, o) {
     const on = !o.still && r.input === U.input, c = ink(r.list.length ? r.v : null), el = o.still ? 'div' : 'button type="button"'
-    const n = o.short || (/^button/.test(r.input) ? r.input.slice(6) : '')
+    const n = o.short || (/^button/.test(r.input) ? r.input.slice(6) : ''), tail = !o.still && axisDev() && isAxis(r.input) ? ' <span class="pv"' + axisData(now(), r.input) + '></span>' : ''
     return '<' + el + ' class="rw' + (o.short ? ' tag' : '') + (o.right ? ' r' : '') + (on ? ' on' : '') + (!o.still && !on && !fits(r.v) ? ' dimmed' : '') + '"' + (o.still ? '' : ' data-input="' + esc(r.input) + '" aria-label="' + esc((o.name + ' ' + r.words).trim() + ': ' + say(r.list)) + '"') + '>' +
       '<span class="mono n" style="color:' + c + '">' + esc(n) + '</span>' + (o.short && o.single ? '' : glyph(r.glyph, on ? 'var(--bg)' : c, o.lh)) +
-      '<span class="t">' + (r.list.length ? (r.lead ? '<span class="h">' + esc(r.lead) + '</span>' : '') + lines(r.list, o.brief) : '<span class="g">free</span>') + '</span></' + el.split(' ')[0] + '>'
+      '<span class="t">' + (r.list.length ? (r.lead ? '<span class="h">' + esc(r.lead) + '</span>' : '') + lines(r.list, o.brief, tail) : '<span class="g">free' + tail + '</span>') + '</span></' + el.split(' ')[0] + '>'
   }
   /** Puts the words at the height of their control, pushes them apart, and back up from the bottom. */
   function settle(gs, H, gap) {
@@ -537,11 +553,13 @@
     }).join('')
     const els = [...text.children]
     gs.forEach((g, i) => { const p = g.p; g.el = els[i]; g.h = els[i].offsetHeight; g.x = X0 + p.at[0] * k; g.y = Y0 + p.at[1] * k; g.vx = p.via && X0 + p.via[0] * k; g.vy = p.via && Y0 + p.via[1] * k; g.want = p.via ? g.vy : g.y; g.lift = p.short ? g.h / 2 : 18 })
-    const gap = d.parts.some(p => p.short) ? 4 : tight ? 6 : 9
-    const need = Math.max(...[0, 1].map(side => { const z = gs.filter(g => g.p.side === side); return z.reduce((t, g) => t + g.h, 0) + gap * Math.max(0, z.length - 1) }), 0)
+    // The air between the groups gives way first, down to 3 px: a few pixels too little must not cost the drawing a third of its size.
+    const air = d.parts.some(p => p.short) ? 4 : tight ? 6 : 9, sides = [0, 1].map(side => gs.filter(g => g.p.side === side)), sum = z => z.reduce((t, g) => t + g.h, 0)
+    const need = Math.max(...sides.map(z => sum(z) + 3 * Math.max(0, z.length - 1)), 0)
     if (need > H && step + 1 < (o.still ? 2 : STEPS.length)) return board(el, s, x, { ...o, ...STEPS[step + 1], step: step + 1 })
     H = Math.max(H, need, Y0 + d.h * k)
-    for (const side of [0, 1]) settle(gs.filter(g => g.p.side === side), H, gap)
+    Object.assign(el.dataset, { step, scale: k })
+    for (const z of sides) settle(z, H, Math.max(3, Math.min(air, (H - sum(z)) / Math.max(1, z.length - 1))))
     let path = ''
     gs.forEach(g => {
       g.el.style.top = f1(g.at) + 'px'
@@ -554,23 +572,24 @@
     const lit = lights(s, x, o), dial = d.parts.find(p => p.mode && p.arm), mode = o.mode || 1
     const at = 'translate(' + f1(X0) + ' ' + f1(Y0) + ') scale(' + Math.round(k * 1e4) / 1e4 + ')' + (d.left ? ' translate(' + d.w + ' 0) scale(-1 1)' : ''), here = '<g' + (d.left ? ' class="flip"' : '') + ' transform="' + at + '">'
     const size = '0 0 ' + W + ' ' + f1(H), still = x.key + at + size + mode
+    const hands = o.still ? '' : d.parts.filter(p => p.hand).map(p => '<path class="hand"' + axisData(s, x.w.of(p.hand.n, 1)) + ' data-dial="' + [p.hand.x, p.hand.y, p.hand.r, p.hand.at] + '" d="' + JOY.pointer(p.hand, p.hand.at) + '" fill="none" stroke="#E8E8E8" stroke-width="2.6" stroke-linecap="round"/>').join('')
     for (const v of [back, low, front, top]) { v.setAttribute('width', W); v.setAttribute('height', f1(H)); v.setAttribute('viewBox', size) }
     if (el.dataset.still !== still) {
-      const l = JOY.layers(x.key)
+      const l = JOY.layers(x.key, !o.still)
       el.dataset.still = still
       back.innerHTML = here + l.back + '</g>'
       front.innerHTML = here + l.body + l.front + (dial ? '<g transform="' + JOY.turn(dial.arm, mode) + '">' + dial.arm.svg + '</g>' : '') + '</g>'
       front.setAttribute('role', 'img'); front.setAttribute('aria-label', 'Drawing of the ' + JOY.title(x.key) + '. What is bound is lit.')
     }
     low.innerHTML = here + lit.low + '</g>'
-    top.innerHTML = here + lit.top + '</g>' + path + (o.still ? '' : here + lit.touch + '</g>')
+    top.innerHTML = here + lit.top + hands + '</g>' + path + (o.still ? '' : here + lit.touch + '</g>')
     el.style.width = W + 'px'; el.style.height = f1(H) + 'px'
     return H
   }
   function lights(s, x, o) {
     const used1 = i => !!i && items(s, i).some(y => y.src !== 'default')
     const inputOf = place => o.still && /^K/.test(place) ? x.d.modes.K.map((_, i) => x.w.of(place, i + 1)).find(used1) || null : x.w.of(place, o.mode || 1)
-    const all = x.d.parts.flatMap(p => p.lit.map(z => { const place = String(z[0]), dial = /^M\d$/.test(place); return { place, dial, input: dial ? null : inputOf(place), d: z[1], k: z[2], hit: z[3] || z[1], low: !!p.back } }))
+    const all = x.d.parts.flatMap(p => p.lit.map(z => { const place = String(z[0]), dial = /^M\d$/.test(place); return { place, dial, input: dial ? null : inputOf(place), d: z[1], k: z[2], hit: z[3] || z[1], low: !!p.back, hand: z[2] === 'axis' && p.hand && p.hand.n === place ? p.hand : null } }))
     const has = z => !!z.input && items(s, z.input).some(y => !o.still || y.src !== 'default')
     // One shape can stand for two inputs (a trigger with two stages, a hat that can be a mini stick): the chosen one shows, then the one in use.
     const rank = z => !o.still && z.input && z.input === U.input ? 0 : has(z) ? 1 : z.input ? 2 : 3, best = {}
@@ -584,7 +603,7 @@
       if (full && !used && !on && !want) return ''
       if (z.k === 'blade') return '<path d="' + z.d + '" fill="' + (want ? '#FFF' : c) + '" fill-opacity="' + (on ? .62 : ok ? want ? .3 : .6 : .14) + '" stroke="' + (want ? '#FFF' : c) + '" stroke-width="' + (ok ? 1.6 : .6) + '"/>'
       if (full) return '<path d="' + z.d + '" fill="' + (want ? '#FFF' : c) + '" fill-opacity="' + (on ? .88 : !ok ? .12 : want ? .5 : z.k === 'red' ? .28 : .66) + '"/>'
-      return '<path d="' + z.d + '" fill="' + (want ? '#FFF' : c) + '" fill-opacity="' + (ok ? 1 : .22) + '" fill-rule="evenodd" stroke="#0A0B0C" stroke-width="' + (z.k === 'ring' ? 0 : .8) + '"/>'
+      return '<path d="' + z.d + '"' + (z.hand && !o.still ? ' class="sweep" data-dial="' + [z.hand.x, z.hand.y, z.hand.r, z.hand.at] + '"' + axisData(s, z.input) : '') + ' fill="' + (want ? '#FFF' : c) + '" fill-opacity="' + (ok ? 1 : .22) + '" fill-rule="evenodd" stroke="#0A0B0C" stroke-width="' + (z.k === 'ring' ? 0 : .8) + '"/>'
     }
     const seen = {}
     const touch = o.still ? '' : shown.filter(z => { const k = z.place + z.hit; if (seen[k] || (z.k === 'ring' && all.some(y => y.place === z.place && y.k !== 'ring')) || (!z.input && !z.dial && !U.teach)) return false; seen[k] = 1; return true }).map(z => {
@@ -595,7 +614,8 @@
   }
 
   function paintMid() {
-    const s = now()
+    const s = now(), top = document.body.scrollTop
+    $('app').style.minHeight = ''
     if (!s) { for (const id of ['title', 'model', 'usb', 'tools', 'chips', 'stage']) $(id).textContent = ''; show('cards', false); show('modes', false); show('intro', false); return }
     const x = drawn(s), st = $('stage')
     $('title').textContent = (s.js ? tag(s) + ' · ' : '') + s.name + (s.nick ? ' “' + s.nick + '”' : '')
@@ -614,16 +634,27 @@
       : JOY.LOOSE.includes(s.usb) ? 'Link does not know yet which axis is which on these. What is bound stands below, by the name the game has for it.' : ''
     $('intro').textContent = intro; show('intro', !!intro)
     paintCards(s, x); paintModes(s, x)
-    if (!x) { paintNumbers(st, s); reach(st, '[aria-pressed=true]'); return }
+    if (!x) { paintNumbers(st, s); reach(st, '[aria-pressed=true]'); paintAxes(); return }
     if (!st.firstElementChild || !st.firstElementChild.classList.contains('board')) st.innerHTML = '<div class="board"></div>'
-    if (HOST) $('app').style.minHeight = ''
-    const r = st.getBoundingClientRect()
+    const el = st.firstElementChild, room = () => st.getBoundingClientRect(), draw = r => board(el, s, x, { W: Math.floor(r.width), H: Math.floor(r.height) - 2, col: 150, max: 1.6, mode: U.mode })
+    lowCards(s, room, draw, el)
+    const r = room()
     if (r.width > 50 && r.height > 50) {
-      const lack = Math.ceil(board(st.firstElementChild, s, x, { W: Math.floor(r.width), H: Math.floor(r.height) - 2, col: 150, max: 1.6, mode: U.mode }) - r.height)
+      const lack = Math.ceil(draw(r) - r.height)
       // In the frame the page grows with the drawing: one thing to scroll, not two.
-      if (HOST && lack > 0) $('app').style.minHeight = $('app').offsetHeight + lack + 'px'
+      if (HOST && lack > 0) { $('app').style.minHeight = $('app').offsetHeight + lack + 'px'; document.body.scrollTop = top }     // where it was scrolled to: measuring made it short for a moment
     }
     reach(st, '.rw.on')
+    paintAxes()
+  }
+  /** The cards of the axes take two lines when that costs the drawing neither words nor size, else one. Tried once for each size and state. */
+  let cardsFor = ''
+  function lowCards(s, room, draw, el) {
+    const box = $('cards'), key = [s.id, L.revision, innerWidth, innerHeight, U.mode, !!axisDev()].join()
+    if (cardsFor === key) return
+    cardsFor = key
+    const [two, one] = [false, true].map(low => { box.classList.toggle('low', low); const r = room(); if (r.width <= 50 || r.height <= 50) return { step: 0, scale: 1 }; const lack = draw(r) > r.height; return { step: +el.dataset.step, scale: +el.dataset.scale, lack } })
+    box.classList.toggle('low', two.lack || one.step < two.step || one.scale > two.scale * 1.1)
   }
   /** Whether Gremlin runs, and the vJoy device its log says it cannot find: then nothing it sends gets through. */
   function gremlinSays(s) {
@@ -667,14 +698,78 @@
     return out.filter(([, i]) => !still || items(s, i).some(z => z.src !== 'default'))
   }
   const cardHtml = (s, name, i, still) => {
+    const live = !still && isAxis(i) && axisDev()
     const every = items(s, i).filter(z => !still || z.src !== 'default'), mine = every.filter(z => z.src !== 'default'), list = mine.length ? mine : every, more = every.length - Math.min(2, list.length), el = still ? 'div' : 'button type="button"'
-    return '<' + el + ' class="axc"' + (still ? '' : ' aria-pressed="' + (U.input === i) + '" data-input="' + esc(i) + '"') + '><span class="k">' + esc(name) + '</span><b style="color:' + (s.inputs[i] && s.inputs[i].clash ? 'var(--red)' : list.length ? 'inherit' : 'var(--mute)') + '">' + esc(say(list.slice(0, 2))).replace(/^free$/, 'Free') + (more > 0 ? ' <span class="k">+ ' + more + ' more</span>' : '') + '</b>' + (name === words(i) ? '' : '<span class="mono mute">' + esc(words(i).replace(' axis', '').replace('Button ', 'B').replace(' rotation', ' rot')) + '</span>') + '</' + el.split(' ')[0] + '>'
+    const what = '<b style="color:' + (s.inputs[i] && s.inputs[i].clash ? 'var(--red)' : list.length ? 'inherit' : 'var(--mute)') + '">' + esc(say(list.slice(0, 2))).replace(/^free$/, 'Free') + (more > 0 ? ' <span class="k">+ ' + more + ' more</span>' : '') + '</b>' + (name === words(i) ? '' : '<span class="mono mute">' + esc(words(i).replace(' axis', '').replace('Button ', 'B').replace(' rotation', ' rot')) + '</span>')
+    return '<' + el + ' class="axc' + (live ? ' lv' : '') + '"' + (still ? '' : ' aria-pressed="' + (U.input === i) + '" data-input="' + esc(i) + '"') + '>' + (live ? '<span class="a"><span class="k">' + esc(name) + '</span><span class="pv"' + axisData(s, i) + '></span></span><span class="a">' + what + '</span>' + track(s, i) : '<span class="k">' + esc(name) + '</span>' + what) + '</' + el.split(' ')[0] + '>'
   }
   function paintCards(s, x) {
     const c = cardsOf(s, x)
     show('cards', !!c.length)
     $('cards').innerHTML = c.map(([n, i]) => cardHtml(s, n, i)).join('')
   }
+  // ---- the axes, live. Link reads the joysticks itself; the page asks with every beat, and more often while one of them moves.
+  // X: what the axes of one joystick gave last, and how far each has been since the page was opened.
+  const X = { dev: null, now: {}, reach: {}, still: 0, on: false, t: null }
+  /** The joystick whose axes can be shown now: it is looked at, plugged in, and read the way that names an axis as the game does. */
+  const axisDev = () => { const s = L && U.page === 'one' && L.reading && L.via === 'dinput' ? now() : null; return s && s.dev && (s.axes || []).length ? s.dev : null }
+  /** The two ends of an axis that rests in the middle. null for one that goes from 0 to 100 %: a lever, a dial, a wheel. */
+  function endsOf(s, input) {
+    const at = where(s, input), w = at.whole ? at.name : at.row ? at.row[2] : '', m = /^(\w+) ?(?:\/|or) ?(\w+)$/i.exec(w), big = t => t[0].toUpperCase() + t.slice(1)
+    return m ? [big(m[1]), big(m[2])] : w === 'Twist' ? ['Left', 'Right'] : at.part || at.whole || /^slider/.test(input) ? null : ['−100 %', '100 %']
+  }
+  const axisData = (s, i) => { if (!i) return ''; const e = endsOf(s, i); return ' data-ax="' + i + '"' + (e ? ' data-from="' + esc(e[0]) + '" data-to="' + esc(e[1]) + '"' : ' data-half="1"') }
+  const track = (s, i, wide) => '<span class="trk' + (wide ? ' wide' : '') + (endsOf(s, i) ? '' : ' half') + '"' + axisData(s, i) + '><i class="rc"></i><i class="vl"></i><i class="md"></i><i class="th"></i></span>'
+  function hearAxes(dev, r) {
+    if (!r.now) return
+    // A sensor is never quite still: what is less than half a percent is not a movement.
+    const moved = X.dev !== dev || Object.keys(r.now).some(i => !(Math.abs(r.now[i] - X.now[i]) <= .005))
+    if (!moved) { X.still++; return }
+    const first = X.dev !== dev
+    Object.assign(X, { dev, now: r.now, reach: r.reach || {}, still: 0 })
+    paintAxes()
+    if (!first && !X.on) { X.on = true; follow() }
+  }
+  async function follow() {
+    clearTimeout(X.t)
+    const dev = axisDev()
+    if (!AWAKE || document.hidden || !dev || X.still > 20) { X.on = false; return }
+    try { const r = await api('axes', dev); if (r && r.now && axisDev() === dev) hearAxes(dev, r); else X.still++ } catch (e) { X.still = 99 }
+    X.t = setTimeout(follow, L.game_running ? AXIS_GAME_MS : AXIS_MS)
+  }
+  const percent = (v, half) => Math.round(half ? (v + 1) * 50 : v * 100)
+  const side = (n, d) => /^\W?\d/.test(d.to) ? (n < 0 ? '−' : '') + Math.abs(n) + ' %' : Math.abs(n) + ' % ' + (n < 0 ? d.from : d.to).toLowerCase()
+  /** What an axis gives, in every place that shows it: the cards, the words by the drawing, its dials, and the chosen axis with its curve. */
+  function paintAxes() {
+    const s = now(), live = !!axisDev() && X.dev === s.dev
+    document.querySelectorAll('#one [data-ax]').forEach(e => {
+      const d = e.dataset, half = !!d.half, v = live ? X.now[d.ax] : undefined, has = v !== undefined, n = has ? percent(v, half) : 0, c = e.classList
+      if (d.dial) { const [x, y, r, at] = d.dial.split(',').map(Number); e.setAttribute('d', JOY[c.contains('hand') ? 'pointer' : 'sweep']({ x, y, r }, has ? (v + 1) / 2 : at)); return }
+      const r = has && X.reach[d.ax] ? X.reach[d.ax].map(z => percent(z, half)) : [n, n]
+      if (c.contains('trk')) {
+        const p = z => half ? z : (z + 100) / 2, from = half ? 0 : 50, [a, b, z] = [p(Math.min(r[0], n)), p(Math.max(r[1], n)), p(n)], put = (k, l, w) => { const i = e.querySelector(k).style; i.left = l + '%'; if (w !== undefined) i.width = w + '%' }
+        c.toggle('none', !has); put('.rc', a, b - a); put('.vl', Math.min(from, z), Math.abs(z - from)); put('.th', z)
+      } else if (c.contains('pv')) { e.textContent = !has ? '' : (half || !n ? '' : n > 0 ? '+' : '−') + Math.abs(n) + ' %'; c.toggle('rest', !n) }
+      else if (c.contains('big')) { e.textContent = Math.abs(n) + ' %'; e.style.color = n ? 'var(--gold)' : '#C9C9C9' }
+      else if (c.contains('way')) e.textContent = half ? '' : !n ? 'in the middle' : /^\W?\d/.test(d.to) ? n < 0 ? 'below the middle' : 'above the middle' : (n < 0 ? d.from : d.to).toLowerCase()
+      else if (c.contains('been')) e.textContent = !has ? '' : r[1] - r[0] < 3 ? 'Move it to see how far it reaches.' : half ? 'Reached ' + r[0] + ' % and ' + r[1] + ' %.' : 'Reached ' + side(Math.min(r[0], 0), { ...d, to: d.from }) + ', ' + side(Math.max(r[1], 0), d) + '.'
+      else if (c.contains('bend')) paintBend(e, half ? undefined : v)
+    })
+  }
+  // ---- the player's own curve in the game: what the axis gives, and what the game makes of it
+  const BX = v => f1(4 + 216 * v), BY = v => f1(82 - 78 * v)
+  const curveCard = (s, it, more) => '<div class="card bend"' + axisData(s, U.input) + ' data-points="' + esc(JSON.stringify(it.curve)) + '" data-dead="' + (it.dead || 0) + '"><div class="lab" style="letter-spacing:.1em">Your curve in the game</div>' + (more ? '<div class="own">' + esc(it.short) + '</div>' : '') +
+    '<svg width="100%" viewBox="0 0 224 88" aria-hidden="true" style="display:block;margin:7px 0 4px"><path d="M4 4V82H220" fill="none" stroke="#3A3A3A" stroke-width="1.5"/><path d="M4 82L220 4" fill="none" stroke="#3A3A3A" stroke-dasharray="3 4"/><text x="220" y="78" text-anchor="end" fill="#A3A3A3" font-size="12">your stick</text><text x="10" y="14" fill="#A3A3A3" font-size="12">the game</text>' +
+    '<path d="M' + it.curve.map(p => BX(p[0]) + ' ' + BY(p[1])).join('L') + '" fill="none" stroke="#A58B4E" stroke-width="2" stroke-linejoin="round"/><path class="gd" fill="none" stroke="#F0B443" stroke-opacity=".55" stroke-width="1.2"/><circle class="pt" r="5" fill="#F0B443"/></svg><div class="say gets"></div></div>'
+  function paintBend(e, v) {
+    const points = JSON.parse(e.dataset.points), dead = +e.dataset.dead, has = v !== undefined, m = has ? Math.min(1, Math.abs(v)) : 0
+    let got = 0
+    if (m > dead) { got = points[points.length - 1][1]; for (let i = 1; i < points.length; i++) if (m <= points[i][0]) { const [a, b] = [points[i - 1], points[i]]; got = a[1] + (b[1] - a[1]) * (m - a[0]) / ((b[0] - a[0]) || 1); break } }
+    e.querySelector('.gd').setAttribute('d', has ? 'M' + BX(m) + ' 82V' + BY(got) + 'H4' : '')
+    const dot = e.querySelector('.pt'); dot.style.display = has ? '' : 'none'; dot.setAttribute('cx', BX(m)); dot.setAttribute('cy', BY(got))
+    e.querySelector('.gets').textContent = (has ? Math.round(m * 100) + ' % here is ' + Math.round(got * 100) + ' % in the game.' : 'Without it the game would follow the dotted line.') + (dead ? ' The first ' + Math.round(dead * 1000) / 10 + ' % do nothing: the dead zone.' : '')
+  }
+
   function paintModes(s, x) {
     const m = x && x.d.modes
     show('modes', !!m)
@@ -692,8 +787,8 @@
     const hats = Array.from({ length: s.hats || 0 }, (_, i) => ['up', 'right', 'down', 'left'].map(z => 'hat' + (i + 1) + '_' + z)).flat()
     const all = [...new Set([...(s.axes || []), ...own.filter(isAxis), ...hats, ...own.filter(i => /^hat/.test(i)), ...buttons])]
     el.innerHTML = '<div class="numbers">' + all.map(i => {
-      const v = s.inputs[i], list = items(s, i), c = list.length ? tone(v) : '#8F8F8F'
-      return '<button type="button" class="num" aria-pressed="' + (U.input === i) + '" data-input="' + esc(i) + '"' + (fits(v) ? '' : ' style="opacity:.35"') + '><span class="mono" style="color:' + c + '">' + esc(/^button/.test(i) ? i.slice(6) : words(i).replace(' axis', '')) + '</span><span style="min-width:0;color:' + (list.length ? 'inherit' : '#8F8F8F') + '">' + (list.length ? esc(say(list.slice(0, 2)) + (list.length > 2 ? ' + ' + (list.length - 2) + ' more' : '')) : 'free') + '</span></button>'
+      const v = s.inputs[i], list = items(s, i), c = list.length ? tone(v) : '#8F8F8F', live = isAxis(i) && axisDev()
+      return '<button type="button" class="num' + (live ? ' lv' : '') + '" aria-pressed="' + (U.input === i) + '" data-input="' + esc(i) + '"' + (fits(v) ? '' : ' style="opacity:.35"') + '><span class="mono" style="color:' + c + '">' + esc(/^button/.test(i) ? i.slice(6) : words(i).replace(' axis', '').replace(' rotation', ' rot')) + '</span><span style="min-width:0;color:' + (list.length ? 'inherit' : '#8F8F8F') + '">' + (list.length ? esc(say(list.slice(0, 2)) + (list.length > 2 ? ' + ' + (list.length - 2) + ' more' : '')) : 'free') + '</span>' + (live ? '<span class="pv"' + axisData(s, i) + '></span>' + track(s, i) : '') + '</button>'
     }).join('') + '</div>'
   }
 
@@ -710,10 +805,20 @@
     $('look').innerHTML = '<div><div class="disp" style="font-size:23px;line-height:26px">' + esc(at.whole ? 'Whole stick, ' + at.name.toLowerCase() : at.name) + '</div><div class="mono mute" style="margin-top:5px;font-size:12px">' + esc((tag(s) ? tag(s) + ' · ' : '') + words(U.input)) + '</div></div>' +
       (sibs.length > 1 ? '<div class="sibs" role="group" aria-label="On the same control">' + sibs.map(z => { const on = z.i === U.input, l = items(s, z.i), c = on ? '#0D0D0D' : l.length ? tone(s.inputs[z.i]) : '#A3A3A3'
         return '<button type="button" class="sib" aria-pressed="' + on + '" data-input="' + esc(z.i) + '" aria-label="' + esc(at.part.name + ' ' + z.r[2] + ': ' + say(l)) + '">' + glyph(z.r[1], c, 10) + '<span class="mono" style="color:' + c + '">' + esc(/^button/.test(z.i) ? z.i.slice(6) : '') + '</span></button>' }).join('') + '</div>' : '') +
+      (axis && axisDev() ? axisCard(s) : '') +
       (v.items.length ? own.length ? stack(own) : '' : '<div class="say">Free. Nothing on it, in the game or in 7Hills Link.</div>') +
+      own.filter(it => it.curve).map(it => curveCard(s, it, own.length > 1)).join('') +
       (s.ghost || (!s.js && axis) ? '' : '<div><button type="button" class="btn' + (v.items.length ? ' ol sm' : '') + '" onclick="openNew({ stick: U.stick, input: U.input })">' + (v.items.length ? 'Add another action' : 'Put something here') + '</button></div>') +
       (v.note ? '<div class="say"' + (v.clash ? ' style="color:var(--red)"' : '') + '>' + esc(v.note) + (v.fix ? '<button type="button" class="t2" style="display:block;padding:7px 0 0" onclick="useFix()">' + esc(v.fix.text) + '</button>' : '') + '</div>' : '') +
       (v.note2 ? '<div class="say mute" style="font-size:12.5px;line-height:17px">' + esc(v.note2) + '</div>' + stack(v.items.filter(it => it.src === 'default')) : '')
+    $('look').classList.toggle('ax', axis)
+    if (axis) paintAxes()
+  }
+  /** The chosen axis, large: what it gives now, and how far it has been. */
+  function axisCard(s) {
+    const e = endsOf(s, U.input) || ['0 %', '100 %'], data = axisData(s, U.input)
+    return '<div class="card"><div style="display:flex;align-items:baseline;gap:8px"><span class="disp big"' + data + ' style="font-size:30px;line-height:30px"></span><span class="way"' + data + ' style="font-size:14px;color:#C9C9C9"></span></div>' + track(s, U.input, true) +
+      '<div class="ends"><span>' + esc(e[0]) + '</span><span>' + esc(e[1]) + '</span></div><div class="say been"' + data + ' style="margin-top:4px"></div></div>'
   }
   function cardOf(it, n, v, axis) {
     const link = it.src === 'link', held = it.with.length > 0, std = it.src === 'default'
@@ -1243,7 +1348,7 @@
   }
   function paintEar() {
     const s = now(), x = s && drawn(s), e = $('ear'), heard = U.heard && s && U.heard.stick === s.id && /^button/.test(U.heard.input) ? U.heard.input.slice(6) : null
-    let text = U.said || 'Listening. Press a button on any joystick and it lights up here.', does = []
+    let text = U.said || 'Listening. Press a button on any joystick and it lights up here.' + (axisDev() ? ' The axes show what this one gives.' : ''), does = []
     e.className = ''
     if (!L.reading) { e.className = 'deaf'; text = L.read_error ? L.read_error + '.' : 'Joysticks cannot be read here, so a press does not light up.' }
     else if (U.teach) {

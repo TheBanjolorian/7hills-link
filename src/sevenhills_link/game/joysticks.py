@@ -167,6 +167,7 @@ class LiveSticks:
         self.thread: threading.Thread | None = None
         self.sticks: list[dict] = []          # {dev, name, guid, vendor, product, buttons, axes, hats, via}
         self.axes: dict = {}                  # dev -> {axis name: -1.0 .. 1.0} now
+        self.reach: dict = {}                 # dev -> {axis name: [lowest, highest]} since somebody began to look
         self.held: dict = {}                  # dev -> inputs held now ("button14", "hat1_up")
         self.last: dict | None = None         # {"dev": d, "input": "button14", "at": t, "kind": "button"|"axis"|"hat"}
         self.events: list[dict] = []          # the last 64 of those, oldest first (0.34.2: first press wins)
@@ -191,9 +192,27 @@ class LiveSticks:
         """Counted per caller (0.48.0): leaving Assist must not stop the bindings window from hearing
         the sticks, nor the other way round."""
         with self.lock:
+            if on and not self.watchers:
+                self.reach = {}
             (self.watchers.add if on else self.watchers.discard)(who)
             self.want = bool(self.watchers)
             self._ensure()
+
+    def axes_of(self, dev) -> dict:
+        """One joystick's axes for the drawing (0.53.0): {"now": {"x": -0.12}, "reach": {"x": [-1.0, 0.86]}}. Nothing when
+        the sticks are read the old way: SDL does not name an axis as the game does."""
+        if not self.want or self.via != "dinput" or dev not in self.axes:
+            return {}
+        return {"now": {a: round(v, 3) for a, v in self.axes[dev].items()},
+                "reach": {a: [round(lo, 2), round(hi, 2)] for a, (lo, hi) in dict(self.reach.get(dev) or {}).items()}}
+
+    def _reached(self, axes: dict) -> None:
+        """How far every axis has been: a lever that does not go all the way shows by it."""
+        for dev, now in axes.items():
+            seen = self.reach.setdefault(dev, {})
+            for a, v in now.items():
+                was = seen.get(a)
+                seen[a] = [min(was[0], v), max(was[1], v)] if was else [v, v]
 
     def stop(self) -> None:
         with self.lock:
@@ -258,6 +277,8 @@ class LiveSticks:
                 held[k] = [f"button{i + 1}" for i, b in enumerate(st[2]) if b] + \
                           [f"hat{i + 1}_{h}" for i, h in enumerate(st[1]) if h]
             self.axes, self.held = axes, held
+            if self.want:
+                self._reached(axes)
             time.sleep(0.02 if self.want else 0.25)
 
     def _run_sdl(self) -> None:

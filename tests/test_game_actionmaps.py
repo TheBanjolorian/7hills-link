@@ -81,3 +81,42 @@ def test_match_and_remap_after_renumbering():
     inst = [d.instance for d in p.devices if d.kind == "joystick"]
     assert inst == sorted(inst) and len(inst) == len(set(inst)) == 8
     assert len(p.active) == 58
+
+
+# ------------------------------------------------------------------ the player's own curves and dead zones (0.53.0)
+
+def with_options(options: str, device: str = "") -> actionmaps.Device:
+    """The left stick from a file with these options on it."""
+    text = f'''<ActionMaps><ActionProfiles version="1" profileName="default">{device}
+     <options type="joystick" instance="2" Product="LEFT VPC Stick WarBRD  {{80CC3344-0000-0000-0000-504944564944}}">{options}</options>
+    </ActionProfiles></ActionMaps>'''
+    return actionmaps.parse(text).device("joystick", 2)
+
+
+def test_the_curves_of_the_left_stick():
+    left = live().device("joystick", 2)
+    assert set(left.shapes) == {"flight_move_strafe_lateral", "flight_strafe_longitudinal"} == set(left.curves)
+    points = left.shapes["flight_strafe_longitudinal"]
+    assert points[0] == [0, 0] and points[-1] == [1, 1] and points[1] == [.1265, .073] and points == sorted(points)
+    assert not live().device("joystick", 4).shapes and not left.dead
+    # What goes to 7Net with a backup is the same as before: the drawing needs this, the site does not.
+    assert "shapes" not in str(actionmaps.summary(live())) and "dead" not in str(actionmaps.summary(live()))
+
+
+def test_an_exponent_is_a_curve_and_a_straight_line_is_none():
+    d = with_options('<flight_move_pitch exponent="2"/><flight_move_yaw exponent="1"/><flight_move_roll invert="1"/><flight_view exponent="nan"/>'
+                     '<flight_aim><nonlinearity_curve><point in="0" out="0"/><point in="0.5" out="0.5"/><point in="1" out="1"/></nonlinearity_curve></flight_aim>')
+    assert set(d.shapes) == {"flight_move_pitch"}
+    assert dict(map(tuple, d.shapes["flight_move_pitch"]))[.5] == .25 and len(d.shapes["flight_move_pitch"]) == 21
+
+
+def test_a_curve_that_makes_no_sense_is_left_out():
+    d = with_options('<a><nonlinearity_curve><point in="x" out="0"/><point out="1"/></nonlinearity_curve></a><b exponent="-3"/><c exponent="0"/>'
+                     '<e><nonlinearity_curve><point in="0" out="0"/><point in="2" out="9"/></nonlinearity_curve></e>')
+    assert d.shapes == {}
+
+
+def test_a_dead_zone_goes_by_the_name_of_the_joystick():
+    zone = '<deviceoptions name="%s"><option input="x" deadzone="0.015"/><option input="y" deadzone="0"/><option input="rotz" saturation="0.9"/></deviceoptions>'
+    assert with_options("", zone % "LEFT VPC Stick WarBRD  {80CC3344-0000-0000-0000-504944564944}").dead == {"x": .015}
+    assert with_options("", zone % "RIGHT VPC Stick WarBRD  {40CC3344-0000-0000-0000-504944564944}").dead == {}

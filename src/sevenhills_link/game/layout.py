@@ -223,7 +223,10 @@ def _item(m, ch: str, kinds, actionmap: str, action: str, inp: str, mode, taps, 
             "old": old, "says": at.words(actionmap, action),
             "with": held, "axis_input": on_axis, "input": main, "js": js, "key": None,
             "wrong": on_axis and not old and guard.takes_axis(entry) is False,      # an axis on something that takes none: it does nothing
-            "inverted": bool(dev and any(actionmaps._norm(t) == a for t in dev.inverted))}
+            "inverted": bool(dev and any(actionmaps._norm(t) == a for t in dev.inverted)),
+            # What the game makes of the axis (0.53.0): the player's own curve for this action, and the dead zone of the axis.
+            "curve": next((c for t, c in dev.shapes.items() if actionmaps._norm(t) == a), None) if dev else None,
+            "dead": dev.dead.get(main) if dev else None}
 
 
 def _defaults(m, ch: str, prof, kinds, at) -> list[dict]:
@@ -294,7 +297,7 @@ def links(m, ch: str, live: dict, match: dict) -> list[tuple[str, dict]]:
         out.append((sid, {"map": "", "action": "", "short": name, "full": name, "area": OWN, "kind": press.WHILE,
                           "own_kind": press.WHILE, "src": "link", "with": ["another"] if it.get("combo") else [],
                           "axis_input": False, "input": f"button{int(it['button'])}", "js": it.get("js"), "key": it["key"],
-                          "wrong": False, "inverted": False, "old": "", "says": ""}))
+                          "wrong": False, "inverted": False, "curve": None, "dead": None, "old": "", "says": ""}))
     return out
 
 
