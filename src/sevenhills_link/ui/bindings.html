@@ -124,6 +124,7 @@
 
   /* ---- New binding: where in the game's list, what it should do, which button */
   #new { display: flex; flex-direction: column; padding: 14px 20px 12px; }
+  #nOther { display: flex; align-items: center; gap: 14px; width: 100%; max-width: 1500px; margin: 0 auto 11px; border: 1px solid rgba(240,180,67,.45); border-radius: 12px; background: #15130D; padding: 9px 12px 9px 16px; font-size: 14px; line-height: 19px; color: #D8D8D8; } #nOther span { flex: 1; min-width: 0; }
   #pickers { flex: 1; display: grid; grid-template-columns: minmax(190px, 1fr) minmax(0, 1.75fr) minmax(280px, 1.3fr); max-width: 1500px; width: 100%; margin: 0 auto; }
   #pickers > div { display: flex; flex-direction: column; min-height: 0; min-width: 0; } #pickers > div + div { border-left: 1px solid #1E1E1E; }
   .ct2 { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-radius: 6px; background: transparent; padding: 7px 10px; text-align: left; font: 400 14px/17px Barlow, "Segoe UI", sans-serif; color: #D0D0D0; } .ct2:hover { background: #1A1A1A; } .ct2[aria-pressed=true] { background: rgba(240,180,67,.14); color: var(--gold); } .ct2 span:first-child { flex: 1; min-width: 0; } .ct2 .n { color: #8F8F8F; font-size: 13px; }
@@ -247,6 +248,7 @@
   </div>
 
   <div id="new" class="hidden">
+    <div id="nOther" class="hidden" role="status"><span></span><button type="button" class="btn sm ol" onclick="newerList()">Look for a newer list</button></div>
     <div id="pickers" class="frame">
       <div><div class="lab" id="nGroupHead" style="padding:15px 16px 9px"></div><div id="nGroups" class="scroll" style="padding:0 7px 10px"></div></div>
       <div><div style="display:flex;align-items:center;padding:9px 14px 5px 17px;min-height:40px"><span class="lab" id="nListHead" style="flex:1"></span><button type="button" class="chip" id="nFree" style="padding:6px 11px;font-size:13px" onclick="N.free = !N.free; paintMenu()">Not on a joystick</button></div><div id="nList" class="scroll" style="padding:0 8px 10px"></div></div>
@@ -982,6 +984,13 @@
       '<div style="padding:14px 10px;font-size:14.5px;line-height:20px;color:#C9C9C9">' + (finding ? 'Nothing in the game\'s list with that name' + (axis ? ' that an axis can do' : '') + '.' : 'Nothing here.') + '</div>'
   }
   async function refreshList() { if (await call('refresh', U.ch) !== null) await load() }
+  /** Link's list is from another version than the game: what has moved between them does nothing when it is bound from here. */
+  function paintOther() {
+    const o = L.list_other
+    show('nOther', !!o)
+    if (o) $('nOther').firstElementChild.innerHTML = '<b style="font-weight:600;color:var(--gold)">This list is from ' + esc(o.list) + ' and your game is ' + esc(o.game) + '.</b> An action that has moved between them does nothing when you bind it from here.'
+  }
+  async function newerList() { if (await call('refresh', U.ch) === null) return; await load(); if (L.list_other) toast('7Net has no list for ' + L.list_other.game + ' yet.', true) }
   function pickAction(i) {
     const r = N.list[i]
     N.own = r.own || null; N.row = r.own ? null : r.i; N.how = ''; N.swap = null; N.place = null
@@ -1038,7 +1047,7 @@
   // ---- the third column
   function paintNew() {
     if ($('nq').value !== N.q) $('nq').value = N.q
-    paintHead(); paintMenu(); paintDo()
+    paintHead(); paintOther(); paintMenu(); paintDo()
     if (N.B !== B) { N.B = B; askPlace() }
   }
   const list3 = l => l.length < 3 ? l.join(' and ') : l.slice(0, 2).join(', ') + ' and ' + (l.length - 2) + ' more'

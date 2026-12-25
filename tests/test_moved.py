@@ -64,7 +64,7 @@ def changes(desk) -> list[tuple]:
 def test_what_has_moved_and_what_is_gone():
     pairs = {("seat", "doors"): 1, ("ship", "lights"): 1, ("ship", "map"): 1, ("foot", "map"): 1}
     p = moved.Places(pairs, "5.0", "5.0")
-    assert p.sure
+    assert p.sure and not p.other
     assert [p.old(*k) for k in (("ship", "doors"), ("ship", "lights"), ("ship", "never"))] == ["moved", "", "gone"]
     # In two other sections: none of them is where this one went.
     assert p.old("car", "map") == "gone" and p.home("car", "map") == "car" and p.home("ship", "doors") == "seat"
@@ -74,10 +74,10 @@ def test_what_has_moved_and_what_is_gone():
     assert list(p.counting(rb)) == [("ship", "lights", "js")] and len(p.left(rb, ("seat", "doors", "js"))) == 2
 
 
-@pytest.mark.parametrize("listed, game_", [("4.10", "5.0"), ("5.0", "4.10"), ("5.0", None), (None, "5.0")])
-def test_nothing_is_said_when_the_list_is_not_from_the_same_version(listed, game_):
+@pytest.mark.parametrize("listed, game_, other", [("4.10", "5.0", True), ("5.0", "4.10", True), ("5.0", None, False), (None, "5.0", False)])
+def test_nothing_is_said_when_the_list_is_not_from_the_same_version(listed, game_, other):
     p = moved.Places({("seat", "doors"): 1}, listed, game_)
-    assert not p.sure and p.old("ship", "doors") == "" and p.home("ship", "doors") == "ship"
+    assert p.other is other and not p.sure and p.old("ship", "doors") == "" and p.home("ship", "doors") == "ship"
 
 
 # ------------------------------------------------------------------ what is said
@@ -96,15 +96,17 @@ def test_a_line_5_0_has_left_behind_says_so_where_the_game_has_it_now(desk):
     assert (b["clash"], b["note"], b["fix"]) == ("", "", None)
 
 
-def test_a_newer_game_than_the_list_marks_nothing(desk):
+def test_a_newer_game_than_the_list_marks_nothing_and_says_that(desk):
     asked = desk.api.beat("LIVE", 0)["revision"]
+    assert desk.api.layout("LIVE")["ok"]["list_other"] is None
     game_is(desk, BUILD)                    # the game is updated while Link runs, and 7Net has no new list yet
+    assert desk.api.layout("LIVE")["ok"]["list_other"] == {"list": "4.10", "game": "5.0"}
     assert desk.api.beat("LIVE", 0)["revision"] != asked and not [r for r in rows(desk) if r["old"]]
     new_list(desk)
-    assert row(desk, LOCKS)["old"] == "moved"
+    assert desk.api.layout("LIVE")["ok"]["list_other"] is None and row(desk, LOCKS)["old"] == "moved"
     # Another build of the same version is no other version.
     game_is(desk, "5.0.206.60000")
-    assert row(desk, LOCKS)["old"] == "moved"
+    assert desk.api.layout("LIVE")["ok"]["list_other"] is None and row(desk, LOCKS)["old"] == "moved"
 
 
 def test_what_the_game_has_dropped_can_only_be_taken_away(desk):
@@ -302,9 +304,9 @@ def test_the_sheet_says_it_about_the_bindings_now_and_not_about_an_old_backup(de
 
 # ------------------------------------------------------------------ the page
 
-def test_the_page_can_move():
+def test_the_page_can_move_and_says_when_the_list_is_from_another_version():
     p = page()
     assert "['move', 'Move it']" in p and "do: 'move'" in p and "onclick=\"moveCard(" in p
-    assert "['old', 'Does nothing'," in p
+    assert "Look for a newer list" in p and "L.list_other" in p and "['old', 'Does nothing'," in p
     # What Link says about a line is Link's own word everywhere, not one more way to put it.
     assert SAYS not in p and p.count("does nothing in") == 0

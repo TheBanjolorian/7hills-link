@@ -361,6 +361,8 @@ def layout(m, channel: str, names: dict[str, str] | None = None) -> dict:
         "saved_at": _saved_at(m, ch), "game_running": m.game_running(ch), "live_unlocked": m.live_unlocked(), "error": why,
         "write_error": m.pending.edit_error, "reading": reading, "read_error": m.live.error, "via": m.live.via,
         "has_list": m.catalogue.has(ch), "list_id": str((m.catalogue.data.get(ch) or {}).get("build") or ""), "list_error": m.catalogue.error,
+        # The list is from another version of the game than the one in the folder: what has moved between them cannot be told.
+        "list_other": {"list": at.listed, "game": at.game} if at.other else None,
         "kinds": [k for k in press.WORDS if press.MODES[k] in modes], "words": press.WORDS, "areas": AREAS,
         "sticks": sorted(sticks.values(), key=lambda s: (s["js"] is None, s["ghost"], s["js"] or 0, s["name"])),
         "changes": _diff(m, ch, after, prof), "waiting": _diff(m, ch, now, after),

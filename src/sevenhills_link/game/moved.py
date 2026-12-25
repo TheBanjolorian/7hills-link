@@ -29,6 +29,11 @@ class Places:
         for actionmap, action in self.pairs:
             self._maps.setdefault(action, []).append(actionmap)
 
+    @property
+    def other(self) -> bool:
+        """The list comes from another version of the game than the one in the folder."""
+        return bool(self.pairs and self.listed and self.game) and self.listed != self.game
+
     def old(self, actionmap: str, action: str) -> str:
         """"" when the game has the action there, or Link cannot tell. MOVED: it is in one other section now. GONE: the
         game has no such action, or has it in several others, and then none of them is where this one went."""

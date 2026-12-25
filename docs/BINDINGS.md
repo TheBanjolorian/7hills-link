@@ -69,7 +69,7 @@ The game keeps a binding under the section (action map) its action belongs to. W
 - An old line beside one that works, for the same action and device type, is not shown.
 - **Put back** reads a backup as this version of the game would have it (`today()`), so its lines go where the game has the action now.
 
-All this needs a list from the same version as the game in the folder. The version is the first two numbers of the build (5.0), so a new build of the same version changes nothing. With a list from 4.10 beside a game from 5.0 nothing is marked, because what is not in the list may be new. The list does not come with the dump: it is made on the gaming PC (`tools/gaming-pc/upload-bindings.ps1` in 7Net) and has to be run after every patch.
+All this needs a list from the same version as the game in the folder. The version is the first two numbers of the build (5.0), so a new build of the same version changes nothing. With a list from 4.10 beside a game from 5.0 nothing is marked, because what is not in the list may be new, and *New binding* says which versions the two are and can look for a newer list. The list does not come with the dump: it is made on the gaming PC (`tools/gaming-pc/upload-bindings.ps1` in 7Net) and has to be run after every patch.
 
 ## Which joystick it is
 
