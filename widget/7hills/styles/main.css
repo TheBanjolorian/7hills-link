@@ -1,0 +1,64 @@
+@font-face { font-family: BC; font-weight: 600; src: url(../resources/barlow-condensed-latin-600.woff2) }
+@font-face { font-family: BC; font-weight: 700; src: url(../resources/barlow-condensed-latin-700.woff2) }
+@font-face { font-family: B; font-weight: 500; src: url(../resources/barlow-latin-500.woff2) }
+@font-face { font-family: B; font-weight: 600; src: url(../resources/barlow-latin-600.woff2) }
+@font-face { font-family: JB; font-weight: 500; src: url(../resources/jetbrains-mono-latin-500.woff2) }
+/* 1rem is 10 px at iCUE's own sizes (fit() in main.js). */
+* { box-sizing: border-box; margin: 0 }
+html, body, #app { height: 100% }
+body { background: #0d0d0d; color: #e5e5e5; font: 500 2.4rem/1.25 B, 'Segoe UI', sans-serif; overflow: hidden; user-select: none; touch-action: manipulation }
+.w { height: 100%; display: flex; flex-direction: column; background: #0d0d0d }
+.grow { flex: 1; min-width: 0 }
+.top { height: 5.6rem; flex: none; display: flex; align-items: center; gap: 1.4rem; padding: 0 2.2rem; border-bottom: 1px solid #222 }
+.brand { font: 600 2.4rem BC; letter-spacing: .12em; color: #f0b443 }
+.pill { display: flex; align-items: center; gap: .9rem; font-size: 2.1rem; color: #a3a3a3; white-space: nowrap }
+.talk-now { color: #fff; min-width: 0 } .who { overflow: hidden; text-overflow: ellipsis }
+.dot { width: 1.3rem; height: 1.3rem; border-radius: 50%; flex: none; background: #555 }
+.dot.ok { background: #4ade80 } .dot.talk { background: #60a5fa }
+.body { flex: 1; min-height: 0; display: grid; gap: 1.2rem; padding: 1.2rem; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) }
+.s .body { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.s .body > :only-child { grid-column: 1 / -1 }
+.l .body { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .85fr) }
+.xl .body { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1fr) }
+.l .body > :only-child, .xl .body > :only-child { grid-column: 1 / -1 }
+.stack { display: grid; gap: 1.2rem; grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr); min-height: 0 }
+.card { background: #141414; border: 1px solid #242424; border-radius: 1rem; padding: 1.6rem 2rem; display: flex; flex-direction: column; gap: 1.4rem; min-width: 0; min-height: 0; overflow: hidden }
+.s .card { justify-content: space-between; gap: .6rem }
+.head { display: flex; justify-content: space-between; gap: 1rem; font: 600 2.1rem BC; letter-spacing: .12em; text-transform: uppercase; color: #8f8f8f; white-space: nowrap }
+.title { display: flex; align-items: center; justify-content: space-between; gap: 1.4rem }
+.name { font: 600 3.4rem/1.2 B; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0 }
+.s .title .name { font-size: 2.9rem }
+.mode { font: 700 2.4rem BC; letter-spacing: .08em; color: #0d0d0d; background: #f0b443; border-radius: .6rem; padding: .4rem 1.4rem; flex: none }
+.mid-row { flex: 1; min-height: 0; display: flex; align-items: center; gap: 2.6rem }
+.big { font: 500 8.4rem/1 JB, monospace; letter-spacing: -.04em; color: #fff; white-space: nowrap }
+.big.dist { font-size: 6.2rem } .s .big { font-size: 7.6rem } .s .big.dist { font-size: 4.2rem }
+.unit { display: inline; font: 500 2.4rem B; letter-spacing: 0; color: #8f8f8f; margin-left: .8rem }
+.sub { font-size: 2.1rem; color: #9a9a9a; margin-top: .8rem } .gold { color: #f0b443 }
+.foot-name { color: #fff; font-size: 2.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.bar { display: flex; align-items: center; gap: 1.4rem }
+.lab { width: 11.2rem; color: #a3a3a3; font-size: 2.2rem } .val { width: 7rem; text-align: right; font: 500 2.2rem JB, monospace }
+.track { flex: 1; height: 1.4rem; border-radius: .7rem; background: #2a2a2a; overflow: hidden }
+.fill { height: 100%; border-radius: .7rem }
+.fill.ok, .face.ok { background: #4ade80 } .fill.low, .face.low { background: #f0b443 } .fill.crit, .face.crit { background: #f87171 }
+.shield { position: relative; width: 19rem; height: 19rem; flex: none }
+.face { position: absolute; border-radius: .6rem }
+.face.front, .face.back { left: 3.8rem; right: 3.8rem; height: 1.6rem } .face.front { top: 0 } .face.back { bottom: 0 }
+.face.left, .face.right { top: 3.8rem; bottom: 3.8rem; width: 1.6rem } .face.left { left: 0 } .face.right { right: 0 }
+.num { position: absolute; font: 500 2rem JB, monospace } .num.front, .num.back { left: 0; right: 0; text-align: center }
+.num.front { top: 2.2rem } .num.back { bottom: 2.2rem } .num.left { left: 2.4rem; top: 8.1rem } .num.right { right: 2.4rem; top: 8.1rem }
+.mid { position: absolute; left: 0; right: 0; top: 8.1rem; text-align: center; font: 600 2.1rem BC; color: #8f8f8f }
+.arrow { width: 20rem; height: 20rem; flex: none } .s .arrow { width: 12.5rem; height: 12.5rem } .s .way { gap: 1.6rem }
+.arrow circle { fill: #0d0d0d; stroke: #333; stroke-width: 2 } .arrow path { fill: #f0b443 }
+.buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4rem }
+button { font: 500 2.4rem B; color: #e5e5e5; background: none; border: 1px solid #3a3a3a; border-radius: .8rem; height: 6.8rem }
+button:active { background: #242424 }
+.list { overflow-y: auto; min-height: 0; scrollbar-width: none }
+.row { display: flex; align-items: center; gap: 1.4rem; padding: 1.1rem 0; border-top: 1px solid #222 } .row:first-child { border: 0; padding-top: 0 }
+.two { flex: 1; min-width: 0 } .a { color: #fff } .b { color: #9a9a9a; font-size: 2.1rem } .two > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.aside { font: 500 3.6rem JB, monospace; color: #fff }
+.empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .8rem; text-align: center }
+.center { align-items: center; justify-content: center; text-align: center } .s .center { justify-content: center }
+.center .name { white-space: normal } .tiny { font-size: 1.8rem; color: #777 }
+.tabs { height: 7.6rem; flex: none; display: flex; border-top: 1px solid #222 }
+.tabs button { flex: 1; height: auto; border: 0; border-bottom: .4rem solid transparent; border-radius: 0; font: 600 2.6rem BC; letter-spacing: .08em; text-transform: uppercase; color: #9a9a9a }
+.tabs .on { color: #fff; border-color: #f0b443 }

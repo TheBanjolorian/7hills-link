@@ -184,6 +184,7 @@
 <h2 id="other-apps">Our other two apps</h2>
 
 <p><strong>7Hills Deck</strong> talks only to 7Hills Link and the game, inside your PC. It sends nothing to 7Net on its own. <a href="https://github.com/TheBanjolorian/7hills-deck">Read the code</a></p>
+<p><strong>The iCUE widget</strong> (a test) only reads from 7Hills Link, inside your PC. It sends nothing anywhere and cannot control your ship. <a href="../src/sevenhills_link/widgetfeed.py#answer">Code</a></p>
 <p><strong>Hangar Link</strong> reads your RSI hangar when you press Sync, and shows you every change before anything is saved. Its code is not on GitHub yet. <a href="https://www.7hills.space/plugin">What it reads</a></p>
 
 </figure>

@@ -140,6 +140,10 @@ class JsApi:
         self._core.set_crew_control(bool(on))
         return self.status()
 
+    def widget_code(self):
+        """The iCUE widget's key, to paste in the widget when it cannot read the file itself (widgetfeed.py)."""
+        return self._core.deck.widget.key
+
     def deck_new_key(self):
         self._core.deck.new_key()
         return self.status()

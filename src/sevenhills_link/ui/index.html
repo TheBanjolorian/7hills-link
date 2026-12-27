@@ -1093,6 +1093,9 @@
             <div class="srow"><div class="grow"><div>7Hills Deck plugin</div><div class="sd">Install it in the Stream Deck app (7.1 or later). It finds this app by itself.</div></div><button class="btn small" onclick="api('open_link','deck_plugin')">Get the plugin</button></div>
             <div class="srow"><div class="grow"><div>Connected now</div><div class="sd" id="deckClients">None</div><details class="smore"><summary>More</summary>Ship view: while you are in a party, the ship you sit in (or walk around in) is fetched from 7Net once a second: the same crew and ship your party sees on 7hills.space. Not in a party: your own data only.</details></div></div>
           </div></div>
+          <div class="sg"><div class="sgl">iCUE widget (test)</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Widget for the Corsair Xeneon Edge</div><div class="sd"><span id="widgetNow">Not connected</span>. It finds this app by itself. If it asks for a code, copy it here and paste it in the widget's settings in iCUE.</div></div><button class="btn outline small" id="widgetCode" onclick="copyWidgetCode()">Copy code</button></div>
+          </div></div>
           <div class="sg"><div class="sgl">Control</div><div class="scard">
             <div class="srow"><div class="grow"><div>Ship actions (5.0)</div><div class="sd">Keys set gear, power, shields, NAV/SCM and the like. Restart the game once. Off: keys only show.</div><details class="smore"><summary>More</summary>Adds one line to each install's <span class="mono">user.cfg</span>: <span class="mono">server.game.telemetry.trigger.actions.enabled = 1</span>.</details><p class="err" id="actErr"></p></div><button class="switch" id="prefActions" onclick="setShipActions()" aria-label="Ship actions"><span></span></button></div>
           </div></div>
@@ -1828,6 +1831,12 @@
     $('scrCopied').textContent = ok ? 'Copied' : 'Could not copy: select the text and press Ctrl+C'
     setTimeout(() => { $('scrCopied').textContent = '' }, 4000)
   }
+  async function copyWidgetCode() {
+    const code = await api('widget_code')
+    const ok = !!code && await toClipboard(code)
+    $('widgetCode').textContent = ok ? 'Copied' : 'Could not copy'
+    setTimeout(() => { $('widgetCode').textContent = 'Copy code' }, 3000)
+  }
   // Stream Deck (deckfeed.py): the section on the main view and Settings → Stream Deck.
   function paintDeck(s) {
     const d = s.deck || {}, pr = s.prefs || {}
@@ -1849,6 +1858,8 @@
     setSwitch('prefActions', act)
     $('deckWhere').textContent = d.port ? '127.0.0.1:' + d.port + ' · key in ' + d.file : 'Not running'
     $('deckKeyBtn').disabled = !d.on
+    $('widgetNow').textContent = !d.on ? 'Off: turn on Feed my Stream Deck on the front page' : d.widget ? 'Connected' : 'Not connected'
+    $('widgetCode').disabled = !d.on
     $('deckClients').textContent = clients.length ? clients.map(c => c.name + ' · since ' + c.since).join(' — ') : 'None'
   }
   // Home → Ship control (0.45.0): the pilot's "Let crew control my ship", saved on 7Net.
