@@ -154,6 +154,11 @@ class GameStream:
         self.auth, self._try = None, 0
         self._wake.set()
 
+    @property
+    def secret(self) -> str | None:
+        """The passphrase the running game took, while the stream is up. Never logged or shown."""
+        return self._secret if self.connected else None
+
     def pending(self, since: float) -> tuple[bool, bool]:
         """(a frame newer than `since` arrived, game events are waiting), without taking them."""
         with self._lock:

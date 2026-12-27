@@ -158,7 +158,9 @@ class DeckFeed:
             # The plugin sends ship actions to the game itself, so it needs the game's telemetry
             # passphrase too (passphrase.py). Only while ship actions are on; this feed is local
             # and keyed, the same as the frames. Pasted once in 7Hills Link, not in the plugin.
-            "game_passphrase": getattr(c, "passphrase", None) if (getattr(c, "prefs", None) and c.prefs.get("ship_actions")) else None,
+            # The one the running game took (0.55.1): with "Read the passphrase from the game" on it can be
+            # another than the one Link keeps. The kept one only until the stream is up.
+            "game_passphrase": (getattr(stream, "secret", None) or getattr(c, "passphrase", None)) if (getattr(c, "prefs", None) and c.prefs.get("ship_actions")) else None,
             "member": (getattr(c, "member", None) or {}).get("handle"),
             "callouts": self._callouts(),
         }
