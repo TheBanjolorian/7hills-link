@@ -271,3 +271,15 @@ def test_game_timers_are_fetched_now_and_then_and_carry_the_clock_offset(tmp_pat
     monkeypatch.setattr(deckfeed.api, "get_device_timers", lambda token: (_ for _ in ()).throw(deckfeed.api.ApiError(503, "down")))
     f._fetch_timers("7hl_test")
     assert f.timers_payload()["timers"][0]["key"] == "exec-hangar"
+
+
+def test_the_plugin_gets_the_passphrase_the_game_took(tmp_path):
+    """0.55.1: the game's own passphrase (Read the passphrase from the game) can differ from the kept one."""
+    f = deckfeed.DeckFeed(FakeCore(), folder=tmp_path, port=0, get_view=lambda token: VIEW)
+    core = f.core
+    core.passphrase = "kept"
+    assert f.status_payload()["game_passphrase"] == "kept"     # the stream has not said yet
+    core.stream.secret = "from-the-game"
+    assert f.status_payload()["game_passphrase"] == "from-the-game"
+    core.prefs.v["ship_actions"] = False
+    assert f.status_payload()["game_passphrase"] is None

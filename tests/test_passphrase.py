@@ -244,6 +244,7 @@ def test_stream_tries_the_next_and_keeps_the_one_taken():
         gs.start()
         assert _wait(lambda: gs.connected)
         assert taken == [SECRET] and gs.auth is None
+        assert gs.secret == SECRET         # what the Stream Deck plugin is given (0.55.1)
     finally:
         gs.stop()
         srv.stop(0)
