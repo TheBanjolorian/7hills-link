@@ -6,6 +6,7 @@
 'use strict'
 const L = globalThis.Logic
 const PORT = 47862, URL_ = 'http://localhost:' + PORT + '/v1/widget'
+const VERSION = '0.1.0'
 const EVERY = 250, SLOW = 2000
 const TABS = [['flight', 'Flight'], ['way', 'Way'], ['party', 'Party'], ['voice', 'Voice'], ['timers', 'Timers']]
 const store = { get(k) { try { return localStorage.getItem('7hills.' + k) } catch (e) { return null } }, set(k, v) { try { localStorage.setItem('7hills.' + k, v) } catch (e) { /* not kept */ } } }
@@ -182,7 +183,7 @@ function topBar(d) {
   return el('top', el('brand', '7HILLS'), el('grow'), who ? el('pill talk-now', el('dot talk'), el('who', who.name)) : null, pill('Game', d && d.game && d.telemetry), pill('7Net', d && d.net))
 }
 function message() {
-  const small = 'Test 0.1.0 · ' + tried.map(t => t.join(' ')).join(' · ')
+  const small = 'Widget ' + VERSION + ' · ' + tried.map(t => t.join(' ')).join(' · ')
   const [a, b] = state === 'code' ? ['This widget needs a code', 'In 7Hills Link: Settings, Stream Deck, Copy code. Paste it in this widget\'s settings in iCUE.']
     : state === 'off' ? ['7Hills Link is not running', 'Start it on this PC and this widget connects by itself. Is it running already? Allow this widget to reach localhost in iCUE.'] : ['Connecting to 7Hills Link', '']
   return card('center', el('name', a), b ? el('sub', b) : null, el('tiny', small))

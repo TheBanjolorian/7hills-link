@@ -120,3 +120,18 @@ def test_answers_with_no_game_and_no_party(tmp_path):
         assert a["ship"] is None and a["party"] is None and a["telemetry"] is False and a["nav"] == []
     finally:
         f.stop()
+
+
+def test_the_widget_packs_the_same_every_time(tmp_path):
+    import importlib.util
+    import zipfile
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("pack", Path(__file__).parent.parent / "widget" / "pack.py")
+    pack = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pack)
+    a, b = tmp_path / "a.icuewidget", tmp_path / "b.icuewidget"
+    pack.pack(a)
+    pack.pack(b)
+    assert a.read_bytes() == b.read_bytes()
+    names = zipfile.ZipFile(a).namelist()
+    assert {"manifest.json", "index.html", "scripts/main.js"} <= set(names) and not any("\\" in n or "test" in n for n in names)
