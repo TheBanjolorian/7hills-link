@@ -285,9 +285,9 @@ def test_the_plugin_gets_the_passphrase_the_game_took(tmp_path):
     assert f.status_payload()["game_passphrase"] is None
 
 
-def _press(feed, what):
+def _press(feed, what, **more):
     c = http.client.HTTPConnection("127.0.0.1", feed.port, timeout=5)
-    c.request("POST", "/v1/ship", body=json.dumps({"do": what}).encode(),
+    c.request("POST", "/v1/ship", body=json.dumps({"do": what, **more}).encode(),
               headers={"Host": f"127.0.0.1:{feed.port}", "Authorization": "Bearer " + feed.key, "Content-Type": "application/json"})
     r = c.getresponse()
     out = r.status, json.loads(r.read())
@@ -301,20 +301,27 @@ def test_ship_keys_go_to_7net_and_the_answer_is_in_the_view(tmp_path):
     asked = []
     ship = {"mark": {"name": "Carrack"}, "way": {"n": 1, "of": 3}}
 
-    def ask(token, what):
-        asked.append((token, what))
+    def ask(token, what, ship_id):
+        asked.append((token, what, ship_id))
         return {"ok": True, "text": "Back to your Carrack", "ship": ship}
     f.ask_ship = ask
     f.view = dict(VIEW)
     try:
         assert _press(f, "back") == (200, {"ok": True, "text": "Back to your Carrack", "ship": ship})
-        assert asked == [("7hl_test", "back")]
+        assert asked == [("7hl_test", "back", None)]
         assert f.view_payload()["my_ship"] == ship and f.view_payload()["my_ship_id"] == "AEGS_Idris_P_1"
         # Only the three presses, never removing a mark or changing a switch.
         assert _press(f, "remove")[0] == 400 and len(asked) == 1
+        # NEXT SHIP picked one: its id goes with "back" alone, and nothing that is not an id.
+        mark = "0f0e0d0c-1111-4222-8333-444455556666"
+        assert _press(f, "back", id=mark)[0] == 200 and asked[-1] == ("7hl_test", "back", mark)
+        assert _press(f, "stop", id=mark)[0] == 200 and asked[-1] == ("7hl_test", "stop", None)
+        for bad in ("x", mark + "/..", 7, ""):
+            assert _press(f, "back", id=bad)[0] == 400
+        assert len(asked) == 3
 
         def no(status, message, code=None, reason=None):
-            def raises(token, what):
+            def raises(token, what, ship_id):
                 raise deckfeed.api.ApiError(status, message, code, reason)
             return raises
         f.ask_ship = no(409, "Here your ship is in a hangar", "ship", "in a hangar")
@@ -337,7 +344,7 @@ def test_the_view_is_asked_for_more_often_on_the_way_back_to_a_ship(tmp_path, mo
     calls = []
     view = {"party": None, "my_ship": {"way": None}}
     f = _feed(tmp_path, view=view, calls=calls)
-    f.ask_ship = lambda token, what: {"ok": True, "ship": {"way": {"n": 1, "of": 3}}}
+    f.ask_ship = lambda token, what, ship_id: {"ok": True, "ship": {"way": {"n": 1, "of": 3}}}
     try:
         f.clients[1] = {"name": "t", "since": ""}
         end = time.time() + 5

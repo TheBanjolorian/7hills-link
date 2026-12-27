@@ -79,7 +79,7 @@
 <tbody>
 <tr><th scope="row"><strong>Exact position</strong> Latitude, longitude, height and heading. <span class="meta">Starts on, works only on Full. <a href="../src/sevenhills_link/location.py#Tracker.snapshot">Code</a></span></th>
 <td>A dot where you stand, and how far and which way to a waypoint.</td>
-<td>Those who see your place. Only the latest is kept, and two spots for you alone: where you left your ship, for a day, and where you last died, until the next time. Your party sees the ship if you turn that on.</td>
+<td>Those who see your place. Only the latest is kept, and these spots for you alone: where you left your ships, for a day, and where you last died, until the next time. Your party sees the ships if you turn that on.</td>
 <td>The map shows the place, not the spot. No direction to a waypoint.</td></tr>
 <tr><th scope="row"><strong>Game log</strong> Deaths, destroyed ships, who was aboard, jumps, places, the shard you join, and the game's notices on screen, such as contracts and crimes. The first time also the last 30 days. Other players' names are in these lines. <span class="meta">Starts on. <a href="../src/sevenhills_link/gamelog.py#MARKS">Code</a></span></th>
 <td>My record, the leaderboard, and a battle report after a fight.</td>
@@ -112,7 +112,7 @@
 <td>You. Your party, as its leader has chosen. Org Command on Full. 24 hours.</td></tr>
 <tr><th scope="row"><strong>Your place</strong> The station, moon or planet you are at, the game's own number for it, the jurisdiction, whether you are landed, flying or on foot, where you are jumping, and your shard. <span class="meta"><a href="../src/sevenhills_link/location.py#Tracker.snapshot">Code</a></span></th>
 <td>Friends and your party find you on the map.</td>
-<td>Friends, your party and event squad, unless you hide from them. Org Command on Full. Only the latest is kept, and the two spots above: your ship and your last death.</td></tr>
+<td>Friends, your party and event squad, unless you hide from them. Org Command on Full. Only the latest is kept, and the spots above: your ships and your last death.</td></tr>
 <tr><th scope="row"><strong>What you carry, and your contract</strong> The item in each slot, and the contract you follow with its objectives. <span class="meta"><a href="../src/sevenhills_link/loadout.py#Loadout.snapshot">Code</a> <a href="../src/sevenhills_link/contracts.py#Contracts.snapshot">Code</a></span></th>
 <td>The loadout and contract cards in Cockpit.</td>
 <td>Only you. Only the latest is kept.</td></tr>
@@ -139,7 +139,7 @@
 <div><h3>SOS</h3>
 <p>Where you are, to everyone who can see your SOS, until it closes.</p></div>
 <div><h3>Your answers and choices</h3>
-<p>Your answer when Org Command asks for help. And the choices 7Net has to follow: how much you share, whom you mute or block, your own voice groups, and whether your crew may control your ship. Also the ship keys on your Stream Deck: mark my ship, and the way back to it. <a href="../src/sevenhills_link/api.py#dispatch_answer">Code</a></p></div>
+<p>Your answer when Org Command asks for help. And the choices 7Net has to follow: how much you share, whom you mute or block, your own voice groups, and whether your crew may control your ship. Also the ship keys on your Stream Deck: mark my ship, and the way back to the one you picked. <a href="../src/sevenhills_link/api.py#dispatch_answer">Code</a></p></div>
 </div>
 
 <h2 id="open-code">Open code: check us instead of trusting us</h2>
