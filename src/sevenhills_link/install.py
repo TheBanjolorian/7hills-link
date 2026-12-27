@@ -17,7 +17,6 @@ import threading
 import time
 from pathlib import Path
 
-from . import TEST_BUILD
 from .log import log
 
 APP_NAME = "7Hills Link"
@@ -49,7 +48,7 @@ def is_installed_copy() -> bool:
 
 
 def needs_install(declined: bool) -> bool:
-    return not TEST_BUILD and is_packaged() and not declined and not is_installed_copy()
+    return is_packaged() and not declined and not is_installed_copy()
 
 
 def _special_folder(name: str) -> Path | None:
@@ -90,8 +89,6 @@ def _make_shortcut(link: Path, exe: Path) -> bool:
 def install(start_menu: bool, desktop: bool, remove_old: bool, start_with_windows: bool) -> str | None:
     """Copy this exe into place and start it there. Returns an error text, or None
     when the installed copy has been started and this process should quit."""
-    if TEST_BUILD:
-        return "This is a test version. It runs beside the installed 7Hills Link"
     if not is_packaged():
         return "Installing works only in the packaged 7HillsLink.exe"
     src, dst = current_exe(), target_exe()
