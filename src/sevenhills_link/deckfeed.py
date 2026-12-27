@@ -16,8 +16,10 @@ The plugin can also post: /v1/voice/ptt (a talk key held or let go; repeated eve
 while held; "to:<profile id>" talks to one person), /v1/voice/prepare (Talk to… shows or
 picked these people: join their inboxes ahead), /v1/voice/deafen (Mute comms: {"on": bool}, or
 {"toggle": true}), /v1/voice/comms (Comms - and +: {"step": -1 | 1}, 0.30.0), /v1/voice/active
-(Previous or Next channel; the net id "active" in /v1/voice/ptt talks in the active one) and
-/v1/ai/key (the 7Net AI's talk key, repeated every second while held, as a talk key is).
+(Previous or Next channel; the net id "active" in /v1/voice/ptt talks in the active one),
+/v1/ai/key (the 7Net AI's talk key, repeated every second while held, as a talk key is) and
+/v1/ship (0.56.0: {"do": "mark" | "back" | "stop"}, with "back" also {"id": <the ship NEXT SHIP
+picked>}, passed on to 7Net, which keeps the marks and works out the way back; answers what 7Net said).
 
 It is a small HTTP server on 127.0.0.1 only. At start it writes a fresh random key to
 deck.json in the client's data folder; the plugin reads the file and sends the key with
@@ -32,6 +34,7 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -50,6 +53,9 @@ KEEPALIVE = 15.0
 WHERE_GAP = 1.0          # position for waypoint guidance: once a second is enough
 VIEW_EVERY = 1.0         # while in a party
 VIEW_IDLE = 10.0         # not in a party: look again now and then
+VIEW_WAY = 2.0           # on the way back to a ship: the step, the height and the target change all the time
+SHIP_PRESSES = ("mark", "back", "stop")
+SHIP_ID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")   # a mark on 7Net
 VIEW_ERROR_WAIT = 5.0
 TIMERS_EVERY = 300.0     # the game timers again every five minutes (a reset or a switch on 7Net)
 TIMERS_RETRY = 60.0      # until the first answer
@@ -77,6 +83,8 @@ class DeckFeed:
         self._lock = threading.Lock()
         self._server: ThreadingHTTPServer | None = None
         self._stop = threading.Event()
+        self._look = threading.Event()      # ask for the view now
+        self.ask_ship: Callable[[str, str, str | None], dict] = api.ship_press
 
     @property
     def file(self) -> Path:
@@ -114,6 +122,7 @@ class DeckFeed:
 
     def stop(self) -> None:
         self._stop.set()
+        self._look.set()
         server, self._server = self._server, None
         if server:
             server.shutdown()
@@ -286,14 +295,37 @@ class DeckFeed:
                     v = self.get_view(token)
                     self.view, self.view_at, self.view_error = v, time.time(), None
                     if not v.get("party"):
-                        wait = VIEW_IDLE
+                        wait = VIEW_WAY if (v.get("my_ship") or {}).get("way") else VIEW_IDLE
                 except api.ApiError as e:
                     self.view_error = e.message
                     wait = VIEW_ERROR_WAIT
                 except Exception as e:  # never let the thread die
                     self.view_error = str(e)
                     wait = VIEW_ERROR_WAIT
-            self._stop.wait(wait)
+            # A press on a ship key changes how often: it does not wait out the slow turn.
+            self._look.wait(wait)
+            self._look.clear()
+
+    def ship_press(self, what: str, ship_id: str | None = None) -> tuple[int, dict]:
+        """MARK MY SHIP or BACK TO MY SHIP on the Stream Deck -> (status, answer). 7Net does it; the new
+        state goes into the view at once, so every key on the deck shows it."""
+        token = getattr(self.core, "token", None)
+        if not token:
+            return 409, {"error": "This PC is not linked to 7Net", "short": "link this PC"}
+        try:
+            got = self.ask_ship(token, what, ship_id)
+        except api.ApiError as e:
+            if e.status == 0:
+                return 502, {"error": e.message, "short": "7Net not reached"}
+            if e.code == "ship":
+                return e.status, {"error": e.message, "short": e.reason or "7Net said no"}
+            # Not about the ship: a key 7Net no longer takes, or a 7Net from before the ship keys.
+            return 502, {"error": e.message, "short": "link this PC" if e.status == 401 else "7Net said no"}
+        view = self.view
+        if view is not None and "ship" in got:
+            self.view = {**view, "my_ship": got["ship"]}
+            self._look.set()
+        return 200, {"ok": True, "text": got.get("text"), "ship": got.get("ship")}
 
 
 def _make_handler(feed: DeckFeed):
@@ -433,7 +465,25 @@ def _make_handler(feed: DeckFeed):
                 self.send_response(204)
                 self.end_headers()
                 return
+            if self.path == "/v1/ship":
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                    body = json.loads(self.rfile.read(min(n, 4096)) or b"{}")
+                    what, ship_id = body["do"], body.get("id") if body["do"] == "back" else None
+                    if what not in SHIP_PRESSES or (ship_id is not None and not SHIP_ID.fullmatch(ship_id)):
+                        raise ValueError
+                except (ValueError, KeyError, TypeError):
+                    return self._refuse(400, "bad request")
+                return self._answer(*feed.ship_press(what, ship_id))
             self._refuse(404, "not found")
+
+        def _answer(self, code: int, payload: dict) -> None:
+            body = json.dumps(payload, default=str).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
 
         def _stream(self) -> None:
             gen = feed.generation
