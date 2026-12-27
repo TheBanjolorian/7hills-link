@@ -52,6 +52,7 @@ ADDRESSES = {
     "/api/comms/messages": "What you write, to the people in that chat",
     "/api/presence": "Online, Do not disturb, Hidden or Offline",
     "/api/dispatch/answer": "Your answer when Org Command asks for help",
+    "/api/telemetry/device/ship": "the ship keys on your Stream Deck",
     "/api/assistant/voice": "Microsoft turns your question into text",
     "/api/assistant/voice/ask": "Anthropic writes the answer",
     "/api/assistant/voice/history": "We keep the text for 90 days",

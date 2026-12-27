@@ -329,6 +329,12 @@ def get_view(token: str) -> dict:
     return _call("GET", "/api/telemetry/device/view", token=token, timeout=6)
 
 
+def ship_press(token: str, what: str) -> dict:
+    """A press on the Stream Deck's ship keys (0.56.0): "mark" the ship where it stands, the way "back"
+    to it, or "stop". {"ok", "text", "ship"}; an ApiError says why not, in a few words in `reason`."""
+    return _call("POST", "/api/telemetry/device/ship", {"do": what}, token=token, timeout=8)
+
+
 def get_device_timers(token: str) -> dict:
     """The game timers switched on for the web (Executive Hangar, …): anchor and phases, for the
     Stream Deck plugin's TIMERS page. {"timers": [...], "server_now": iso}."""
