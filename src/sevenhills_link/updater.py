@@ -28,7 +28,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import __version__
+from . import TEST_BUILD, __version__
 from .paths import data_dir
 
 REPO = "TheBanjolorian/7hills-link"
@@ -84,6 +84,8 @@ def _latest_via_web() -> dict | None:
 
 def check() -> dict | None:
     """{version, url, sha256 or None, sha256_url or None, notes} for a newer release, else None."""
+    if TEST_BUILD:
+        return None
     try:
         data = json.loads(_get(API))
     except urllib.error.HTTPError as e:
