@@ -292,8 +292,10 @@ class Player:
 class Callouts:
     """Ties it together for core.py: sync with 7Net, the member's choices, engine and player."""
 
-    def __init__(self, token=lambda: None, folder: Path | None = None, player: Player | None = None) -> None:
+    def __init__(self, token=lambda: None, folder: Path | None = None, player: Player | None = None,
+                 may_ask=lambda: True) -> None:
         self._token = token
+        self._may_ask = may_ask      # may 7Net be asked by what the telemetry says (sharing.py, 0.57.0)
         self.dir = folder or (data_dir() / "callouts")
         self.dir.mkdir(parents=True, exist_ok=True)
         (self.dir / "play").mkdir(exist_ok=True)
@@ -571,7 +573,7 @@ class Callouts:
     def _want_weapons(self, frame: dict, now: float) -> None:
         """Ask 7Net for the sound of every gun on this ship we do not have, in the background,
         so "Size 4, M7A Cannon, inop" is ready before a gun is lost."""
-        if self._weapon_busy:
+        if self._weapon_busy or not self._may_ask():
             return
         want = []
         for w in ((frame.get("weapons") or {}).get("weapons") or []):

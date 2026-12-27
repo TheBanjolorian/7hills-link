@@ -92,6 +92,7 @@ def test_uploads_on_change_at_most_4_per_second(tmp_path, monkeypatch):
     monkeypatch.setattr(c, "ensure_stream", lambda: None)
     monkeypatch.setattr(c, "refresh_settings", lambda force=False: None)
     c.token = "7hl_test"
+    c.sharing.mode = "online"                  # 7Net has answered (0.57.0): before that no telemetry goes
     s = FakeStream(); c.stream = s
     t = threading.Thread(target=c.run, daemon=True); t.start()
     # The loop starts more than the uploads (voice, the deck feed): wait for its first upload,
@@ -135,6 +136,7 @@ def test_prefs_survive_restart(tmp_path, monkeypatch):
                                   "sticks_sdl": False,   # 0.35.0: DirectInput unless the member picks SDL
                                   "edge_demo": False,    # 0.35.1: Cockpit's demo only once turned on
                                   "edge_banner": False, "guide_seen": False, "guide_done": False,   # 0.44.0: the banner only once turned on
+                                  "off_told": False,     # 0.57.0: Off sends no telemetry, told once
                                   "assist": False, "external_ok": False, "bindings": False, "read_profile": False, "assist_helmet": False, "assist_dropout": False}   # 0.38.0: Assist presses nothing until turned on
     c.prefs.set("start_with_windows", False)          # no registry outside the packaged exe
     c2 = core_mod.Core()
@@ -142,7 +144,7 @@ def test_prefs_survive_restart(tmp_path, monkeypatch):
                                   "exact_position": True, "chat_tone": True, "ai_sound": True, "blueprints": False, "deck_feed": True, "ship_actions": False, "blackbox": True, "gamelog": True,
                                   "edge_window": True, "cockpit_settled": False, "edge_on_top": True, "game_backup": True, "game_cloud": True,
                                   "edge_keys": True, "edge_hide_capture": True, "edge_focus_guard": True,
-                                  "mining_read": True, "sticks_sdl": False, "edge_banner": False, "guide_seen": False, "guide_done": False, "edge_demo": False,
+                                  "mining_read": True, "sticks_sdl": False, "edge_banner": False, "guide_seen": False, "guide_done": False, "edge_demo": False, "off_told": False,
                                   "assist": False, "external_ok": False, "bindings": False, "read_profile": False, "assist_helmet": False, "assist_dropout": False}
 
 
@@ -385,7 +387,7 @@ def test_blueprints_are_read_from_live_only(tmp_path, monkeypatch):
         c.stop()
 
 
-def _place_only_core(tmp_path, monkeypatch, running: bool, stream=None):
+def _place_only_core(tmp_path, monkeypatch, running: bool, stream=None, mode="online"):
     """A linked core whose game sends no telemetry, with a place already known from Game.log."""
     import threading, time
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
@@ -397,7 +399,7 @@ def _place_only_core(tmp_path, monkeypatch, running: bool, stream=None):
     monkeypatch.setattr(c, "ensure_stream", lambda: None)
     monkeypatch.setattr(c, "refresh_settings", lambda force=False: None)
     monkeypatch.setattr(c, "_game_running", lambda now: running)
-    c.token, c.stream = "7hl_test", stream
+    c.token, c.stream, c.sharing.mode = "7hl_test", stream, mode
     c.tracker.system = "stanton"
     t = threading.Thread(target=c.run, daemon=True); t.start()
     time.sleep(0.8)
