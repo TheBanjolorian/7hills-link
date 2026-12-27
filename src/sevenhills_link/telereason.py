@@ -16,6 +16,9 @@ The words (7Net knows the same ones, lib/telemetry-reason.mjs; anything else is 
     proto       the game's definitions could not be read from its exe
     starting    the game started a moment ago, or its server answers but sends nothing until the
                 player is loaded in
+Not a fault, and never from reason() (sharing.py, 0.57.0):
+    private     sharing is Off: the telemetry stays on this PC
+    paused      the owner of 7Net has stopped telemetry sharing for everyone
 """
 
 from __future__ import annotations

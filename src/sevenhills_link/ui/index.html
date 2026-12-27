@@ -578,6 +578,12 @@
         <p class="mute" style="margin:4px 0 0;font-size:13px" id="envText"></p>
         <p class="mono" style="margin:8px 0 0;font-size:13px">export GRPC_CLIENT_SERVER_ENABLED=true</p>
       </div>
+      <!-- 0.57.0: Off sends no telemetry any more, so whoever had it on loses their Live page. Asked once. -->
+      <div class="notice gold hidden" id="offCard">
+        <div class="display" style="font-size:19px">Off now sends no telemetry</div>
+        <p class="mute" style="margin:4px 0 12px;font-size:13px">Your ship and your health stay on this PC, so your own Live page on 7Net is empty too. Cockpit and your Stream Deck still show your own ship. Choose Online to keep your Live page: Org Command then sees only that you are in the game, and a party you join sees your ship.</p>
+        <button class="btn" onclick="call('set_pref', 'off_told', true)">Keep Off</button> <button class="btn outline" onclick="setMode('online')">Choose Online</button>
+      </div>
       <div class="notice hidden" id="restartCard"><b>Restart Star Citizen</b> <span class="mute">so it picks up the new settings. Quit the RSI Launcher fully (tray icon → Quit) and start it again.</span></div>
 
     <section class="card" aria-label="Voice" id="vStrip" style="padding:7px 10px 7px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
@@ -595,12 +601,13 @@
       <div class="tile" id="tShare">
         <div class="thead"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="ttl">Sharing</span><button type="button" class="info" aria-label="About Sharing" aria-expanded="false" onclick="toggleInfo('tShare')">i</button></div>
         <div class="tsub" id="shareVal" style="margin:0">—</div>
+        <div class="tsub hidden" id="shareErr" role="status" style="margin:0;color:var(--warn)"></div>
         <div class="seg" id="modes" role="radiogroup" aria-label="Share with Org Command">
           <button type="button" class="mode" role="radio" data-mode="off" onclick="setMode('off')">Off</button>
           <button type="button" class="mode" role="radio" data-mode="online" onclick="setMode('online')">Online</button>
           <button type="button" class="mode" role="radio" data-mode="full" onclick="setMode('full')">Full</button>
         </div>
-        <div class="pop hidden" role="dialog" aria-label="About Sharing"><b>Who can see your telemetry</b>You always see everything on your own dashboard. This decides what Org Command (manager and up) sees. A party you join sees what its lead chose, whatever is set here. Off hides you, it does not stop the upload: your own Live page is made from it. Live data is deleted after 24 hours.<div id="seesList" style="margin:8px 0;display:grid;grid-template-columns:auto repeat(3,1fr);gap:2px 10px"></div><p class="hidden" id="shareLinkHint" style="color:var(--gold)">Link this PC first.</p><button type="button" class="link all" onclick="api('open_link','data')">Everything Link sends ↗</button></div>
+        <div class="pop hidden" role="dialog" aria-label="About Sharing"><b>Who can see your telemetry</b>This decides what Org Command (manager and up) sees. A party you join sees your ship on Online and Full, and your health only if you say yes on 7Net. <b style="display:inline">Off</b> sends no telemetry at all: your own Live page and your party get nothing either. Your place is still sent. Live data is deleted after 24 hours.<div id="seesList" style="margin:8px 0;display:grid;grid-template-columns:auto repeat(3,1fr);gap:2px 10px"></div><p class="hidden" id="shareLinkHint" style="color:var(--gold)">Link this PC first.</p><button type="button" class="link all" onclick="api('open_link','data')">Everything Link sends ↗</button></div>
       </div>
 
       <div class="tile" id="tPos">
@@ -643,7 +650,7 @@
         <div class="thead"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="12" cy="12.5" r="3"/><path d="M8 6V4h8v2"/></svg><span class="ttl">Black box</span><button type="button" class="info" aria-label="About Black box" aria-expanded="false" onclick="toggleInfo('tBb')">i</button><button class="switch" id="prefBb" onclick="call('set_pref', 'blackbox', !(S && S.prefs && S.prefs.blackbox))" aria-label="Black box"><span></span></button></div>
         <div class="tval" id="bbVal">—</div>
         <div class="row" style="gap:8px;margin-top:auto"><span class="tsub grow" id="bbLine" style="margin:0"></span><button class="btn outline small" id="bbSave" onclick="saveBlackBox()">Save</button></div>
-        <div class="pop hidden" role="dialog" aria-label="About Black box"><b>Black box</b><p><strong>Sent:</strong> the last 2 minutes of your ship and body, when you die, go down, lose the ship you fly or press Save. The last 5 minutes are kept in memory on this PC, and none of it goes while you play.</p><p><strong>You get:</strong> a replay for you and your crew of what broke first, and when. It is deleted after 90 days.</p><p><strong>Off:</strong> no replay. Nothing else changes.</p><button type="button" class="link all" onclick="api('open_link','data')">Everything Link sends ↗</button></div>
+        <div class="pop hidden" role="dialog" aria-label="About Black box"><b>Black box</b><p><strong>Sent:</strong> the last 2 minutes of your ship and body, when you die, go down, lose the ship you fly or press Save. The last 5 minutes are kept in memory on this PC, and none of it goes while you play.</p><p><strong>You get:</strong> a replay for you and your crew of what broke first, and when. It is deleted after 90 days.</p><p><strong>Off:</strong> no replay. Nothing else changes. While Sharing is Off nothing is recorded either.</p><button type="button" class="link all" onclick="api('open_link','data')">Everything Link sends ↗</button></div>
       </div>
 
       </div>
@@ -1295,9 +1302,9 @@
     sStat('deck', clients ? clients + ' connected' : 'Not connected', clients ? '' : 'off')
     sStat('edge', e.error ? 'Could not open' : !s.linked ? 'Not linked' : !e.may ? 'Not for your rank' : e.open ? 'Shown' : 'Hidden', e.error ? 'warn' : e.open ? '' : 'off')
     const mode = modeOf(s.settings)
-    sStat('data', !s.linked ? 'Not linked' : 'Sharing ' + mode[0].toUpperCase() + mode.slice(1), s.linked && mode !== 'off' ? '' : 'off')
+    sStat('data', !s.linked ? 'Not linked' : s.sharing_paused ? 'Sharing paused' : 'Sharing ' + mode[0].toUpperCase() + mode.slice(1), s.linked && !s.sharing_stopped ? '' : 'off')
     $('dataVer').textContent = s.version
-    $('dataSees').textContent = !s.linked ? 'Nothing: this PC is not linked.' : { off: 'Nothing. 7Net still gets your status, because your own Live page is made from it.', online: 'Your name, and that you are in the game.', full: 'Your name, ship, seat and health, and where you are.' }[mode]
+    $('dataSees').textContent = !s.linked ? 'Nothing: this PC is not linked.' : s.sharing_paused ? 'Nothing. 7Hills has paused telemetry sharing for everyone.' : { off: 'Nothing. Your ship and your health stay on this PC.', online: 'Your name, and that you are in the game.', full: 'Your name, ship, seat and health, and where you are.' }[mode]
     if (S_SEC === 'data' && !$('settingsView').classList.contains('hidden')) paintSent(s)
     const upd = u.state === 'ready' || u.state === 'installing'
     sStat('app', upd ? 'Update ready' : u.state === 'up_to_date' ? 'Up to date' : s.linked ? 'Linked' : 'Not linked', upd || !s.linked ? 'warn' : '')
@@ -1739,11 +1746,11 @@
   let bbSaved = 0
   async function saveBlackBox() { const r = await api('save_blackbox'); if (r && r.status) render(r.status); bbSaved = r && r.saved ? Date.now() : -Date.now() }
   function paintBlackBox(s) {
-    const b = s.blackbox || {}, on = !!(s.prefs && s.prefs.blackbox)
-    setSwitch('prefBb', on)
+    const b = s.blackbox || {}, chosen = !!(s.prefs && s.prefs.blackbox), on = chosen && !s.sharing_stopped
+    setSwitch('prefBb', chosen)
     const ago = v => v === null || v === undefined ? '' : v < 60 ? 'just now' : v < 3600 ? Math.round(v / 60) + ' min ago' : Math.round(v / 3600) + ' h ago'
     const what = { dead: 'you died', downed: 'you went down', ship_lost: 'ship lost', manual: 'saved by you' }
-    let line = on ? 'Nothing sent yet' : 'Off'
+    let line = on ? 'Nothing sent yet' : !chosen ? 'Off' : s.sharing_stopped === 'paused' ? 'Paused by 7Hills' : 'Off while Sharing is Off'
     if (on) {
       if (b.last) line = (b.last.ok ? 'Sent ' : 'Not sent ') + ago(b.last.ago) + ' · ' + (what[b.last.trigger] || b.last.trigger)
       if (b.queued) line += ' · ' + b.queued + ' waiting'
@@ -1752,7 +1759,7 @@
     }
     $('bbLine').textContent = line
     $('bbLine').title = on && b.last && !b.last.ok ? (b.last.error || '') : ''
-    $('bbVal').innerHTML = !on ? 'Off' : b.seconds ? Math.floor(b.seconds / 60) + ':' + String(b.seconds % 60).padStart(2, '0') + ' <small>in memory</small>' : 'Waiting <small>for the game</small>'
+    $('bbVal').innerHTML = !on ? (chosen ? 'Not recording' : 'Off') : b.seconds ? Math.floor(b.seconds / 60) + ':' + String(b.seconds % 60).padStart(2, '0') + ' <small>in memory</small>' : 'Waiting <small>for the game</small>'
     $('bbLine').style.color = on && b.last && !b.last.ok ? 'var(--warn)' : ''
     $('bbSave').disabled = !on || !b.seconds
     $('bbSave').style.opacity = on && b.seconds ? 1 : .4
@@ -2016,7 +2023,7 @@
     if (!s.game_found) head = { text: 'Star Citizen not found', color: 'y' }
     else if (!s.linked) head = { text: 'Link this PC', color: 'y' }
     else if (s.upload_error) head = { text: '7Net: ' + s.upload_error, color: 'r' }
-    else if (s.game_connected) head = sent ? { text: 'Live on 7Net', color: 'g' } : { text: 'Waiting for game data', color: 'y' }
+    else if (s.game_connected) head = sent ? { text: s.sharing_stopped ? 'Live on 7Net \u00b7 place only' : 'Live on 7Net', color: 'g' } : { text: 'Waiting for game data', color: 'y' }
     else if (pa) head = { text: pa === 'rejected' ? 'Paste the new telemetry passphrase' : 'Paste the telemetry passphrase', color: 'y' }
     // Place only with a known reason (0.42.0): what to do, not a green "Live on 7Net".
     else if (s.place_only && TELE_HEAD[s.tele_why]) head = TELE_HEAD[s.tele_why]
@@ -2841,8 +2848,9 @@
     }[s.screen]
     show('screenLine', !!scr)
     $('screenLine').textContent = scr || ''
-    show('teleLine', !!s.place_only)
-    $('teleLine').textContent = (TELE_LINE[s.tele_why] ? TELE_LINE[s.tele_why] + ' ' : '') + 'Your place and blueprints are still sent. Seat, ship and health are not.'
+    // Sharing Off, or stopped for everyone (0.57.0): it is no fault, so no reason and nothing to fix.
+    show('teleLine', !!s.place_only || (!!s.sharing_stopped && !!s.game_connected))
+    $('teleLine').textContent = s.game_connected ? (s.sharing_stopped === 'paused' ? '7Hills has paused telemetry sharing for everyone.' : 'Sharing is Off.') + ' Your ship and health stay on this PC. Your place is still sent.' : (TELE_LINE[s.tele_why] ? TELE_LINE[s.tele_why] + ' ' : '') + 'Your place and blueprints are still sent. Seat, ship and health are not.'
     renderScreenTest(s)
     // The pills come from the client (pills.py, 0.23.1), the same list Cockpit shows.
     $('steps').innerHTML = (s.pills || []).map(st => '<span class="pill"><span class="bub ' + st.color + '"></span>' + esc(st.name) + '</span>').join('')
@@ -2887,10 +2895,12 @@
     const mode = modeOf(s.settings)
     document.querySelectorAll('.mode').forEach(b => {
       const on = s.linked && b.dataset.mode === mode
-      b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); b.disabled = !s.linked
+      b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); b.disabled = !s.linked || !!s.sharing_paused
     })
     show('shareLinkHint', !s.linked)
-    $('shareVal').textContent = !s.linked ? 'Link this PC first' : { off: 'Org Command does not see you', online: 'Org Command sees that you are in game', full: 'Org Command sees ship, health and place' }[mode] || '—'
+    show('offCard', s.linked && !!s.settings && mode === 'off' && !s.sharing_paused && !(s.prefs && s.prefs.off_told))
+    show('shareErr', !!s.share_error); $('shareErr').textContent = s.share_error || ''
+    $('shareVal').textContent = !s.linked ? 'Link this PC first' : s.sharing_paused ? 'Paused by 7Hills. Your choice is kept.' : { off: 'No telemetry leaves this PC', online: 'Org Command sees that you are in game', full: 'Org Command sees ship, health and place' }[mode] || '—'
     const posOn = !!(s.prefs && s.prefs.exact_position)
     const placeParts = String(s.where || '').split(' › ').filter(Boolean)
     $('posVal').textContent = !posOn ? 'Off' : placeParts.length ? placeParts[placeParts.length - 1] : 'On'

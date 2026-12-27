@@ -240,6 +240,16 @@ class BlackBox:
                 self._marks.clear()
                 self._pending = None
 
+    def discard(self) -> None:
+        """Throw away what waits to be sent, here and in the queue folder."""
+        with self._lock:
+            self._out.clear()
+        try:
+            for f in self.queue_dir.glob("*.json"):
+                f.unlink(missing_ok=True)
+        except OSError:
+            pass
+
     # ------------------------------------------------------------ input
     def _configure(self) -> None:
         """The silent engine gets every published flight rule with 7Net's numbers."""

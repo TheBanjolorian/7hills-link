@@ -324,7 +324,7 @@ jobs:
         with:
           name: 7HillsLink
           path: dist/7HillsLink.exe
-      # 0.57.0: the iCUE widget (widget/), which /apps on 7Net links to in the latest release.
+      # 0.58.0: the iCUE widget (widget/), which /apps on 7Net links to in the latest release.
       - name: Widget
         run: python widget/pack.py dist/7HillsLink.icuewidget
       - uses: actions/upload-artifact@v4

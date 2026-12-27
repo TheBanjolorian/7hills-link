@@ -63,7 +63,7 @@ def test_every_box_that_sends_something_says_what_you_get_and_what_you_miss():
     for box in ("tPos", "tBp", "tGl", "tBb"):
         for word in ("<strong>Sent:</strong>", "<strong>You get:</strong>", "<strong>Off:</strong>", "Everything Link sends"):
             assert boxes[box].count(word) == 1, (box, word)
-    assert "Everything Link sends" in boxes["tShare"] and "does not stop the upload" in boxes["tShare"]
+    assert "Everything Link sends" in boxes["tShare"] and "sends no telemetry at all" in boxes["tShare"]       # 0.57.0
     assert "What leaves this PC" in home
 
 

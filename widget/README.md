@@ -10,7 +10,7 @@ It reads 7Hills Link on the same PC (`http://localhost:47862/v1/widget`, see `sr
   https://github.com/TheBanjolorian/7hills-link/releases/latest/download/7HillsLink.icuewidget
 - A changed widget gets a new version in `manifest.json` and in `main.js`.
 
-Needs 7Hills Link 0.57.0 or newer. Not tried in iCUE on a real Edge yet, so it is a beta.
+Needs 7Hills Link 0.58.0 or newer. Not tried in iCUE on a real Edge yet, so it is a beta.
 
 The key: the widget follows the file Link writes, `%LOCALAPPDATA%\7HillsLink\widget.json`. Where iCUE does not
 let it, the member copies the code from Link (Settings, Stream Deck, iCUE widget) and pastes it in the widget's settings.

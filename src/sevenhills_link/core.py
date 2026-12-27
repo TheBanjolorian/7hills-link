@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, aivoice, api, assist, bindings, blackbox, cockpitlogin, dropout, gameprofile, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, injuries, loadout, location, miningread, overlay, protoset, rrr, screen, shipview, situation, tones, updater, voice, voicenet
+from . import __version__, aivoice, api, assist, bindings, blackbox, cockpitlogin, dropout, gameprofile, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, injuries, loadout, location, miningread, overlay, protoset, rrr, screen, sharing, shipview, situation, tones, updater, voice, voicenet
 from .log import log
 from .outgoing import for_upload
 from .paths import data_dir
@@ -249,6 +249,9 @@ class Core:
         # {open, proved} from 7Net. It is signed in with this PC's key (cockpitlogin.py), and the
         # window side is told when the PC is linked and unlinked (cockpit.py, set by the window).
         self.cockpit: dict | None = None
+        # Off, Online or Full, and whether the owner has stopped all sharing (sharing.py, 0.57.0).
+        self.sharing = sharing.Choice(data_dir() / "share.json")
+        self.share_error: str | None = None
         self.signin = cockpitlogin.SignIn(self)
         self.on_linked = None
         self.on_unlinked = None
@@ -308,7 +311,8 @@ class Core:
         self.deck = deckfeed.DeckFeed(self)
         # Voice callouts: what 7Net published, the member's choices, and the player (voice.py).
         # Off until the member turns them on.
-        self.callouts = voice.Callouts(token=lambda: self.token)
+        # The guns' own names are asked for by the guns in the telemetry: not while none of it may leave.
+        self.callouts = voice.Callouts(token=lambda: self.token, may_ask=lambda: self.sharing.held() is None)
         # Repair, rearm, refuel: said when the hangar is asked to open and the ship is short (0.44.0).
         self.rrr = rrr.Reminder(say=self.callouts.say_key)
         # Assist (0.38.0): the helmet button, pressed once when the oxygen is gone (assist.py).
@@ -319,9 +323,9 @@ class Core:
         # The black box (blackbox.py): the last minutes of telemetry, sent on death or a lost
         # ship. Fed from the same loop as the callouts; its markers use the callouts' rules.
         self.blackbox = blackbox.BlackBox(
-            send=self._send_blackbox, ready=lambda: bool(self.token), queue_dir=data_dir() / "blackbox",
+            send=self._send_blackbox, ready=lambda: bool(self.token) and self.sharing.held() is None, queue_dir=data_dir() / "blackbox",
             published=lambda: self.callouts.published, handle=self._handle)
-        self.blackbox.set_enabled(self.prefs.get("blackbox"))
+        self._blackbox_by_share()
         self.blackbox.start()
         self._callout_thread = threading.Thread(target=self._callouts_loop, name="callouts", daemon=True)
         # Voice nets (voicenet.py): radio-style voice with 7Net's nets, in a process of its own.
@@ -645,7 +649,17 @@ class Core:
     def set_blackbox(self, on: bool) -> None:
         """The Black box switch on the main view."""
         self.prefs.set("blackbox", bool(on))
-        self.blackbox.set_enabled(bool(on))
+        self._blackbox_by_share()
+
+    def _blackbox_by_share(self) -> None:
+        """A recording is telemetry: with sharing Off, or stopped for everyone, nothing is recorded, and
+        what waited to be sent is thrown away (0.57.0)."""
+        stopped = self.sharing.stopped()
+        on = self.prefs.get("blackbox") and not stopped
+        if on != self.blackbox.enabled:
+            self.blackbox.set_enabled(on)
+        if stopped:
+            self.blackbox.discard()
 
     def _send_logevents(self, live: bool, sessions: list[dict]) -> dict:
         token = self.token
@@ -933,9 +947,10 @@ class Core:
         except Exception:  # noqa: BLE001 - the card still works from Game.log alone
             return None
 
-    def contract_card(self) -> dict | None:
-        """The contract the card shows: with several active, the one tracked in the game."""
-        card = self.contracts.snapshot(tracked=self.tracked_title())
+    def contract_card(self, telemetry: bool = True) -> dict | None:
+        """The contract the card shows: with several active, the one tracked in the game. Without
+        `telemetry` only what Game.log says: which one is tracked, and its giver, come from the telemetry."""
+        card = self.contracts.snapshot(tracked=self.tracked_title() if telemetry else None)
         # 0.44.0: the giver, so 7Net can tell two missions with the same name apart.
         if card and card.get("follows") == "game":
             try:
@@ -1171,6 +1186,7 @@ class Core:
         api.clear_token()
         with self.lock:
             self.token, self.linked, self.member, self.settings, self.cockpit = None, False, None, None, None
+            self.sharing.forget()
         self.signin.reset()
         self.voice.wake()     # leaves every net at once
         self.ai.wake()
@@ -1198,6 +1214,7 @@ class Core:
         try:
             r = api.get_settings(self.token)
             self.member, self.settings = r.get("member"), r.get("settings")
+            self.sharing.told(self.settings, r.get("sharing_paused"))
             self.cockpit = r["cockpit"] if isinstance(r.get("cockpit"), dict) else None
             self.signin.note(self.cockpit)
             self._apply_access(r.get("access"))
@@ -1335,25 +1352,34 @@ class Core:
 
     def share_mode(self) -> str:
         """off, online or full: what the member shares with Org Command (7Net settings)."""
-        st = self.settings or {}
-        return st.get("share_mode") or ("full" if st.get("share_org") else "online")
+        return sharing.mode_in(self.settings) or self.sharing.mode or "online"
 
     def _screen_by_share(self) -> None:
         # The screen is read only while the member shares Full with Org Command.
         self.screen.set_enabled(bool(self.token) and self.share_mode() == "full")
+        self._blackbox_by_share()
 
     def set_share(self, patch: dict) -> dict:
+        self.share_error = None
         if self.token:
+            # Off counts from the press, not from 7Net's answer.
+            self.sharing.turning_off = patch.get("share_mode") == "off"
             try:
                 body = {k: bool(v) for k, v in patch.items() if k == "share_org"}
                 if patch.get("share_mode") in ("off", "online", "full"):
                     body["share_mode"] = patch["share_mode"]
                 r = api.patch_settings(self.token, body)
                 self.member, self.settings = r.get("member"), r.get("settings")
+                self.sharing.told(self.settings, r.get("sharing_paused"))
+                self.prefs.set("off_told", True)     # they chose here, where it says what Off does
                 self._screen_by_share()
             except api.ApiError as e:
                 if refused_key(e):
                     self._lost_key(e)
+                else:
+                    self.share_error = "Not saved: " + (e.message or "7Net did not answer")
+            finally:
+                self.sharing.turning_off = False
         return self.status()
 
     # ---------------------------------------------------------------- upload loop
@@ -1377,6 +1403,7 @@ class Core:
         last_sent_json = ""
         last_loc_json = ""
         last_loc_sent = 0.0
+        last_held: str | None = None  # why no telemetry was let out in the round before
         last_why: str | None = None   # the reason 7Net last got with a place-only upload
         last_try = 0.0
         backoff_until = 0.0
@@ -1403,27 +1430,39 @@ class Core:
             # is closed, so nobody stays online after quitting.
             place_only = not connected and self._game_running(now)
             self.place_only = place_only
-            why = self._tele_reason(now) if place_only else None
-            self.tele_why = why
+            self.tele_why = self._tele_reason(now) if place_only else None
+            # Sharing Off, stopped for everyone, or not known yet (sharing.py, 0.57.0): the same upload
+            # as without telemetry, and what the game sent meanwhile is thrown away, so nothing of it
+            # goes later either. What the member sees on this PC is not made from these uploads.
+            held = self.sharing.held()
+            if held and self.stream:
+                self.stream.take()
+            if held != last_held:
+                last_held, last_sent_json, last_sent_frame_at = held, "", 0.0
+            no_frame = place_only or bool(held)
+            why = self.sharing.stopped() or self.tele_why or held
             if not (connected or place_only) and not self.stream:
                 continue
-            new_frame, has_events = self.stream.pending(last_sent_frame_at) if self.stream and not place_only else (False, False)
+            new_frame, has_events = self.stream.pending(last_sent_frame_at) if self.stream and not no_frame else (False, False)
             heartbeat = (connected or place_only) and now - self.last_upload >= HEARTBEAT
             # The place from Game.log: sent when it changed (or cleared), and once a minute.
             loc = self.tracker.snapshot()
             state = self.steady.feed(situation.state_of(self._peek_frame()), now) if connected else None
-            if loc:
+            if loc and held:
+                loc = sharing.place_only(loc)
+            elif loc:
                 loc["state"] = state
+            if loc:
                 # The contract card (0.34.0): only the member sees it on 7Net.
-                loc["contract"] = self.contract_card()
+                loc["contract"] = self.contract_card(telemetry=not held)
                 # The loadout (0.43.0): class names per slot and pocket counts, only the member sees it.
                 loc["loadout"] = self.loadout_card()
             loc_json = json.dumps(loc, sort_keys=True) if loc else ""
             loc_due = (connected or place_only) and (loc_json != last_loc_json or (bool(loc) and now - last_loc_sent >= LOC_REFRESH))
-            why_due = place_only and why != last_why     # a new reason goes out at once, not with the next heartbeat
+            why_due = (connected or place_only) and no_frame and why != last_why     # a new reason goes out at once, not with the next heartbeat
             if not (new_frame or has_events or heartbeat or loc_due or why_due):
                 continue
-            if place_only:
+            if no_frame:
                 # Never the last frame the stream held: it is from before the telemetry stopped.
                 frame, at, events = None, 0.0, []
             else:
@@ -1437,6 +1476,8 @@ class Core:
             last_try = now
             t0 = time.time()
             try:
+                if frame is not None and self.sharing.held():
+                    continue            # Off was pressed while this one was made ready
                 extra = {"why": why} if why else {}     # only with a reason: frames never carry one
                 if loc_due:
                     api.ingest(self.token, frame, events, location=aged(loc, time.time()), **extra)
@@ -1449,7 +1490,7 @@ class Core:
                 self.delay_upload = _smooth(self.delay_upload, t1 - t0)
                 self.last_upload, self.upload_error = time.time(), None
                 self.uploads += 1
-                if not place_only:
+                if not no_frame:
                     last_sent_frame_at, last_sent_json = at, frame_json
             except api.ApiError as e:
                 self.upload_error = e.message
@@ -1578,6 +1619,10 @@ class Core:
                 "link_error": self.link_error,
                 "member": self.member,
                 "settings": self.settings,
+                # Sharing (0.57.0): stopped by the member ("private") or for everyone ("paused"), else None.
+                "sharing_stopped": self.sharing.stopped(),
+                "sharing_paused": self.sharing.paused,
+                "share_error": self.share_error,
                 "last_upload_ago": round(time.time() - self.last_upload, 1) if self.last_upload else None,
                 "upload_error": self.upload_error,
                 "now": _summary(frame),
