@@ -6,8 +6,7 @@ It reads 7Hills Link on the same PC (`http://localhost:47862/v1/widget`, see `sr
 - `7hills/` is the widget. `scripts/logic.js` holds the maths, `scripts/main.js` asks and draws.
 - Test: `node --test widget/test/*.test.mjs`
 - Check: `npx icuewidget-cli validate widget/7hills`
-- Pack: `python widget/pack.py dist/7HillsLink.icuewidget`. The build does this and puts the file in every release:
-  https://github.com/TheBanjolorian/7hills-link/releases/latest/download/7HillsLink.icuewidget
+- Pack: `python widget/pack.py dist/7HillsLink.icuewidget`. The build does this and puts the file in every release.
 - A changed widget gets a new version in `manifest.json` and in `main.js`.
 
 Needs 7Hills Link 0.58.0 or newer. A member has it running in the largest size on a real Edge. The smaller sizes have not been tried there, so it is a beta.
