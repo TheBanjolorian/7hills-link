@@ -107,8 +107,14 @@ def clean_numbers(v) -> dict | None:
     return {"as": v["as"], "own": dict(list(own.items())[:200])}
 
 
+def clean_order(v) -> list[str]:
+    """The order the member has put the joysticks in on the page (0.59.0): each one's key, with "#2" after the second
+    of two that are alike. [] when there is none. Only for show: the game's numbers are the game's."""
+    return list(dict.fromkeys(x for x in v if isinstance(x, str) and 0 < len(x) <= 200))[:50] if isinstance(v, list) else []
+
+
 class Choices:
-    """Nicknames, number locks and how the buttons are numbered, kept per stick (by GUID, else by name)."""
+    """Nicknames, number locks, how the buttons are numbered (per stick, by GUID, else by name) and the order they are shown in."""
 
     def __init__(self, path: Path | None = None) -> None:
         self.path = path or (sub("game") / "joysticks.json")
@@ -119,10 +125,12 @@ class Choices:
         self.nicks: dict[str, str] = {str(k): str(v) for k, v in (d.get("nicks") or {}).items()}
         self.locks: dict[str, int] = {str(k): int(v) for k, v in (d.get("locks") or {}).items() if str(v).isdigit()}
         self.numbers: dict[str, dict] = {str(k): n for k, v in (d.get("numbers") or {}).items() if (n := clean_numbers(v))}
+        self.order: list[str] = clean_order(d.get("order"))
 
     def _write(self) -> None:
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"nicks": self.nicks, "locks": self.locks, "numbers": self.numbers}), encoding="utf-8")
+        tmp.write_text(json.dumps({"nicks": self.nicks, "locks": self.locks, "numbers": self.numbers,
+                                   "order": self.order}), encoding="utf-8")
         tmp.replace(self.path)
 
     def set_numbers(self, key: str, numbers: dict | None) -> None:
@@ -131,6 +139,10 @@ class Choices:
             self.numbers[key] = got
         else:
             self.numbers.pop(key, None)
+        self._write()
+
+    def set_order(self, order: list | None) -> None:
+        self.order = clean_order(order)
         self._write()
 
     def set_nick(self, key: str, nick: str | None) -> None:

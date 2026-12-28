@@ -373,7 +373,7 @@
     if (n !== asked) return newest
     if (!r) return
     if (r.error) return toast(r.error, true)
-    L = r.ok; MINE = (o && o.ok) || []; B = (b && b.ok) || { groups: [], rows: [] }
+    L = r.ok; L.numbered = L.sticks; L.sticks = JOY.arrange(L.sticks, L.order); MINE = (o && o.ok) || []; B = (b && b.ok) || { groups: [], rows: [] }
     settleIn()
     paint()
     const ch = L.channel, id = L.list_id
@@ -720,8 +720,22 @@
     if (s.ghost) return ''
     const open = L.sticks.filter(z => z.js && !z.ghost && !z.lock && z.plugged !== false).length, btn = (t, fn, why) => '<button type="button" class="t2" onclick="' + fn + '"' + (why ? ' title="' + why + '"' : '') + '>' + t + '</button>'
     return btn(s.nick ? 'Rename' : 'Name it', 'nameIt()') + (!s.js ? '' : s.lock ? '<span' + (s.lock !== s.js ? ' style="color:var(--warn)"' : '') + '>Locked to JS' + s.lock + (s.lock !== s.js ? ', came up as JS' + s.js : '') + '</span>' + btn('Unlock', 'lockIt(null)')
-      : btn('Lock to JS' + s.js, 'lockIt(' + s.js + ')', 'When the game gives this joystick another number, Link has the console command that swaps them back') + (open > 1 ? btn('Lock all ' + open, 'lockAll()') : ''))
+      : btn('Lock to JS' + s.js, 'lockIt(' + s.js + ')', 'When the game gives this joystick another number, Link has the console command that swaps them back') + (open > 1 ? btn('Lock all ' + open, 'lockAll()') : '')) + moves(s, btn)
   }
+  /** Where it stands among the others, here and on the printed page. Its number is the game's and stays. */
+  function moves(s, btn) {
+    const i = L.sticks.indexOf(s), why = 'Only where it is shown, here and on the printed page. Its number and its bindings stay as they are.', [back, on] = HOST ? ['‹ Move left', 'Move right ›'] : ['Move up', 'Move down']
+    return (i > 0 ? btn(back, 'moveIt(-1)', why) : '') + (i < L.sticks.length - 1 ? btn(on, 'moveIt(1)', why) : '') + ((L.order || []).length ? btn('Reset order', 'resetOrder()', 'Left hand first, the rest by their numbers') : '')
+  }
+  async function moveIt(by) {
+    const spots = L.sticks.map(z => z.spot), i = L.sticks.indexOf(now()), to = i + by
+    if (i < 0 || to < 0 || to >= spots.length) return
+    ;[spots[i], spots[to]] = [spots[to], spots[i]]
+    const away = (L.order || []).filter(k => !spots.includes(k))        // not in this channel: they keep their turn
+    const plain = !away.length && JOY.arrange(L.numbered, null).every((z, n) => z.spot === spots[n])
+    if (await call('order', plain ? null : [...spots, ...away]) !== null) await load()
+  }
+  async function resetOrder() { if (await call('order', null) !== null) await load() }
   async function lockIt(js) { if (await call('lock', now().key, js) !== null) await load() }
   async function lockAll() { const n = await call('lock_all', U.ch); if (n) { toast(n + ' joysticks are locked to the numbers they have now.'); await load() } }
   function nameIt() {

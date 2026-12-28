@@ -1327,6 +1327,21 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
   /** One word for it, where there is no room for its name. */
   const word = (key) => (HANDED.includes(base(key)) ? (lefty(key) ? 'Left' : 'Right') : { t16000: 'Stick', twcs: 'Throttle', mongoos: 'Throttle', vmax: 'Throttle', pedals: 'Pedals' }[base(key)] || 'Panel')
 
+  /** The joysticks in the order they are shown, from the order of their numbers. A left hand and a right one that stand the wrong
+      way round trade places, and nothing else moves. order: what the member has chosen, by spot; those it does not name stay
+      where they are. Every joystick gets its spot here: its key, and "#2" for the second of two that are alike. */
+  function arrange(sticks, order) {
+    const seen = {}
+    sticks.forEach((s) => { const n = seen[s.key] = (seen[s.key] || 0) + 1; s.spot = s.key + (n > 1 ? '#' + n : '') })
+    const side = (s) => { const k = drawing(s); return k && HANDED.includes(base(k)) ? (lefty(k) ? 1 : 2) : 0 }
+    const among = (list, rank) => {
+      const some = list.filter(rank).sort((a, b) => rank(a) - rank(b))
+      return list.map((s) => (rank(s) ? some.shift() : s))
+    }
+    const own = among(sticks, side)
+    return order && order.length ? among(own, (s) => order.indexOf(s.spot) + 1) : own
+  }
+
   /** Every place on a drawing that sends something: [place, mode]. Keys that count anew in each mode are there once per mode. */
   function places(key) {
     const d = DEV[key], out = []
@@ -1411,6 +1426,6 @@ ${st('gGloss', [[0, '#FFF', .34], [.5, '#FFF', .05], [1, '#000', .22]], 'x1=".2"
   }
   const turn = (a, mode) => `translate(${a.x} ${a.y}) rotate(${a.a0 + (mode - 1) * a.step})`
 
-  return { DEV, DEFS, USB, NEWER, WHOLE, LOOSE, GAME, AXES, base, other, drawing, title, word, places, plain, guess, wiring, teach, layers, turn, pointer, sweep }
+  return { DEV, DEFS, USB, NEWER, WHOLE, LOOSE, GAME, AXES, base, other, drawing, title, word, arrange, places, plain, guess, wiring, teach, layers, turn, pointer, sweep }
 })()
 if (typeof module !== 'undefined') module.exports = JOY
