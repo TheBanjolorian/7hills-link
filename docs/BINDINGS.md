@@ -21,6 +21,12 @@ Under Assist the page is a frame in Link's main window (`body.in`), loaded the f
 
 The page looks for something new five times a second (`beat`): a press, and whether `layout()` would say anything else than last time (`revision`).
 
+## The order they stand in
+
+`layout()` gives the joysticks by their numbers, and `JOY.arrange()` puts them in the order they are shown (0.59.0): under *Joysticks*, on *All on one page* and in the filters of *My bindings*. A left-hand stick and a right-hand one that stand the wrong way round trade places, and nothing else moves. The hand comes from the drawing, so a stick that is the same for both hands, such as a T.16000M, stays where its number puts it.
+
+*Move left* and *Move right* (*Move up* and *Move down* in the window of its own) put them in any other order, kept in `joysticks.json` (`order`), and *Reset order* goes back. This is only for show: the numbers are the game's, and nothing is written to its files. *Sheet and CSV* still goes by the numbers.
+
 ## What is on a button
 
 `layout()` puts four sources together per joystick and button:

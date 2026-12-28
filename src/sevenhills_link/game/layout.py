@@ -368,6 +368,7 @@ def layout(m, channel: str, names: dict[str, str] | None = None) -> dict:
         "list_other": {"list": at.listed, "game": at.game} if at.other else None,
         "kinds": [k for k in press.WORDS if press.MODES[k] in modes], "words": press.WORDS, "areas": AREAS,
         "sticks": sorted(sticks.values(), key=lambda s: (s["js"] is None, s["ghost"], s["js"] or 0, s["name"])),
+        "order": m.choices.order,       # how the member wants them shown: the page puts them so (JOY.arrange)
         "changes": _diff(m, ch, after, prof), "waiting": _diff(m, ch, now, after),
         "last_write": {"id": w["id"], "at": w["at"], "n": w["n"]} if w else None,
     }
@@ -381,7 +382,8 @@ def revision(m, channel: str, names: dict[str, str] | None = None) -> str:
     virtual = _gremlin(m, None) if any("vjoy" in (s.get("name") or "").lower() for s in m.live.sticks) else None
     what = [ch, _saved_at(m, ch), [c.id for c in m.pending.draft.get(ch) or []], [c.id for c in m.pending.waiting(ch)],
             m.game_running(ch), m.live_unlocked(), m.pending.edit_error, m.live.error, live, virtual, own, sorted((names or {}).items()),
-            m.catalogue.info(ch), m.catalogue.error, m.places(ch).game, m.choices.numbers, m.choices.nicks, m.choices.locks, (m.store.latest(ch) or {}).get("id")]
+            m.catalogue.info(ch), m.catalogue.error, m.places(ch).game, m.choices.numbers, m.choices.nicks, m.choices.locks, m.choices.order,
+            (m.store.latest(ch) or {}).get("id")]
     return hashlib.md5(json.dumps(what, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
 

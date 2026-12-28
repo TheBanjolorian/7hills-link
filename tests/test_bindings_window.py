@@ -372,6 +372,25 @@ def test_an_axis_brings_the_players_own_curve(desk):
     assert all("curve" in x and "dead" in x for s in desk.look().values() for v in s["inputs"].values() for x in v["items"])
 
 
+# ------------------------------------------------------------------ the order they are shown in
+
+def test_the_order_they_are_shown_in_is_remembered_and_only_for_show(desk):
+    path = desk.game["LIVE"] / gamefiles.ACTIONMAPS
+    before, look, seen = path.read_bytes(), desk.api.layout("LIVE")["ok"], desk.api.layout("LIVE")["ok"]["revision"]
+    keys = [s["key"] for s in look["sticks"]]
+    assert look["order"] == []
+    assert desk.api.order(keys[::-1] + [keys[0], 7, "", "x" * 201]) == {"ok": True}
+    after = desk.api.layout("LIVE")["ok"]
+    assert after["order"] == keys[::-1] and after["revision"] != seen          # the other page notices it with its beat
+    assert [(s["js"], s["key"]) for s in after["sticks"]] == [(s["js"], s["key"]) for s in look["sticks"]]
+    assert path.read_bytes() == before and not desk.m.pending.draft.get("LIVE")
+    desk.api.name(keys[0], "Panel")
+    assert joysticks.Choices(desk.m.choices.path).order == keys[::-1]
+    desk.api.order(None)
+    assert joysticks.Choices(desk.m.choices.path).order == [] and joysticks.Choices(desk.m.choices.path).nicks[keys[0]] == "Panel"
+    assert [joysticks.clean_order(v) for v in (None, "ab", {"a": 1})] == [[], [], []]
+
+
 # ------------------------------------------------------------------ how a stick is numbered
 
 def test_how_a_joystick_is_numbered_is_remembered(desk):
@@ -654,6 +673,23 @@ def test_one_way_of_the_hat_shown_to_link_moves_all_four(tmp_path):
     assert "The hat on ' + who + ' sends buttons" in page()
 
 
+ORDER = r"""
+const J = require(process.argv[2]), out = {}
+const s = (js, usb, key) => ({ js, usb, key: key || usb }), n = l => l.map(x => x.js)
+const R = '044F:0422', L = '044F:042A', T = '044F:B10A'
+out.katonka = n(J.arrange([s(1, R), s(2, L)], []))
+out.right_order = n(J.arrange([s(1, L), s(2, R)], null))
+out.costas = n(J.arrange([s(1, '3344:0259'), s(2, '3344:80CC'), s(3, '1234:BEAD'), s(4, '3344:40CC'), s(5, '3344:0194')], []))
+out.apart = n(J.arrange([s(1, R), s(2, '3344:0194'), s(3, '1234:BEAD'), s(4, L)], []))
+const two = () => [s(1, T, 'T'), s(2, T, 'T')]
+out.alike = [n(J.arrange(two(), [])), n(J.arrange(two(), ['T#2', 'T'])), J.arrange(two(), []).map(x => x.spot)]
+out.chosen = n(J.arrange([s(1, R), s(2, L)], [R, L]))
+out.new = n(J.arrange([s(1, 'A:1'), s(2, 'B:1'), s(3, 'C:1')], ['C:1', 'GONE', 'A:1']))
+out.none = J.arrange([], ['x'])
+console.log(JSON.stringify(out))
+"""
+
+
 DIALS = r"""
 const J = require(process.argv[2]), out = { dials: {} }
 for (const k of Object.keys(J.DEV)) {
@@ -677,6 +713,18 @@ def test_a_dial_turns_with_its_axis(tmp_path):
     (x0, y0), (x1, y1), (x2, y2) = out["ends"]
     assert x0 < 100 < x2 and y0 > 100 and y2 > 100 and abs(x1 - 100) < .1 and y1 < 100       # half past seven, noon, half past four
     assert out["sweeps"] == [True] * 3
+
+
+@pytest.mark.skipif(not NODE, reason="node is not installed")
+def test_the_left_hand_stands_on_the_left(tmp_path):
+    out = drawn(tmp_path, ORDER)
+    assert out["katonka"] == [2, 1] and out["right_order"] == [1, 2]
+    assert out["costas"] == [1, 2, 3, 4, 5]                         # left before right already: nothing moves
+    assert out["apart"] == [4, 2, 3, 1]                             # only the two hands trade places
+    assert out["alike"] == [[1, 2], [2, 1], ["T", "T#2"]]           # the hand of these is not known, so the member moves them
+    assert out["chosen"] == [1, 2]                                  # what the member chose goes before the hand
+    assert out["new"] == [3, 2, 1]                                  # one the order does not name stays where it is
+    assert out["none"] == []
 
 
 @pytest.mark.skipif(not NODE, reason="node is not installed")

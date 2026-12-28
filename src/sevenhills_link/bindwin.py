@@ -271,6 +271,11 @@ class BindApi:
     def name(self, key, nick=None):
         return self._one(lambda: self._core.game.choices.set_nick(str(key), nick) or True)
 
+    def order(self, order=None):
+        """The order the joysticks are shown in, here and on the printed page (joysticks.clean_order). None: Link's own.
+        Nothing changes in the game."""
+        return self._one(lambda: self._core.game.choices.set_order(order) or True)
+
     def lock(self, key, js=None):
         """The number this joystick should have. When the game gives it another one, Link has the console
         command that swaps them back (joysticks.swap_commands). None: not locked."""
