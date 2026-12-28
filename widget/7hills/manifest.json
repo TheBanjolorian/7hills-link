@@ -1,0 +1,18 @@
+{
+  "author": "7Hills Industries",
+  "id": "space.7hills.link.widget",
+  "name": "7Hills Link",
+  "description": "Your ship, waypoint, party, voice and game timers from 7Hills Link on this PC. Star Citizen.",
+  "version": "0.1.0",
+  "preview_icon": "resources/icon.png",
+  "min_framework_version": "1.4.0",
+  "min_app_version": "5.45",
+  "os": [{ "platform": "windows" }],
+  "supported_devices": [{ "type": "dashboard_lcd", "features": ["sensor-screen"] }],
+  "interactive": true,
+  "required_plugins": ["widgetbuilder.filesystemprovider:FileSystem:1.0"],
+  "permissions": [
+    { "type": "url", "domain": "localhost", "port": 47862 },
+    { "type": "file", "path": "<Home>/AppData/Local/7HillsLink/widget.json" }
+  ]
+}

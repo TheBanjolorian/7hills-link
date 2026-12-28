@@ -42,7 +42,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable
 
-from . import __version__, api
+from . import __version__, api, widgetfeed
 from .log import log
 from .paths import data_dir
 
@@ -80,6 +80,7 @@ class DeckFeed:
         self.timers_at = 0.0
         self._timers_try = 0.0
         self.clients: dict[int, dict] = {}
+        self.widget = widgetfeed.WidgetKey(self.folder)     # the iCUE widget's own key (widgetfeed.py)
         self._lock = threading.Lock()
         self._server: ThreadingHTTPServer | None = None
         self._stop = threading.Event()
@@ -116,6 +117,7 @@ class DeckFeed:
         self.port = server.server_address[1]
         self.error = None
         self._new_key()
+        self.widget.start(self.port)
         threading.Thread(target=server.serve_forever, name="deck-feed", daemon=True).start()
         threading.Thread(target=self._view_loop, name="deck-view", daemon=True).start()
         log.info("deck feed on 127.0.0.1:%s", self.port)
@@ -141,6 +143,7 @@ class DeckFeed:
         """A fresh key: connected plugins are cut off until they read deck.json again."""
         if self._server:
             self._new_key()
+            self.widget.renew()
 
     def _new_key(self) -> None:
         self.key = secrets.token_urlsafe(32)
@@ -273,6 +276,7 @@ class DeckFeed:
             ship = next((s for s in v.get("ships") or [] if s.get("vehicle_id") == v["my_ship_id"]), None)
         return {
             "on": self.running, "port": self.port, "error": self.error, "file": str(self.file), "clients": clients,
+            "widget": self.running and self.widget.connected,
             "party": (v.get("party") or {}).get("name"),
             "ship": ship.get("label") if ship else None,
             "aboard": len(set((ship or {}).get("crew_seated") or []) | set((ship or {}).get("crew_aboard") or [])) if ship else 0,
@@ -285,7 +289,8 @@ class DeckFeed:
             wait = VIEW_EVERY
             token = getattr(self.core, "token", None)
             with self._lock:
-                listening = bool(self.clients)
+                listening = bool(self.clients) or self.widget.connected
+            self.widget.tick()
             if not listening or not token:
                 self.view, self.view_at = (None, 0.0) if not token else (self.view, self.view_at)
                 wait = VIEW_EVERY
@@ -359,7 +364,55 @@ def _make_handler(feed: DeckFeed):
                 return False
             return True
 
+        # ---- the iCUE widget (widgetfeed.py): its own key, one address, only to read
+
+        def _widget(self, ask: bool = False) -> None:
+            """GET /v1/widget, or with ask the browser's question whether it may (OPTIONS)."""
+            origin, w = self.headers.get("Origin"), feed.widget
+            host = (self.headers.get("Host") or "").lower()
+            if origin and origin != w.origin:
+                w.origin = origin[:80]
+                log.info("widget: asked from %r", w.origin)
+            if host not in (f"127.0.0.1:{feed.port}", f"localhost:{feed.port}"):
+                return self._refuse(403, "wrong host")
+            if not widgetfeed.origin_ok(origin):
+                return self._refuse(403, "web pages are not allowed")
+            got = self.headers.get("Authorization") or ""
+            code, payload = 200, b""
+            if ask:
+                code = 204
+            elif not w.key or not hmac.compare_digest(got.encode(), ("Bearer " + w.key).encode()):
+                code, payload = 401, b'{"error": "missing or wrong key"}'
+            else:
+                if not w.connected:
+                    log.info("widget: connected")
+                    feed._look.set()             # the party view is fetched only while somebody looks
+                w.asked_at = time.time()
+                payload = json.dumps(widgetfeed.answer(feed), default=str).encode()
+            self.send_response(code)
+            if origin:
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+            if ask:
+                self.send_header("Access-Control-Allow-Methods", "GET")
+                self.send_header("Access-Control-Allow-Headers", "Authorization")
+                self.send_header("Access-Control-Allow-Private-Network", "true")
+                self.send_header("Access-Control-Max-Age", "600")
+            else:
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def do_OPTIONS(self):  # noqa: N802
+            if self.path == "/v1/widget":
+                return self._widget(ask=True)
+            self._refuse(403, "browsers are not allowed")
+
         def do_GET(self):  # noqa: N802
+            if self.path == "/v1/widget":
+                return self._widget()
             if not self._allowed():
                 return
             if self.path == "/v1/state":
