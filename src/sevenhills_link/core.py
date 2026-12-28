@@ -32,6 +32,8 @@ SETTINGS_EVERY = 30.0   # refresh sharing settings from 7Net
 LOCATIONS_EVERY = 30 * 60.0   # sync the shared table of location numbers with 7Net
 LOCATIONS_NEW = 60.0          # ... and this soon after this PC learnt a new number
 UPDATE_EVERY = 6 * 3600 # look for a new release
+UPDATE_RETRY = 3600     # after a check that failed; doubled for each one after it
+UPDATE_RETRY_MAX = 24 * 3600
 LOC_REFRESH = 60.0      # resend the place now and then even when it did not change
 SHIP_VIEW_EVERY = 1.0   # "Hear the whole ship": how often the ship is read from the party view
 CALLOUT_TICK = 0.2      # how often the voice callouts look at the telemetry (callouts.py)
@@ -155,6 +157,7 @@ class Updates:
         self.file = None
         self.error: str | None = None
         self.checked_at = 0.0
+        self.failures = 0          # checks in a row that failed
         self.install_hook = None   # set by the window: (Path) -> None, exits the app on success
         # 0.34.2: the player chose "Install when the game closes" while Star Citizen ran.
         self.after_game = False
@@ -172,20 +175,28 @@ class Updates:
         try:
             info = updater.check()
             if not info:
-                self.state = "up_to_date"
+                self.state, self.failures = "up_to_date", 0
                 return
             self.latest = info["version"]
             self.state = "downloading"
             self.file = updater.download(info)
-            self.state = "ready"
+            self.state, self.failures = "ready", 0
         except Exception as e:
+            self.failures += 1
             self.state, self.error = "error", str(e)[:200]
+
+    def wait(self) -> float:
+        """Seconds from the last check to the next: 6 hours, or after failures in a row 1, 2, 4, 8, 16
+        and at most 24 hours. "Check now" asks at once whatever this says."""
+        if self.state != "error":
+            return UPDATE_EVERY
+        return min(UPDATE_RETRY * 2 ** min(max(self.failures - 1, 0), 10), UPDATE_RETRY_MAX)
 
     def tick(self) -> None:
         if not updater.can_install():
             self.state = "source"   # running from source: nothing to update
             return
-        if time.time() - self.checked_at >= UPDATE_EVERY or (self.state == "error" and time.time() - self.checked_at >= 3600):
+        if time.time() - self.checked_at >= self.wait():
             threading.Thread(target=self.check_now, name="update-check", daemon=True).start()
             self.checked_at = time.time()
         # Install by itself only between play sessions: not while the game streams telemetry, and
