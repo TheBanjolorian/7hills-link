@@ -9,7 +9,7 @@
 - **Changes the game's settings files** for what you have switched on or pressed: `user.cfg` for the telemetry, its passphrase and ship control, and your settings and key bindings when you save, copy or restore them in Link.
 - **Listens for the keys and joystick buttons you have chosen**, such as push to talk, and presses your own key bindings in the game when you use a button for that in Cockpit.
 - **Sends your voice only while you hold a talk key or a talk button.**
-- **Runs a small local server** for the Stream Deck plugin and the iCUE widget. It answers only on this PC (`127.0.0.1`) and asks for a key.
+- **Runs a small local server** for the Stream Deck plugin, and for the iCUE widget that came with 0.58.0. It answers only on this PC (`127.0.0.1`) and asks for a key.
 - **Starts with Windows**, unless you switch that off under Settings.
 
 ## What it sends

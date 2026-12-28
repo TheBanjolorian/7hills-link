@@ -32,7 +32,6 @@ LINKS = {
     "apple": "https://music.apple.com/us/artist/7hills-industries/1843073599",
     "rsi": "https://robertsspaceindustries.com/en/orgs/7HILLS",
     "deck_plugin": "https://github.com/TheBanjolorian/7hills-deck/releases/latest",
-    "icue_widget": SITE + "/apps",
     # Settings › Your data and the (i) boxes on Home: what Link sends, the code of this very version.
     "data": SITE + "/wiki/what-link-sends",
     "code": "https://github.com/TheBanjolorian/7hills-link/tree/v" + __version__,

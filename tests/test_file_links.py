@@ -2,8 +2,8 @@
 
 GitHub closed the account over such a link in this repository, and the repository is what every
 member's Link updates itself from. So the build stops when a tracked file links to a zip, an exe, an
-installer, an iCUE widget or a Stream Deck plugin on any other host. The widget's own download link is
-stopped on GitHub too: an .icuewidget is a zip, and the "Get the widget" button opens 7Net's /apps.
+installer, an iCUE widget or a Stream Deck plugin on any other host. A link to an iCUE widget is
+stopped on GitHub too: an .icuewidget is a zip, and ours is not handed out any more.
 
 It reads the files in the repository. Release notes written by hand, pull requests, comments and the
 repository's description are not files here, so the same rule has to be kept there by people.
@@ -46,7 +46,7 @@ def why_not(url: str) -> str | None:
     if not found or made_up(host):
         return None
     if found.group(1).lower() == "icuewidget":
-        return "links to the iCUE widget file; link to https://www.7hills.space/apps instead"
+        return "links to an iCUE widget file, which is not handed out any more"
     return None if on_github(host) else "links to a packed or executable file outside GitHub"
 
 
@@ -73,7 +73,6 @@ def test_no_file_links_to_other_hosts():
 def test_the_apps_own_links():
     """The same for the addresses the buttons open, which the code may put together from parts."""
     assert {key: why for key, url in app.LINKS.items() if (why := why_not(url))} == {}
-    assert app.LINKS["icue_widget"] == "https://www.7hills.space/apps"
 
 
 # Put together here, so that this file does not hold the links it stops.

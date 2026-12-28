@@ -1,6 +1,7 @@
 """What the iCUE widget for the Corsair Xeneon Edge reads from 7Hills Link (trial, decided 2026-12-27).
 
-The widget (widget/ in this repository) is a web page inside iCUE. It asks GET /v1/widget on the same
+The widget came with 0.58.0 and is not handed out any more; its code is no longer in this repository.
+This door stays for those who have it. The widget is a web page inside iCUE. It asks GET /v1/widget on the same
 local server as the Stream Deck plugin (deckfeed.py), four times a second, with a key of its own:
 
 - the key is made here, kept in widget.json in the client's data folder and stays the same between
