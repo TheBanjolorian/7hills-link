@@ -72,6 +72,8 @@ DEFAULTS = {
     # 0.44.0: a short banner over the game: the rock you scanned, an SOS, a refinery job that is done,
     # an event about to start (overlay.py). Off until the member turns it on.
     "edge_banner": False,
+    # 0.57.0: Off sends no telemetry any more. Whoever has it on is told once.
+    "off_told": False,
     # 0.44.0: the start guide on the front page: seen once, and done or put away.
     "guide_seen": False, "guide_done": False,
     # Assist (assist.py, 0.38.0): what Link may press in the game for the member. The main switch

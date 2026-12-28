@@ -38,7 +38,8 @@
 <div class="goes">
 <h3>Goes to 7Net</h3>
 <ul>
-<li class="flow"><span>Your ship, your health and the place you are at</span> <em>While connected</em></li>
+<li class="flow"><span>The place you are at</span> <em>While connected</em></li>
+<li class="on"><span>Your ship and your health</span> <em>Not on Off</em></li>
 <li class="full"><span>Your exact position and your game server</span> <em>Only on Full</em></li>
 <li class="on"><span>Deaths, kills, jumps and contracts from the game's log</span> <em>Starts on</em></li>
 <li class="on"><span>The last two minutes, when you die or lose your ship</span> <em>Starts on</em></li>
@@ -56,18 +57,20 @@
 <table class="share">
 <thead><tr><th scope="col"></th><th scope="col">Off</th><th scope="col">Online <span class="meta">You start here</span></th><th scope="col">Full</th></tr></thead>
 <tbody>
+<tr><th scope="row">The game's telemetry</th><td>Stays on your PC</td><td>Sent to 7Net</td><td>Sent to 7Net</td></tr>
 <tr><th scope="row">Org Command sees</th><td>Nothing</td><td>Your name, and that you are in the game</td><td>Also your ship, seat, health and where you are</td></tr>
 <tr><th scope="row">The dashboard shows</th><td>Nothing from Link. Discord can still show that you play</td><td>That you are in the game, on which shard and for how long</td><td>Also your ship, and your game server with its players and FPS</td></tr>
 <tr><th scope="row">Your map</th><td>The place you are at, such as Daymar</td><td>The place you are at, such as Daymar</td><td>A dot where you stand, and the way to your waypoint</td></tr>
-<tr class="miss"><th scope="row">What you miss</th><td>Org Command does not know you are on. You have to call for help yourself</td><td>Org Command knows you are on, but not where, or that your ship is going down</td><td>Nothing</td></tr>
+<tr class="miss"><th scope="row">What you miss</th><td>Your own Live page is empty, and your party does not see your ship. Org Command does not know you are on. You have to call for help yourself</td><td>Org Command knows you are on, but not where, or that your ship is going down</td><td>Nothing</td></tr>
 </tbody>
 </table>
 
 <ul class="notes">
-<li><strong>The same in all three:</strong> your own Live page, Cockpit, the Stream Deck, voice, chat, callouts and the AI.</li>
-<li><strong>A party</strong> you join sees what its leader has chosen, whatever you have set here.</li>
+<li><strong>The same in all three:</strong> Cockpit and the Stream Deck with your own ship, callouts, voice, chat and the AI.</li>
+<li><strong>A party</strong> you join sees your ship on Online and Full, as its leader has chosen. It sees your health only if you have said yes to that too, on the party's page.</li>
 <li><strong>An SOS</strong> shows where you are to everyone who can see it, until it closes.</li>
-<li><strong>Off hides you, it does not stop the upload.</strong> 7Net still gets your status, because your own Live page is made from it. To send nothing at all, quit Link or unlink the PC.</li>
+<li><strong>Off sends no telemetry.</strong> Your ship, your health and the black box stay on your PC, from Link 0.57.0. Your place is still sent, because it comes from the game's log and not from the telemetry. To send nothing at all, quit Link or unlink the PC. <a href="../src/sevenhills_link/sharing.py#Choice.held">Code</a></li>
+<li><strong>7Hills can pause it for everyone.</strong> Then Link sends no telemetry for anybody, as on Off, and your choice is kept until it starts again.</li>
 </ul>
 
 <h2 id="switch-off">What you can switch off</h2>
@@ -88,7 +91,7 @@
 <tr><th scope="row"><strong>Black box</strong> The last two minutes of your ship and body, when you die, go down, lose your ship or press Save. <span class="meta">Starts on. <a href="../src/sevenhills_link/blackbox.py#build">Code</a></span></th>
 <td>A replay of what broke first, and when.</td>
 <td>You and the crew of that ship. 90 days.</td>
-<td>No replay. Nothing else changes.</td></tr>
+<td>No replay. Nothing else changes. While Sharing is Off, nothing is recorded.</td></tr>
 <tr><th scope="row"><strong>Settings backup</strong> Key bindings, graphics, sound, control profiles and user.cfg, each time the game closes. The passphrase to the game's telemetry is taken out first. <span class="meta">Starts on, under Assist, Backup. <a href="../src/sevenhills_link/game/private.py#without..for_upload">Code</a></span></th>
 <td>Your setup back after a reinstall, or on a new PC.</td>
 <td>Only you. No end date.</td>
@@ -102,14 +105,14 @@
 
 <h2 id="connected">What comes with being connected</h2>
 
-<p>These have no switch of their own. Quit Link or unlink the PC, and they stop.</p>
+<p>These have no switch of their own, except that Sharing Off stops the first. Quit Link or unlink the PC, and they all stop.</p>
 
 <table class="data three">
 <thead><tr><th scope="col">What is sent</th><th scope="col">What you get for it</th><th scope="col">Who sees it, and for how long</th></tr></thead>
 <tbody>
-<tr><th scope="row"><strong>Ship and body</strong> Ship, hull, shields, power, fuel, gear, doors, lights, warnings, weapons, speed, altitude and heading. Your seat, and whether you walk, float or fly. Health, oxygen, pulse, hunger, thirst, body temperature and intoxication, and the air around you. The game's FPS and ping. On Full also your crime stat and the contract you track. When the game sends nothing, the reason why. What a patch adds to the game's telemetry stays on your PC until it is written here. <span class="meta"><a href="../src/sevenhills_link/outgoing.py#SENT..for_upload">Code</a></span></th>
+<tr><th scope="row"><strong>Ship and body</strong> Ship, hull, shields, power, fuel, gear, doors, lights, warnings, weapons, speed, altitude and heading. Your seat, and whether you walk, float or fly. Health, oxygen, pulse, hunger, thirst, body temperature and intoxication, and the air around you. The game's FPS and ping. On Full also your crime stat and the contract you track. When the game sends nothing, the reason why. What a patch adds to the game's telemetry stays on your PC until it is written here. <span class="meta">Not sent while Sharing is Off. <a href="../src/sevenhills_link/outgoing.py#SENT..for_upload">Code</a></span></th>
 <td>Your Live page, Cockpit and your phone, and your crew's view of the ship.</td>
-<td>You. Your party, as its leader has chosen. Org Command on Full. 24 hours.</td></tr>
+<td>You. Your party, as its leader has chosen, and your health only if you have said yes to that. Org Command on Full. 24 hours.</td></tr>
 <tr><th scope="row"><strong>Your place</strong> The station, moon or planet you are at, the game's own number for it, the jurisdiction, whether you are landed, flying or on foot, where you are jumping, and your shard. <span class="meta"><a href="../src/sevenhills_link/location.py#Tracker.snapshot">Code</a></span></th>
 <td>Friends and your party find you on the map.</td>
 <td>Friends, your party and event squad, unless you hide from them. Org Command on Full. Only the latest is kept, and the spots above: your ships and your last death.</td></tr>
@@ -133,7 +136,7 @@
 <div><h3>Voice</h3>
 <p>Your microphone, while you hold a talk button: a key, or a button in Cockpit, on your Stream Deck or on your Live page. The last you can switch off in Settings, Voice. It is encrypted on your PC. Our voice server passes it on, has no key to it and records nothing. <a href="../src/sevenhills_link/api.py#get_voice_token">Code</a></p></div>
 <div><h3>The 7Net AI</h3>
-<p>Microsoft turns your question into text while you hold the key. Anthropic writes the answer, and OpenAI searches our articles. Your ship and place go along, so that the answer fits. We keep the text for 90 days, and no sound. <a href="../src/sevenhills_link/api.py#ai_ask">Code</a></p></div>
+<p>Microsoft turns your question into text while you hold the key. Anthropic writes the answer, and OpenAI searches our articles. Your ship and place go along, so that the answer fits. With Sharing Off, 7Net does not know your ship. We keep the text for 90 days, and no sound. <a href="../src/sevenhills_link/api.py#ai_ask">Code</a></p></div>
 <div><h3>Chat and status</h3>
 <p>What you write, to the people in that chat. And when you change it, whether you are Online, Do not disturb, Hidden or Offline. <a href="../src/sevenhills_link/api.py#set_presence..chat_send">Code</a></p></div>
 <div><h3>SOS</h3>
