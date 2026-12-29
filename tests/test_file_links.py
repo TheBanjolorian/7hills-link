@@ -1,9 +1,10 @@
-"""No download links to packed or executable files outside GitHub (from 28 December 2026).
+"""No download links to packed or executable files (from 28 December 2026).
 
-GitHub asked us to take such a link out of this repository, and the repository is what every
-member's Link updates itself from. So the build stops when a tracked file links to a zip, an exe, an
-installer, an iCUE widget or a Stream Deck plugin on any other host. A link to an iCUE widget is
-stopped on GitHub too: an .icuewidget is a zip, and ours is not handed out any more.
+GitHub asked us to take such links out of this repository, those to our own releases included, and
+the repository is what every member's Link updates itself from. So the build stops when a tracked
+file links straight to a zip, an exe, an installer, an iCUE widget or a Stream Deck plugin, on any
+host. Link to a page instead: https://www.7hills.space/7hills-link, or the release's own page. The
+updater puts its addresses together from the release GitHub names, so it needs no such link.
 
 A made-up address in a test counts too: a scanner can't tell it from a real one.
 
@@ -26,25 +27,15 @@ PACKED = re.compile(
 URL = re.compile(r"https?://[^\s\"'`<>\\]+", re.I)
 
 
-def on_github(host: str) -> bool:
-    return host == "github.com" or host.endswith((".github.com", ".githubusercontent.com"))
-
-
 def why_not(url: str) -> str | None:
     """What is wrong with this address, or None."""
     try:
         parts = urlsplit(url)
-        host = (parts.hostname or "").lower()
     except ValueError:
-        parts, host = None, ""
+        parts = None
     # What stands after the host: an ending there, also in "?file=x.zip", is a file to download.
     rest = unquote(parts.path + "?" + parts.query + "#" + parts.fragment if parts else url)
-    found = PACKED.search(rest)
-    if not found:
-        return None
-    if found.group(1).lower() == "icuewidget":
-        return "links to an iCUE widget file, which is not handed out any more"
-    return None if on_github(host) else "links to a packed or executable file outside GitHub"
+    return "links straight to a packed or executable file" if PACKED.search(rest) else None
 
 
 def tracked() -> list[Path]:
@@ -52,7 +43,7 @@ def tracked() -> list[Path]:
     return [ROOT / name for name in out.decode("utf-8").split("\0") if name]
 
 
-def test_no_file_links_to_other_hosts():
+def test_no_tracked_file_has_such_a_link():
     files = [p for p in tracked() if p.is_file()]
     assert len(files) > 100, "git listed too few files, so nothing was checked"
     bad = []
@@ -72,6 +63,9 @@ def test_the_apps_own_links():
     assert {key: why for key, url in app.LINKS.items() if (why := why_not(url))} == {}
 
 
+OURS = "TheBanjolorian/7hills-link/releases"
+
+
 # Put together here, so that this file does not hold the links it stops.
 @pytest.mark.parametrize("host, path, ok", [
     ("www.7hills.space", "/files/7HillsLink.zip", False),
@@ -81,11 +75,12 @@ def test_the_apps_own_links():
     ("example.com", "/space.7hills.deck.streamDeckPlugin).", False),
     ("github.com.evil.com", "/7HillsLink.exe", False),
     ("notgithub.com", "/7HillsLink.exe", False),
-    ("github.com", "/TheBanjolorian/7hills-link/releases/latest/download/7HillsLink.icuewidget", False),
-    ("www.7hills.space", "/7HillsLink.icuewidget", False),
-    ("github.com", "/TheBanjolorian/7hills-link/releases/latest/download/7HillsLink.exe", True),
-    ("github.com", "/TheBanjolorian/7hills-deck/releases/latest/download/space.7hills.deck.streamDeckPlugin", True),
+    ("github.com", "/" + OURS + "/latest/download/" + "7HillsLink.icuewidget", False),
+    ("github.com", "/" + OURS + "/latest/download/" + "7HillsLink.exe", False),
+    ("github.com", "/" + OURS + "/download/v0.59.0/" + "7HillsLink.exe.sha256", False),
     ("evil.example", "/7HillsLink.exe", False),
+    ("github.com", "/" + OURS + "/latest", True),
+    ("github.com", "/" + OURS + "/tag/v0.59.0", True),
     ("www.7hills.space", "/apps", True),
     ("www.7hills.space", "/wiki/zip-files", True),
 ])
