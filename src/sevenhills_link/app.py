@@ -362,6 +362,12 @@ class JsApi:
         r = self._core.banner.show("Quantanium 41 %", "Can break at 62 % power · about 148 000 aUEC", "gold", 5)
         return {"shown": bool(r.get("ok")), "error": r.get("error"), "status": self.status()}
 
+    def kill_test(self):
+        """SPLASH as it looks, with a made-up name."""
+        r = self._core.banner.big("test", {"word": "SPLASH", "line": "You destroyed PilotTwo", "org": "WXYZ",
+                                           "text": "Player · Example Traders · Hornet F7A Mk2", "tone": "green"})
+        return {"shown": bool(r.get("ok")), "error": r.get("error"), "status": self.status()}
+
     def callouts_seen(self):
         self._core.callouts.seen()
         return self.status()
@@ -685,6 +691,7 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
     link = cockpit.LinkWindow(window, away=lambda: in_tray["on"])
     side = cockpit.Cockpit(core, second, link, notify=tray.notify)
     js_api._cockpit = side
+    core.on_kill_key = lambda: side.window.toggle_pop("fight")
     core.on_linked, core.on_unlinked = side.linked, side.unlinked
     # 0.34.2: Assist's watch tells through the tray (a flight control without its stick,
     # sticks in another order this session, a stick that dropped off USB).
