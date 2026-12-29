@@ -688,7 +688,8 @@ class Core:
         token = self.token
         if not token or not self.prefs.get("gamelog") or not self.may("gamelog"):
             return None
-        return api.send_kill(token, event)
+        # Off here means off everywhere: Cockpit and Live then show no pop-up either. The kill still counts.
+        return api.send_kill(token, {**event, "quiet": not self.prefs.get("kill_popup")})
 
     def _game_key(self, bid: str, down: bool) -> None:
         """A button from the voice engine: the one for the fight, or a game binding's."""

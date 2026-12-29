@@ -148,6 +148,19 @@ def test_prefs_survive_restart(tmp_path, monkeypatch):
                                   "assist": False, "external_ok": False, "bindings": False, "read_profile": False, "assist_helmet": False, "assist_dropout": False}
 
 
+def test_the_kill_pop_up_switch_rules_everywhere(tmp_path, monkeypatch):
+    """Off in Link: 7Net is told to show nothing either, but it still gets the kill."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    from sevenhills_link import core as core_mod
+    c, sent = core_mod.Core(), []
+    monkeypatch.setattr(c, "token", "t")
+    monkeypatch.setattr(c, "may", lambda feature: True)
+    monkeypatch.setattr(core_mod.api, "send_kill", lambda token, event: sent.append(event) or {})
+    for on in (True, False):
+        c.prefs.set("kill_popup", on); c._send_kill({"id": "k1"})
+    assert sent == [{"id": "k1", "quiet": False}, {"id": "k1", "quiet": True}]
+
+
 def test_chosen_game_path_wins(tmp_path, monkeypatch):
     from sevenhills_link import detect
     def mk(root, ch):
