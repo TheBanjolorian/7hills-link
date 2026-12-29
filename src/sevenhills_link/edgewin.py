@@ -153,7 +153,7 @@ KEY_BUTTONS = {
                   ("cycle fire mode (staggered / combined)",)),
 }
 # The tabs a window of their own may show (7Net app/edge/EdgeClient.tsx TABS).
-TAB_IDS = frozenset({"flight", "mfd", "foot", "blueprints", "crew", "org", "chat", "nav", "map", "reach", "mining", "snare", "ai"})
+TAB_IDS = frozenset({"flight", "mfd", "foot", "blueprints", "crew", "org", "chat", "nav", "map", "reach", "mining", "snare", "ai", "fight"})
 # One panel in a window of its own (0.44.0): /edge?tab=<tab>&panel=<id>&solo=1.
 _PANEL = re.compile(r"^[a-z][a-z0-9-]{1,23}$")
 
@@ -446,6 +446,9 @@ class EdgeApi:
             # 0.45.0: "fill" or "window", so the page knows whether to show its handles.
             "place": self._owner.mode_of(self._key) if self._owner else None,
             "banner": bool(self._core.prefs.get("edge_banner")),
+            # 0.60.0: Link can show the fight in a window of its own, and where SPLASH may pop up (killfeed.py):
+            # the page gets its moving pictures ready only then.
+            "kills": [p for p in ("edge", "float", "live") if self._core.prefs.get("kill_" + p)],
             # What the ship is short of after the hangar was asked to open, and the queue (rrr.py).
             "rrr": self._rrr(),
             "hide_capture": bool(self._core.prefs.get("edge_hide_capture")),
@@ -1600,6 +1603,13 @@ class EdgeWindow:
             threading.Thread(target=self._look_when_shown, args=(tab,), name="edge-look", daemon=True).start()
         log.info("edge: %s in a window of its own", tab)
         return {"ok": True}
+
+    def toggle_pop(self, tab: str) -> None:
+        """The key for the fight (0.60.0): opens the window, and closes it the next time."""
+        if tab in self._pops:
+            self._close_pop(tab)
+        else:
+            self.popout(tab)
 
     def looks(self) -> dict:
         """The open windows' looks, for the page."""

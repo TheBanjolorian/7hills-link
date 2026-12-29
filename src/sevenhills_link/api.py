@@ -306,6 +306,18 @@ def send_gamelog(token: str, live: bool, sessions: list[dict]) -> dict:
     return _call("POST", "/api/link/gamelog", body, token=token, timeout=45)
 
 
+def send_kill(token: str, event: dict) -> dict:
+    """One kill or loss of the member's, the moment the log has it (killfeed.py), with the places
+    it may pop up in. Answers the card: the other player's name and org."""
+    body = {"client_version": __version__, "event": event}
+    return _call("POST", "/api/link/kill", body, token=token, timeout=12)
+
+
+def test_kill(token: str, place: str, kind: str) -> dict:
+    """A made-up kill in one place of the member's own pages: "edge", "float" or "live"."""
+    return _call("POST", "/api/link/kill", {"client_version": __version__, "test": {"place": place, "kind": kind}}, token=token, timeout=12)
+
+
 def send_blackbox(token: str, body: dict) -> dict:
     """One black box recording: {"v": 1, "data": base64 of the gzipped JSON} (blackbox.py)."""
     return _call("POST", "/api/link/blackbox", body, token=token, timeout=30)

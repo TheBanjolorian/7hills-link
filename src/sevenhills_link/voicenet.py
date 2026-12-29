@@ -1464,6 +1464,8 @@ class VoiceNets:
             return COMMS_LABELS[key]
         if key == AI_TALK:
             return "the 7Net AI"
+        if key == GAME + "kills":
+            return "the fight"
         if key.startswith(GAME):
             return "a game binding"
         if key == EVENT_ALL:

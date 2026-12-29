@@ -14,7 +14,7 @@ from collections import deque
 import webbrowser
 from pathlib import Path
 
-from . import __version__, aivoice, api, assist, bindings, blackbox, cockpitlogin, dropout, gameprofile, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, injuries, loadout, location, miningread, overlay, protoset, rrr, screen, sharing, shipview, situation, tones, updater, voice, voicenet
+from . import __version__, aivoice, api, assist, bindings, blackbox, cockpitlogin, dropout, gameprofile, blueprints, chat, commsrelay, contracts, deckfeed, detect, gamecfg, gamelog, injuries, killfeed, loadout, location, miningread, overlay, protoset, rrr, screen, sharing, shipview, situation, tones, updater, voice, voicenet
 from .log import log
 from .outgoing import for_upload
 from .paths import data_dir
@@ -25,6 +25,8 @@ from . import passphrase as pp
 from .stream import GameStream
 from . import telereason
 
+KILL_PLACES = ("edge", "float", "live")   # prefs kill_edge, kill_float, kill_live
+KILL_KEY = "kills"      # the button for the fight, learned as "game:kills" (0.60.0)
 MIN_GAP = 0.25          # at most 4 uploads a second; sent as soon as something changes
 TICK = 0.05             # how often the loop looks for news
 HEARTBEAT = 15.0        # upload at least this often while connected, even if nothing new
@@ -293,6 +295,11 @@ class Core:
         self.injuries = injuries.Injuries()
         # The banner over the game (0.44.0), off until the member turns it on.
         self.banner = overlay.Banner(lambda: self.prefs.get("edge_banner"))
+        # Who took whom, told to 7Net the moment Game.log has it (0.60.0): SPLASH and DESTROYED.
+        self.kills = killfeed.KillFeed(handle=self._handle, send=self._send_kill)
+        self.kills.start()
+        self._kill_test = "loss"       # so that the first test says SPLASH
+        self.on_kill_key = None        # opens the fight over the game (app.py)
         # The RS number and the scan panel, read off the screen while Cockpit's Mining tab asks (0.34.0).
         self.mining = miningread.MiningReader(self)
         # The location numbers every member's client learnt, merged by 7Net (see _sync_locations).
@@ -360,7 +367,7 @@ class Core:
         self.voice.on_ai_key = self.ai.key
         # Game actions on the member's own keys and stick buttons (bindings.py, 0.39.0).
         self.bindings = bindings.Bindings(lambda: self.stream, lambda: bool(self.prefs.get("bindings")) and self.may("bindings"))
-        self.voice.on_game_key = self.bindings.on_key
+        self.voice.on_game_key = self._game_key
         self.ai.start()
         # The game's settings (game/manager.py, 0.27.0; Assist in the window): backups (moved here from 7Bind), copy
         # and restore, the joysticks and the binding editor. Its own thread, started in run().
@@ -678,6 +685,40 @@ class Core:
             raise api.ApiError(0, "This PC is not linked.")
         return api.send_gamelog(token, live, sessions)
 
+    def _send_kill(self, event: dict) -> dict | None:
+        """One kill or loss to 7Net at once. The log line itself goes with the others (gamelog.py)."""
+        token = self.token
+        if not token or not self.prefs.get("gamelog") or not self.may("gamelog"):
+            return None
+        # Where it may pop up. With none the kill still counts in 7Net.
+        places = [p for p in KILL_PLACES if self.prefs.get("kill_" + p)] if killfeed.by_player(event) else []
+        return api.send_kill(token, {**event, "show": places})
+
+    def kill_test(self, place: str) -> str | None:
+        """SPLASH, and the next time DESTROYED, with a made-up player in one place, also while its switch
+        is off. Answers what is wrong, or None."""
+        if place not in KILL_PLACES:
+            return "Unknown place"
+        if not self.token:
+            return "Link this PC first"
+        if not self.prefs.get("gamelog"):
+            return "Turn on Share game log events first"
+        self._kill_test = "loss" if self._kill_test == "win" else "win"
+        try:
+            api.test_kill(self.token, place, self._kill_test)
+        except Exception as e:  # noqa: BLE001 - said beside the button
+            log.info("kill test: %s", e)
+            return "7Net did not answer. Try again in a moment."
+        return None
+
+    def _game_key(self, bid: str, down: bool) -> None:
+        """A button from the voice engine: the one for the fight, or a game binding's."""
+        if bid == KILL_KEY:
+            if down and self.on_kill_key:
+                threading.Thread(target=self.on_kill_key, name="kill-key", daemon=True).start()
+            return
+        self.bindings.on_key(bid, down)
+
     def set_logevents(self, on: bool) -> None:
         """The "Share game log events" switch on the main view."""
         self.prefs.set("gamelog", bool(on))
@@ -827,7 +868,7 @@ class Core:
         self.game.set_log_channel(inst.channel if inst else None)
         if path:
             self.gamelog = location.GameLogFollower(path, self.tracker, listeners=[self.blackbox.feed_log_line, self.contracts.feed, self.loadout.feed,
-                                                                                    self.injuries.feed, self.rrr.feed_line, self.game.feed_log_line])
+                                                                                    self.injuries.feed, self.rrr.feed_line, self.kills.feed, self.game.feed_log_line])
             self.gamelog.start()
 
     def _restart_stream(self) -> None:
@@ -1532,6 +1573,7 @@ class Core:
         self.screen.stop()
         self.blueprints.stop()
         self.logevents.stop()
+        self.kills.stop()
         self.blackbox.stop()
         self.mining.stop()
         self.deck.stop()
@@ -1647,6 +1689,7 @@ class Core:
                 "callouts": self.callouts.status(),
                 "assist": self.assist.status(),
                 "dropout": self.dropout.status(),
+                "kills": {"key": self.voice.game_keys().get(KILL_KEY)},
                 "bindings": self.bindings_status(),
                 "voice": self.voice.status(),
                 "chats": self.chats.status(),

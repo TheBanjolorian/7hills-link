@@ -39,6 +39,7 @@ ADDRESSES = {
     "/api/telemetry/device/unlink": "one-time codes",
     "/api/telemetry/device/settings": "how much you share",
     "/api/link/gamelog": "Deaths, destroyed ships, who was aboard",
+    "/api/link/kill": "that one event also goes at once",
     "/api/link/blackbox": "The last two minutes of your ship and body",
     "/api/link/blueprints": "The log's line for each blueprint you receive",
     "/api/bind/backups": "Key bindings, graphics, sound, control profiles and user.cfg",
