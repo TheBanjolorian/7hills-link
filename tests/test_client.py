@@ -157,10 +157,15 @@ def test_kills_pop_up_only_where_switched_on(tmp_path, monkeypatch):
     monkeypatch.setattr(c, "may", lambda feature: True)
     monkeypatch.setattr(core_mod.api, "send_kill", lambda token, event: sent.append(event) or {})
     monkeypatch.setattr(core_mod.api, "test_kill", lambda token, place, kind: tests.append((place, kind)))
-    c._send_kill({"id": "k1"})
-    c.prefs.set("kill_float", True); c._send_kill({"id": "k1"})
-    c.prefs.set("kill_edge", True); c._send_kill({"id": "k1"})
+    c._send_kill({"id": "k1", "other": "PilotTwo"})
+    c.prefs.set("kill_float", True); c._send_kill({"id": "k1", "other": "PilotTwo"})
+    c.prefs.set("kill_edge", True); c._send_kill({"id": "k1", "other": "PilotTwo"})
     assert [e["show"] for e in sent] == [[], ["float"], ["edge", "float"]]
+    # Only players pop up. The rest is still sent, for Follow the fight.
+    c._send_kill({"id": "k2", "kind": "win", "other": None, "other_id": "204000000002"})
+    c._send_kill({"id": "k3", "kind": "loss", "npc": True, "other": None, "other_id": None})
+    c._send_kill({"id": "k4", "kind": "died", "npc": False, "other": None, "other_id": None})
+    assert [e["show"] for e in sent[3:]] == [["edge", "float"], [], []]
     assert c.kill_test("edge") is None and c.kill_test("live") is None and c.kill_test("game")
     assert tests == [("edge", "win"), ("live", "loss")]
     c.prefs.set("gamelog", False)

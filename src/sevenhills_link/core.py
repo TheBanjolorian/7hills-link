@@ -691,7 +691,8 @@ class Core:
         if not token or not self.prefs.get("gamelog") or not self.may("gamelog"):
             return None
         # Where it may pop up. With none the kill still counts in 7Net.
-        return api.send_kill(token, {**event, "show": [p for p in KILL_PLACES if self.prefs.get("kill_" + p)]})
+        places = [p for p in KILL_PLACES if self.prefs.get("kill_" + p)] if killfeed.by_player(event) else []
+        return api.send_kill(token, {**event, "show": places})
 
     def kill_test(self, place: str) -> str | None:
         """SPLASH, and the next time DESTROYED, with a made-up player in one place, also while its switch

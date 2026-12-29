@@ -14,7 +14,7 @@ owner. The name behind a number is learnt from other lines ("aboard", about ten 
 
 One short message goes to 7Net (POST /api/link/kill) while "Share game log events" is on. 7Net adds the
 player's name and org and shows it on the member's own Cockpit and Live, in the places they switched on
-(Settings → Cockpit → Kills). Nothing is drawn over the game (Costas, 2026-12-29), and with that switch
+(Settings → Cockpit → Kills). Only what another player did or lost pops up (by_player). Nothing is drawn over the game (Costas, 2026-12-29), and with that switch
 off nothing is sent. Lines older than FRESH_S only teach names: opening Link in the middle of a game
 shows nothing that already happened.
 """
@@ -59,6 +59,13 @@ _NAME = re.compile(r"^[A-Za-z0-9_-]{2,60}$")
 
 def is_player(name: str | None) -> bool:
     return bool(name and _NAME.match(name) and name.lower() not in ("none", "unknown") and not _NPC.search(name) and not _OBJECT.search(name))
+
+
+def by_player(event: dict) -> bool:
+    """Whether another player is known to be in it: only then may it pop up (Costas, 2026-12-29). A ship you
+    destroyed has a player's number even before the name is known. An NPC, or a death the game does not
+    explain, still goes to 7Net for Follow the fight."""
+    return not event.get("npc") and bool(event.get("other") or event.get("other_id"))
 
 
 class KillFeed:
