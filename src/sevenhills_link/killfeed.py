@@ -2,7 +2,7 @@
 
 Game.log says when a ship is destroyed and whom the game credits. 7Net gets those lines about every
 half minute (gamelog.py), which is too late for a pop-up, so this reads the same lines as they come
-and says at once:
+and tells 7Net at once:
 
     win    you destroyed a player's ship, or the game names somebody you killed on foot
     loss   your ship was destroyed, the ship you were aboard was, or a player killed you
@@ -12,11 +12,11 @@ What the game gives: the credited killer's name, the ship's class, and only a NU
 owner. The name behind a number is learnt from other lines ("aboard", about ten seconds later), and
 7Net knows many. Never the weapon or the killer's ship. NPC ships you destroy are not shown.
 
-The pop-up over the game (overlay.py) comes first, from the log alone. Then one short message goes to
-7Net (POST /api/link/kill) while "Share game log events" is on: it answers with the player's name and
-org, and shows the same on the member's own Cockpit and Live. With that switch off nothing is sent and
-the pop-up says what the log says. Lines older than FRESH_S only teach names: opening Link in the
-middle of a game shows nothing that already happened.
+One short message goes to 7Net (POST /api/link/kill) while "Share game log events" is on. 7Net adds the
+player's name and org and shows it on the member's own Cockpit and Live, in the places they switched on
+(Settings → Cockpit → Kills). Nothing is drawn over the game (Costas, 2026-12-29), and with that switch
+off nothing is sent. Lines older than FRESH_S only teach names: opening Link in the middle of a game
+shows nothing that already happened.
 """
 
 from __future__ import annotations
@@ -61,48 +61,12 @@ def is_player(name: str | None) -> bool:
     return bool(name and _NAME.match(name) and name.lower() not in ("none", "unknown") and not _NPC.search(name) and not _OBJECT.search(name))
 
 
-def view(ev: dict, card: dict | None = None) -> dict:
-    """The words of the pop-up: {"word", "line", "org", "text", "tone"}. `card` is 7Net's answer."""
-    from .widgetfeed import ship_name
-    c = card or {}
-    org = c.get("org") if isinstance(c.get("org"), dict) else {}
-    name = c.get("other") or ev.get("other")
-    sym, org_name = org.get("symbol"), org.get("name")
-    ship = ship_name(ev.get("ship"))
-    foot = ev["how"] == "foot"
-    if ev["kind"] == "win":
-        if c.get("ours"):
-            return {"word": "BLUE ON BLUE", "line": str(name or "A member"), "org": sym, "tone": "blue",
-                    "text": "You killed them on foot" if foot else f"You destroyed their {ship or 'ship'}"}
-        if not name:
-            return {"word": "SPLASH", "line": f"You destroyed {_a(ship)}", "org": None, "tone": "green",
-                    "text": "Player · owner not named by the game yet"}
-        return {"word": "SPLASH", "line": f"You {'killed' if foot else 'destroyed'} {name}", "org": sym, "tone": "green",
-                "text": " · ".join(x for x in ("Player", org_name, "on foot" if foot else ship) if x)}
-    if ev["kind"] == "died":
-        return {"word": "KILLED", "line": "The game does not say who", "org": None, "tone": "red", "text": "On foot"}
-    mine = f"your {ship}" if ship and ev.get("mine", True) else f"the {ship} you were aboard" if ship else "your ship"
-    if ev.get("npc"):
-        return {"word": "DESTROYED", "line": "by an NPC", "org": None, "tone": "red", "text": mine[0].upper() + mine[1:]}
-    blue = bool(c.get("ours"))
-    return {"word": "BLUE ON BLUE" if blue else "KILLED" if foot else "DESTROYED",
-            "line": f"by {name}" if not blue else f"{'Killed' if foot else 'Destroyed'} by {name}", "org": sym, "tone": "blue" if blue else "red",
-            "text": " · ".join(x for x in ("Player", org_name if not blue else None, "on foot" if foot else mine) if x)}
-
-
-def _a(ship: str | None) -> str:
-    if not ship:
-        return "a ship"
-    return ("an " if ship[0].lower() in "aeiou" else "a ") + ship
-
-
 class KillFeed:
-    """Feed it Game.log lines (feed). `show(event_id, view)` draws or redraws the pop-up; `send(event)`
-    asks 7Net and returns its card, or None when nothing may be sent."""
+    """Feed it Game.log lines (feed). `send(event)` tells 7Net and returns its card, or None when nothing
+    may be sent. The same id sent again is the same kill, with a name that came later."""
 
-    def __init__(self, handle: Callable[[], str | None], show: Callable[[str, dict, bool], None],
-                 send: Callable[[dict], dict | None], clock: Callable[[], float] = time.time) -> None:
-        self._handle, self._show, self._send, self._clock = handle, show, send, clock
+    def __init__(self, handle: Callable[[], str | None], send: Callable[[dict], dict | None], clock: Callable[[], float] = time.time) -> None:
+        self._handle, self._send, self._clock = handle, send, clock
         self._lock = threading.RLock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -119,7 +83,7 @@ class KillFeed:
             self._seen: dict[str, dict] = {}   # vehicle id -> its event
             self._others: dict[str, dict] = {} # ships others lost, in case I was aboard
             self._held: list[dict] = []        # kills and deaths on foot waiting for an explanation
-            self._events: list[dict] = []      # the last ones shown
+            self._events: list[dict] = []      # the last ones told
             self._crash_at = 0.0
             self._shard: str | None = None
 
@@ -247,7 +211,7 @@ class KillFeed:
         for old in [k for k, v in self._others.items() if t - v["t"] > ABOARD_S]:
             del self._others[old]
 
-    # ---------------------------------------------------------------- showing
+    # ---------------------------------------------------------------- telling
 
     def _hold(self, ev: dict) -> None:
         for h in self._held + self._events:
@@ -286,17 +250,16 @@ class KillFeed:
         self.count += 1
         self.last = ev
         log.info("killfeed: %s (%s)", ev["kind"], ev["how"])   # no names in the log file
-        self._show(ev["id"], view(ev), True)
         self._ask(ev)
 
     def _ask(self, ev: dict) -> None:
         body = {k: ev[k] for k in ("id", "at", "kind", "how", "other", "other_id", "npc", "ship", "reason", "vehicle_id", "mine", "owner_id", "shard")}
-        threading.Thread(target=self._answer, args=(dict(ev), body), name="killfeed-ask", daemon=True).start()
+        threading.Thread(target=self._answer, args=(body,), name="killfeed-ask", daemon=True).start()
 
-    def _answer(self, ev: dict, body: dict) -> None:
+    def _answer(self, body: dict) -> None:
         try:
             card = self._send(body)
-        except Exception as e:  # noqa: BLE001 - the pop-up is already up, 7Net's part is extra
+        except Exception as e:  # noqa: BLE001 - the same log line still reaches 7Net later (gamelog.py)
             log.info("killfeed: 7Net: %s", e)
             return
         if not isinstance(card, dict):
@@ -305,4 +268,3 @@ class KillFeed:
         if isinstance(pid, str) and pid.isdigit():
             with self._lock:
                 self._me.add(pid)
-        self._show(ev["id"], view(ev, card), False)

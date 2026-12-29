@@ -135,7 +135,7 @@ def test_prefs_survive_restart(tmp_path, monkeypatch):
                                   "mining_read": True,   # Edge v2 (0.33.0)
                                   "sticks_sdl": False,   # 0.35.0: DirectInput unless the member picks SDL
                                   "edge_demo": False,    # 0.35.1: Cockpit's demo only once turned on
-                                  "edge_banner": False, "kill_popup": True, "guide_seen": False, "guide_done": False,   # 0.44.0: the banner only once turned on
+                                  "edge_banner": False, "kill_edge": False, "kill_float": False, "kill_live": False, "guide_seen": False, "guide_done": False,   # 0.44.0: the banner only once turned on
                                   "off_told": False,     # 0.57.0: Off sends no telemetry, told once
                                   "assist": False, "external_ok": False, "bindings": False, "read_profile": False, "assist_helmet": False, "assist_dropout": False}   # 0.38.0: Assist presses nothing until turned on
     c.prefs.set("start_with_windows", False)          # no registry outside the packaged exe
@@ -144,21 +144,27 @@ def test_prefs_survive_restart(tmp_path, monkeypatch):
                                   "exact_position": True, "chat_tone": True, "ai_sound": True, "blueprints": False, "deck_feed": True, "ship_actions": False, "blackbox": True, "gamelog": True,
                                   "edge_window": True, "cockpit_settled": False, "edge_on_top": True, "game_backup": True, "game_cloud": True,
                                   "edge_keys": True, "edge_hide_capture": True, "edge_focus_guard": True,
-                                  "mining_read": True, "sticks_sdl": False, "edge_banner": False, "kill_popup": True, "guide_seen": False, "guide_done": False, "edge_demo": False, "off_told": False,
+                                  "mining_read": True, "sticks_sdl": False, "edge_banner": False, "kill_edge": False, "kill_float": False, "kill_live": False, "guide_seen": False, "guide_done": False, "edge_demo": False, "off_told": False,
                                   "assist": False, "external_ok": False, "bindings": False, "read_profile": False, "assist_helmet": False, "assist_dropout": False}
 
 
-def test_the_kill_pop_up_switch_rules_everywhere(tmp_path, monkeypatch):
-    """Off in Link: 7Net is told to show nothing either, but it still gets the kill."""
+def test_kills_pop_up_only_where_switched_on(tmp_path, monkeypatch):
+    """7Net gets every kill, and is told where it may pop up. Nowhere from the start."""
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     from sevenhills_link import core as core_mod
-    c, sent = core_mod.Core(), []
+    c, sent, tests = core_mod.Core(), [], []
     monkeypatch.setattr(c, "token", "t")
     monkeypatch.setattr(c, "may", lambda feature: True)
     monkeypatch.setattr(core_mod.api, "send_kill", lambda token, event: sent.append(event) or {})
-    for on in (True, False):
-        c.prefs.set("kill_popup", on); c._send_kill({"id": "k1"})
-    assert sent == [{"id": "k1", "quiet": False}, {"id": "k1", "quiet": True}]
+    monkeypatch.setattr(core_mod.api, "test_kill", lambda token, place, kind: tests.append((place, kind)))
+    c._send_kill({"id": "k1"})
+    c.prefs.set("kill_float", True); c._send_kill({"id": "k1"})
+    c.prefs.set("kill_edge", True); c._send_kill({"id": "k1"})
+    assert [e["show"] for e in sent] == [[], ["float"], ["edge", "float"]]
+    assert c.kill_test("edge") is None and c.kill_test("live") is None and c.kill_test("game")
+    assert tests == [("edge", "win"), ("live", "loss")]
+    c.prefs.set("gamelog", False)
+    assert "Share game log events" in c.kill_test("edge") and len(tests) == 2
 
 
 def test_chosen_game_path_wins(tmp_path, monkeypatch):

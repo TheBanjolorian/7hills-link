@@ -446,8 +446,9 @@ class EdgeApi:
             # 0.45.0: "fill" or "window", so the page knows whether to show its handles.
             "place": self._owner.mode_of(self._key) if self._owner else None,
             "banner": bool(self._core.prefs.get("edge_banner")),
-            # 0.60.0: Link can show the fight in a window of its own (killfeed.py).
-            "kills": True,
+            # 0.60.0: Link can show the fight in a window of its own, and where SPLASH may pop up (killfeed.py):
+            # the page gets its moving pictures ready only then.
+            "kills": [p for p in ("edge", "float", "live") if self._core.prefs.get("kill_" + p)],
             # What the ship is short of after the hangar was asked to open, and the queue (rrr.py).
             "rrr": self._rrr(),
             "hide_capture": bool(self._core.prefs.get("edge_hide_capture")),

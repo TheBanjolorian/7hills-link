@@ -642,7 +642,7 @@
       <div class="tile" id="tGl">
         <div class="thead"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span class="ttl">Game log</span><button type="button" class="info" aria-label="About Game log" aria-expanded="false" onclick="toggleInfo('tGl')">i</button><button class="switch" id="prefGl" onclick="call('set_pref', 'gamelog', !(S && S.prefs && S.prefs.gamelog))" aria-label="Share game log events"><span></span></button></div>
         <div class="tval" id="glVal">—</div>
-        <div class="tsub" id="glLine"></div>
+        <div class="row" style="gap:8px;margin-top:auto"><span class="tsub grow" id="glLine" style="margin:0"></span><button class="btn outline small" id="glFight" onclick="openFight()">Follow the fight</button></div>
         <div class="pop hidden" role="dialog" aria-label="About Game log"><b>Share game log events</b><p><strong>Sent:</strong> the lines about deaths, destroyed ships, jumps, contracts and crimes from the game's own log (LIVE only), the first time also from the last 30 days. Other players' names are in them. 7Net keeps what it reads from them in the org's Intel, not the lines.</p><p><strong>You get:</strong> My record, the leaderboard, and a battle report after a fight.</p><p><strong>Off:</strong> My record stays empty, and reports miss what only you saw.</p><button type="button" class="link all" onclick="api('open_link','data')">Everything Link sends ↗</button></div>
       </div>
 
@@ -1122,7 +1122,12 @@
             <div class="srow"><div class="grow"><div>Key presses</div><div class="sd">Power, decoy and noise on the Flight tab press your own keyboard binds.</div><details class="smore"><summary>More</summary>Power assignment (weapons, engines, shields: − + MAX, reset) and decoy and noise, because the game has no action of its own for them. Only these twelve, only into Star Citizen while it is the window in front, one press per tap.</details></div><button class="switch" id="prefEdgeKeys" onclick="togglePref('edge_keys')" aria-label="Key presses"><span></span></button></div>
             <div class="srow"><div class="grow"><div>Read the mining scanner</div><div class="sd">While Cockpit's Mining tab is open, the RS number and the scan panel are read off the screen on this PC. Nothing is sent anywhere.</div></div><button class="switch" id="prefMiningRead" onclick="togglePref('mining_read')" aria-label="Read the mining scanner"><span></span></button></div>
             <div class="srow"><div class="grow"><div>Banner over the game</div><div class="sd">A short line at the top of the game: the rock you scanned, an SOS, a refinery job that is done, an event about to start. Needs Borderless in the game. You cannot click it.</div><p class="err" id="bannerErr"></p></div><button class="btn outline small" onclick="testBanner()">Test</button><button class="switch" id="prefEdgeBanner" onclick="togglePref('edge_banner')" aria-label="Banner over the game"><span></span></button></div>
-            <div class="srow"><div class="grow"><div>Kills over the game</div><div class="sd">SPLASH when you destroy a player, and who it was when somebody destroys you, large over the game for about two seconds, and in Cockpit and on Live. Off here is off in all of them. Over the game it needs Borderless.</div><details class="smore"><summary>More</summary>Read from the game's log on this PC. The org comes from 7Net, and only while Share game log events is on. Switched off, your kills still count in 7Net. NPC ships you destroy are not shown.</details><p class="err" id="killErr"></p></div><button class="btn outline small" onclick="testKill()">Test</button><button class="switch" id="prefKillPopup" onclick="togglePref('kill_popup')" aria-label="Kills over the game"><span></span></button></div>
+          </div></div>
+          <div class="sg"><div class="sgl">Kills: SPLASH and DESTROYED</div><div class="scard">
+            <div class="srow"><div class="grow"><div class="sd">When you destroy a player, or somebody destroys you, it says so large for a few seconds, with the player, their org and the ship. Off until you choose where. Nothing is drawn over the game.</div><details class="smore"><summary>More</summary>Read from the game's log on this PC, and the org comes from 7Net, so Share game log events must be on. NPC ships you destroy are not shown. Switched off, your kills still count in 7Net.</details></div></div>
+            <div class="srow"><div class="grow"><div>On an Edge screen</div><div class="sd">When Cockpit fills a screen, such as the Corsair Xeneon Edge, or is open in a browser.</div><p class="err" id="killErr-edge"></p></div><button class="btn outline small" onclick="testKill('edge')" aria-label="Test on an Edge screen">Test</button><button class="switch" id="prefKillEdge" onclick="togglePref('kill_edge')" aria-label="Kills: on an Edge screen"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>In the floating window</div><div class="sd">When Cockpit floats as a window of its own.</div><p class="err" id="killErr-float"></p></div><button class="btn outline small" onclick="testKill('float')" aria-label="Test In the floating window">Test</button><button class="switch" id="prefKillFloat" onclick="togglePref('kill_float')" aria-label="Kills: In the floating window"><span></span></button></div>
+            <div class="srow"><div class="grow"><div>On the Live page</div><div class="sd">A card in the corner of www.7hills.space/live.</div><p class="err" id="killErr-live"></p></div><button class="btn outline small" onclick="testKill('live')" aria-label="Test On the Live page">Test</button><button class="switch" id="prefKillLive" onclick="togglePref('kill_live')" aria-label="Kills: On the Live page"><span></span></button></div>
             <div class="srow"><div class="grow"><div>Button for the fight</div><div class="sd">Opens the fight in a window over the game: who took whom, the player and their org. Press it again to close.</div></div><button class="key unset" id="killKey" style="max-width:230px" onclick="learnKill()">Set a button</button><button class="btn outline small grey hidden" id="killKeyOff" onclick="call('voice_unbind', KILL_KEY)">Remove</button></div>
           </div></div>
           <div class="sg"><div class="sgl">Privacy and testing</div><div class="scard">
@@ -1909,7 +1914,10 @@
     setSwitch('prefEdgeCapture', !!pr.edge_hide_capture)
     setSwitch('prefEdgeDemo', !!pr.edge_demo)
     setSwitch('prefEdgeBanner', !!pr.edge_banner)
-    setSwitch('prefKillPopup', !!pr.kill_popup)
+    $('glFight').disabled = !s.linked || !e.may
+    setSwitch('prefKillEdge', !!pr.kill_edge)
+    setSwitch('prefKillFloat', !!pr.kill_float)
+    setSwitch('prefKillLive', !!pr.kill_live)
     const kk = (s.kills || {}).key, kl = !!s.voice && s.voice.learning === KILL_KEY
     $('killKey').textContent = kl ? 'Press a key or a button now…' : kk || 'Set a button'
     $('killKey').className = 'key' + (kl ? ' learn' : kk ? '' : ' unset')
@@ -1923,10 +1931,14 @@
     $('edgeWhere').textContent = e.error ? 'Could not open: ' + e.error : !s.linked ? 'Link this PC first' : !e.may ? 'Not available for your rank' : e.open ? (e.mode === 'fill' ? 'Shown, fills a screen' : 'Shown, floating') : 'Hidden'
   }
   const KILL_KEY = 'game:kills'
+  async function openFight() {
+    const r = await api('open_fight')
+    if (r && r.error) $('glLine').textContent = r.error
+  }
   function learnKill() { call('voice_learn', S && S.voice && S.voice.learning === KILL_KEY ? null : KILL_KEY) }
-  async function testKill() {
-    const r = await api('kill_test')
-    $('killErr').textContent = r && r.error ? r.error : ''
+  async function testKill(place) {
+    const r = await api('kill_test', place)
+    for (const p of ['edge', 'float', 'live']) $('killErr-' + p).textContent = p === place && r && r.error ? r.error : ''
   }
   async function testBanner() {
     const r = await api('banner_test')

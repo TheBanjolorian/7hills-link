@@ -362,11 +362,22 @@ class JsApi:
         r = self._core.banner.show("Quantanium 41 %", "Can break at 62 % power · about 148 000 aUEC", "gold", 5)
         return {"shown": bool(r.get("ok")), "error": r.get("error"), "status": self.status()}
 
-    def kill_test(self):
-        """SPLASH as it looks, with a made-up name."""
-        r = self._core.banner.big("test", {"word": "SPLASH", "line": "You destroyed PilotTwo", "org": "WXYZ",
-                                           "text": "Player · Example Traders · Hornet F7A Mk2", "tone": "green"})
-        return {"shown": bool(r.get("ok")), "error": r.get("error"), "status": self.status()}
+    def open_fight(self):
+        """Follow the fight in a window of Link's own, never the web browser."""
+        if not self._cockpit:
+            return {"error": "Not in this window"}
+        return {"error": self._cockpit.window.popout("fight").get("error")}
+
+    def kill_test(self, place):
+        """SPLASH or DESTROYED with a made-up player, in one of the three places."""
+        e = self._cockpit.status() if self._cockpit else {}
+        full, floats = e.get("open") and e.get("mode") == "fill", (e.get("open") and e.get("mode") != "fill") or e.get("popouts")
+        wrong = None
+        if place == "edge" and not full:
+            wrong = "Cockpit does not fill a screen now. Press the two frames in its top bar, then Fill this screen."
+        elif place == "float" and not floats:
+            wrong = "No Cockpit window floats now. Press the two frames in its top bar, then Floating window."
+        return {"error": wrong or self._core.kill_test(str(place)), "status": self.status()}
 
     def callouts_seen(self):
         self._core.callouts.seen()

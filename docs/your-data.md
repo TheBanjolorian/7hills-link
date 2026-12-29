@@ -84,7 +84,7 @@
 <td>A dot where you stand, and how far and which way to a waypoint.</td>
 <td>Those who see your place. Only the latest is kept, and these spots for you alone: where you left your ships, for a day, and where you last died, until the next time. Your party sees the ships if you turn that on.</td>
 <td>The map shows the place, not the spot. No direction to a waypoint.</td></tr>
-<tr><th scope="row"><strong>Game log</strong> Deaths, destroyed ships, who was aboard, jumps, places, the shard you join, and the game's notices on screen, such as contracts and crimes. The first time also the last 30 days. Other players' names are in these lines. When you destroy a player's ship, or lose yours, that one event also goes at once, for the org in the pop-up and for your own Cockpit and Live. <span class="meta">Starts on. <a href="../src/sevenhills_link/gamelog.py#MARKS">Code</a></span></th>
+<tr><th scope="row"><strong>Game log</strong> Deaths, destroyed ships, who was aboard, jumps, places, the shard you join, and the game's notices on screen, such as contracts and crimes. The first time also the last 30 days. Other players' names are in these lines. When you destroy a player's ship, or lose yours, that one event also goes at once, for your own Cockpit and Live, with the other player's org. <span class="meta">Starts on. <a href="../src/sevenhills_link/gamelog.py#MARKS">Code</a></span></th>
 <td>My record, the leaderboard, and a battle report after a fight.</td>
 <td>Members read the reports. The records behind them are for those with Intel access. The lines are not kept, what 7Net reads from them is kept for good.</td>
 <td>My record stays empty, and reports miss what only you saw. Other members' logs can still name you.</td></tr>
