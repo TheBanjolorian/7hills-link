@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from sevenhills_link.game import actionmaps
+
 FIX = Path(__file__).parent / "data" / "game"
 PROFILE = "user/client/0/Profiles/default"
 
@@ -33,6 +35,8 @@ def home(tmp_path, monkeypatch):
     h = tmp_path / "appdata"
     h.mkdir()
     monkeypatch.setenv("LOCALAPPDATA", str(h))
+    # A test that reads the game's list leaves its names here, and the next test would get them.
+    monkeypatch.setattr(actionmaps, "LABEL_SOURCE", None)
     return h
 
 
