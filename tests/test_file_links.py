@@ -1,9 +1,11 @@
 """No download links to packed or executable files outside GitHub (from 28 December 2026).
 
-GitHub closed the account over such a link in this repository, and the repository is what every
+GitHub asked us to take such a link out of this repository, and the repository is what every
 member's Link updates itself from. So the build stops when a tracked file links to a zip, an exe, an
 installer, an iCUE widget or a Stream Deck plugin on any other host. A link to an iCUE widget is
 stopped on GitHub too: an .icuewidget is a zip, and ours is not handed out any more.
+
+A made-up address in a test counts too: a scanner can't tell it from a real one.
 
 It reads the files in the repository. Release notes written by hand, pull requests, comments and the
 repository's description are not files here, so the same rule has to be kept there by people.
@@ -28,11 +30,6 @@ def on_github(host: str) -> bool:
     return host == "github.com" or host.endswith((".github.com", ".githubusercontent.com"))
 
 
-def made_up(host: str) -> bool:
-    """Names that nobody can own (RFC 2606), which the tests of the updater use."""
-    return host.endswith((".example", ".invalid", ".test")) or host in ("localhost", "127.0.0.1")
-
-
 def why_not(url: str) -> str | None:
     """What is wrong with this address, or None."""
     try:
@@ -43,7 +40,7 @@ def why_not(url: str) -> str | None:
     # What stands after the host: an ending there, also in "?file=x.zip", is a file to download.
     rest = unquote(parts.path + "?" + parts.query + "#" + parts.fragment if parts else url)
     found = PACKED.search(rest)
-    if not found or made_up(host):
+    if not found:
         return None
     if found.group(1).lower() == "icuewidget":
         return "links to an iCUE widget file, which is not handed out any more"
@@ -88,7 +85,7 @@ def test_the_apps_own_links():
     ("www.7hills.space", "/7HillsLink.icuewidget", False),
     ("github.com", "/TheBanjolorian/7hills-link/releases/latest/download/7HillsLink.exe", True),
     ("github.com", "/TheBanjolorian/7hills-deck/releases/latest/download/space.7hills.deck.streamDeckPlugin", True),
-    ("evil.example", "/7HillsLink.exe", True),
+    ("evil.example", "/7HillsLink.exe", False),
     ("www.7hills.space", "/apps", True),
     ("www.7hills.space", "/wiki/zip-files", True),
 ])

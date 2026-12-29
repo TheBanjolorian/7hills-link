@@ -60,7 +60,7 @@ def test_no_checksum_is_refused(tmp_path, monkeypatch):
 
 def test_only_github_hosts():
     with pytest.raises(updater.UpdateError):
-        updater._get("https://evil.example/7HillsLink.exe")
+        updater._get("https://evil.example/x")
     with pytest.raises(updater.UpdateError):
         updater._get("http://github.com/x")
 
