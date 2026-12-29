@@ -71,6 +71,16 @@ def test_disabled_then_destroyed_is_told_once():
     assert len(r.new) == 1
 
 
+def test_your_own_ship_is_known_from_the_login_line():
+    """0.60.1: a loss right after Link started was taken for somebody else's ship."""
+    login = "<AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid {} - accountId 5 - name {} - state STATE_CURRENT"
+    for name, told in ((ME, [("loss", "RaiderOne", True)]), ("PilotTwo", [])):
+        r = Rig()
+        r.line(login.format(ME_ID, name), ago=3600)
+        r.ship("RaiderOne", "204000000009", owner=ME_ID, driver="0")
+        assert [(e["kind"], e["other"], e["mine"]) for e in r.new] == told
+
+
 def test_an_npc_ship_you_destroy_is_not_told():
     r = Rig()
     r.ship(ME, ME_ID, owner="0")
