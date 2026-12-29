@@ -42,6 +42,8 @@ _DESTROYED = re.compile(
     r"destroyed: reason \[([A-Za-z]+)\] level \[(\d)\] -> \[(\d)\](?: flags \[\d+\])? killer '([^']*)' \[(\d+)\]")
 _ABOARD = re.compile(r"Moving zone hosted child id = (\d+) name = ([A-Za-z0-9_\-]+) to unblock removal of parent id = (\d+) ")
 _JOIN = re.compile(r"^<Join PU>.*?shard\[([^\]]+)\]")
+# The game's own login line, near the top of every log. Read here and never sent anywhere.
+_LOGIN = re.compile(r"<AccountLoginCharacterStatus_Character>.*? geid (\d+) .*? name ([A-Za-z0-9_-]+) ")
 _BODY = re.compile(r"^<AttachmentReceived> Player\[([^\]]+)\] Attachment\[body_[A-Za-z0-9_]*?_(\d+),")
 _CORPSE = re.compile(r"Item 'body_[A-Za-z0-9_]*?_(\d+) - Class")
 _DEAD = re.compile(r"^<\[ActorState\] Dead>.*?Actor '([^']+)' \[(\d+)\](?: ejected from zone '([^']+)')?")
@@ -112,6 +114,8 @@ class KillFeed:
 
     def feed(self, line: str) -> None:
         with self._lock:
+            if "<AccountLoginCharacterStatus_Character>" in line and (m := _LOGIN.search(line)):
+                self._learn(*m.groups())        # 0.60.1: my own number, before anything has happened
             for item in self._picker.feed(line):
                 self._item(item["raw"], _seconds(item["at"]), item["at"])
 
