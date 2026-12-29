@@ -16,11 +16,11 @@ def test_versions():
 
 
 def _release(tag, digest=None, sha_file=False):
-    assets = [{"name": "7HillsLink.exe", "browser_download_url": "https://github.com/x/7HillsLink.exe", "size": 3}]
+    assets = [{"name": "7HillsLink.exe", "browser_download_url": "https://github.com/x/1", "size": 3}]
     if digest:
         assets[0]["digest"] = "sha256:" + digest
     if sha_file:
-        assets.append({"name": "7HillsLink.exe.sha256", "browser_download_url": "https://github.com/x/7HillsLink.exe.sha256"})
+        assets.append({"name": "7HillsLink.exe.sha256", "browser_download_url": "https://github.com/x/2"})
     return json.dumps({"tag_name": tag, "assets": assets}).encode()
 
 
@@ -28,8 +28,8 @@ def test_check_and_download(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     blob = b"exe"
     good = hashlib.sha256(blob).hexdigest()
-    pages = {updater.API: _release("v99.0.0", sha_file=True), "https://github.com/x/7HillsLink.exe": blob,
-             "https://github.com/x/7HillsLink.exe.sha256": (good + "  7HillsLink.exe").encode()}
+    pages = {updater.API: _release("v99.0.0", sha_file=True), "https://github.com/x/1": blob,
+             "https://github.com/x/2": (good + "  7HillsLink.exe").encode()}
     monkeypatch.setattr(updater, "_get", lambda url, timeout=15: pages[url])
     info = updater.check()
     assert info["version"] == "99.0.0" and info["sha256"] is None and info["sha256_url"]
@@ -43,7 +43,7 @@ def test_check_and_download(tmp_path, monkeypatch):
 
 def test_bad_checksum_is_refused(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    pages = {updater.API: _release("v99.0.0", digest="0" * 64), "https://github.com/x/7HillsLink.exe": b"evil"}
+    pages = {updater.API: _release("v99.0.0", digest="0" * 64), "https://github.com/x/1": b"evil"}
     monkeypatch.setattr(updater, "_get", lambda url, timeout=15: pages[url])
     with pytest.raises(updater.UpdateError, match="checksum"):
         updater.download(updater.check())

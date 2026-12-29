@@ -2,7 +2,7 @@
 
 Desktop client for [7Hills Industries](https://www.7hills.space). It reads Star Citizen's own local game telemetry and sends it to 7Net, so you can see your ship and vitals on your phone or a second screen at **7hills.space/live**, and choose what Org Command sees: nothing, only that you are online (default), or your full status.
 
-**Download:** [7HillsLink.exe](https://github.com/TheBanjolorian/7hills-link/releases/latest/download/7HillsLink.exe) (Windows 10/11). The exe is not code-signed yet, so Windows SmartScreen asks once: *More info → Run anyway*.
+**Get it:** [7Hills Link on 7Net](https://www.7hills.space/7hills-link) (Windows 10/11). The exe is not code-signed yet, so Windows SmartScreen asks once: *More info → Run anyway*.
 
 **Linux:** runs natively from source with the game in Wine/Proton (LUG helper, Lutris, Steam). Tested on LIVE with KDE Plasma on Wayland. See [Linux (Wine / Proton)](#linux-wine--proton).
 

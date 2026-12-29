@@ -369,7 +369,7 @@ jobs:
           name: 7Hills Link ${{ steps.ver.outputs.tag }}
           body: |
             Windows SmartScreen asks once because the exe is not signed yet: More info → Run anyway.
-            Download: https://github.com/TheBanjolorian/7hills-link/releases/latest/download/7HillsLink.exe
+            7HillsLink.exe is under Assets below. About the app: https://www.7hills.space/7hills-link
             Linux (Wine/Proton): run from source, see https://github.com/TheBanjolorian/7hills-link#linux-wine--proton
           files: |
             dist/7HillsLink.exe
