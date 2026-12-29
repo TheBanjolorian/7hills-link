@@ -211,7 +211,7 @@ class KillFeed:
 
     def _event(self, kind: str, how: str, t: float, at: str) -> dict:
         return {"id": f"{kind}-{how}-{round(t)}", "t": t, "at": at, "kind": kind, "how": how, "other": None, "other_id": None,
-                "npc": False, "ship": None, "reason": None, "vehicle_id": None, "mine": True, "shard": self._shard}
+                "npc": False, "ship": None, "reason": None, "vehicle_id": None, "mine": True, "owner_id": None, "shard": self._shard}
 
     def _destroyed(self, m: re.Match, t: float, at: str, fresh: bool) -> None:
         _, vid, cls, owner, driver, reason, _, _, killer, kid = m.groups()
@@ -243,7 +243,7 @@ class KillFeed:
             self._announce(ev)
             return
         # Somebody else's ship: mine to know about only if the game says I was aboard.
-        self._others[vid] = {**ev, "mine": False}
+        self._others[vid] = {**ev, "mine": False, "owner_id": owner}
         for old in [k for k, v in self._others.items() if t - v["t"] > ABOARD_S]:
             del self._others[old]
 
@@ -290,7 +290,7 @@ class KillFeed:
         self._ask(ev)
 
     def _ask(self, ev: dict) -> None:
-        body = {k: ev[k] for k in ("id", "at", "kind", "how", "other", "other_id", "npc", "ship", "reason", "vehicle_id", "mine", "shard")}
+        body = {k: ev[k] for k in ("id", "at", "kind", "how", "other", "other_id", "npc", "ship", "reason", "vehicle_id", "mine", "owner_id", "shard")}
         threading.Thread(target=self._answer, args=(dict(ev), body), name="killfeed-ask", daemon=True).start()
 
     def _answer(self, ev: dict, body: dict) -> None:
