@@ -79,6 +79,8 @@ Only what is left is a clash. The same rule is used in Cockpit, in the bindings 
 
 Everything goes through `change()`: put an action on a button, an axis or a key (`on`), take it off (`off`), or let the game's own count again (`game`). `editor.py` writes, `guard.py` checks, `writer.py` saves with a backup first. Nothing is written before *Save*, LIVE is locked until it is unlocked, a flight control that would lose its joystick needs its word typed, and while the game runs everything waits until it closes. An action moves: the game has one binding per action and device type. A press type the player has given it moves with it.
 
+**Off for good** (0.61.0): *Let Link change my bindings* under Assist › Backup (`game_change`, on from the start). Off, `manager.may_change()` stops every way to `writer.write_files()`: Save, Undo, Put back, Restore, Copy and what waits for the game to close, which goes back to not saved (`Pending.hold()`). Link then asks nothing about the bindings either: no *Keep or undo?*, no warning about a flight control without its joystick, no patch day, no *Known good*. They are still read, shown and backed up. It is for whoever has another program for them, such as SC Launch Configurator. With it on, Link writes nothing when the game closes unless a change waits for that.
+
 Link's own buttons are Link's own setting: they work at once, with *Undo* beside.
 
 Not from here yet: two buttons held together, mouse buttons, and keys whose name is not in the game's own list (`bindfind.js`, `keyOf`). Bind those in the game.

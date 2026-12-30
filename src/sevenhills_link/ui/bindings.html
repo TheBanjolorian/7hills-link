@@ -1460,11 +1460,11 @@
     if (HOST) return
     const c = L.changes, w = L.waiting
     let h = ''
-    if (c.length) h += '<div class="box" style="border-color:rgba(240,180,67,.45);background:#15130D"><div style="display:flex;align-items:center"><span class="lab" style="flex:1">' + (c.length === 1 ? '1 change, not saved' : c.length + ' changes, not saved') + '</span><button type="button" class="t2" onclick="undo()">Undo</button></div>' +
+    if (c.length && L.may_change) h += '<div class="box" style="border-color:rgba(240,180,67,.45);background:#15130D"><div style="display:flex;align-items:center"><span class="lab" style="flex:1">' + (c.length === 1 ? '1 change, not saved' : c.length + ' changes, not saved') + '</span><button type="button" class="t2" onclick="undo()">Undo</button></div>' +
       '<div style="display:flex;flex-direction:column;gap:6px">' + c.slice(0, 3).map(z => { const [a, b] = fromTo(z); return '<div style="font-size:13px;line-height:17px"><b style="font-weight:600">' + esc(z.label) + '</b><span class="mute" style="display:block;font-size:12.5px">' + a + ' → <span style="color:' + (z.after ? 'var(--gold)' : 'var(--red)') + '">' + b + '</span></span></div>' }).join('') + (c.length > 3 ? '<div class="mute" style="font-size:12.5px">and ' + (c.length - 3) + ' more</div>' : '') + '</div>' +
       (w.length ? '<div class="mute" style="font-size:12.5px;line-height:17px">' + w.length + ' saved before ' + (w.length === 1 ? 'is' : 'are') + ' written when the game closes.</div>' : '') +
       '<button type="button" class="btn" onclick="openCheck()">Save in the game</button></div>'
-    h = stripParts().filter(p => p[0] !== 'hot' && p[0] !== 'plain').map(([k, t, b]) => '<div class="box" style="' + (k === 'bad' ? 'border-color:rgba(255,138,130,.5)' : 'border-color:rgba(93,202,165,.4);background:rgba(93,202,165,.06)') + ';font-size:13px;line-height:18px;display:block">' + t + ' ' + b.map(([w2, fn]) => '<button type="button" class="t2" style="padding:0" onclick="' + fn + '">' + w2 + '</button>').join(' ') + '</div>').join('') + h
+    h = stripParts().filter(p => p[0] !== 'hot' && p[0] !== 'plain').map(([k, t, b]) => '<div class="box" style="' + (k === 'bad' ? 'border-color:rgba(255,138,130,.5)' : k === 'off' ? 'color:#C9C9C9' : 'border-color:rgba(93,202,165,.4);background:rgba(93,202,165,.06)') + ';font-size:13px;line-height:18px;display:block">' + t + ' ' + b.map(([w2, fn]) => '<button type="button" class="t2" style="padding:0" onclick="' + fn + '">' + w2 + '</button>').join(' ') + '</div>').join('') + h
     $('foot').innerHTML = h
   }
   /** What there is to tell, the most important first: [how it looks, the words, [button, what it does]...]. */
@@ -1473,9 +1473,11 @@
     if (L.error) out.push(['bad', '<b>' + esc(L.error) + '</b>', []])
     if (L.write_error) out.push(['bad', '<b>The last save did not go through:</b> ' + esc(L.write_error), []])
     if (U.own) out.push(['ok', '<b>' + esc(U.own) + '</b> 7Hills Link\'s own work at once.', [['Undo', 'undoOwn()']]])
-    if (c.length) out.push(['hot', '<b>' + (c.length === 1 ? '1 change, not saved.' : c.length + ' changes, not saved.') + '</b> ' + esc([...c].reverse().sort((a, b) => !!b.after - !!a.after).slice(0, 2).map(z => z.label + (z.after ? ' on ' + (spotOf(z.after, z.after_text) || '').replace(/^Key /, '') : ' off')).join('. ') + (c.length > 2 ? '. And ' + (c.length - 2) + ' more' : '')), [['Undo', 'undo()'], ['Save in the game', 'openCheck()']]])
+    if (!L.may_change) out.push(['off', '<b>Link does not change your bindings.</b> That is off under Assist, Backup.' + (c.length ? ' ' + (c.length === 1 ? '1 change is' : c.length + ' changes are') + ' not saved.' : ''), [...(c.length ? [['Undo', 'undo()']] : []), ['Change this', 'toMain(\'backup\')']]])
+    else if (c.length) out.push(['hot', '<b>' + (c.length === 1 ? '1 change, not saved.' : c.length + ' changes, not saved.') + '</b> ' + esc([...c].reverse().sort((a, b) => !!b.after - !!a.after).slice(0, 2).map(z => z.label + (z.after ? ' on ' + (spotOf(z.after, z.after_text) || '').replace(/^Key /, '') : ' off')).join('. ') + (c.length > 2 ? '. And ' + (c.length - 2) + ' more' : '')), [['Undo', 'undo()'], ['Save in the game', 'openCheck()']]])
     else if (w.length) out.push(['ok', '<b>Saved.</b> ' + (w.length === 1 ? '1 change is' : w.length + ' changes are') + ' written to ' + esc(L.channel) + ' as soon as the game closes, with a backup first.', [['Take ' + (w.length === 1 ? 'it' : 'them') + ' back', 'dropWaiting()']]])
     else if (wroteNow()) out.push(['ok', '<b>Saved in the game.</b> Start ' + esc(L.channel) + ' to use ' + (L.last_write.n === 1 ? 'it' : 'them') + '. A backup was taken first.', [['Undo', 'undoWrite()']]])
+    if (!L.may_change) return out
     if (U.page === 'new') out.push(['plain', 'Nothing is written until you save. Then it is saved in Star Citizen\'s own file, with a backup first.', []])
     else out.push(['plain', '<b>Backup</b>&ensp;' + (L.backup_at ? 'Last one ' + esc(when(L.backup_at)) + '. ' : 'None yet. ') + 'One is taken before every save.', [['Restore…', 'toMain(\'restore\')'], ['Back up now', 'backUp()']]])
     return out

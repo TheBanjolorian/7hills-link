@@ -343,6 +343,22 @@ class Pending:
                 a["kept"] = True
                 self._write()
 
+    def hold(self) -> int:
+        """What waits for a game to close goes back to not saved (0.61.0): nothing is lost and nothing is
+        written until the player saves again. How many changes that was."""
+        with self.lock:
+            n = 0
+            for ch, v in self.saved.items():
+                draft = self.draft.get(ch) or []
+                keys = {(c.actionmap, c.action, c.prefix) for c in draft}
+                back = [c for c in v.get("changes") or [] if (c.actionmap, c.action, c.prefix) not in keys]
+                self.draft[ch] = back + draft
+                n += len(v.get("changes") or [])
+            if n:
+                self.saved = {}
+                self._write()
+            return n
+
     def drop_waiting(self, channel: str) -> None:
         with self.lock:
             self.saved.pop(channel, None)

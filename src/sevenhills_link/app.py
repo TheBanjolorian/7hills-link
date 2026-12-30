@@ -261,7 +261,9 @@ class JsApi:
         return {"ok": True}
 
     def game_pref(self, key, on):
-        if str(key) in ("game_backup", "game_cloud"):
+        if str(key) == "game_change":
+            self._core.game.set_may_change(bool(on))
+        elif str(key) in ("game_backup", "game_cloud"):
             self._core.prefs.set(str(key), bool(on))
             if str(key) == "game_cloud":
                 self._core.game._last_sync = 0

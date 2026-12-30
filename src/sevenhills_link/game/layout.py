@@ -361,7 +361,7 @@ def layout(m, channel: str, names: dict[str, str] | None = None) -> dict:
     w = m.last_write(ch)
     return {
         "channel": ch, "channels": [{"channel": c["channel"], "version": (c.get("game") or {}).get("version")} for c in m.channel_cards()],
-        "saved_at": _saved_at(m, ch), "game_running": m.game_running(ch), "live_unlocked": m.live_unlocked(), "error": why,
+        "saved_at": _saved_at(m, ch), "game_running": m.game_running(ch), "live_unlocked": m.live_unlocked(), "may_change": m.may_change(), "error": why,
         "write_error": m.pending.edit_error, "reading": reading, "read_error": m.live.error, "via": m.live.via,
         "has_list": m.catalogue.has(ch), "list_id": str((m.catalogue.data.get(ch) or {}).get("build") or ""), "list_error": m.catalogue.error,
         # The list is from another version of the game than the one in the folder: what has moved between them cannot be told.
@@ -381,7 +381,7 @@ def revision(m, channel: str, names: dict[str, str] | None = None) -> str:
     live = [(str(s.get("dev")), s.get("buttons"), len(s.get("axes") or [])) for s in m.live.sticks] if m.live.want else None
     virtual = _gremlin(m, None) if any("vjoy" in (s.get("name") or "").lower() for s in m.live.sticks) else None
     what = [ch, _saved_at(m, ch), [c.id for c in m.pending.draft.get(ch) or []], [c.id for c in m.pending.waiting(ch)],
-            m.game_running(ch), m.live_unlocked(), m.pending.edit_error, m.live.error, live, virtual, own, sorted((names or {}).items()),
+            m.game_running(ch), m.live_unlocked(), m.may_change(), m.pending.edit_error, m.live.error, live, virtual, own, sorted((names or {}).items()),
             m.catalogue.info(ch), m.catalogue.error, m.places(ch).game, m.choices.numbers, m.choices.nicks, m.choices.locks, m.choices.order,
             (m.store.latest(ch) or {}).get("id")]
     return hashlib.md5(json.dumps(what, sort_keys=True, default=str).encode()).hexdigest()[:12]
@@ -467,6 +467,7 @@ def change(m, channel: str, steps: list[dict], typed: dict | None = None) -> dic
     patch has left behind where the game has the action now. Answers {"done": True}, or {"ask": {...}} when a line
     needs the player's yes first; the same call with typed = {ask key: the word, or True} then goes through."""
     ch = str(channel).upper()
+    m._must_change()
     at, after = m.places(ch), profiles(m, ch)[1]
     now = guard.rebinds(after) if after else {}
     new = [c for s in steps or [] for c in _changes_of(m, ch, s, at, now)]

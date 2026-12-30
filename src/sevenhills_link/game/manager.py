@@ -45,6 +45,7 @@ SETTLE = 4.0
 SYNC_EVERY = 60.0
 PLAN_TTL = 1800
 PRESS_SHOWN_S = 4.0
+MAY_NOT = "Link does not change your bindings: that is off under Assist, Backup"
 WATCH_BACKUPS = 40          # how far back the watch looks for a flight control's last stick
 _JOY_LINE = re.compile(r"Connected joystick(\d+):\s*(.*?)\s*\{([0-9A-Fa-f-]{8,})\}")
 
@@ -74,6 +75,7 @@ class GameSettings:
         self._link_keys = link_keys         # () -> the same on the keyboard and the mouse (0.53.0)
         self._seated = seated          # () -> True when the player sits in a ship's own seat (0.35.0)
         self.lock = threading.RLock()
+        self.change_lock = threading.RLock()     # held while bindings are written (set_may_change)
         self.store = Store()
         self.catalogue = Catalogue(base, user_agent)
         self.pending = editor.Pending()
@@ -155,6 +157,28 @@ class GameSettings:
 
     def game_running(self, channel: str) -> bool:
         return str(channel).upper() in self.running
+
+    # ---------------------------------------------------------------- may Link change the bindings (0.61.0)
+
+    def may_change(self) -> bool:
+        """Off (Assist → Backup): Link never writes the player's bindings and asks nothing about them. Another
+        program looks after them. They are still shown, and backed up when that is on."""
+        return self.prefs.get("game_change") is not False
+
+    def _must_change(self) -> None:
+        if not self.may_change():
+            raise ops.OpError(MAY_NOT)
+
+    def set_may_change(self, on: bool) -> None:
+        if bool(on) == self.may_change():
+            return
+        with self.change_lock:                    # a write that has begun is finished first
+            self.prefs.set("game_change", bool(on))
+            held = self.pending.hold()
+        self.pending.edit_error = None
+        self.lock_live()
+        self.log("Link may change your bindings" if on else "Link does not change your bindings any more"
+                 + (f" · {held} waiting change(s) are not saved any more" if held else ""))
 
     # ---------------------------------------------------------------- the safety check (0.34.2)
 
@@ -277,13 +301,16 @@ class GameSettings:
     def apply_now(self, channel: str, changes: list, kind: str) -> dict:
         """Undo and Put back: written now, or when the game closes if it runs."""
         channel = channel.upper()
+        self._must_change()
         if not changes:
             return {"written": False, "waiting": False, "nothing": True}
         if self.game_running(channel):
             self.pending.add_waiting(channel, changes)
             self.log(f"{channel}: {self._lines(channel, changes)} binding(s) to put back, written when the game closes")
             return {"written": False, "waiting": True}
-        _new, _bid, entry = self._write_changes(channel, changes, kind)
+        with self.change_lock:
+            self._must_change()
+            _new, _bid, entry = self._write_changes(channel, changes, kind)
         self._last_sync = 0
         self.log(f"{channel}: {kind} · {self._lines(channel, changes)} binding(s) written")
         return {"written": True, "waiting": False, "write": entry["id"] if entry else None}
@@ -359,7 +386,7 @@ class GameSettings:
         """Flight controls that had a stick and have none now, with the newest backup that had it."""
         channel = str(channel).upper()
         inst = self.install(channel)
-        if not inst:
+        if not inst or not self.may_change():
             return []
         try:
             mt = (inst.folder / gamefiles.ACTIONMAPS).stat().st_mtime
@@ -433,7 +460,7 @@ class GameSettings:
     def keep_card(self, channel: str) -> dict | None:
         """'You flew one session with the N bindings saved at …': once, after the first session."""
         a = self.pending.after.get(str(channel).upper()) or {}
-        if not a.get("checked") or a.get("kept") or a.get("reset") or not a.get("write"):
+        if not self.may_change() or not a.get("checked") or a.get("kept") or a.get("reset") or not a.get("write"):
             return None
         e = self.writes.get(a["write"])
         if not e:
@@ -701,6 +728,7 @@ class GameSettings:
     # ---------------------------------------------------------------- copy / restore
 
     def plan_copy(self, source: str, target: str, groups: list[str]) -> dict:
+        self._must_change()
         s, t = self.install(source), self.install(target)
         if not s or not t:
             raise ops.OpError("Channel not installed")
@@ -712,6 +740,7 @@ class GameSettings:
         return self._keep(plan)
 
     def plan_restore(self, backup_id: str, target: str, groups: list[str]) -> dict:
+        self._must_change()
         t = self.install(target)
         meta = self.store.get(backup_id)
         if not t or not meta:
@@ -743,7 +772,9 @@ class GameSettings:
         confirmation = writer.confirm(typed or "", plan.target_channel) if plan.mode == "restore" else None
         self.busy = True
         try:
-            r = ops.execute(plan, self.store, confirmation)
+            with self.change_lock:
+                self._must_change()
+                r = ops.execute(plan, self.store, confirmation)
             self._log_write(plan.target_channel, plan.mode, r.pop("guard_rows", []), r.pop("old_actionmaps", None),
                             r.pop("new_actionmaps", None), r.get("before_restore"))
             self._watch_cache.pop(plan.target_channel, None)
@@ -1011,6 +1042,7 @@ class GameSettings:
 
     def save(self, channel: str, acks: list | None = None) -> dict:
         channel = channel.upper()
+        self._must_change()
         inst = self.install(channel)
         if not inst:
             raise ops.OpError("Channel not installed")
@@ -1040,12 +1072,15 @@ class GameSettings:
     def _write_waiting(self, channel: str) -> None:
         changes = self.pending.waiting(channel)
         inst = self.install(channel)
-        if not changes or not inst or self.game_running(channel):
+        if not changes or not inst or self.game_running(channel) or not self.may_change():
             return
         try:
             notes = {c.note for c in changes}
             kind = "putback" if notes == {"putback"} else "undo" if notes <= {"undo", "putback"} else "editor"
-            new, bid, entry = self._write_changes(channel, changes, kind)
+            with self.change_lock:
+                if not self.may_change():             # turned off just now
+                    return
+                new, bid, entry = self._write_changes(channel, changes, kind)
             n = len(actionmaps.parse(new).active)
             self.pending.written(channel, changes, n, bid, (entry or {}).get("id") if kind == "editor" else None)
             self.pending.edit_error = None
@@ -1065,7 +1100,7 @@ class GameSettings:
             "game_running": self.game_running(channel),
             "draft": [c.as_dict() for c in self.pending.draft.get(channel) or []],
             "waiting": [c.as_dict() for c in self.pending.waiting(channel)],
-            "reset": after.get("reset"),
+            "reset": after.get("reset") if self.may_change() else None,
             "error": self.pending.edit_error,
             "catalogue": self.catalogue.info(channel),
             "catalogue_error": self.catalogue.error,
@@ -1303,7 +1338,7 @@ class GameSettings:
         channel = channel.upper()
         bid = self.pins.good.get(channel)
         meta = self.store.get(bid) if bid else None
-        if not meta:
+        if not meta or not self.may_change():
             return None
         inst = self.install(channel)
         try:
@@ -1329,7 +1364,7 @@ class GameSettings:
         build. Once per build, until looked at or dismissed. Only actions the new build still has."""
         channel = channel.upper()
         inst = self.install(channel)
-        if not inst:
+        if not inst or not self.may_change():
             return None
         build = version.game_build(inst.folder).get("build")
         if not build or self.pins.patch_seen.get(channel) == build:
@@ -1373,7 +1408,8 @@ class GameSettings:
             backups = self.store.list()
             prof = self.profile(self.view_channel)
             return {
-                "prefs": {"backup": self.prefs.get("game_backup"), "cloud": self.prefs.get("game_cloud")},
+                "prefs": {"backup": self.prefs.get("game_backup"), "cloud": self.prefs.get("game_cloud"),
+                          "change": self.may_change()},
                 "channels": self.channel_cards(),
                 "view_channel": self.view_channel,
                 "busy": self.busy,

@@ -831,12 +831,17 @@
     <div id="asPaneBackup" class="hidden aspane">
     <div id="gKnown" class="hidden"></div>
     <div id="gLast" class="hidden" style="display:flex;flex-direction:column;gap:10px"></div>
+    <!-- 0.61.0: off for whoever has another program for the bindings (game/manager.py, may_change) -->
+    <section class="gcard" aria-label="May Link change my bindings">
+      <div class="srow" style="padding:0;border:0;align-items:flex-start"><button class="switch" id="gChange" onclick="call('game_pref', 'game_change', !(S && S.prefs && S.prefs.game_change))" aria-label="Let Link change my bindings"><span></span></button>
+        <div class="grow"><div>Let Link change my bindings</div><div class="mute" style="font-size:13px" id="gChangeLine"></div></div></div>
+    </section>
     <section class="gcard" aria-labelledby="gBkH" style="padding:0;gap:0">
       <div class="ghead" style="padding:14px 16px 10px">
         <h2 id="gBkH">Backup of your bindings and game settings</h2>
-        <button class="btn outline small" onclick="gOpenCopy()">Copy between channels…</button>
-        <button class="btn outline small" onclick="gOpenPutBack()">Put back…</button>
-        <button class="btn outline small" onclick="gOpenRestore()">Restore…</button>
+        <button class="btn outline small gch" onclick="gOpenCopy()">Copy between channels…</button>
+        <button class="btn outline small gch" onclick="gOpenPutBack()">Put back…</button>
+        <button class="btn outline small gch" onclick="gOpenRestore()">Restore…</button>
         <button class="btn small" onclick="gOpenName()">Back up now</button>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 20px;padding:0 16px 12px"><div class="srow" style="padding:0;border:0;align-items:flex-start"><button class="switch" id="gAuto" onclick="call('game_pref', 'game_backup', !(S && S.prefs && S.prefs.game_backup))" aria-label="Back up when the game closes"><span></span></button>
@@ -1489,7 +1494,7 @@
   /** From the bindings, here or in their own window: what they have no room for. */
   function openAssist(part) {
     asTab(part === 'flight' ? 'bind' : 'backup')
-    if (part === 'restore') gOpenRestore(); else if (part === 'copy') gOpenCopy(); else gSub(part === 'flight' ? 'flight' : 'main')
+    if (part === 'restore' && gMay()) gOpenRestore(); else if (part === 'copy' && gMay()) gOpenCopy(); else gSub(part === 'flight' ? 'flight' : 'main')
     showView('assist')
   }
   async function openBindings() {
@@ -3022,7 +3027,7 @@
   }
   function paintGameDot(s) {
     const g = s.game || {}, e = g.editor || {}, j = g.joysticks || {}
-    show('asTabDot', !!(e.reset || (j.swaps && j.swaps.length) || (j.moved && j.moved.length) || (g.watch && g.watch.length) ||
+    show('asTabDot', !!(e.reset || (j.swaps && j.swaps.length) || (gMay() && j.moved && j.moved.length) || (g.watch && g.watch.length) ||
                        (j.lost && j.lost.length) || (j.session && j.session.swaps && j.session.swaps.length) || g.keep))
   }
   function paintGame(s) {
@@ -3034,6 +3039,11 @@
     paintChans()
     $('gAuto').classList.toggle('on', !!(s.prefs && s.prefs.game_backup))
     $('gCloud').classList.toggle('on', !!(s.prefs && s.prefs.game_cloud))
+    const may = gMay()
+    $('gChange').classList.toggle('on', may)
+    $('gChangeLine').innerHTML = may ? 'Link writes to the game only when you press Save, Undo, Put back, Restore or Copy. If the game is running, it writes when the game closes.'
+      : '<b style="color:var(--text)">Off.</b> Link never writes to your bindings and asks nothing about them. You still see them here. Use this if another program, such as SC Launch Configurator, looks after your bindings.'
+    document.querySelectorAll('.gch').forEach(b => { b.disabled = !may })
     const cl = g.cloud || {}
     $('gCloudLine').textContent = !s.linked ? 'Link this PC to 7Net first (Settings → App and account). Until then backups stay on this PC.'
       : cl.state === 'ok' ? (cl.pending ? cl.pending + ' waiting to be sent.' : 'All sent. Only you see them, under Profile → Game settings.')
@@ -3052,11 +3062,13 @@
     $('gBkCount').textContent = (g.backup_count || 0) + ' backup' + (g.backup_count === 1 ? '' : 's') + ' · kept on this PC' + (s.prefs && s.prefs.game_cloud && s.linked ? ' and on 7hills.space' : '')
     if (G.sub === 'restore' && !G.rs.plan) gRenderPick()
   }
+  /** May Link change the bindings in the game? */
+  const gMay = () => !(S && S.prefs && S.prefs.game_change === false)
   function paintSticks(g) {
     const j = g.joysticks || {}
     // This session (0.34.2): the order the game gave the sticks when it started (Game.log), while it runs.
     const ses = j.session || {}, ssw = ses.swaps || []
-    const sw = ssw.length ? ssw : (j.swaps || []), moved = ssw.length ? [] : (j.moved || [])
+    const sw = ssw.length ? ssw : (j.swaps || []), moved = ssw.length || !gMay() ? [] : (j.moved || [])
     const box = $('gMoved')
     show('gMoved', !!(sw.length || moved.length))
     if (sw.length) {
@@ -3064,7 +3076,7 @@
       box.innerHTML = '<b style="color:var(--warn)">' + (ssw.length ? 'The game numbered your sticks differently this session.' : 'Locked sticks came up with other numbers.') + '</b> ' + (who ? who + '. ' : '') +
         'In the game, open the console with the <span class="mono" style="border:1px solid #3A3A3A;border-radius:4px;padding:0 6px;font-size:14px">~</span> key (left of 1) and paste ' + (sw.length > 1 ? 'these, one at a time' : 'this') + ':' +
         sw.map((c, i) => '<div style="margin-top:7px;display:flex;align-items:center;gap:8px"><code class="gcode">' + esc(c.command) + '</code><button class="btn outline small" onclick="gCopyCmd(' + i + ')">Copy</button></div>').join('') +
-        (ssw.length ? '' : '<div style="margin-top:8px;display:flex;gap:8px"><button class="btn outline small" onclick="gOpenRestore()">Move bindings instead…</button></div>')
+        (ssw.length || !gMay() ? '' : '<div style="margin-top:8px;display:flex;gap:8px"><button class="btn outline small" onclick="gOpenRestore()">Move bindings instead…</button></div>')
     } else if (moved.length) {
       box.innerHTML = '<b style="color:var(--warn)">' + moved.length + ' stick' + (moved.length === 1 ? '' : 's') + ' came up with new numbers.</b> ' + moved.map(m => esc(m.name) + ' is JS' + m.js + ' (was JS' + m.was + ')').join(', ') +
         '. Your bindings still follow the old numbers. Lock the joysticks to the numbers you want, beside their names under Bindings, or move the bindings with Restore.' +
@@ -3220,15 +3232,15 @@
     show('gLast', !!lw)
     if (!lw) return
     G.last = lw
-    const sig = JSON.stringify([lw.id, G.lastOpen])
+    const sig = JSON.stringify([lw.id, G.lastOpen, gMay()])
     if ($('gLast').dataset.sig === sig) return
     $('gLast').dataset.sig = sig
     $('gLast').innerHTML = '<div class="gcard" style="flex-direction:row;align-items:center;gap:14px;padding:11px 16px;flex-wrap:wrap"><span class="glab">Last change</span>' +
       '<span class="grow" style="font-size:13.5px">' + esc(gAgo(lw.at)) + ' · ' + esc(G.ch) + ' · ' + lw.n + ' binding' + (lw.n === 1 ? '' : 's') + ' · ' + esc(G_KIND[lw.kind] || lw.kind) + ' <span class="dim">· backup taken first</span></span>' +
-      '<button class="btn outline small" onclick="gUndoWrite(\'' + esc(lw.id) + '\')">Undo</button><button class="btn outline small grey" onclick="G.lastOpen = !G.lastOpen; $(\'gLast\').dataset.sig = \'\'; paintGame(S)">' + (G.lastOpen ? 'Hide' : 'Details') + '</button></div>' +
+      '<button class="btn outline small"' + (gMay() ? '' : ' disabled') + ' onclick="gUndoWrite(\'' + esc(lw.id) + '\')">Undo</button><button class="btn outline small grey" onclick="G.lastOpen = !G.lastOpen; $(\'gLast\').dataset.sig = \'\'; paintGame(S)">' + (G.lastOpen ? 'Hide' : 'Details') + '</button></div>' +
       (G.lastOpen ? '<section class="gcard" style="padding:0;gap:0"><div style="overflow-x:auto"><table class="gtable"><thead><tr><th scope="col"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Undo</span></th><th scope="col">Binding</th><th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody>' +
         lw.lines.map(x => '<tr><td><input type="checkbox" class="lwsel" value="' + esc(x.actionmap + '|' + x.action + '|' + x.prefix) + '" aria-label="Undo ' + esc(x.label) + '" style="accent-color:#F0B443"></td><th scope="row" class="wrap" style="font-weight:600">' + esc(x.label) + '</th><td class="mono">' + esc(x.before_label) + '</td><td class="mono">' + esc(x.after_label) + '</td></tr>').join('') +
-        '</tbody></table></div><div style="display:flex;justify-content:flex-end;gap:10px;padding:10px 16px;border-top:1px solid var(--line)"><button class="btn small" onclick="gUndoChosen(\'' + esc(lw.id) + '\')">Undo the ticked lines</button></div></section>' : '')
+        '</tbody></table></div><div style="display:flex;justify-content:flex-end;gap:10px;padding:10px 16px;border-top:1px solid var(--line)"><button class="btn small"' + (gMay() ? '' : ' disabled') + ' onclick="gUndoChosen(\'' + esc(lw.id) + '\')">Undo the ticked lines</button></div></section>' : '')
   }
   async function gPutBack(i) {
     const w = ((S.game || {}).watch || [])[i]; if (!w) return
