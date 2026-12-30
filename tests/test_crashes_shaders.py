@@ -125,3 +125,47 @@ def test_the_button_answers_the_page(cache, monkeypatch):
     monkeypatch.setattr(detect, "running_game_folders", lambda: [])
     done = api.shader_clear()
     assert (done["files"], done["left"], done["look"]["files"]) == (2, 0, 0)
+
+
+def test_a_code_link_does_not_know_is_for_google(tmp_path):
+    live = tmp_path / "LIVE"
+    live.mkdir()
+    p = live / "Game.log"
+    p.write_text(START + NEAR + report("Exception STATUS_SOMETHING_NEW(0x2BADFFFF)"))
+    os.utime(p, (1798700000.0,) * 2)
+    c = crashes.look({"LIVE": live}, now=1798700000.0)["crashes"][0]
+    assert c["kind"] == "unknown" and c["code"] == "STATUS_SOMETHING_NEW (0x2BADFFFF)"
+    assert "Google" in c["do"][0] and "http" not in " ".join(c["do"])
+    p.write_text(START + NEAR + report("nothing with a code"))
+    os.utime(p, (1798700000.0,) * 2)
+    c = crashes.look({"LIVE": live}, now=1798700000.0)["crashes"][0]
+    assert c["code"] is None and "Google" not in " ".join(c["do"])     # nothing to search for
+
+
+def test_the_front_page_tells_once_and_only_of_a_new_crash(tmp_path):
+    seen, list_ = tmp_path / "crash_seen.json", [{"at": 1000.0}, {"at": 500.0}]
+    assert crashes.news(list_, crashes.load_seen(seen), now=2000.0) == {"at": 1000.0}
+    crashes.save_seen(seen, 1000.0)
+    assert crashes.news(list_, crashes.load_seen(seen), now=2000.0) is None
+    assert crashes.news([{"at": 1500.0}] + list_, crashes.load_seen(seen), now=2000.0) == {"at": 1500.0}
+    assert crashes.news(list_, 0, now=1000.0 + 90000) is None
+    assert crashes.news([], 0) is None
+
+
+def test_the_page_opens_only_logs_from_the_list(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from sevenhills_link import app
+    live = tmp_path / "LIVE"
+    live.mkdir()
+    (live / "Game.log").write_text(START + NEAR + report("STATUS_CRYENGINE_FATAL_ERROR"))
+    monkeypatch.setattr(app, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr(detect, "running_game_folders", lambda: [])
+    opened = []
+    monkeypatch.setattr(app.subprocess, "Popen", lambda a: opened.append(a))
+    api = app.JsApi(SimpleNamespace(installs=[detect.Install("LIVE", live)]), False)
+    assert api.crashes_look()["crashes"][0]["kind"] == "fatal"
+    assert api.crash_log(0) == {"ok": True} and opened == [["notepad.exe", str(live / "Game.log")]]
+    assert "error" in api.crash_log(5) and "error" in api.crash_log("C:/x.exe") and len(opened) == 1
+    api.crash_seen()
+    assert api.crashes_look()["news"] is None

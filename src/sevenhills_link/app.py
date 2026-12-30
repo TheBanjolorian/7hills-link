@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
 import re
 import webbrowser
 
-from . import __version__, api, cockpit, edgekit
+from . import __version__, api, cockpit, detect, edgekit
 from . import install as installer
 from . import instance, passphrase, updater
 from .bindwin import BindApi, BindingsWindow
@@ -47,6 +48,7 @@ class JsApi:
         self._autostart = autostart
         self._window = None   # set once the window exists; needed for the file dialog
         self._path_error: str | None = None
+        self._crashes: list[dict] = []   # as the page last got them
         self._install_error: str | None = None
         self._quit = None      # set by run_window
         self._cockpit: cockpit.Cockpit | None = None   # set by run_window
@@ -132,6 +134,30 @@ class JsApi:
         except shaders.Running:
             return {"error": "Close Star Citizen first. Its shaders are in use."}
         return {**done, "look": shaders.look(folders)}
+
+    # Why the game crashed (game/crashes.py). Only reading; nothing of it is sent anywhere.
+
+    def crashes_look(self):
+        from .game import crashes
+        running = {f.name.upper() for f in detect.running_game_folders()}
+        out = crashes.look({i.channel: i.folder for i in self._core.installs}, running)
+        self._crashes = out["crashes"]
+        out["news"] = crashes.news(self._crashes, crashes.load_seen(data_dir() / "crash_seen.json"))
+        return out
+
+    def crash_seen(self):
+        from .game import crashes
+        if self._crashes:
+            crashes.save_seen(data_dir() / "crash_seen.json", self._crashes[0]["at"])
+        return {"ok": True}
+
+    def crash_log(self, index):
+        """The log of a crash in the list, in Notepad (Windows)."""
+        try:
+            subprocess.Popen(["notepad.exe", self._crashes[int(index)]["log"]])
+        except (OSError, IndexError, ValueError, TypeError):
+            return {"error": "Could not open the log."}
+        return {"ok": True}
 
     def set_channel(self, channel):
         self._core.set_channel(str(channel))

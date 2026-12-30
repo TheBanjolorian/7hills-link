@@ -22,6 +22,7 @@ Nothing leaves the PC.
 
 from __future__ import annotations
 
+import json
 import re
 import time
 from datetime import datetime, timezone
@@ -74,6 +75,12 @@ KINDS = {
         "The game wrote a crash report, but not one Link knows.",
         ["If it comes back, clear the shader cache and verify the files in the RSI Launcher."]),
 }
+# A code Link has no text for. Words, not a link: Link does not open the web browser for this.
+UNKNOWN_CODE = (
+    "Link does not know this code.",
+    ["Copy the code and search for it on Google, together with \"Star Citizen\".",
+     "If it comes back, clear the shader cache and verify the files in the RSI Launcher."])
+NEWS = 86400             # the front page tells of a crash for a day, until the member has seen it
 
 
 def _seconds(stamp: str) -> float:
@@ -161,5 +168,27 @@ def look(channels: dict[str, Path], running: set[str] | None = None, now: float 
     crashes.sort(key=lambda c: -c["at"])
     for c in crashes:
         c["title"], c["why"], c["do"] = KINDS[c["kind"]]
+        if c["kind"] == "unknown" and c["code"]:
+            c["why"], c["do"] = UNKNOWN_CODE
         c["times"] = sum(1 for x in crashes if x["kind"] == c["kind"])
     return {"sessions": sessions, "crashes": crashes}
+
+
+def news(crashes: list[dict], seen: float, now: float | None = None) -> dict | None:
+    """The newest crash, when the member has not seen it and it is no older than a day."""
+    now = time.time() if now is None else now
+    return crashes[0] if crashes and crashes[0]["at"] > seen and now - crashes[0]["at"] < NEWS else None
+
+
+def load_seen(path: Path) -> float:
+    try:
+        return float(json.loads(Path(path).read_text(encoding="utf-8"))["seen"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0.0
+
+
+def save_seen(path: Path, at: float) -> None:
+    try:
+        Path(path).write_text(json.dumps({"seen": max(at, load_seen(path))}), encoding="utf-8")
+    except OSError:
+        pass

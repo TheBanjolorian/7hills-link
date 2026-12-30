@@ -517,6 +517,8 @@
       <div class="row"><div class="grow" style="display:flex;align-items:baseline;gap:2px 12px;flex-wrap:wrap"><b id="updTitle" style="white-space:nowrap"></b><span class="dim" style="font-size:12.5px" id="updText"></span></div><button class="btn small" id="updBtn" onclick="updAction()"></button></div>
     </div>
 
+    <!-- 0.61.0: the game crashed (game/crashes.py) -->
+    <section class="notice hidden" id="crCard" aria-label="Star Citizen crashed" aria-live="polite" style="margin:0"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="grow" style="font-size:13px" id="crCardText"></span><button type="button" class="btn small" onclick="crSeen(); toggleSettings('game')">What helps</button><button type="button" class="btn outline small grey" onclick="crSeen()">Dismiss</button></div></section>
     <section class="notice gold hidden" id="dispCard" aria-label="Org Command asks you to help" aria-live="polite" style="margin:0"></section>
 
     <!-- 0.48.0: Cockpit, Link's second window (cockpit.py). Here only while the window is closed. -->
@@ -1050,6 +1052,11 @@
 
         <section class="spane hidden" id="spGame">
           <div class="shead"><h2>Game</h2><span>Where Star Citizen is, and what Link reads from it.</span></div>
+          <!-- 0.61.0: game/crashes.py -->
+          <div class="sg"><div class="sgl">Crashes</div><div class="scard">
+            <div id="crBox"></div>
+            <div class="srow"><div class="sd">Read from the report the game writes in its own log. Stays on this PC. The game names the kind of crash, not always the cause.</div></div>
+          </div></div>
           <!-- 0.61.0: game/shaders.py -->
           <div class="sg"><div class="sgl">Shader cache</div><div class="scard">
             <div class="srow"><div class="grow"><div>Shader cache</div><div class="sd" id="shText">What the game has prepared for your graphics card. Clear it after a patch, or if the picture stutters or the game crashes. The game makes it again, so the next start takes longer. Your settings and bindings are not touched.</div><div class="sd" id="shLine" style="color:#ddd" role="status"></div></div><button class="btn outline small" id="shBtn" onclick="shClear()" disabled>Clear shader cache</button></div>
@@ -1277,7 +1284,45 @@
     $('sSearch').value = ''
     sFilter('')
     $('sPanes').scrollTop = 0
-    if (key === 'game') shLook()
+    if (key === 'game') { shLook(); crLook() }
+  }
+  // Why the game crashed (0.61.0): read at the start, when the game has closed and when the section opens.
+  let CR = null, CR_ON = false, CR_FOUND = -1
+  async function crLook() {
+    const r = await api('crashes_look')
+    if (r && r.crashes) { CR = r; paintCrashes() }
+  }
+  function crWatch(s) {
+    const on = ((s.game || {}).channels || []).some(c => c.running)
+    // The report is written while the game goes down: look at once, and again a little later.
+    const found = (s.installs || []).length
+    if (found !== CR_FOUND || (CR_ON && !on)) { crLook(); if (CR_ON) setTimeout(crLook, 20000) }
+    CR_ON = on; CR_FOUND = found
+  }
+  function crSeen() { if (CR) CR.news = null; show('crCard', false); api('crash_seen') }
+  async function crCopy(i, btn) {
+    const code = CR.crashes[i].code, r = await api('game_copy_text', code)
+    if ((r && r.ok) || await toClipboard(code)) { btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = 'Copy code' }, 2000) }
+  }
+  async function crLog(i, btn) {
+    const r = await api('crash_log', i)
+    if (r && r.error) btn.textContent = r.error
+  }
+  const crPlayed = s => s === null || s === undefined ? '' : s < 60 ? ' · after less than a minute' : ' · after ' + (s >= 3600 ? Math.floor(s / 3600) + ' h ' : '') + Math.floor(s % 3600 / 60) + ' min'
+  function paintCrashes() {
+    if (!CR) return
+    const list = CR.crashes, n = CR.news
+    show('crCard', !!n)
+    if (n) $('crCardText').innerHTML = '<b>Star Citizen crashed ' + esc(gAgo(n.at)) + '.</b>' + (n.kind === 'unknown' ? '' : ' ' + esc(n.title) + '.')
+    if (!list.length) { $('crBox').innerHTML = '<div class="srow"><div>No crash reports in the last 30 days.</div></div>'; return }
+    const c = list[0], open = !!document.querySelector('#crBox details[open]')
+    $('crBox').innerHTML = '<div class="srow" style="align-items:flex-start"><div class="grow"><div style="display:flex;gap:2px 10px;align-items:baseline;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">' + esc(c.title) + '</span><span class="sd">' + esc(gAgo(c.at)[0].toUpperCase() + gAgo(c.at).slice(1) + ' · ' + c.channel + crPlayed(c.played)) + '</span></div>' +
+      '<div class="sd" style="margin-top:3px">' + esc(c.why) + (c.times > 1 ? ' ' + c.times + ' times in 30 days.' : '') + '</div>' +
+      '<div style="font-size:13px;margin-top:10px">What usually helps</div><ul class="sd" style="margin:4px 0 0;padding-left:18px;line-height:1.6">' + c.do.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
+      (c.code ? '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px"><span class="sd mono" style="font-size:11px;user-select:text">' + esc(c.code) + '</span><button type="button" class="link" style="font-size:12px" onclick="crCopy(0, this)">Copy code</button></div>' : '') + '</div>' +
+      (S && S.platform === 'win32' ? '<button type="button" class="btn outline small" onclick="crLog(0, this)">Open log</button>' : '') + '</div>' +
+      (list.length > 1 ? '<div class="srow"><details class="smore"' + (open ? ' open' : '') + '><summary>Earlier crashes (' + (list.length - 1) + ')</summary><div style="margin-top:6px;line-height:1.9">' +
+        list.slice(1).map((x, i) => esc(gAgo(x.at) + ' · ' + x.channel + ' · ' + x.title) + (x.kind === 'unknown' && x.code ? ' <span class="mono" style="font-size:11px;user-select:text">' + esc(x.code) + '</span> <button type="button" class="link" style="font-size:12px" onclick="crCopy(' + (i + 1) + ', this)">Copy code</button>' : '')).join('<br>') + '</div></details></div>' : '')
   }
   // The shader cache (0.61.0). Its size is read when the section opens, not all the time: it can be thousands of files.
   let SH = null, SH_BUSY = false, SH_SAID = ''
@@ -2857,6 +2902,7 @@
     // The lamp in the header is on every view (0.31.0: what others see).
     paintPresence(s.chats || {}, s)
     paintTalkers(s.talkers || [])
+    crWatch(s)
     const now = new Date(), hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0')
     if ($('clock').textContent !== hm) $('clock').textContent = hm
 

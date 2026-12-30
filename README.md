@@ -468,6 +468,7 @@ From v0.4.0 the client checks this repository's latest release at start and ever
 - It sends nothing to the game except the buttons in Cockpit (15) and, from v0.33.0, its key presses (your own keyboard binds, only into the game while it is in front), and those only when you press one.
 - From v0.38.0, and only when you switched it on under *Assist*: one press of the game's helmet button when your oxygen is gone. Nothing else is pressed for you.
 - It writes the game's settings files only in three ways: Copy (never into LIVE), Restore (after `RESTORE` is typed) and *Save in the game* under Assist (LIVE only after *Unlock LIVE*). Never while that channel's game runs.
+- From v0.61.0 it reads the crash report at the end of `Game.log` and the logs in `logbackups` (the newest 20 per channel, 30 days back) to say why the game crashed. Only reading, and nothing of it is sent. See [`crashes.py`](src/sevenhills_link/game/crashes.py).
 - From v0.61.0, and only when you press *Clear shader cache* (Settings → Game): it deletes what is inside the game's `shaders` folders, `%LOCALAPPDATA%\Star Citizen\<build>\shaders`, for every build. Nothing beside them, and never while the game runs. See [`shaders.py`](src/sevenhills_link/game/shaders.py).
 - Live data on 7Net is deleted after 24 hours. Org Command sees what you choose: *Off*, *Online only* (default: your name and "in game") or *Full* (ship, seat, status, health and vitals, and where you are). The aUEC balance is removed before anything is uploaded (from v0.6.1).
 
