@@ -673,7 +673,7 @@ class ScreenReader:
         # The location line: the name before "(LZ : ...)", else the landing zone's own name.
         spot = None
         for name in (seen.get("location"), seen.get("lz")):
-            pid = self.places.named(name) if name else None
+            pid = self.places.named(name, self.places.system_of(area)) if name else None
             if not pid and name:
                 # A name the place list does not have still says where it is (0.9.3): out at a
                 # gas cloud in Nyx the line reads "Nyx_TSG_QVExtractionStation_005" and no zone
