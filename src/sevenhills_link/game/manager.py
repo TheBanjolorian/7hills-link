@@ -45,7 +45,7 @@ SETTLE = 4.0
 SYNC_EVERY = 60.0
 PLAN_TTL = 1800
 PRESS_SHOWN_S = 4.0
-MAY_NOT = "Link does not change your bindings: that is off under Assist, Backup"
+MAY_NOT = "Bindings are off in Link. Turn them on under Assist, Bindings."
 WATCH_BACKUPS = 40          # how far back the watch looks for a flight control's last stick
 _JOY_LINE = re.compile(r"Connected joystick(\d+):\s*(.*?)\s*\{([0-9A-Fa-f-]{8,})\}")
 
@@ -164,7 +164,7 @@ class GameSettings:
     # ---------------------------------------------------------------- may Link change the bindings (0.61.0)
 
     def may_change(self) -> bool:
-        """Off (Assist → Backup): Link never writes the player's bindings and asks nothing about them. Another
+        """Off (Assist → Bindings): Link never writes the player's bindings and asks nothing about them. Another
         program looks after them. They are still shown, and backed up when that is on."""
         return self.prefs.get("game_change") is not False
 

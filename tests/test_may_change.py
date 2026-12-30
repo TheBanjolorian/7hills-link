@@ -1,8 +1,10 @@
-"""Assist › Backup, "Let Link change my bindings" (0.61.0): off, no way leads to the game's bindings file."""
+"""Assist › Bindings, "Bindings in Link" (0.61.0, there since 0.61.1): off, no way leads to the game's bindings file."""
 
 import hashlib
 import os
+import re
 import time
+from pathlib import Path
 
 import pytest
 
@@ -97,7 +99,7 @@ def test_off_every_way_to_the_file_says_no(m, game):  # noqa: F811
                lambda: m.apply_now("LIVE", [c], "undo"), lambda: m.plan_copy("LIVE", "PTU", ["bindings"]),
                lambda: m.plan_restore(backup, "LIVE", ["bindings"]), lambda: m.run_plan(plan, "RESTORE"),
                lambda: layout.change(m, "LIVE", [{"do": "off", "map": c.actionmap, "action": c.action, "js": 1}])):
-        with pytest.raises(ops.OpError, match="does not change your bindings"):
+        with pytest.raises(ops.OpError, match="Bindings are off in Link"):
             fn()
     assert folder(game["root"]) == before
 
@@ -123,6 +125,18 @@ def test_the_page_hears_of_the_switch(m):
     was = layout.revision(m, "LIVE")
     m.set_may_change(False)
     assert layout.revision(m, "LIVE") != was
+
+
+def test_the_switch_stands_on_the_bindings_page_and_off_there_is_nothing_to_change_with():
+    ui = Path(__file__).parent.parent / "src" / "sevenhills_link" / "ui"
+    main, own = ((ui / f).read_text(encoding="utf-8") for f in ("index.html", "bindings.html"))
+    assert main.count('id="gChange"') == 1 and main.index('id="asTell"') < main.index('id="gChange"') < main.index('id="asPaneBind"') < main.index('id="asPaneBackup"')
+    assert "Let Link change" not in main + own
+    # Every button that opens New binding or changes a line is hidden (class ed) when bindings are off.
+    for m in re.finditer(r'<button type="button" class="([^>]*?)onclick="(openNew|changeCard|moveCard|useFix|addKey)\(', own):
+        before = own[max(0, m.start() - 20):m.start()]
+        assert " ed" in m.group(1) or 'class="ed">' in before, m.group(0)
+    assert "body.off .ed { display: none !important; }" in own and "function openNew(o = {}) {\n    if (!L.may_change) return" in own
 
 
 # ---------------------------------------------------------------- bindings that changed, and not from Link (changed.py)

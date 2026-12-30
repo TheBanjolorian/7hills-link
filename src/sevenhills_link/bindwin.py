@@ -295,7 +295,8 @@ class BindApi:
         return _answer(lambda ch: bool(self._core.game.export_sheet(None, ch)), str(channel))
 
     def main(self, part="backup"):
-        """A part of Assist that is only in Link's main window: "backup", "restore", "copy" or "flight"."""
+        """A part of Assist that is only in Link's main window: "backup", "restore", "copy", "flight" or "bind" (the switch
+        that turns bindings on)."""
         if self._owner is not None:
             self._owner.show_main(str(part))
         return {"ok": True}

@@ -211,6 +211,7 @@
     .cards { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); } #modes > span { display: none; }
   }
   /* ---- in Link's main window, under Assist */
+  body.off .ed { display: none !important; }      /* bindings are off in Link (0.61.1): only to look at */
   body.in { overflow-y: auto; }
   .in #app { min-height: 480px; gap: 11px; padding: 3px 24px 0; } .in[data-page=one] #app { min-height: 742px; } .in[data-page=keys] #app { min-height: 660px; }
   .in header { height: 38px; padding: 0; border: 0; gap: 10px; } .in header h1 { font-size: 26px; margin-right: 4px; }
@@ -250,7 +251,7 @@
     <div class="chans" id="chans" role="group" aria-label="Channel" data-on="one keys mine new"></div>
     <div class="seg" role="group" aria-label="Show" data-on="one keys mine"><button type="button" id="segOne" onclick="openPage('one')">Joysticks</button><button type="button" id="segKeys" onclick="openPage('keys')">Keyboard, mouse</button><button type="button" id="segMine" onclick="openPage('mine')">My bindings<b id="mineN"></b></button></div>
     <div class="find" id="findBox" data-on="one keys mine"><input class="inp" id="q" type="text" aria-label="Find an action, a button or a key" placeholder="Find an action, a button or a key" autocomplete="off" spellcheck="false" oninput="typed()"><button type="button" id="keyBtn" onclick="pressAndSee()" title="Press a key or a button and see what it does in the game">Press it</button><div class="hits hidden" id="hits"></div></div>
-    <button type="button" class="btn" id="newBtn" data-on="one keys mine" onclick="openNew()">New binding</button>
+    <button type="button" class="btn ed" id="newBtn" data-on="one keys mine" onclick="openNew()">New binding</button>
     <button type="button" class="t2" data-framed data-on="keys" onclick="HOST.openBindings()">Own window ↗</button>
     <button type="button" class="t2" data-own data-on="one mine" onclick="openPage('all')">All on one page</button>
     <button type="button" class="t2" data-own data-on="one mine" onclick="toMain('backup')">Copy and back up</button>
@@ -490,6 +491,8 @@
   }
   function paint() {
     if (!L) return
+    document.body.classList.toggle('off', !L.may_change)
+    if (!L.may_change && U.page === 'new') return openPage(N.from || 'one')
     paintHead(); paintStrip()
     if (U.page === 'one') { paintNav(); paintMid(); paintLook(); paintFoot(); paintHits() }
     if (U.page === 'keys') { paintKeys(); paintHits() }
@@ -503,7 +506,7 @@
     return isNaN(d) ? '' : (today ? 'today ' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ') + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   }
   const savedWords = () => !L.saved_at ? 'No bindings saved by the game in ' + L.channel + ' yet. Start it once with your joysticks plugged in, then close it.'
-    : 'Read from Star Citizen\'s own file, saved ' + when(L.saved_at) + '. ' + (L.game_running ? 'The game is running: what you change there shows here once it closes.' : 'What you change is saved in the game.')
+    : 'Read from Star Citizen\'s own file, saved ' + when(L.saved_at) + '. ' + (L.game_running ? 'The game is running: what you change there shows here once it closes.' : L.may_change ? 'What you change is saved in the game.' : 'Only to look at: bindings are off in Link.')
   function paintHead() {
     const list = L.channels.length ? L.channels : [{ channel: L.channel, version: '' }]
     $('chans').innerHTML = list.map(c => '<button type="button" aria-pressed="' + (c.channel === L.channel) + '" data-ch="' + esc(c.channel) + '">' + esc(c.channel + (c.version ? ' ' + c.version : '')) + '</button>').join('')
@@ -873,8 +876,8 @@
       (axis && axisDev() ? axisCard(s) : '') +
       (v.items.length ? own.length ? stack(own) : '' : '<div class="say">Free. Nothing on it, in the game or in 7Hills Link.</div>') +
       own.filter(it => it.curve).map(it => curveCard(s, it, own.length > 1)).join('') +
-      (s.ghost || (!s.js && axis) ? '' : '<div><button type="button" class="btn' + (v.items.length ? ' ol sm' : '') + '" onclick="openNew({ stick: U.stick, input: U.input })">' + (v.items.length ? 'Add another action' : 'Put something here') + '</button></div>') +
-      (v.note ? '<div class="say"' + (v.clash ? ' style="color:var(--red)"' : '') + '>' + esc(v.note) + (v.fix ? '<button type="button" class="t2" style="display:block;padding:7px 0 0" onclick="useFix()">' + esc(v.fix.text) + '</button>' : '') + '</div>' : '') +
+      (s.ghost || (!s.js && axis) ? '' : '<div class="ed"><button type="button" class="btn' + (v.items.length ? ' ol sm' : '') + '" onclick="openNew({ stick: U.stick, input: U.input })">' + (v.items.length ? 'Add another action' : 'Put something here') + '</button></div>') +
+      (v.note ? '<div class="say"' + (v.clash ? ' style="color:var(--red)"' : '') + '>' + esc(v.note) + (v.fix ? '<button type="button" class="t2 ed" style="display:block;padding:7px 0 0" onclick="useFix()">' + esc(v.fix.text) + '</button>' : '') + '</div>' : '') +
       (v.note2 ? '<div class="say mute" style="font-size:12.5px;line-height:17px">' + esc(v.note2) + '</div>' + stack(v.items.filter(it => it.src === 'default')) : '')
     $('look').classList.toggle('ax', axis)
     if (axis) paintAxes()
@@ -891,14 +894,14 @@
     const heldWords = held ? heldWith(it).replace(/^w/, 'W') : ''
     const sub = link ? '7Hills Link\'s own' : it.area + (it.inverted ? ' · inverted' : '') + (std ? ' · default' : '') + (it.draft ? ' · not saved' : '')
     if (it.old) return '<div class="card bad"><b style="display:block;font-weight:600;font-size:15px;line-height:19px">' + esc(it.short) + '</b>' + (it.full.toLowerCase() !== it.short.toLowerCase() ? '<div class="own">' + esc(it.full) + '</div>' : '') +
-      '<div style="margin-top:4px;font-size:13px;line-height:18px;color:var(--red)">' + esc(it.says) + '.</div><div style="display:flex;justify-content:flex-end;gap:14px;margin-top:4px">' + (it.old === 'moved' ? '<button type="button" class="t2" onclick="moveCard(' + n + ')" aria-label="Move ' + esc(it.short) + ' to where the game has it now">Move it</button>' : '') +
-      '<button type="button" class="t2" onclick="takeOff(' + n + ')" aria-label="Remove ' + esc(it.short) + '">Remove</button></div></div>'
+      '<div style="margin-top:4px;font-size:13px;line-height:18px;color:var(--red)">' + esc(it.says) + '.</div><div style="display:flex;justify-content:flex-end;gap:14px;margin-top:4px">' + (it.old === 'moved' ? '<button type="button" class="t2 ed" onclick="moveCard(' + n + ')" aria-label="Move ' + esc(it.short) + ' to where the game has it now">Move it</button>' : '') +
+      '<button type="button" class="t2 ed" onclick="takeOff(' + n + ')" aria-label="Remove ' + esc(it.short) + '">Remove</button></div></div>'
     return '<div class="card' + (v.clash && !std && !held ? ' bad' : '') + '"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1;min-width:0;font-weight:600;font-size:15px;line-height:19px;color:' + (std ? '#C9C9C9' : 'inherit') + '">' + esc(it.short) + '</b>' +
-      (link || held || axis || !L.kinds.length ? '' : '<select class="sel" aria-label="How to press it" onchange="setKind(' + n + ', this.value)">' + kinds.map(k => '<option value="' + k + '"' + (k === it.kind ? ' selected' : '') + '>' + esc(L.words[k]) + '</option>').join('') + '</select>') + '</div>' +
+      (link || held || axis || !L.kinds.length ? '' : '<select class="sel"' + (L.may_change ? '' : ' disabled') + ' aria-label="How to press it" onchange="setKind(' + n + ', this.value)">' + kinds.map(k => '<option value="' + k + '"' + (k === it.kind ? ' selected' : '') + '>' + esc(L.words[k]) + '</option>').join('') + '</select>') + '</div>' +
       (it.full.toLowerCase() !== it.short.toLowerCase() ? '<div class="own">' + esc(it.full) + '</div>' : '') + (it.wrong ? '<div class="own" style="color:var(--red)">This takes no axis, so it does nothing here.</div>' : '') +
       '<div style="display:flex;align-items:center;gap:14px;margin-top:4px"><span style="flex:1;font-size:12.5px;color:' + (link ? 'var(--ok)' : 'var(--mute)') + '">' + esc(heldWords || sub) + '</span>' +
-      (held ? '' : '<button type="button" class="t2" onclick="changeCard(' + n + ')" aria-label="Change ' + esc(it.short) + '">Change</button>') +
-      (held ? '' : '<button type="button" class="t2" onclick="takeOff(' + n + ')" aria-label="Remove ' + esc(it.short) + '">Remove</button>') + '</div>' +
+      (held ? '' : '<button type="button" class="t2 ed" onclick="changeCard(' + n + ')" aria-label="Change ' + esc(it.short) + '">Change</button>') +
+      (held ? '' : '<button type="button" class="t2' + (link ? '' : ' ed') + '" onclick="takeOff(' + n + ')" aria-label="Remove ' + esc(it.short) + '">Remove</button>') + '</div>' +
       (held ? '<div class="own">Two buttons together are changed ' + (link ? 'in Link\'s main window.' : 'in the game.') + '</div>' : '') + '</div>'
   }
 
@@ -988,7 +991,7 @@
   /** What can be done with it: [what rowDo() calls it, the word on the button]. */
   /** The game writes one and the same mouse button as "kb1_mouse4" or "mo1_mouse4": the same place all the same (keycaps.spot). */
   const kmOf = raw => String(raw || '').replace(/^(?:kb|mo)\d+_/, 'km_')
-  const actsOf = r => r.state ? [['undo', 'Undo']] : r.old ? [...(r.old === 'moved' ? [['move', 'Move it']] : []), ['off', 'Remove']] : r.src === 'off' ? [['back', 'Put back']] : r.with.length ? [] : r.device === 'gamepad' ? [['off', 'Remove']] : [['change', 'Change'], ['off', 'Remove']]
+  const actsOf = r => r.state ? [['undo', 'Undo']] : !L.may_change ? (r.src === 'link' && !r.with.length ? [['off', 'Remove']] : []) : r.old ? [...(r.old === 'moved' ? [['move', 'Move it']] : []), ['off', 'Remove']] : r.src === 'off' ? [['back', 'Put back']] : r.with.length ? [] : r.device === 'gamepad' ? [['off', 'Remove']] : [['change', 'Change'], ['off', 'Remove']]
   function paintMine() {
     const all = parts()
     if (!all.some(p => p[0] === M.dev)) M.dev = 'All'
@@ -1019,7 +1022,7 @@
     const none = L.saved_at && !M.only && !w.length && M.dev === 'All', live = none && L.channel !== 'LIVE' && L.channels.some(c => c.channel === 'LIVE')
     const nothing = !L.saved_at ? savedWords() : M.only ? 'Nothing is on ' + M.onlyText + ' in the game.' : w.length ? 'Nothing with that name' + (M.dev === 'All' ? '.' : ' here.') : 'You have not set any bindings of your own in ' + L.channel + '. What the game itself has is under Keyboard, mouse.'
     const top = $('list').scrollTop
-    $('list').innerHTML = html || '<div style="padding:24px 18px;font-size:15px;color:#C9C9C9">' + esc(nothing) + (L.saved_at ? ' <button type="button" class="t2" style="font-size:15px" onclick="newFromHere()">Make a new binding</button>' + (live ? ' &ensp;<button type="button" class="t2" style="font-size:15px" onclick="toMain(\'copy\')">Copy them from LIVE</button>' : '') : '') + '</div>'
+    $('list').innerHTML = html || '<div style="padding:24px 18px;font-size:15px;color:#C9C9C9">' + esc(nothing) + (L.saved_at && L.may_change ? ' <button type="button" class="t2" style="font-size:15px" onclick="newFromHere()">Make a new binding</button>' + (live ? ' &ensp;<button type="button" class="t2" style="font-size:15px" onclick="toMain(\'copy\')">Copy them from LIVE</button>' : '') : '') + '</div>'
     $('list').scrollTop = top
   }
   /** An input as the game writes it, in words: "js4_button27" -> "JS4 Thumb hat, right", "kb1_n" -> "N". */
@@ -1149,7 +1152,7 @@
     const mouse = KEYB.ofMouse(cap), add = canBe(cap, held) && (mouse ? cap !== 'move' : named(cap))
     const none = works ? '' : HELD.includes(cap) && held ? 'Held together with the other keys.' : canBe(cap, held) ? 'Free ' + words + '.' : 'The game cannot use this key.'
     const how = !canBe(cap, held) ? '' : cap === 'move' ? 'Moving the mouse is bound in the game.' : !add ? 'Link does not know yet what the game calls this key. Bind it in the game.' : ''
-    el.innerHTML = '<div><span class="cap">' + esc(comboText(cap, held)) + '</span><span class="mute" style="flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(PLACE.find(p => p[0] === K.at)[1]) + '</span>' + (add ? '<button type="button" class="t2" style="font-size:13.5px" onclick="addKey()">' + (works ? 'Add another' : 'Put something here') + '</button>' : '') + '</div>' +
+    el.innerHTML = '<div><span class="cap">' + esc(comboText(cap, held)) + '</span><span class="mute" style="flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(PLACE.find(p => p[0] === K.at)[1]) + '</span>' + (add ? '<button type="button" class="t2 ed" style="font-size:13.5px" onclick="addKey()">' + (works ? 'Add another' : 'Put something here') + '</button>' : '') + '</div>' +
       '<div class="scroll">' + (none ? '<div style="font-size:14px;line-height:19px;padding:2px 0 6px;color:' + (canBe(cap, held) ? 'var(--ok)' : '#C9C9C9') + '">' + esc(none) + '</div>' : '') + groups + (far.length ? '<div class="mute" style="font-size:12.5px;line-height:17px;padding:8px 0 2px">Somewhere else: ' + esc(far.join(', ')) + '.</div>' : '') + (how ? '<div class="mute" style="font-size:12.5px;line-height:17px;padding:8px 0 2px">' + how + '</div>' : '') + '</div>'
     el.dataset.cap = cap + held + K.at; el.querySelector('.scroll').scrollTop = top
   }
@@ -1232,6 +1235,7 @@
   }
   /** o: { stick, input } or { raw } the button first, slot: what it takes the place of there, line: a line of My bindings to change. */
   function openNew(o = {}) {
+    if (!L.may_change) return
     const from = U.page === 'new' ? N.from : U.page
     Object.assign(N, fresh(), { from, slot: o.slot || null, line: o.line || null, about: !!(o.stick || o.raw || o.line) })
     if (o.stick) N.got = { raw: (o.stick + '_' + o.input).toLowerCase(), stick: o.stick, input: o.input }
@@ -1486,7 +1490,7 @@
     if (L.error) out.push(['bad', '<b>' + esc(L.error) + '</b>', []])
     if (L.write_error) out.push(['bad', '<b>The last save did not go through:</b> ' + esc(L.write_error), []])
     if (U.own) out.push(['ok', '<b>' + esc(U.own) + '</b> 7Hills Link\'s own work at once.', [['Undo', 'undoOwn()']]])
-    if (!L.may_change) out.push(['off', '<b>Link does not change your bindings.</b> That is off under Assist, Backup.' + (c.length ? ' ' + (c.length === 1 ? '1 change is' : c.length + ' changes are') + ' not saved.' : ''), [...(c.length ? [['Undo', 'undo()']] : []), ['Change this', 'toMain(\'backup\')']]])
+    if (!L.may_change) out.push(['off', '<b>Bindings are off in Link.</b> You can look at them here, not change them.' + (c.length ? ' ' + (c.length === 1 ? '1 change is' : c.length + ' changes are') + ' not saved.' : ''), [...(c.length ? [['Undo', 'undo()']] : []), ...(HOST ? [] : [['Turn them on', 'toMain(\'bind\')']])]])
     else if (c.length) out.push(['hot', '<b>' + (c.length === 1 ? '1 change, not saved.' : c.length + ' changes, not saved.') + '</b> ' + esc([...c].reverse().sort((a, b) => !!b.after - !!a.after).slice(0, 2).map(z => z.label + (z.after ? ' on ' + (spotOf(z.after, z.after_text) || '').replace(/^Key /, '') : ' off')).join('. ') + (c.length > 2 ? '. And ' + (c.length - 2) + ' more' : '')), [['Undo', 'undo()'], ['Save in the game', 'openCheck()']]])
     else if (w.length) out.push(['ok', '<b>Saved.</b> ' + (w.length === 1 ? '1 change is' : w.length + ' changes are') + ' written to ' + esc(L.channel) + ' as soon as the game closes, with a backup first.', [['Take ' + (w.length === 1 ? 'it' : 'them') + ' back', 'dropWaiting()']]])
     else if (wroteNow()) out.push(['ok', '<b>Saved in the game.</b> Start ' + esc(L.channel) + ' to use ' + (L.last_write.n === 1 ? 'it' : 'them') + '. A backup was taken first.', [['Undo', 'undoWrite()']]])
@@ -1611,7 +1615,7 @@
     U.hits = all.slice(0, 8)
     $('hits').innerHTML = U.hits.map((r, n) => '<button type="button" class="act" data-hit="' + n + '"><span>' + esc(r.label) + (r.src === 'default' ? ' <span class="mute" style="font-size:12.5px">the game\'s own</span>' : r.old ? ' <span style="font-size:12.5px;color:var(--red)">does nothing</span>' : '') + '</span><span class="w">' + esc(placeText(r)) + '</span></button>').join('') +
       (all.length > 8 ? '<button type="button" class="act" onclick="openPage(\'mine\')"><span style="color:var(--gold)">All ' + all.length + ' in My bindings</span></button>' : '') +
-      (all.length ? '' : '<div class="say" style="padding:8px 9px;font-size:14px;line-height:19px">Not on any ' + (keys ? '' : 'button or ') + 'key. <button type="button" class="t2" style="font-size:14px" onclick="newFromHere()">Make a new binding</button></div>')
+      (all.length ? '' : '<div class="say" style="padding:8px 9px;font-size:14px;line-height:19px">Not on any ' + (keys ? '' : 'button or ') + 'key. <button type="button" class="t2 ed" style="font-size:14px" onclick="newFromHere()">Make a new binding</button></div>')
   }
   function pickHit(n) {
     const r = U.hits[n]
