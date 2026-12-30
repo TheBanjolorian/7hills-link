@@ -95,6 +95,7 @@
   .switch.on { background: var(--gold); justify-content: flex-end; }
   .switch span { width: 18px; height: 18px; border-radius: 50%; background: var(--text); display: block; }
   .switch:disabled { cursor: default; opacity: .4; }
+  #gCopy input[type=checkbox] { accent-color: var(--gold); }
   .srow { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
   .srow:first-of-type { border-top: 0; }
   .chrow { display: grid; grid-template-columns: 20px 190px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
@@ -516,6 +517,8 @@
       <div class="row"><div class="grow" style="display:flex;align-items:baseline;gap:2px 12px;flex-wrap:wrap"><b id="updTitle" style="white-space:nowrap"></b><span class="dim" style="font-size:12.5px" id="updText"></span></div><button class="btn small" id="updBtn" onclick="updAction()"></button></div>
     </div>
 
+    <!-- 0.61.0: the game crashed (game/crashes.py) -->
+    <section class="notice hidden" id="crCard" aria-label="Star Citizen crashed" aria-live="polite" style="margin:0"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="grow" style="font-size:13px" id="crCardText"></span><button type="button" class="btn small" onclick="crSeen(); toggleSettings('game')">What helps</button><button type="button" class="btn outline small grey" onclick="crSeen()">Dismiss</button></div></section>
     <section class="notice gold hidden" id="dispCard" aria-label="Org Command asks you to help" aria-live="polite" style="margin:0"></section>
 
     <!-- 0.48.0: Cockpit, Link's second window (cockpit.py). Here only while the window is closed. -->
@@ -817,6 +820,8 @@
     <!-- 0.34.2: the watch (flight controls without their stick), Keep or undo, Last change -->
     <div id="gWatch" class="hidden" style="display:flex;flex-direction:column;gap:10px"></div>
     <div id="gKeep" class="hidden"></div>
+    <!-- 0.61.0: bindings that changed, and not from Link -->
+    <div id="gChanged" class="hidden" style="display:flex;flex-direction:column;gap:10px"></div>
     <div id="gPatch" class="hidden"></div>
     <div class="notice red hidden" id="gReset" role="alert" style="margin-top:0;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <span class="grow" style="font-size:13px"><b>Your bindings may have been reset.</b> <span id="gResetWhy"></span> The backup from just before Link wrote is ready to put back.</span>
@@ -831,12 +836,17 @@
     <div id="asPaneBackup" class="hidden aspane">
     <div id="gKnown" class="hidden"></div>
     <div id="gLast" class="hidden" style="display:flex;flex-direction:column;gap:10px"></div>
+    <!-- 0.61.0: off for whoever has another program for the bindings (game/manager.py, may_change) -->
+    <section class="gcard" aria-label="May Link change my bindings">
+      <div class="srow" style="padding:0;border:0;align-items:flex-start"><button class="switch" id="gChange" onclick="call('game_pref', 'game_change', !(S && S.prefs && S.prefs.game_change))" aria-label="Let Link change my bindings"><span></span></button>
+        <div class="grow"><div>Let Link change my bindings</div><div class="mute" style="font-size:13px" id="gChangeLine"></div></div></div>
+    </section>
     <section class="gcard" aria-labelledby="gBkH" style="padding:0;gap:0">
       <div class="ghead" style="padding:14px 16px 10px">
         <h2 id="gBkH">Backup of your bindings and game settings</h2>
-        <button class="btn outline small" onclick="gOpenCopy()">Copy between channels…</button>
-        <button class="btn outline small" onclick="gOpenPutBack()">Put back…</button>
-        <button class="btn outline small" onclick="gOpenRestore()">Restore…</button>
+        <button class="btn outline small gch" onclick="gOpenCopy()">Copy between channels…</button>
+        <button class="btn outline small gch" onclick="gOpenPutBack()">Put back…</button>
+        <button class="btn outline small gch" onclick="gOpenRestore()">Restore…</button>
         <button class="btn small" onclick="gOpenName()">Back up now</button>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 20px;padding:0 16px 12px"><div class="srow" style="padding:0;border:0;align-items:flex-start"><button class="switch" id="gAuto" onclick="call('game_pref', 'game_backup', !(S && S.prefs && S.prefs.game_backup))" aria-label="Back up when the game closes"><span></span></button>
@@ -920,13 +930,16 @@
    <div class="page hidden" id="gCopy">
     <div class="ghead"><button class="link" style="font-size:13px" onclick="gSub('main')">← Back</button><h2>Copy settings</h2></div>
     <section class="gcard">
-      <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap">
-        <label class="grow" style="display:flex;flex-direction:column;gap:4px"><span class="glab">From</span><select id="cpFrom" class="gsel" onchange="gPlanCopy()"></select></label>
-        <label class="grow" style="display:flex;flex-direction:column;gap:4px"><span class="glab">To</span><select id="cpTo" class="gsel" onchange="gPlanCopy()"></select></label>
+      <div style="display:flex;gap:14px 34px;align-items:flex-start;flex-wrap:wrap">
+        <label style="display:flex;flex-direction:column;gap:6px;flex:1 1 190px;max-width:260px"><span class="glab">From</span><select id="cpFrom" class="gsel" onchange="gCopyTargets()"></select></label>
+        <div style="flex:3 1 380px"><span class="glab" id="cpToH">To, one or several</span><div id="cpTo" role="group" aria-labelledby="cpToH" onchange="gPlanCopy()" style="margin-top:6px"></div></div>
       </div>
-      <fieldset id="cpGroups" style="border:1px solid var(--line);border-radius:8px;padding:4px 14px 8px;margin:0" onchange="gPlanCopy()"><legend class="glab" style="padding:0 6px">What to copy</legend></fieldset>
+      <fieldset style="border:0;padding:0;margin:0;min-width:0"><legend class="glab" style="padding:0 0 4px">What to copy</legend>
+        <div id="cpGroups" onchange="gPlanCopy()" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:0 20px"></div></fieldset>
       <div id="cpChecks" style="display:flex;flex-direction:column;gap:6px;font-size:13px"></div>
-      <p class="dim" style="margin:0;font-size:12px">LIVE is the template: copy never writes to it. The target's current files are backed up first and kept on this PC for 30 days.</p>
+      <div class="srow" style="padding:12px 0 0;align-items:flex-start;border-top:1px solid var(--line);border-bottom:0"><button class="switch" id="gFill" onclick="call('game_pref', 'game_fill', !(S && S.prefs && S.prefs.game_fill))" aria-label="Fill a new channel from LIVE by itself"><span></span></button>
+        <div class="grow"><div>Fill a new channel from LIVE by itself</div><div class="mute" style="font-size:13px">When you install PTU or HOTFIX and it has no settings yet, Link copies yours in. A channel that already has settings is never touched.</div></div></div>
+      <p class="dim" style="margin:0;font-size:12px">Each channel is backed up first. Copying to LIVE asks you to type RESTORE. A saved character is never replaced.</p>
       <button class="btn" id="cpGo" style="align-self:flex-end" onclick="gRunCopy()" disabled>Copy</button>
     </section>
    </div>
@@ -964,7 +977,7 @@
      <label style="display:flex;flex-direction:column;gap:6px"><span style="font-size:13px">Type <b class="mono" style="color:var(--crit);font-size:13px">RESTORE</b> to confirm</span>
        <input id="cfWord" class="ginput" autocomplete="off" spellcheck="false" placeholder="RESTORE" oninput="gCfCheck()" style="font:16px 'JetBrains Mono',monospace;letter-spacing:.1em"></label>
      <p class="err" id="cfErr"></p>
-     <div style="display:flex;justify-content:flex-end;gap:10px"><button class="btn outline small grey" onclick="show('gConfirm', false)">Cancel</button><button class="btn small" id="cfGo" style="background:var(--crit)" disabled onclick="gRunRestore()"></button></div>
+     <div style="display:flex;justify-content:flex-end;gap:10px"><button class="btn outline small grey" onclick="show('gConfirm', false)">Cancel</button><button class="btn small" id="cfGo" style="background:var(--crit)" disabled onclick="this.disabled = true; cfRun($('cfWord').value)"></button></div>
    </div></div>
    <div class="gtoast hidden" id="gToast" role="status"></div>
   </div>
@@ -1039,6 +1052,15 @@
 
         <section class="spane hidden" id="spGame">
           <div class="shead"><h2>Game</h2><span>Where Star Citizen is, and what Link reads from it.</span></div>
+          <!-- 0.61.0: game/crashes.py -->
+          <div class="sg"><div class="sgl">Crashes</div><div class="scard">
+            <div id="crBox"></div>
+            <div class="srow"><div class="sd">Read from the report the game writes in its own log. Stays on this PC. The game names the kind of crash, not always the cause.</div></div>
+          </div></div>
+          <!-- 0.61.0: game/shaders.py -->
+          <div class="sg"><div class="sgl">Shader cache</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Shader cache</div><div class="sd" id="shText">What the game has prepared for your graphics card. Clear it after a patch, or if the picture stutters or the game crashes. The game makes it again, so the next start takes longer. Your settings and bindings are not touched.</div><div class="sd" id="shLine" style="color:#ddd" role="status"></div></div><button class="btn outline small" id="shBtn" onclick="shClear()" disabled>Clear shader cache</button></div>
+          </div></div>
           <div class="sg" id="secInstalls"><div class="sgl">Installs</div><div class="scard" style="padding-top:6px;padding-bottom:12px">
             <div class="srow"><div class="grow sd">The dot marks the channel Link reads from. Your bindings and backups are under <button type="button" class="link" style="font-size:12px" onclick="showView('assist')">Assist</button>.</div><button class="btn outline small" onclick="call('rescan')">Scan again</button></div>
             <div id="channels"></div>
@@ -1124,7 +1146,7 @@
             <div class="srow"><div class="grow"><div>Banner over the game</div><div class="sd">A short line at the top of the game: the rock you scanned, an SOS, a refinery job that is done, an event about to start. Needs Borderless in the game. You cannot click it.</div><p class="err" id="bannerErr"></p></div><button class="btn outline small" onclick="testBanner()">Test</button><button class="switch" id="prefEdgeBanner" onclick="togglePref('edge_banner')" aria-label="Banner over the game"><span></span></button></div>
           </div></div>
           <div class="sg"><div class="sgl">Kills: SPLASH and DESTROYED</div><div class="scard">
-            <div class="srow"><div class="grow"><div class="sd">When you destroy a player, or a player destroys you, it says so large for a few seconds, with the player, their org and the ship. Off until you choose where. Nothing is drawn over the game.</div><details class="smore"><summary>More</summary>Read from the game's log on this PC, and the org comes from 7Net, so Share game log events must be on. NPCs never pop up, nor does a death when the game does not say who did it. Switched off, your kills still count in 7Net.</details></div></div>
+            <div class="srow"><div class="grow"><div class="sd">When you destroy a player, or a player destroys you, it says so large for a few seconds, with the player, their org and the ship. On in Cockpit from the start, off on the Live page. Nothing is drawn over the game.</div><details class="smore"><summary>More</summary>Read from the game's log on this PC, and the org comes from 7Net, so Share game log events must be on. NPCs never pop up, nor does a death when the game does not say who did it. Switched off, your kills still count in 7Net.</details></div></div>
             <div class="srow"><div class="grow"><div>On an Edge screen</div><div class="sd">When Cockpit fills a screen, such as the Corsair Xeneon Edge, or is open in a browser.</div><p class="err" id="killErr-edge"></p></div><button class="btn outline small" onclick="testKill('edge')" aria-label="Test on an Edge screen">Test</button><button class="switch" id="prefKillEdge" onclick="togglePref('kill_edge')" aria-label="Kills: on an Edge screen"><span></span></button></div>
             <div class="srow"><div class="grow"><div>In the floating window</div><div class="sd">When Cockpit floats as a window of its own.</div><p class="err" id="killErr-float"></p></div><button class="btn outline small" onclick="testKill('float')" aria-label="Test In the floating window">Test</button><button class="switch" id="prefKillFloat" onclick="togglePref('kill_float')" aria-label="Kills: In the floating window"><span></span></button></div>
             <div class="srow"><div class="grow"><div>On the Live page</div><div class="sd">A card in the corner of www.7hills.space/live.</div><p class="err" id="killErr-live"></p></div><button class="btn outline small" onclick="testKill('live')" aria-label="Test On the Live page">Test</button><button class="switch" id="prefKillLive" onclick="togglePref('kill_live')" aria-label="Kills: On the Live page"><span></span></button></div>
@@ -1262,6 +1284,71 @@
     $('sSearch').value = ''
     sFilter('')
     $('sPanes').scrollTop = 0
+    if (key === 'game') { shLook(); crLook() }
+  }
+  // Why the game crashed (0.61.0): read at the start, when the game has closed and when the section opens.
+  let CR = null, CR_ON = false, CR_FOUND = -1
+  async function crLook() {
+    const r = await api('crashes_look')
+    if (r && r.crashes) { CR = r; paintCrashes() }
+  }
+  function crWatch(s) {
+    const on = ((s.game || {}).channels || []).some(c => c.running)
+    // The report is written while the game goes down: look at once, and again a little later.
+    const found = (s.installs || []).length
+    if (found !== CR_FOUND || (CR_ON && !on)) { crLook(); if (CR_ON) setTimeout(crLook, 20000) }
+    CR_ON = on; CR_FOUND = found
+  }
+  function crSeen() { if (CR) CR.news = null; show('crCard', false); api('crash_seen') }
+  async function crCopy(i, btn) {
+    const code = CR.crashes[i].code, r = await api('game_copy_text', code)
+    if ((r && r.ok) || await toClipboard(code)) { btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = 'Copy code' }, 2000) }
+  }
+  async function crLog(i, btn) {
+    const r = await api('crash_log', i)
+    if (r && r.error) btn.textContent = r.error
+  }
+  const crPlayed = s => s === null || s === undefined ? '' : s < 60 ? ' · after less than a minute' : ' · after ' + (s >= 3600 ? Math.floor(s / 3600) + ' h ' : '') + Math.floor(s % 3600 / 60) + ' min'
+  function paintCrashes() {
+    if (!CR) return
+    const list = CR.crashes, n = CR.news
+    show('crCard', !!n)
+    if (n) $('crCardText').innerHTML = '<b>Star Citizen crashed ' + esc(gAgo(n.at)) + '.</b>' + (n.kind === 'unknown' ? '' : ' ' + esc(n.title) + '.')
+    if (!list.length) { $('crBox').innerHTML = '<div class="srow"><div>No crash reports in the last 30 days.</div></div>'; return }
+    const c = list[0], open = !!document.querySelector('#crBox details[open]')
+    $('crBox').innerHTML = '<div class="srow" style="align-items:flex-start"><div class="grow"><div style="display:flex;gap:2px 10px;align-items:baseline;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">' + esc(c.title) + '</span><span class="sd">' + esc(gAgo(c.at)[0].toUpperCase() + gAgo(c.at).slice(1) + ' · ' + c.channel + crPlayed(c.played)) + '</span></div>' +
+      '<div class="sd" style="margin-top:3px">' + esc(c.why) + (c.times > 1 ? ' ' + c.times + ' times in 30 days.' : '') + '</div>' +
+      '<div style="font-size:13px;margin-top:10px">What usually helps</div><ul class="sd" style="margin:4px 0 0;padding-left:18px;line-height:1.6">' + c.do.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
+      (c.code ? '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px"><span class="sd mono" style="font-size:11px;user-select:text">' + esc(c.code) + '</span><button type="button" class="link" style="font-size:12px" onclick="crCopy(0, this)">Copy code</button></div>' : '') + '</div>' +
+      (S && S.platform === 'win32' ? '<button type="button" class="btn outline small" onclick="crLog(0, this)">Open log</button>' : '') + '</div>' +
+      (list.length > 1 ? '<div class="srow"><details class="smore"' + (open ? ' open' : '') + '><summary>Earlier crashes (' + (list.length - 1) + ')</summary><div style="margin-top:6px;line-height:1.9">' +
+        list.slice(1).map((x, i) => esc(gAgo(x.at) + ' · ' + x.channel + ' · ' + x.title) + (x.kind === 'unknown' && x.code ? ' <span class="mono" style="font-size:11px;user-select:text">' + esc(x.code) + '</span> <button type="button" class="link" style="font-size:12px" onclick="crCopy(' + (i + 1) + ', this)">Copy code</button>' : '')).join('<br>') + '</div></details></div>' : '')
+  }
+  // The shader cache (0.61.0). Its size is read when the section opens, not all the time: it can be thousands of files.
+  let SH = null, SH_BUSY = false, SH_SAID = ''
+  const shSize = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB'
+  async function shLook() {
+    SH_SAID = ''
+    const r = await api('shader_look')
+    if (r && !SH_BUSY) { SH = r; paintShaders(S) }
+  }
+  async function shClear() {
+    if (SH_BUSY) return
+    SH_BUSY = true; paintShaders(S)
+    let r = null
+    try { r = await api('shader_clear') } catch (e) { r = null }
+    SH_BUSY = false
+    if (r && r.look) SH = r.look
+    SH_SAID = !r ? 'Could not clear it. Try again.' : r.error ? r.error
+      : (r.files ? 'Cleared ' + shSize(r.bytes) + '. The next start of the game takes longer than usual.' : 'Nothing was cleared.')
+        + (r.left ? ' ' + r.left + (r.left === 1 ? ' file is' : ' files are') + ' in use by another program and still there.' : '')
+    paintShaders(S)
+  }
+  function paintShaders(s) {
+    const on = (((s && s.game) || {}).channels || []).some(c => c.running)
+    $('shBtn').disabled = SH_BUSY || on || !SH || !SH.files
+    $('shLine').textContent = SH_BUSY ? 'Clearing…' : on ? 'Close Star Citizen first. Its shaders are in use.' : SH_SAID ? SH_SAID : !SH ? ''
+      : SH.files ? shSize(SH.bytes) + (SH.builds > 1 ? ' from ' + SH.builds + ' versions of the game.' : '.') : 'Nothing to clear.'
   }
   // The search box: every section's rows that hold the words, or the chosen section when it is empty.
   function sFilter(q) {
@@ -1301,7 +1388,7 @@
     const starts = [pr.start_with_windows, pr.tray, pr.online_on_start !== false, v.on_start, v.with_game].filter(Boolean).length
     sStat('startup', starts + ' of 5 on', starts ? '' : 'off')
     sStat('voice', !v.available ? 'Not in this build' : v.on ? (v.deaf ? 'On \u00b7 comms muted' : 'On') : 'Off', !v.available || !v.on ? 'off' : v.deaf ? 'warn' : '')
-    if (!$('settingsView').classList.contains('hidden')) paintVoiceAudio(s)
+    if (!$('settingsView').classList.contains('hidden')) { paintVoiceAudio(s); paintShaders(s) }
     const need = !!pp.state && !s.game_connected
     sStat('game', need ? 'Passphrase needed' : s.game_connected ? 'Telemetry connected' : s.game_found ? (s.channel || 'Game found') : 'Game not found', need || !s.game_found ? 'warn' : s.game_connected ? '' : 'off')
     sStat('callouts', a.callouts_own === false ? 'Not for your rank' : c.on ? 'On' + (c.count ? ' \u00b7 ' + c.count + ' published' : '') : 'Off', c.on && a.callouts_own !== false ? '' : 'off')
@@ -1489,7 +1576,7 @@
   /** From the bindings, here or in their own window: what they have no room for. */
   function openAssist(part) {
     asTab(part === 'flight' ? 'bind' : 'backup')
-    if (part === 'restore') gOpenRestore(); else if (part === 'copy') gOpenCopy(); else gSub(part === 'flight' ? 'flight' : 'main')
+    if (part === 'restore' && gMay()) gOpenRestore(); else if (part === 'copy' && gMay()) gOpenCopy(); else gSub(part === 'flight' ? 'flight' : 'main')
     showView('assist')
   }
   async function openBindings() {
@@ -2815,6 +2902,7 @@
     // The lamp in the header is on every view (0.31.0: what others see).
     paintPresence(s.chats || {}, s)
     paintTalkers(s.talkers || [])
+    crWatch(s)
     const now = new Date(), hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0')
     if ($('clock').textContent !== hm) $('clock').textContent = hm
 
@@ -3022,8 +3110,8 @@
   }
   function paintGameDot(s) {
     const g = s.game || {}, e = g.editor || {}, j = g.joysticks || {}
-    show('asTabDot', !!(e.reset || (j.swaps && j.swaps.length) || (j.moved && j.moved.length) || (g.watch && g.watch.length) ||
-                       (j.lost && j.lost.length) || (j.session && j.session.swaps && j.session.swaps.length) || g.keep))
+    show('asTabDot', !!(e.reset || (j.swaps && j.swaps.length) || (gMay() && j.moved && j.moved.length) || (g.watch && g.watch.length) ||
+                       (j.lost && j.lost.length) || (j.session && j.session.swaps && j.session.swaps.length) || g.keep || g.changed))
   }
   function paintGame(s) {
     const g = s.game
@@ -3033,7 +3121,13 @@
     if (was !== G.ch) bindShown()
     paintChans()
     $('gAuto').classList.toggle('on', !!(s.prefs && s.prefs.game_backup))
+    $('gFill').classList.toggle('on', !!(s.prefs && s.prefs.game_fill))
     $('gCloud').classList.toggle('on', !!(s.prefs && s.prefs.game_cloud))
+    const may = gMay()
+    $('gChange').classList.toggle('on', may)
+    $('gChangeLine').innerHTML = may ? 'Link writes to the game only when you press Save, Undo, Put back, Restore or Copy' + (s.prefs && s.prefs.game_fill ? ', and to fill a new channel from LIVE' : '') + '. If the game is running, it writes when the game closes.'
+      : '<b style="color:var(--text)">Off.</b> Link never writes to your bindings and asks nothing about them. You still see them here. Use this if another program, such as SC Launch Configurator, looks after your bindings.'
+    document.querySelectorAll('.gch').forEach(b => { b.disabled = !may })
     const cl = g.cloud || {}
     $('gCloudLine').textContent = !s.linked ? 'Link this PC to 7Net first (Settings → App and account). Until then backups stay on this PC.'
       : cl.state === 'ok' ? (cl.pending ? cl.pending + ' waiting to be sent.' : 'All sent. Only you see them, under Profile → Game settings.')
@@ -3052,11 +3146,13 @@
     $('gBkCount').textContent = (g.backup_count || 0) + ' backup' + (g.backup_count === 1 ? '' : 's') + ' · kept on this PC' + (s.prefs && s.prefs.game_cloud && s.linked ? ' and on 7hills.space' : '')
     if (G.sub === 'restore' && !G.rs.plan) gRenderPick()
   }
+  /** May Link change the bindings in the game? */
+  const gMay = () => !(S && S.prefs && S.prefs.game_change === false)
   function paintSticks(g) {
     const j = g.joysticks || {}
     // This session (0.34.2): the order the game gave the sticks when it started (Game.log), while it runs.
     const ses = j.session || {}, ssw = ses.swaps || []
-    const sw = ssw.length ? ssw : (j.swaps || []), moved = ssw.length ? [] : (j.moved || [])
+    const sw = ssw.length ? ssw : (j.swaps || []), moved = ssw.length || !gMay() ? [] : (j.moved || [])
     const box = $('gMoved')
     show('gMoved', !!(sw.length || moved.length))
     if (sw.length) {
@@ -3064,7 +3160,7 @@
       box.innerHTML = '<b style="color:var(--warn)">' + (ssw.length ? 'The game numbered your sticks differently this session.' : 'Locked sticks came up with other numbers.') + '</b> ' + (who ? who + '. ' : '') +
         'In the game, open the console with the <span class="mono" style="border:1px solid #3A3A3A;border-radius:4px;padding:0 6px;font-size:14px">~</span> key (left of 1) and paste ' + (sw.length > 1 ? 'these, one at a time' : 'this') + ':' +
         sw.map((c, i) => '<div style="margin-top:7px;display:flex;align-items:center;gap:8px"><code class="gcode">' + esc(c.command) + '</code><button class="btn outline small" onclick="gCopyCmd(' + i + ')">Copy</button></div>').join('') +
-        (ssw.length ? '' : '<div style="margin-top:8px;display:flex;gap:8px"><button class="btn outline small" onclick="gOpenRestore()">Move bindings instead…</button></div>')
+        (ssw.length || !gMay() ? '' : '<div style="margin-top:8px;display:flex;gap:8px"><button class="btn outline small" onclick="gOpenRestore()">Move bindings instead…</button></div>')
     } else if (moved.length) {
       box.innerHTML = '<b style="color:var(--warn)">' + moved.length + ' stick' + (moved.length === 1 ? '' : 's') + ' came up with new numbers.</b> ' + moved.map(m => esc(m.name) + ' is JS' + m.js + ' (was JS' + m.was + ')').join(', ') +
         '. Your bindings still follow the old numbers. Lock the joysticks to the numbers you want, beside their names under Bindings, or move the bindings with Restore.' +
@@ -3199,15 +3295,17 @@
   function gIsoAgo(iso) { const t = Date.parse(iso || ''); return isNaN(t) ? '' : gAgo(t / 1000) }
   const G_KIND = { editor: 'changed here', undo: 'Undo', putback: 'Put back', restore: 'Restore', copy: 'Copy' }
   function paintWatch(g) {
-    const ws = g.watch || [], running = (g.channels || []).some(c => c.channel === G.ch && c.running)
+    paintChanged(g)
+    const told = new Set(((g.changed || {}).rows || []).map(r => r.key))          // one card for one binding
+    const ws = (g.watch || []).filter(w => !told.has(w.key)), running = (g.channels || []).some(c => c.channel === G.ch && c.running)
     show('gWatch', !!ws.length)
     $('gWatch').innerHTML = ws.map((w, i) => '<div class="notice red" role="alert" style="margin-top:0;display:flex;align-items:center;gap:14px;flex-wrap:wrap">' +
       '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--crit)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3 2 21h20zM12 10v5M12 18v.5"/></svg>' +
       '<div class="grow" style="min-width:240px"><div style="font-weight:600;font-size:15px">' + esc(w.label) + ' has no stick in ' + esc(G.ch) + '</div>' +
       '<div class="mute" style="font-size:13px">It was on ' + esc(w.was_label) + (w.until ? ' until ' + esc(gIsoAgo(w.until)) : '') + '. Put back writes that one line again, with a backup first' + (running ? ', when the game closes. To fly with it now, bind it in the game' : '') + '.</div></div>' +
-      '<button class="btn small" onclick="gPutBack(' + i + ')">Put back ' + esc(w.label) + '</button>' +
+      '<button class="btn small" onclick="gPutBack(\'' + esc(w.key) + '\')">Put back ' + esc(w.label) + '</button>' +
       '<button class="btn outline small" onclick="gOpenPutBack(\'' + esc(w.backup) + '\')">What changed</button>' +
-      '<button class="btn outline small grey" onclick="gDismissWatch(' + i + ')">It is on purpose</button></div>').join('')
+      '<button class="btn outline small grey" onclick="gDismissWatch(\'' + esc(w.key) + '\')">It is on purpose</button></div>').join('')
     const k = g.keep
     show('gKeep', !!k)
     if (k) $('gKeep').innerHTML = '<div class="notice gold" style="margin-top:0;display:flex;align-items:center;gap:14px;flex-wrap:wrap">' +
@@ -3220,22 +3318,47 @@
     show('gLast', !!lw)
     if (!lw) return
     G.last = lw
-    const sig = JSON.stringify([lw.id, G.lastOpen])
+    const sig = JSON.stringify([lw.id, G.lastOpen, gMay()])
     if ($('gLast').dataset.sig === sig) return
     $('gLast').dataset.sig = sig
     $('gLast').innerHTML = '<div class="gcard" style="flex-direction:row;align-items:center;gap:14px;padding:11px 16px;flex-wrap:wrap"><span class="glab">Last change</span>' +
       '<span class="grow" style="font-size:13.5px">' + esc(gAgo(lw.at)) + ' · ' + esc(G.ch) + ' · ' + lw.n + ' binding' + (lw.n === 1 ? '' : 's') + ' · ' + esc(G_KIND[lw.kind] || lw.kind) + ' <span class="dim">· backup taken first</span></span>' +
-      '<button class="btn outline small" onclick="gUndoWrite(\'' + esc(lw.id) + '\')">Undo</button><button class="btn outline small grey" onclick="G.lastOpen = !G.lastOpen; $(\'gLast\').dataset.sig = \'\'; paintGame(S)">' + (G.lastOpen ? 'Hide' : 'Details') + '</button></div>' +
+      '<button class="btn outline small"' + (gMay() ? '' : ' disabled') + ' onclick="gUndoWrite(\'' + esc(lw.id) + '\')">Undo</button><button class="btn outline small grey" onclick="G.lastOpen = !G.lastOpen; $(\'gLast\').dataset.sig = \'\'; paintGame(S)">' + (G.lastOpen ? 'Hide' : 'Details') + '</button></div>' +
       (G.lastOpen ? '<section class="gcard" style="padding:0;gap:0"><div style="overflow-x:auto"><table class="gtable"><thead><tr><th scope="col"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Undo</span></th><th scope="col">Binding</th><th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody>' +
         lw.lines.map(x => '<tr><td><input type="checkbox" class="lwsel" value="' + esc(x.actionmap + '|' + x.action + '|' + x.prefix) + '" aria-label="Undo ' + esc(x.label) + '" style="accent-color:#F0B443"></td><th scope="row" class="wrap" style="font-weight:600">' + esc(x.label) + '</th><td class="mono">' + esc(x.before_label) + '</td><td class="mono">' + esc(x.after_label) + '</td></tr>').join('') +
-        '</tbody></table></div><div style="display:flex;justify-content:flex-end;gap:10px;padding:10px 16px;border-top:1px solid var(--line)"><button class="btn small" onclick="gUndoChosen(\'' + esc(lw.id) + '\')">Undo the ticked lines</button></div></section>' : '')
+        '</tbody></table></div><div style="display:flex;justify-content:flex-end;gap:10px;padding:10px 16px;border-top:1px solid var(--line)"><button class="btn small"' + (gMay() ? '' : ' disabled') + ' onclick="gUndoChosen(\'' + esc(lw.id) + '\')">Undo the ticked lines</button></div></section>' : '')
   }
-  async function gPutBack(i) {
-    const w = ((S.game || {}).watch || [])[i]; if (!w) return
+  async function gPutBack(key) {
+    const w = ((S.game || {}).watch || []).find(x => x.key === key); if (!w) return
     const r = await gCall('game_put_back', G.ch, w.actionmap, w.action, w.prefix, w.backup)
     if (r) gToast(r.waiting ? w.label + ' goes back when the game closes.' : w.label + ' is back on ' + w.was_label + '.')
   }
-  function gDismissWatch(i) { const w = ((S.game || {}).watch || [])[i]; if (w) call('game_dismiss_watch', G.ch, w.key) }
+  const gDismissWatch = key => call('game_dismiss_watch', G.ch, key)
+  // ---- bindings that changed, and not from Link (0.61.0): all of them under Backup, one line under Bindings
+  function paintChanged(g) {
+    const c = g.changed, box = $('gChanged'), all = AS_TAB === 'backup'
+    show('gChanged', !!c)
+    const sig = c ? JSON.stringify([G.ch, all, c.rows]) : ''
+    if (box.dataset.sig === sig) return                       // the ticks stay while Link looks again
+    box.dataset.sig = sig
+    if (!c) { box.innerHTML = ''; return }
+    const one = c.n === 1
+    box.innerHTML = '<div class="notice gold" role="alert" style="margin-top:0;display:flex;align-items:center;gap:14px;flex-wrap:wrap"><div class="grow" style="min-width:240px">' +
+      '<div style="font-weight:600;font-size:15px">' + c.n + ' binding' + (one ? '' : 's') + ' changed in ' + esc(G.ch) + ', and not from Link</div>' +
+      '<div class="mute" style="font-size:13px">Did you change ' + (one ? 'it' : 'them') + ' in the game? Then keep ' + (one ? 'it' : 'them') + '. If not, Link puts ' + (one ? 'it' : 'them') + ' back, with a backup first.</div></div>' +
+      (all ? '<button class="btn small" onclick="gChangedBack()">Put back the ticked</button>' : '<button class="btn small" onclick="asTab(\'backup\')">Look</button>') +
+      '<button class="btn outline small" onclick="call(\'game_keep_changed\', G.ch)">Keep ' + (one ? 'it' : 'them') + '</button></div>' +
+      (all ? '<section class="gcard" style="padding:0;gap:0"><div style="overflow:auto;max-height:330px"><table class="gtable"><thead><tr><th scope="col"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Put back</span></th><th scope="col">Binding</th><th scope="col">Before</th><th scope="col">Now</th></tr></thead><tbody>' +
+        c.rows.map(r => '<tr><td><input type="checkbox" checked class="gchsel" value="' + esc(r.key) + '" aria-label="Put back ' + esc(r.label) + '" style="accent-color:#F0B443"></td><th scope="row" class="wrap" style="font-weight:600">' + esc(r.label) +
+          (r.goes_with_label ? ' <span class="mute" style="font-weight:400">goes with ' + esc(r.goes_with_label) + '</span>' : '') + '</th><td class="mono">' + esc(r.backup ? r.backup_label : 'nothing') + '</td><td class="mono" style="color:' + (r.now ? 'var(--gold)' : 'var(--crit)') + '">' + esc(r.now ? r.now_label : 'nothing') + '</td></tr>').join('') +
+        '</tbody></table></div></section>' : '')
+  }
+  async function gChangedBack() {
+    const keys = [...document.querySelectorAll('.gchsel:checked')].map(x => x.value)
+    if (!keys.length) return gToast('Tick the bindings to put back first.', true)
+    const r = await gCall('game_put_back_changed', G.ch, keys)
+    if (r) gToast(r.waiting ? 'Put back when the game closes.' : 'Put back as they were. Undo is under Backup.')
+  }
   async function gUndoWrite(id, keys) {
     const r = await gCall('game_undo_write', id, keys || null)
     if (r) { gToast(r.waiting ? 'Put back when the game closes.' : 'Put back as it was.'); G.lastOpen = false; $('gLast').dataset.sig = '' }
@@ -3281,8 +3404,8 @@
   }
 
   // ---- copy between channels
-  function gGroupBoxes(el, chosen) {
-    const names = (S.game && S.game.groups) || {}
+  function gGroupBoxes(el, chosen, of) {
+    const names = of || (S.game && S.game.groups) || {}
     el.querySelectorAll('label').forEach(l => l.remove())
     for (const [k, v] of Object.entries(names)) el.insertAdjacentHTML('beforeend', '<label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:4px 0"><input type="checkbox" value="' + esc(k) + '"' + (chosen.includes(k) ? ' checked' : '') + '> ' + esc(v) + '</label>')
   }
@@ -3291,36 +3414,72 @@
   function gOpenCopy() {
     const inst = gInstalled()
     $('cpFrom').innerHTML = inst.map(c => '<option>' + esc(c) + '</option>').join('')
-    $('cpTo').innerHTML = inst.filter(c => c !== 'LIVE').map(c => '<option>' + esc(c) + '</option>').join('')
     if (inst.includes('LIVE')) $('cpFrom').value = 'LIVE'
-    gGroupBoxes($('cpGroups'), GROUP_DEFAULT)
-    gSub('copy'); gPlanCopy()
+    gGroupBoxes($('cpGroups'), [...GROUP_DEFAULT, 'characters'], S.game.copy_groups)
+    gSub('copy'); gCopyTargets()
+  }
+  // Where it can go, with a line on what is there now. Nothing is ticked but a new channel; LIVE never is.
+  async function gCopyTargets() {
+    const from = $('cpFrom').value
+    $('cpGo').disabled = true; $('cpTo').innerHTML = ''; G.cp = null
+    const r = from ? await api('game_copy_targets', from) : { ok: [] }
+    if (!r || $('cpFrom').value !== from) return
+    if (r.error) { $('cpChecks').innerHTML = gCheck(false, esc(r.error)); return }
+    const line = t => t.running ? 'Close Star Citizen ' + t.channel + ' first' : t.new ? 'New, has no settings yet'
+      : t.differ === null ? 'Has settings of its own' : t.differ ? t.differ + (t.differ === 1 ? ' binding differs from ' : ' bindings differ from ') + from : 'Same bindings as ' + from
+    $('cpTo').innerHTML = r.ok.map(t => '<label style="display:flex;gap:12px;align-items:center;padding:8px 2px;border-top:1px solid var(--line);font-size:14px' + (t.running ? ';opacity:.5' : '') + '"><input type="checkbox" value="' + esc(t.channel) + '"' + (t.running ? ' disabled' : t.new && t.channel !== 'LIVE' ? ' checked' : '') + '><b style="min-width:110px">' + esc(t.channel) + '</b><span class="mute" style="font-size:13px">' + esc(line(t)) + '</span></label>').join('')
+    gPlanCopy()
   }
   function gCheck(ok, text, warn) { return '<div style="display:flex;gap:8px;align-items:center"><span style="color:' + (ok ? 'var(--ok)' : warn ? 'var(--gold)' : 'var(--crit)') + '">' + (ok ? '✓' : '!') + '</span><span>' + text + '</span></div>' }
+  let cpAsk = 0
   async function gPlanCopy() {
-    const from = $('cpFrom').value, to = $('cpTo').value
-    $('cpGo').disabled = true; G.cp = null
-    if (!from || !to) { $('cpChecks').innerHTML = gCheck(false, 'Install a second channel (PTU, EPTU…) to copy into.'); return }
-    if (from === to) { $('cpChecks').innerHTML = gCheck(false, 'Pick two different channels.'); return }
-    const r = await api('game_plan_copy', from, to, gGroupsOf($('cpGroups')))
-    if (!r) return
-    if (r.error) { $('cpChecks').innerHTML = gCheck(false, esc(r.error)); return }
-    const p = G.cp = r.ok
-    const moved = p.devices.filter(d => d.status === 'moved').length, miss = p.devices.filter(d => d.status === 'missing')
-    $('cpChecks').innerHTML = gCheck(!p.game_running, p.game_running ? 'Close Star Citizen ' + esc(to) + ' first.' : 'Star Citizen ' + esc(to) + ' is closed') +
-      (p.devices_known ? gCheck(!miss.length, miss.length ? miss.length + ' device(s) are not on this PC; their ' + p.skipped_bindings + ' bindings are skipped' : moved ? moved + ' device(s) get the right js number in ' + esc(to) : 'All ' + p.devices.length + ' devices have the same number in ' + esc(from) + ' and ' + esc(to), !!miss.length)
-        : gCheck(false, 'No device list yet on this PC. Numbers are kept as they are.', true)) +
-      gCheck(!p.target_custom_bindings, p.target_custom_bindings ? 'Replaces ' + esc(to) + "'s " + p.target_custom_bindings + ' custom binding(s)' : esc(to) + ' has no custom bindings yet', true) +
-      (p.guard || []).map(x => gCheck(false, esc(x.text), x.level === 'warn')).join('')
-    $('cpGo').textContent = 'Copy to ' + to
-    $('cpGo').disabled = p.game_running
+    const ask = ++cpAsk, from = $('cpFrom').value, to = gGroupsOf($('cpTo')), groups = gGroupsOf($('cpGroups'))
+    $('cpGo').disabled = true; $('cpGo').textContent = 'Copy'; G.cp = null
+    const say = t => { $('cpChecks').innerHTML = t }
+    if (!$('cpTo').querySelector('input')) return say(gCheck(false, 'Install a second channel (PTU, EPTU…) to copy into.', true))
+    if (!to.length) return say('<span class="mute">Tick where to copy to.</span>')
+    if (!groups.length) return say('<span class="mute">Tick what to copy.</span>')
+    const plans = [], lines = []
+    for (const t of to) {
+      const r = await api('game_plan_copy', from, t, groups)
+      if (ask !== cpAsk) return
+      if (!r || r.error) { say(gCheck(false, esc(t) + ': ' + esc((r && r.error) || 'Link did not answer'))); return }
+      const p = r.ok; plans.push(p)
+      const moved = p.devices.filter(d => d.status === 'moved').length, miss = p.devices.filter(d => d.status === 'missing').length
+      const out = []
+      if (p.game_running) out.push(gCheck(false, 'Close Star Citizen ' + esc(t) + ' first.'))
+      if (p.versions) out.push(gCheck(false, esc(from) + ' is version ' + esc(p.versions[0]) + ' and ' + esc(t) + ' ' + esc(p.versions[1]) + '. Look through your settings the first time you start.', true))
+      if (groups.includes('bindings')) {
+        if (!p.devices_known) out.push(gCheck(false, 'No joystick list yet on this PC. Joystick numbers are kept as they are.', true))
+        else if (miss) out.push(gCheck(false, miss + ' joystick(s) are not on this PC. Their ' + p.skipped_bindings + ' bindings are skipped.', true))
+        else if (moved) out.push(gCheck(true, moved + ' joystick(s) get the right number in ' + esc(t)))
+        if (p.target_custom_bindings) out.push(gCheck(false, 'Replaces the ' + p.target_custom_bindings + ' bindings of your own in ' + esc(t), true))
+        out.push(...(p.guard || []).map(x => gCheck(false, esc(x.text), x.level === 'warn')))
+      }
+      lines.push((to.length > 1 && out.length ? '<b>' + esc(t) + '</b>' : '') + out.join(''))
+    }
+    say(lines.join('')); G.cp = plans
+    $('cpGo').textContent = 'Copy to ' + gAnd(to)
+    $('cpGo').disabled = plans.some(p => p.game_running)
   }
-  async function gRunCopy() {
+  function gAnd(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] }
+  function gRunCopy() {
     if (!G.cp) return
-    $('cpGo').disabled = true
-    const r = await gCall('game_run_plan', G.cp.id, null)
-    if (!r) { gPlanCopy(); return }
-    gToast('Copied into ' + G.cp.target + '. Start the game to use it.'); gSub('main')
+    const live = G.cp.find(p => p.needs_word)
+    if (live) return gOpenConfirm(live, gRunCopies, 'Copy into ' + live.target)
+    $('cpGo').disabled = true; gRunCopies(null)
+  }
+  // One channel at a time. If one stops, those before it are done, and the text says which.
+  async function gRunCopies(word) {
+    const done = [], plans = G.cp || []; let err = ''
+    for (const p of plans) {
+      const r = await api('game_run_plan', p.id, p.needs_word ? word : null)
+      if (!r || r.error) { err = p.target + ': ' + ((r && r.error) || 'Copy failed'); break }
+      done.push(p.target)
+    }
+    show('gConfirm', false); tick()
+    if (err) { gToast((done.length ? 'Copied into ' + gAnd(done) + '. ' : '') + err, true); gCopyTargets(); return }
+    G.cp = null; gToast('Copied into ' + gAnd(done) + '. Start the game to use it.'); gSub('main')
   }
 
   // ---- restore
@@ -3384,12 +3543,15 @@
     $('rsGo').disabled = p.game_running
   }
   async function gOverride(from, to) { const r = await api('game_override', G.rs.plan.id, from, to); if (r && r.ok) { G.rs.plan = r.ok; gRenderPlan() } }
-  function gOpenConfirm() {
-    const p = G.rs.plan; if (!p) return
+  // The one dialog for RESTORE: Restore, and Copy when it goes to LIVE.
+  let cfRun = null
+  function gOpenConfirm(plan, run, label) {
+    const p = plan || G.rs.plan; if (!p) return
+    cfRun = run || gRunRestore
     $('cfH').textContent = 'Replace your ' + p.target + ' settings?'
     $('cfD').innerHTML = esc(p.target) + ' gets the setup from <b>' + esc(p.source) + '</b>.'
-    $('cfSafe').innerHTML = 'Your current ' + esc(p.target) + ' setup is backed up first as <b>Before restore</b>. Star Citizen must be closed.' + (p.target_is_live ? ' Restore is the only way besides the unlocked editor that Link writes to LIVE.' : '')
-    $('cfWord').value = ''; $('cfErr').textContent = ''; $('cfGo').textContent = 'Restore into ' + p.target; gCfCheck()
+    $('cfSafe').innerHTML = 'Your current ' + esc(p.target) + ' setup is backed up first as <b>Before restore</b>. Star Citizen must be closed.' + (p.target_is_live ? ' LIVE is the channel you play, so Link asks every time.' : '')
+    $('cfWord').value = ''; $('cfErr').textContent = ''; $('cfGo').textContent = label || 'Restore into ' + p.target; gCfCheck()
     show('gConfirm', true); setTimeout(() => $('cfWord').focus(), 50)
   }
   function gCfCheck() { $('cfGo').disabled = $('cfWord').value !== 'RESTORE' }

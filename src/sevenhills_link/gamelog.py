@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Callable
 
 from .log import log
+from .wording import Words
 
 BACKFILL_DAYS = 30       # 7Net takes lines from the last 30 days: older files are not read
 LIVE_WAIT = 30.0         # s new lines wait for more before they are sent
@@ -90,7 +91,8 @@ class Picker:
     "… against NAME:"). A player keeps the same body id after a respawn, so the same body can
     die again later; only the lines of one burst are left out."""
 
-    def __init__(self) -> None:
+    def __init__(self, words: Words | None = None) -> None:
+        self._words = words
         self._corpses: dict[str, float] = {}
         self._open: dict | None = None      # a notification waiting for its next line
 
@@ -123,8 +125,11 @@ class Picker:
                 return out      # the same burst
         elif "CSCItemNavigation::" in line and not any(k in line for k in NAV_KEEP):
             return out
+        k = digest(line)            # of the line as the game wrote it, so it is the same line whatever is made of it
+        if self._words:
+            line = self._words.english(line)
         body = _TAGS.sub("", _HEAD.sub("", line.rstrip("\r\n"), count=1))
-        item = {"at": at, "raw": body[:MAX_RAW], "k": digest(line)}
+        item = {"at": at, "raw": body[:MAX_RAW], "k": k}
         if "Added notification" in line:
             i = line.find('Added notification "')
             text = line[i + 20:] if i >= 0 else ""
@@ -139,10 +144,10 @@ class Picker:
         return [item] if item else []
 
 
-def scan_file(path: Path) -> tuple[str | None, list[dict]]:
+def scan_file(path: Path, words: Words | None = None) -> tuple[str | None, list[dict]]:
     """A whole log file: (the first timestamp in it, the lines to send)."""
     started: str | None = None
-    picker = Picker()
+    picker = Picker(words)
     items: list[dict] = []
     with open(path, "rb") as f:
         for raw in f:
@@ -181,7 +186,8 @@ class Watcher:
         self._pos = 0
         self._buf = b""
         self._started: str | None = None
-        self._picker = Picker()
+        self._words = Words()
+        self._picker = Picker(self._words)
         self._caught_up = False
         self._old: list[dict] = []
         self._new: list[dict] = []
@@ -262,6 +268,8 @@ class Watcher:
         if not self._ready():
             self.state = "not_linked"
             return
+        if self._head is None or self._backups_due:
+            self._words.load(folder)
         if self._backups_due:
             self._backups_due = False
             self._queue_backups(folder / "logbackups")
@@ -293,7 +301,7 @@ class Watcher:
             if self._read.get(p.name) == sig or p.name in waiting:
                 continue
             try:
-                started, items = scan_file(p)
+                started, items = scan_file(p, self._words)
             except OSError:
                 continue
             if not items:
@@ -313,7 +321,7 @@ class Watcher:
     def _reset_follow(self) -> None:
         self._log_path, self._head, self._pos, self._buf = None, None, 0, b""
         self._started, self._caught_up = None, False
-        self._picker = Picker()
+        self._picker = Picker(self._words)
         self._old, self._new, self._new_since = [], [], 0.0
 
     def _follow(self, path: Path, now: float) -> None:
@@ -327,7 +335,7 @@ class Watcher:
                 if self._head is not None and (size < self._pos or not head.startswith(self._head)):
                     # A new game start: the old file is in logbackups now.
                     self._pos, self._buf, self._started, self._head = 0, b"", None, None
-                    self._picker = Picker()
+                    self._picker = Picker(self._words)
                     self._backups_due = True
                 if self._head is None or len(head) > len(self._head):
                     self._head = head

@@ -71,6 +71,21 @@ def test_gateway_station_names_map_to_the_jump_point_of_that_system():
     assert PLACES.named("OOC_Stanton_4_Microtech") == "stanton/microtech"
 
 
+def test_two_systems_have_a_gateway_of_the_same_name():
+    # 5.0 calls the old Magnus Gateway in Stanton "Nyx Gateway", as Pyro's is called, and Nyx has a "Stanton Gateway" too.
+    assert PLACES.named("Nyx Gateway") == "pyro/jump-nyx" and PLACES.named("Nyx Gateway", "stanton") == "stanton/jump-magnus"
+    assert PLACES.named("Stanton Gateway", "nyx") == "nyx/jump-castra" and PLACES.named("Stanton Gateway", "pyro") == "pyro/jump-stanton"
+    assert PLACES.named("Pyro Gateway", "nyx") == "nyx/jump-pyro" and PLACES.named("Magnus Gateway") == "stanton/jump-magnus"
+    assert PLACES.named("RR_JP_PyroStanton", "nyx") == "pyro/jump-stanton"       # this one says itself where it is
+
+
+def test_the_places_of_5_0():
+    assert PLACES.named("People's Service Station Alpha") == "nyx/peoples-service-station-alpha"
+    assert PLACES.named("QV Breaker Station BRK-127") == "nyx/qv-breaker-station-brk-127" and PLACES.is_spot("nyx/qv-breaker-station-brk-127")
+    assert PLACES.named("Mining Base #XJZ-JR2") is None          # two moons have one
+    assert not any(p.get("site") for p in PLACES.by_id.values())
+
+
 def test_a_target_plotted_on_your_own_ship_is_a_route():
     t = run([JOIN, RUIN_NO, RUIN, START, SELECT])
     snap = t.snapshot()

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
 import re
 import webbrowser
 
-from . import __version__, api, cockpit, edgekit
+from . import __version__, api, cockpit, detect, edgekit
 from . import install as installer
 from . import instance, passphrase, updater
 from .bindwin import BindApi, BindingsWindow
@@ -47,6 +48,7 @@ class JsApi:
         self._autostart = autostart
         self._window = None   # set once the window exists; needed for the file dialog
         self._path_error: str | None = None
+        self._crashes: list[dict] = []   # as the page last got them
         self._install_error: str | None = None
         self._quit = None      # set by run_window
         self._cockpit: cockpit.Cockpit | None = None   # set by run_window
@@ -117,6 +119,45 @@ class JsApi:
         self._core.scan()
         self._core.ensure_stream()
         return self.status()
+
+    # The game's shader cache (game/shaders.py). Read and cleared here, in the bridge's own thread.
+
+    def shader_look(self):
+        from .game import shaders
+        return shaders.look([i.folder for i in self._core.installs])
+
+    def shader_clear(self):
+        from .game import shaders
+        folders = [i.folder for i in self._core.installs]
+        try:
+            done = shaders.clear(folders)
+        except shaders.Running:
+            return {"error": "Close Star Citizen first. Its shaders are in use."}
+        return {**done, "look": shaders.look(folders)}
+
+    # Why the game crashed (game/crashes.py). Only reading; nothing of it is sent anywhere.
+
+    def crashes_look(self):
+        from .game import crashes
+        running = {f.name.upper() for f in detect.running_game_folders()}
+        out = crashes.look({i.channel: i.folder for i in self._core.installs}, running)
+        self._crashes = out["crashes"]
+        out["news"] = crashes.news(self._crashes, crashes.load_seen(data_dir() / "crash_seen.json"))
+        return out
+
+    def crash_seen(self):
+        from .game import crashes
+        if self._crashes:
+            crashes.save_seen(data_dir() / "crash_seen.json", self._crashes[0]["at"])
+        return {"ok": True}
+
+    def crash_log(self, index):
+        """The log of a crash in the list, in Notepad (Windows)."""
+        try:
+            subprocess.Popen(["notepad.exe", self._crashes[int(index)]["log"]])
+        except (OSError, IndexError, ValueError, TypeError):
+            return {"error": "Could not open the log."}
+        return {"ok": True}
 
     def set_channel(self, channel):
         self._core.set_channel(str(channel))
@@ -261,7 +302,9 @@ class JsApi:
         return {"ok": True}
 
     def game_pref(self, key, on):
-        if str(key) in ("game_backup", "game_cloud"):
+        if str(key) == "game_change":
+            self._core.game.set_may_change(bool(on))
+        elif str(key) in ("game_backup", "game_cloud", "game_fill"):
             self._core.prefs.set(str(key), bool(on))
             if str(key) == "game_cloud":
                 self._core.game._last_sync = 0
@@ -269,6 +312,9 @@ class JsApi:
 
     def game_backup_now(self, name=None):
         return self._game(self._core.game.backup_now, (name or "").strip() or None)
+
+    def game_copy_targets(self, source):
+        return self._game(self._core.game.copy_targets, str(source))
 
     def game_plan_copy(self, source, target, groups):
         return self._game(self._core.game.plan_copy, str(source), str(target), list(groups or []))
@@ -323,6 +369,14 @@ class JsApi:
 
     def game_set_known_good(self, channel, backup_id=None):
         return self._game(self._core.game.set_known_good, str(channel), str(backup_id) if backup_id else None)
+
+    # 0.61.0: bindings that changed, and not from Link.
+    def game_keep_changed(self, channel):
+        self._core.game.keep_changed(str(channel))
+        return self.status()
+
+    def game_put_back_changed(self, channel, keys):
+        return self._game(self._core.game.put_back_changed, str(channel), [str(k) for k in (keys or [])])
 
     def game_dismiss_patch_day(self, channel):
         self._core.game.dismiss_patch_day(str(channel))

@@ -4,10 +4,11 @@
 
 Rules (Costas, 2026-11-22, widened 2026-12-10):
 - LIVE is the template. Two things may write to LIVE, nothing else:
-  1. Restore, after the player typed RESTORE for that one restore (Confirmation).
+  1. Restore, and Copy from another channel (2026-12-30), after the player typed RESTORE for that one
+     time (Confirmation).
   2. The binding editor's Save, after the player unlocked LIVE behind a warning (EditPermit).
      It writes actionmaps.xml only, and only the lines the player changed (editor.py).
-  Copy, automatic backups, anything else: refused.
+  Filling a new channel, automatic backups, anything else: refused.
 - Every path must stay inside the channel folder and be a file gamefiles.py knows.
 - Writes are atomic: a .7hl.tmp file next to the target, then a rename, then a read-back.
 - actionmaps.xml is written only with a GuardPass from guard.approve() for exactly those bytes
@@ -102,7 +103,7 @@ def write_files(folder: Path, files: dict[str, bytes], *, confirmation: Confirma
             raise Refused("The binding editor writes actionmaps.xml only")
     elif is_live(folder):
         if not isinstance(confirmation, Confirmation):
-            raise Refused("LIVE is the template. Only Restore with RESTORE typed, or the binding editor "
+            raise Refused("LIVE is the template. Only Restore or Copy with RESTORE typed, or the binding editor "
                           "after Unlock LIVE, can change it.")
         confirmation.spend(channel)
     elif confirmation is not None:

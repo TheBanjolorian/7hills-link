@@ -21,7 +21,6 @@ import re
 from . import actionmaps, guard, joysticks, keycaps, layout, moved, press
 
 NO_GROUP = "Other"
-MOUSE = ("mouse", "mwheel", "maxis")
 # What the game writes last in a name to tell the kinds of one thing apart: "Landing System (Deploy)".
 _KIND = re.compile(r"(?:toggle|enable|disable|on|off|deploy|retract|initiate|tap|hold|press|short press|long press|set|release|abs\.?|rel\.?)"
                    r"(?:\s*[/,]\s*(?:toggle|enable|disable|on|off|hold|tap|press))?|toggle on / off", re.IGNORECASE)
@@ -108,7 +107,7 @@ def _row(m, ch: str, names: Names, kinds, actionmap: str, action: str, raw: str,
     main, held = layout.split(key) if dev == "js" else (key.lower(), [])
     axis = guard.is_axis(raw)
     row = {"map": actionmap, "action": action, "prefix": dev, "group": group, "label": label, "hint": hint,
-            "device": f"js{prefix[2:]}" if dev == "js" else "mouse" if dev == "mo" or any(k.startswith(MOUSE) for k in key.split("+"))
+            "device": f"js{prefix[2:]}" if dev == "js" else "mouse" if dev in ("kb", "mo") and keycaps.on_mouse(key)
             else "gamepad" if dev == "gp" else "keyboard",
             "input": main, "with": held, "raw": raw.lower(), "kind": "" if axis else kinds(actionmap, action, mode, taps), "axis": axis,
             "src": src, "state": "", "clash": "", "key": "", "order": order,
@@ -151,7 +150,7 @@ def _mark_clashes(rows: list[dict]) -> None:
     for r in rows:
         if r["src"] in ("mine", "link") or r["src"] == "default" and r["prefix"] != "js":
             if r["state"] != "gone" and not r["with"] and not r["old"]:
-                by.setdefault(r["raw"], []).append(r)
+                by.setdefault(keycaps.spot(r["raw"]), []).append(r)
     for same in by.values():
         for i, a in enumerate(same):
             for b in same[i + 1:]:
@@ -207,7 +206,7 @@ def bound(m, channel: str, own: dict[str, str] | None = None) -> dict:
                      "key": x["key"], "order": len(names.rows) + 1, "old": "", "home": "", "says": ""})
     for x in m.link_keys():             # and Link's own on the keyboard and the mouse, which are read by Windows' key
         inp = keycaps.joined(x["input"])
-        dev = "mouse" if keycaps.split(inp)[1].startswith(MOUSE) else "keyboard"
+        dev = "mouse" if keycaps.on_mouse(inp) else "keyboard"
         row = {"map": "", "action": "", "prefix": "mo" if dev == "mouse" else "kb", "group": layout.OWN, "label": (own or {}).get(x["key"]) or x["name"],
                "hint": "", "device": dev, "input": inp, "with": [], "raw": f"{'mo' if dev == 'mouse' else 'kb'}1_{inp}", "kind": press.WHILE, "axis": False,
                "src": "link", "state": "", "clash": "", "key": x["key"], "order": len(names.rows) + 1, "old": "", "home": "", "says": ""}
@@ -256,7 +255,7 @@ def choices(m, channel: str) -> dict:
 
 def look(m, channel: str, actionmap: str, action: str, raw: str, kind: str | None = None, own: dict[str, str] | None = None) -> dict:
     """What is on this button or key now, and what one press does with this action beside it.
-    {"now": where the action is today on that kind of device, "on": [{"label", "map", "action", "raw", "src", "key", "meets"}],
+    {"raw": the key or button as it will be written, "now": where the action is today on that kind of device, "on": [{"label", "map", "action", "raw", "src", "key", "meets"}],
      "more": how many of the game's own answer to that key somewhere else (on foot while this is for the seat),
      "clash": "press", "hold" or "", "note": the sentence, "stop": why it cannot be there, "kind": how it would be
      pressed, "was": how it is pressed today}."""
@@ -265,6 +264,10 @@ def look(m, channel: str, actionmap: str, action: str, raw: str, kind: str | Non
     if prefix in ("kb", "mo") and "_" in raw:
         raw = raw.partition("_")[0] + "_" + keycaps.joined(raw.partition("_")[2])
     entry = m.catalogue.entry(ch, actionmap, action) or {}
+    if action and prefix in ("kb", "mo"):
+        prof = layout.profiles(m, ch)[2]
+        raw = keycaps.written(raw, guard.rebinds(prof) if prof else {}, entry, actionmap, action)
+        prefix = raw[:2]
     kinds = m.kinds(ch) or press.kinds_from(lambda am, act: None)
     axis = guard.is_axis(raw)
     name = layout.short(action, layout.clean(entry.get("label") or actionmaps.action_label(action)))
@@ -278,7 +281,7 @@ def look(m, channel: str, actionmap: str, action: str, raw: str, kind: str | Non
             "kind": "" if axis else kind or kinds(actionmap, action, mode, taps)}
     rows = [r for r in bound(m, ch, own)["rows"] if r["src"] != "off" and r["state"] != "gone" and not r["old"]]
     now = next((r["raw"] for r in rows if action and (r["map"], r["action"], r["prefix"]) == (actionmap, action, prefix)), "")
-    here = [r for r in rows if r["raw"] == raw and not r["with"] and not (r["map"] == actionmap and r["action"] == action and r["src"] != "link")]
+    here = [r for r in rows if keycaps.spot(r["raw"]) == keycaps.spot(raw) and not r["with"] and not (r["map"] == actionmap and r["action"] == action and r["src"] != "link")]
     on, more = [], 0
     for r in here:
         meets = "press" if axis and press.together(actionmap, r["map"]) else "" if axis else press.meet((actionmap, mine["kind"]), (r["map"], r["kind"]))
@@ -290,5 +293,5 @@ def look(m, channel: str, actionmap: str, action: str, raw: str, kind: str | Non
     beside = [mine, *({"map": x["map"], "action": x["action"], "short": x["label"], "src": "link" if x["src"] == "link" else "mine",
                        "with": [], "axis_input": axis, "old": "", "kind": x["kind"]} for x in on)]
     said = layout.note(beside, m.catalogue.mode_names(ch), m.catalogue.has(ch))
-    return {"now": now, "on": on, "more": more, "clash": said["clash"], "note": said["note"], "stop": stop, "kind": mine["kind"],
+    return {"raw": raw, "now": now, "on": on, "more": more, "clash": said["clash"], "note": said["note"], "stop": stop, "kind": mine["kind"],
             "was": "" if axis else kinds(actionmap, action, mode, taps)}

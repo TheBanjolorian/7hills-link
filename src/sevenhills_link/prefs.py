@@ -61,6 +61,12 @@ DEFAULTS = {
     # it closes, and send the backups to 7Net. Both on by default (Costas, 2026-12-10).
     "game_backup": True,
     "game_cloud": True,
+    # 0.61.0: Link may change the member's bindings in the game (Assist → Backup). Off: it never writes
+    # them and asks nothing about them, for whoever has another program for that. On, as it always was.
+    "game_change": True,
+    # 0.61.0: a channel that is installed and has no settings yet gets LIVE's (Assist → Backup → Copy).
+    # Off until the member turns it on: it writes without being asked.
+    "game_fill": False,
     # 0.35.0: the sticks are read through DirectInput, shared (game/dinput.py), for the talk
     # buttons and Assist. On: read them the old way, through SDL, for a stick that
     # misbehaves (Settings → Voice). Off by default.
@@ -73,10 +79,12 @@ DEFAULTS = {
     # an event about to start (overlay.py). Off until the member turns it on.
     "edge_banner": False,
     # 0.60.0: SPLASH and DESTROYED when you take somebody down or are taken down (killfeed.py): Cockpit
-    # when it fills a screen, Cockpit when it floats, and Live. Off until turned on (Costas, 2026-12-29).
-    "kill_edge": False,
-    "kill_float": False,
+    # when it fills a screen, Cockpit when it floats, and Live. On in Cockpit from the start since 0.61.0
+    # (Costas, 2026-12-30), off on Live. "kill_settled": the file was written by a Link that knows this.
+    "kill_edge": True,
+    "kill_float": True,
     "kill_live": False,
+    "kill_settled": True,
     # 0.57.0: Off sends no telemetry any more. Whoever has it on is told once.
     "off_told": False,
     # 0.44.0: the start guide on the front page: seen once, and done or put away.
@@ -101,6 +109,10 @@ class Prefs:
         if not isinstance(stored, dict):
             stored = {}
         self.values = {k: bool(stored.get(k, v)) for k, v in DEFAULTS.items()}
+        # 0.60 had all three off and wrote them down with any other setting, so there "all off" says nothing
+        # and gets the new start. Whoever had turned one on had chosen: all three stay as they were.
+        if "kill_settled" not in stored and not any(stored.get(k) for k in ("kill_edge", "kill_float", "kill_live")):
+            self.values["kill_edge"], self.values["kill_float"] = DEFAULTS["kill_edge"], DEFAULTS["kill_float"]
         # Kept by a Link from before Cockpit: a missing "edge_window" meant off there.
         self.before_cockpit = bool(stored) and "cockpit_settled" not in stored
         if self.before_cockpit:

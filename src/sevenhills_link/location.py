@@ -62,6 +62,7 @@ from pathlib import Path
 
 from .log import log
 from .paths import data_dir, resource
+from .wording import Words
 
 BURST_S = 3.0           # planets loaded this close together are streaming, not where you are
 PORT_HINT_S = 600.0     # an ATC hint counts for this long when you then land or enter armistice
@@ -231,9 +232,16 @@ class Places:
         self.by_name: dict[str, str] = {}
         for p in places:
             for k in [p["name"], *p.get("match", [])]:
-                if _norm(k) in shared and k == p["name"]:
+                if _norm(k) in shared and k == p["name"] or p["kind"] == "jump" and k not in p.get("match", []):
                     continue
                 self.by_name.setdefault(_norm(k), p["id"])
+        # Two systems have a gateway of the same name (5.0: "Nyx Gateway" stands in Stanton and in Pyro). By its name alone
+        # it is the one that has the name as a match key; named() takes the system one is in.
+        self.gateways: dict[tuple[str, str], str] = {}
+        for p in places:
+            if p["kind"] == "jump":
+                self.by_name.setdefault(_norm(p["name"]), p["id"])
+                self.gateways[(p["id"].split("/", 1)[0], _norm(p["name"]))] = p["id"]
         # A belt by the first word of its name ("Keeger" in AsteroidClusterBase_Nyx_Social_Keeger_004).
         words: dict[str, list[str]] = {}
         for p in places:
@@ -271,8 +279,9 @@ class Places:
         pid = f"{here}/jump-{there}" if here and there else None
         return pid if pid in self.by_id else None
 
-    def named(self, text: str) -> str | None:
-        """A place from a name the game writes: a gateway, a port inside a longer name, a planet or moon, any place name."""
+    def named(self, text: str, system: str | None = None) -> str | None:
+        """A place from a name the game writes: a gateway, a port inside a longer name, a planet or moon, any place name.
+        system: the one the player is in, for a gateway whose name two systems have."""
         text = text.strip()
         if not text:
             return None
@@ -280,7 +289,7 @@ class Places:
         if n.endswith("system") and n[:-6] in self.by_id:
             return n[:-6]
         port = next((pid for k, pid in self.named_ports if k in n), None)
-        return self.gateway(text) or port or self.bodies.get(n) or self.by_name.get(n) or self.misread_body(n)
+        return self.gateway(text) or port or self.gateways.get((system or "", n)) or self.bodies.get(n) or self.by_name.get(n) or self.misread_body(n)
 
     def hint(self, name: str) -> str | None:
         """The moon, planet, belt or system a longer game name sits in.
@@ -897,7 +906,7 @@ class Tracker:
         r = self.route
         if r and r["ship"] == ship and r["target"] == target:
             return            # the game repeats the selection
-        to = self.places.named(target) or self.places.hint(target)
+        to = self.places.named(target, self.system) or self.places.hint(target)
         label = None if to else ("a party member" if target.startswith("PartyMemberMarker") else
                                  "a mission marker" if target.startswith("MISSION_") else None)
         self.route = {"ship": ship, "target": target, "from": self.port or self.body or self.system, "to": to,
@@ -1219,6 +1228,7 @@ class GameLogFollower:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._logged: str | None = None
+        self.words = Words()        # a game in another language: its notices in English
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, name="gamelog", daemon=True)
@@ -1230,6 +1240,7 @@ class GameLogFollower:
     def _feed(self, line: str) -> None:
         """One line to the tracker. A line it cannot handle must never end this thread:
         the place would then freeze until the client is restarted."""
+        line = self.words.english(line)
         for listen in self.listeners:
             try:
                 listen(line)
@@ -1268,6 +1279,10 @@ class GameLogFollower:
                             except Exception:  # noqa: BLE001
                                 pass
                 ident, pos, buf = now_ident, 0, b""
+                try:
+                    self.words.load(self.path.parent)
+                except Exception:  # noqa: BLE001
+                    log.warning("language files not read", exc_info=True)
             if st.st_size > pos:
                 try:
                     with open(self.path, "rb") as f:

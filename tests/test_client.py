@@ -130,26 +130,45 @@ def test_prefs_survive_restart(tmp_path, monkeypatch):
                                   "deck_feed": True, "ship_actions": False,         # the Stream Deck feed is on (this PC only); ship actions off until turned on
                                   "blackbox": True, "gamelog": True,                # the black box is on
                                   "edge_window": True, "cockpit_settled": False, "edge_on_top": True,   # 0.48.0: Cockpit shows by itself, over the game while that is in front
-                                  "game_backup": True, "game_cloud": True,          # Link backs up and sends to 7Net (0.27.0)
+                                  "game_backup": True, "game_cloud": True, "game_change": True, "game_fill": False,          # Link backs up and sends to 7Net (0.27.0)
                                   "edge_keys": True, "edge_hide_capture": True, "edge_focus_guard": True,
                                   "mining_read": True,   # Edge v2 (0.33.0)
                                   "sticks_sdl": False,   # 0.35.0: DirectInput unless the member picks SDL
                                   "edge_demo": False,    # 0.35.1: Cockpit's demo only once turned on
-                                  "edge_banner": False, "kill_edge": False, "kill_float": False, "kill_live": False, "guide_seen": False, "guide_done": False,   # 0.44.0: the banner only once turned on
+                                  "edge_banner": False, "kill_edge": True, "kill_float": True, "kill_live": False, "kill_settled": True, "guide_seen": False, "guide_done": False,   # 0.44.0: the banner only once turned on
                                   "off_told": False,     # 0.57.0: Off sends no telemetry, told once
                                   "assist": False, "external_ok": False, "bindings": False, "read_profile": False, "assist_helmet": False, "assist_dropout": False}   # 0.38.0: Assist presses nothing until turned on
     c.prefs.set("start_with_windows", False)          # no registry outside the packaged exe
     c2 = core_mod.Core()
     assert c2.prefs.as_dict() == {"start_with_windows": False, "tray": True, "online_on_start": True, "install_declined": False,
                                   "exact_position": True, "chat_tone": True, "ai_sound": True, "blueprints": False, "deck_feed": True, "ship_actions": False, "blackbox": True, "gamelog": True,
-                                  "edge_window": True, "cockpit_settled": False, "edge_on_top": True, "game_backup": True, "game_cloud": True,
+                                  "edge_window": True, "cockpit_settled": False, "edge_on_top": True, "game_backup": True, "game_cloud": True, "game_change": True, "game_fill": False,
                                   "edge_keys": True, "edge_hide_capture": True, "edge_focus_guard": True,
-                                  "mining_read": True, "sticks_sdl": False, "edge_banner": False, "kill_edge": False, "kill_float": False, "kill_live": False, "guide_seen": False, "guide_done": False, "edge_demo": False, "off_told": False,
+                                  "mining_read": True, "sticks_sdl": False, "edge_banner": False, "kill_edge": True, "kill_float": True, "kill_live": False, "kill_settled": True, "guide_seen": False, "guide_done": False, "edge_demo": False, "off_told": False,
                                   "assist": False, "external_ok": False, "bindings": False, "read_profile": False, "assist_helmet": False, "assist_dropout": False}
 
 
+def test_kills_start_on_in_cockpit_and_a_choice_is_kept(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    import json
+    from sevenhills_link import prefs
+    def kills(stored=None):
+        if stored is not None:
+            prefs.Prefs().path.write_text(json.dumps(stored), encoding="utf-8")
+        p = prefs.Prefs()
+        return p, [p.get("kill_" + k) for k in ("edge", "float", "live")]
+    off = {"kill_edge": False, "kill_float": False, "kill_live": False}
+    assert kills()[1] == [True, True, False]                                # new
+    assert kills({"edge_keys": True})[1] == [True, True, False]             # from before 0.60
+    assert kills(off)[1] == [True, True, False]                             # 0.60, never chosen
+    assert kills({**off, "kill_live": True})[1] == [False, False, True]     # 0.60, chosen
+    p, _ = kills(off)
+    p.set("kill_edge", False); p.set("kill_float", False)
+    assert kills()[1] == [False, False, False]                              # turned off now: stays off
+
+
 def test_kills_pop_up_only_where_switched_on(tmp_path, monkeypatch):
-    """7Net gets every kill, and is told where it may pop up. Nowhere from the start."""
+    """7Net gets every kill, and is told where it may pop up. In Cockpit from the start (0.61.0)."""
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     from sevenhills_link import core as core_mod
     c, sent, tests = core_mod.Core(), [], []
@@ -158,14 +177,14 @@ def test_kills_pop_up_only_where_switched_on(tmp_path, monkeypatch):
     monkeypatch.setattr(core_mod.api, "send_kill", lambda token, event: sent.append(event) or {})
     monkeypatch.setattr(core_mod.api, "test_kill", lambda token, place, kind: tests.append((place, kind)))
     c._send_kill({"id": "k1", "other": "PilotTwo"})
-    c.prefs.set("kill_float", True); c._send_kill({"id": "k1", "other": "PilotTwo"})
-    c.prefs.set("kill_edge", True); c._send_kill({"id": "k1", "other": "PilotTwo"})
-    assert [e["show"] for e in sent] == [[], ["float"], ["edge", "float"]]
+    c.prefs.set("kill_edge", False); c._send_kill({"id": "k1", "other": "PilotTwo"})
+    c.prefs.set("kill_float", False); c.prefs.set("kill_live", True); c._send_kill({"id": "k1", "other": "PilotTwo"})
+    assert [e["show"] for e in sent] == [["edge", "float"], ["float"], ["live"]]
     # Only players pop up. The rest is still sent, for Follow the fight.
     c._send_kill({"id": "k2", "kind": "win", "other": None, "other_id": "204000000002"})
     c._send_kill({"id": "k3", "kind": "loss", "npc": True, "other": None, "other_id": None})
     c._send_kill({"id": "k4", "kind": "died", "npc": False, "other": None, "other_id": None})
-    assert [e["show"] for e in sent[3:]] == [["edge", "float"], [], []]
+    assert [e["show"] for e in sent[3:]] == [["live"], [], []]
     assert c.kill_test("edge") is None and c.kill_test("live") is None and c.kill_test("game")
     assert tests == [("edge", "win"), ("live", "loss")]
     c.prefs.set("gamelog", False)

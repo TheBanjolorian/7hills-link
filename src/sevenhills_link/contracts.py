@@ -33,7 +33,10 @@ RE_TAG = re.compile(r"</?EM\d>")
 RE_CONTRACT = re.compile(r"^Contract (Accepted|Complete|Completed|Failed|Abandoned|Withdrawn|Shared):\s*(.*)$", re.I)
 RE_OBJECTIVE = re.compile(r"^(New Objective|Objective Complete|Objective Failed|Objective Withdrawn|Objective Updated):\s*(.*)$", re.I)
 RE_REWARD = re.compile(r"^Awarded ([\d,]+) aUEC", re.I)
-RE_PREFIX = re.compile(r"^(?:\((?:XP \+\d+|BP)\)\s*)+")
+# What the community's language packs put before or after a contract's name: (XP +200),
+# (XP +500/1000/2000), (XP +250-4000), (BP), [BP], [BP?], [BP Complete], [RS 4270].
+_PACK_TAG = r"(?:\(XP \+[\d,./\- ]+\)|\(BP\)|\[(?:BP\??|BP Complete|RS [\d,./ ]+)\])"
+RE_PACK = re.compile(rf"^(?:{_PACK_TAG}\s*)+|(?:\s*{_PACK_TAG})+$", re.I)
 
 ENDED = {"complete": "complete", "completed": "complete", "failed": "failed",
          "abandoned": "abandoned", "withdrawn": "withdrawn"}
@@ -125,7 +128,7 @@ class Contracts:
     def _notice(self, ts: float, text: str) -> None:
         m = RE_CONTRACT.match(text)
         if m:
-            status, name = m.group(1).lower(), RE_PREFIX.sub("", _clean(m.group(2))).strip()[:120]
+            status, name = m.group(1).lower(), RE_PACK.sub("", _clean(m.group(2))).strip()[:120]
             if not name:
                 return
             if status == "accepted":

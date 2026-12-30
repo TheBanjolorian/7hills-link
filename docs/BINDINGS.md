@@ -58,7 +58,8 @@ Every axis on *Joysticks* shows what it gives right now (0.53.0): the cards unde
 - **The words** are Link's own (`keycaps.WORDS`), since the game's names are too long for a key. An action that is not in the list gets its name from the game, cut down. After a patch, look for new ones there. A word that is still too wide is set in narrower letters, measured on the page.
 - **Where an action answers** goes by its section in the game's list (`press.PLACE`), as everywhere else. The film maker's and the spectator's cameras are left out, because their defaults would cover half the keyboard; what the player has put there himself is shown everywhere.
 - The colours: gold is the player's own, dim gold the game's own, green Link's own, struck through what was taken off, red a clash or a line a patch has moved.
-- New bindings on mouse buttons, and on the few keys whose name in the game Link does not know, are still made in the game. The page says so on those.
+- **Mouse buttons and the wheel** can be bound from 0.61.0: *Put something here* on the drawn mouse, or in *New binding* click the box and press the button (the left one only from the drawing, since it is the click itself). To the game the keyboard and the mouse are one device, and it writes a mouse button as `kb1_mouse4` or `mo1_mouse4`, by which of the two the action has in its own list. `keycaps.written()` does the same, so that the new button takes the place of what the action has there, and `keycaps.spot()` sees that both are the same button. Seen in layouts players have exported from the game; not yet tried in the game with a file Link has written.
+- Moving the mouse, and the few keys whose name in the game Link does not know, are still bound in the game. The page says so on those.
 
 ## Finding an action
 
@@ -79,9 +80,15 @@ Only what is left is a clash. The same rule is used in Cockpit, in the bindings 
 
 Everything goes through `change()`: put an action on a button, an axis or a key (`on`), take it off (`off`), or let the game's own count again (`game`). `editor.py` writes, `guard.py` checks, `writer.py` saves with a backup first. Nothing is written before *Save*, LIVE is locked until it is unlocked, a flight control that would lose its joystick needs its word typed, and while the game runs everything waits until it closes. An action moves: the game has one binding per action and device type. A press type the player has given it moves with it.
 
+**Changed, and not from Link** (0.61.0, `game/changed.py`): Link keeps the bindings the player last knew of per channel (`known_bindings.json`), and `manager.changed()` compares the game's file with them while the game is closed. What Link writes is known at once; everything else is listed under Assist › Backup with before and now, to put back or keep. It asks once per change. Compared as the game uses them, so a file the game has only written again gives nothing. Link cannot tell the player's own change in the game from somebody else's, so it asks. A patch that took bindings away and a reset have their own cards, which come first. A flight control on the list is not also warned about by the watch, but the notice when the game starts still comes.
+
+**Copy between channels** (0.61.0): the page asks `copy_targets()` what is in each channel and makes one plan per ticked one, run one at a time, each with its own backup. To LIVE the plan has `needs_word`, and `writer.write_files()` refuses without the `Confirmation` for LIVE. `characters` (`user/client/0/CustomCharacters/*.chf`) is a group for Copy alone: it is not in the backups and not sent to 7Net, and a name the target has already is left as it is. The folder is where players' guides say it is; not yet seen on a PC of ours. `fill_new()` (`game_fill`, off from the start) copies LIVE into a channel that has neither `actionmaps.xml` nor `attributes.xml`, with the game closed, once per channel while Link runs, and never when *Let Link change my bindings* is off.
+
+**Off for good** (0.61.0): *Let Link change my bindings* under Assist › Backup (`game_change`, on from the start). Off, `manager.may_change()` stops every way to `writer.write_files()`: Save, Undo, Put back, Restore, Copy and what waits for the game to close, which goes back to not saved (`Pending.hold()`). Link then asks nothing about the bindings either: no *Keep or undo?*, no warning about a flight control without its joystick, no patch day, no *Known good*, no card about changed ones. They are still read, shown and backed up. It is for whoever has another program for them, such as SC Launch Configurator. With it on, Link writes nothing when the game closes unless a change waits for that.
+
 Link's own buttons are Link's own setting: they work at once, with *Undo* beside.
 
-Not from here yet: two buttons held together, mouse buttons, and keys whose name is not in the game's own list (`bindfind.js`, `keyOf`). Bind those in the game.
+Not from here yet: two buttons held together, and keys whose name is not in the game's own list (`bindfind.js`, `keyOf`). Bind those in the game.
 
 ## What a patch has moved
 

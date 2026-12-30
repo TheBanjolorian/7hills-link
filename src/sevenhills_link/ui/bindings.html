@@ -964,7 +964,7 @@
   const findRow = r => r.find || (r.find = FIND.make({ name: r.label, also: r.hint + ' ' + (r.action || '').replace(/_/g, ' '), group: r.group, keys: onKeys(r) ? [FIND.cap(r.input)] : [], on: onKeys(r) ? [] : [devTag(r) + ' ' + words(r.input).replace(/^Button /, 'b'), devTag(r) + ' ' + spotOfRow(r)[0]] }))
   /** The parts one can look at, each with how many there are in it. */
   function parts() {
-    const rows = B.rows, count = f => rows.filter(f).length, twos = new Set(rows.filter(r => r.clash).map(r => r.raw)).size
+    const rows = B.rows, count = f => rows.filter(f).length, twos = new Set(rows.filter(r => r.clash).map(r => kmOf(r.raw))).size
     return [['All', 'All', count(ownRow)],
       ...L.sticks.filter(s => rows.some(r => r.device === s.id && r.src === 'mine')).map(s => [s.id, (tag(s) || 'New') + ' ' + nickOf(s), count(r => r.device === s.id && ownRow(r))]),
       ['keys', 'Keyboard, mouse', count(r => onKeys(r) && r.src !== 'off' && r.state !== 'gone')],
@@ -972,7 +972,7 @@
       ['off', 'Taken off', count(r => r.src === 'off')], ['link', 'Link', count(r => r.src === 'link')], ['two', 'Two at once', twos], ['old', 'Does nothing', count(r => !!r.old && !r.state)]].filter(p => p[0] === 'All' || p[2] || (p[0] === M.dev && (/^(js|dev)/.test(p[0]) || (p[0] === 'old' && rows.some(r => r.moved)))))
   }
   function inPart(r, finding) {
-    if (M.only) return r.raw === M.only
+    if (M.only) return kmOf(r.raw) === kmOf(M.only)
     const d = M.dev
     if (d === 'All') return r.src === 'mine' || !!r.state || finding
     if (d === 'keys') return onKeys(r) && r.src !== 'off'
@@ -986,6 +986,8 @@
   /** How a line is pressed, or what has become of it. */
   const howOf = r => r.state === 'gone' ? 'Off, not saved' : r.state === 'back' ? 'Back, not saved' : r.src === 'off' ? 'Taken off' : r.src === 'link' ? 'Link\'s own' : (r.axis ? 'Axis' : L.words[r.kind] || '') + (r.state ? ', not saved' : '')
   /** What can be done with it: [what rowDo() calls it, the word on the button]. */
+  /** The game writes one and the same mouse button as "kb1_mouse4" or "mo1_mouse4": the same place all the same (keycaps.spot). */
+  const kmOf = raw => String(raw || '').replace(/^(?:kb|mo)\d+_/, 'km_')
   const actsOf = r => r.state ? [['undo', 'Undo']] : r.old ? [...(r.old === 'moved' ? [['move', 'Move it']] : []), ['off', 'Remove']] : r.src === 'off' ? [['back', 'Put back']] : r.with.length ? [] : r.device === 'gamepad' ? [['off', 'Remove']] : [['change', 'Change'], ['off', 'Remove']]
   function paintMine() {
     const all = parts()
@@ -998,8 +1000,8 @@
     const far = new Map()
     M.rows = B.rows.filter(r => { if (!inPart(r, w.length > 0)) return false; const n = w.length ? FIND.score(findRow(r), w, text) : 99; far.set(r, n / Math.max(1, w.length) < 9 ? 1 : 0); return n > 0 })
     if (w.length) M.rows = [...M.rows.filter(r => !far.get(r)), ...M.rows.filter(r => far.get(r))]
-    const twin = r => M.pairs[r.raw].filter(x => x !== r && x.clash).map(x => x.label).join(', ')
-    M.pairs = {}; B.rows.forEach(r => { if (r.clash) (M.pairs[r.raw] = M.pairs[r.raw] || []).push(r) })
+    const twin = r => M.pairs[kmOf(r.raw)].filter(x => x !== r && x.clash).map(x => x.label).join(', ')
+    M.pairs = {}; B.rows.forEach(r => { if (r.clash) (M.pairs[kmOf(r.raw)] = M.pairs[kmOf(r.raw)] || []).push(r) })
     let last = null, html = ''
     M.rows.forEach((r, i) => {
       const head = far.get(r) + r.group
@@ -1137,16 +1139,16 @@
       .sort((a, b) => (b === held) - (a === held) || (LAYERS.indexOf(a) + 9) % 9 - (LAYERS.indexOf(b) + 9) % 9)
     const told = new Set()          // what one press sets off together is said once, by the first of them
     const line = r => {
-      const i = K.rows.push(r) - 1, how = howOf(r), sub = [r.hint, MODE[r.face.mode]].filter(Boolean).join(' · '), bad = r.clash && alive(r), twin = bad && !told.has(r.raw) ? B.rows.filter(x => x !== r && x.raw === r.raw && x.clash).map(x => x.label).join(', ') : ''
-      if (bad) told.add(r.raw)
+      const i = K.rows.push(r) - 1, how = howOf(r), sub = [r.hint, MODE[r.face.mode]].filter(Boolean).join(' · '), bad = r.clash && alive(r), twin = bad && !told.has(kmOf(r.raw)) ? B.rows.filter(x => x !== r && kmOf(x.raw) === kmOf(r.raw) && x.clash).map(x => x.label).join(', ') : ''
+      if (bad) told.add(kmOf(r.raw))
       return '<div class="it"><span' + (alive(r) ? '' : ' style="color:#9A9A9A"') + '>' + esc(r.label) + (sub ? '<small class="sub">' + esc(sub) + '</small>' : '') + (r.old && !r.state ? '<small class="sub red">' + esc(r.says) + '</small>' : '') + '</span>' +
         '<small' + (r.state === 'gone' || (bad && !r.state) ? ' class="red"' : r.state ? ' style="color:var(--gold)"' : r.src === 'link' ? ' style="color:var(--ok)"' : '') + '>' + esc(how) + '</small><span class="do">' + actsOf(r).map(([k, t]) => '<button type="button" class="t2" data-act="' + k + '" data-row="' + i + '" aria-label="' + esc(t + ' ' + r.label) + '">' + t + '</button>').join('') + '</span>' + (twin ? '<small class="sub red wide">' + (r.clash === 'hold' ? 'Holding it also does ' : 'The same press also does ') + esc(twin) + '.</small>' : '') + '</div>'
     }
     const groups = order.map(h => [h, onKey(cap, h)]).filter(g => g[1].length).map(([h, l]) => (h === held ? '' : '<div class="sec">' + esc(comboText(cap, h)) + '</div>') + l.map(line).join('')).join('')
     const far = PLACE.filter(p => p[0] !== K.at).map(p => { const r = onKey(cap, held, p[0]).find(x => alive(x) && !x.face.at.includes(K.at)); return r ? r.label + ' ' + p[2] : '' }).filter(Boolean)
-    const mouse = KEYB.ofMouse(cap), add = !mouse && canBe(cap, held) && named(cap)
+    const mouse = KEYB.ofMouse(cap), add = canBe(cap, held) && (mouse ? cap !== 'move' : named(cap))
     const none = works ? '' : HELD.includes(cap) && held ? 'Held together with the other keys.' : canBe(cap, held) ? 'Free ' + words + '.' : 'The game cannot use this key.'
-    const how = !canBe(cap, held) ? '' : mouse ? 'Something new on the mouse is bound in the game.' : !add ? 'Link does not know yet what the game calls this key. Bind it in the game.' : ''
+    const how = !canBe(cap, held) ? '' : cap === 'move' ? 'Moving the mouse is bound in the game.' : !add ? 'Link does not know yet what the game calls this key. Bind it in the game.' : ''
     el.innerHTML = '<div><span class="cap">' + esc(comboText(cap, held)) + '</span><span class="mute" style="flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(PLACE.find(p => p[0] === K.at)[1]) + '</span>' + (add ? '<button type="button" class="t2" style="font-size:13.5px" onclick="addKey()">' + (works ? 'Add another' : 'Put something here') + '</button>' : '') + '</div>' +
       '<div class="scroll">' + (none ? '<div style="font-size:14px;line-height:19px;padding:2px 0 6px;color:' + (canBe(cap, held) ? 'var(--ok)' : '#C9C9C9') + '">' + esc(none) + '</div>' : '') + groups + (far.length ? '<div class="mute" style="font-size:12.5px;line-height:17px;padding:8px 0 2px">Somewhere else: ' + esc(far.join(', ')) + '.</div>' : '') + (how ? '<div class="mute" style="font-size:12.5px;line-height:17px;padding:8px 0 2px">' + how + '</div>' : '') + '</div>'
     el.dataset.cap = cap + held + K.at; el.querySelector('.scroll').scrollTop = top
@@ -1334,7 +1336,7 @@
     if (!g || !a) return
     const r = await call('look', U.ch, a.map, a.action, g.raw, N.own ? 'while' : N.how || null)
     if (!r || N.got !== g || (N.own ? '' : (chosen() || {}).action) !== a.action) return
-    N.place = r
+    N.place = r; if (!g.stick) g.raw = r.raw        // as the game writes it for this action
     if (N.swap === null) N.swap = !!N.slot || !!r.clash
     paintDo()
   }
@@ -1358,6 +1360,17 @@
     take({ raw: 'kb1_' + input, stick: null, input })
   }
 
+  // What the browser calls the buttons of the mouse. The left one is the click itself: it is bound from the drawn mouse.
+  const MBTN = { 1: 'mouse3', 2: 'mouse2', 3: 'mouse4', 4: 'mouse5' }
+  const onPress = e => U.page === 'new' && !!e.target.closest && !!e.target.closest('#nPress')
+  function typeMouse(cap) {
+    const a = chosen()
+    if (N.own) return toast('A key for this one is set on the Voice tab. Press a button on a joystick here.', true)
+    if (a && a.ax === 2) return toast(a.label + ' is an axis: move it on the joystick.', true)
+    const input = [...N.held, cap].join('+')
+    take({ raw: 'kb1_' + input, stick: null, input })
+  }
+
   // ---- the third column
   function paintNew() {
     if ($('nq').value !== N.q) $('nq').value = N.q
@@ -1371,7 +1384,7 @@
     const a = chosen(), axis = a && a.ax === 2, on = document.activeElement === el, sticks = !!listensFor()
     el.classList.toggle('on', sticks || on)
     el.lastElementChild.textContent = N.held.length ? N.held.map(FIND.cap).join(' + ') + ' + …' : axis ? sticks ? 'Move the axis you want, all the way' : 'Bind this one in the game'
-      : !sticks ? on ? 'Press a key' : 'Click here and press a key' : N.own ? 'Press a button on a joystick' : (a && a.ax === 1 ? 'Press a button, move an axis' : 'Press a button on a joystick') + (on ? ', or press a key' : '. For a key, click here first')
+      : !sticks ? on ? 'Press a key or a mouse button' : 'Click here, then press a key or a mouse button' : N.own ? 'Press a button on a joystick' : (a && a.ax === 1 ? 'Press a button, move an axis' : 'Press a button on a joystick') + (on ? ', a key or a mouse button' : '. For a key or the mouse, click here first')
   }
   function paintDo(focus) {
     const c = menu(), a = chosen(), row = N.row === null || !c ? null : c.rows[N.row], g = N.got, p = N.place, had = document.activeElement === $('nPress')
@@ -1394,7 +1407,7 @@
       h += noteHtml(p, s, g, a)
     }
     h += '</div>'
-    if (g && a && p && !p.stop && !isAxis(g.input) && L.kinds.length) h += '<div><div class="lab">How you press</div><div class="pills">' + L.kinds.map(k => '<button type="button" class="pill" aria-pressed="' + (k === (N.how || p.kind)) + '" data-how="' + k + '">' + esc(L.words[k]) + '</button>').join('') + '</div></div>'
+    if (g && a && p && !p.stop && !isAxis(g.input) && !/mwheel/.test(g.input) && L.kinds.length) h += '<div><div class="lab">How you press</div><div class="pills">' + L.kinds.map(k => '<button type="button" class="pill" aria-pressed="' + (k === (N.how || p.kind)) + '" data-how="' + k + '">' + esc(L.words[k]) + '</button>').join('') + '</div></div>'
     if (N.own || a) h += '<button type="button" class="btn" id="nAdd" style="padding:11px 15px" onclick="add()"' + (canAdd() ? '' : ' disabled') + '>' + (N.line ? 'Change it' : 'Add') + '</button>'
     $('nDo').innerHTML = h
     paintPress()
@@ -1405,14 +1418,14 @@
   function noteHtml(p, s, g, a) {
     const line = (t, c) => '<div style="font-size:14px;line-height:19px;color:' + (c || '#C9C9C9') + '">' + t + '</div>'
     if (!N.own && !a) {
-      const there = B.rows.filter(r => r.raw === g.raw && r.src !== 'off' && r.state !== 'gone' && !r.with.length && !r.old)
+      const there = B.rows.filter(r => kmOf(r.raw) === kmOf(g.raw) && r.src !== 'off' && r.state !== 'gone' && !r.with.length && !r.old)
       return line(there.length ? esc(list3(there.map(r => r.label))) + (there.length === 1 ? ' is' : ' are') + ' on it now.' : 'Free.', there.length ? '' : 'var(--ok)') +
         (s && !s.js ? line('Star Citizen has not seen this joystick yet, so only 7Hills Link\'s own fit on it. Start the game once with it plugged in, then close it.', 'var(--mute)') : '')
     }
     if (N.own && !s) return line('A key for this one is set on the Voice tab. Press a button on a joystick here.', 'var(--red)')
     if (!p) return line('…')
     if (p.stop) return line(esc(p.stop) + '.', 'var(--red)')
-    const it = isAxis(g.input) ? 'axis' : s ? 'button' : 'key', off = rivals(), names = esc(list3(off.map(x => x.label))), must = N.own && off.some(x => x.src === 'link')
+    const it = isAxis(g.input) ? 'axis' : s || KEYB.ofMouse(g.input.split('+').pop()) ? 'button' : 'key', off = rivals(), names = esc(list3(off.map(x => x.label))), must = N.own && off.some(x => x.src === 'link')
     const now1 = N.own ? (B.rows.find(r => r.src === 'link' && r.key === N.own.key) || {}).raw : p.now, moves = now1 && now1 !== g.raw ? ' It moves here from ' + esc(rawText(now1)) + '.' : ''
     if (now1 === g.raw && !p.on.length) return line('It is here already.')
     if (!p.on.length) return line('Free.' + moves, 'var(--ok)') + (p.more ? line(p.more + ' of the game\'s own answer to this key somewhere else, for example on foot. They stay.', 'var(--mute)') : '')
@@ -1460,11 +1473,11 @@
     if (HOST) return
     const c = L.changes, w = L.waiting
     let h = ''
-    if (c.length) h += '<div class="box" style="border-color:rgba(240,180,67,.45);background:#15130D"><div style="display:flex;align-items:center"><span class="lab" style="flex:1">' + (c.length === 1 ? '1 change, not saved' : c.length + ' changes, not saved') + '</span><button type="button" class="t2" onclick="undo()">Undo</button></div>' +
+    if (c.length && L.may_change) h += '<div class="box" style="border-color:rgba(240,180,67,.45);background:#15130D"><div style="display:flex;align-items:center"><span class="lab" style="flex:1">' + (c.length === 1 ? '1 change, not saved' : c.length + ' changes, not saved') + '</span><button type="button" class="t2" onclick="undo()">Undo</button></div>' +
       '<div style="display:flex;flex-direction:column;gap:6px">' + c.slice(0, 3).map(z => { const [a, b] = fromTo(z); return '<div style="font-size:13px;line-height:17px"><b style="font-weight:600">' + esc(z.label) + '</b><span class="mute" style="display:block;font-size:12.5px">' + a + ' → <span style="color:' + (z.after ? 'var(--gold)' : 'var(--red)') + '">' + b + '</span></span></div>' }).join('') + (c.length > 3 ? '<div class="mute" style="font-size:12.5px">and ' + (c.length - 3) + ' more</div>' : '') + '</div>' +
       (w.length ? '<div class="mute" style="font-size:12.5px;line-height:17px">' + w.length + ' saved before ' + (w.length === 1 ? 'is' : 'are') + ' written when the game closes.</div>' : '') +
       '<button type="button" class="btn" onclick="openCheck()">Save in the game</button></div>'
-    h = stripParts().filter(p => p[0] !== 'hot' && p[0] !== 'plain').map(([k, t, b]) => '<div class="box" style="' + (k === 'bad' ? 'border-color:rgba(255,138,130,.5)' : 'border-color:rgba(93,202,165,.4);background:rgba(93,202,165,.06)') + ';font-size:13px;line-height:18px;display:block">' + t + ' ' + b.map(([w2, fn]) => '<button type="button" class="t2" style="padding:0" onclick="' + fn + '">' + w2 + '</button>').join(' ') + '</div>').join('') + h
+    h = stripParts().filter(p => p[0] !== 'hot' && p[0] !== 'plain').map(([k, t, b]) => '<div class="box" style="' + (k === 'bad' ? 'border-color:rgba(255,138,130,.5)' : k === 'off' ? 'color:#C9C9C9' : 'border-color:rgba(93,202,165,.4);background:rgba(93,202,165,.06)') + ';font-size:13px;line-height:18px;display:block">' + t + ' ' + b.map(([w2, fn]) => '<button type="button" class="t2" style="padding:0" onclick="' + fn + '">' + w2 + '</button>').join(' ') + '</div>').join('') + h
     $('foot').innerHTML = h
   }
   /** What there is to tell, the most important first: [how it looks, the words, [button, what it does]...]. */
@@ -1473,9 +1486,11 @@
     if (L.error) out.push(['bad', '<b>' + esc(L.error) + '</b>', []])
     if (L.write_error) out.push(['bad', '<b>The last save did not go through:</b> ' + esc(L.write_error), []])
     if (U.own) out.push(['ok', '<b>' + esc(U.own) + '</b> 7Hills Link\'s own work at once.', [['Undo', 'undoOwn()']]])
-    if (c.length) out.push(['hot', '<b>' + (c.length === 1 ? '1 change, not saved.' : c.length + ' changes, not saved.') + '</b> ' + esc([...c].reverse().sort((a, b) => !!b.after - !!a.after).slice(0, 2).map(z => z.label + (z.after ? ' on ' + (spotOf(z.after, z.after_text) || '').replace(/^Key /, '') : ' off')).join('. ') + (c.length > 2 ? '. And ' + (c.length - 2) + ' more' : '')), [['Undo', 'undo()'], ['Save in the game', 'openCheck()']]])
+    if (!L.may_change) out.push(['off', '<b>Link does not change your bindings.</b> That is off under Assist, Backup.' + (c.length ? ' ' + (c.length === 1 ? '1 change is' : c.length + ' changes are') + ' not saved.' : ''), [...(c.length ? [['Undo', 'undo()']] : []), ['Change this', 'toMain(\'backup\')']]])
+    else if (c.length) out.push(['hot', '<b>' + (c.length === 1 ? '1 change, not saved.' : c.length + ' changes, not saved.') + '</b> ' + esc([...c].reverse().sort((a, b) => !!b.after - !!a.after).slice(0, 2).map(z => z.label + (z.after ? ' on ' + (spotOf(z.after, z.after_text) || '').replace(/^Key /, '') : ' off')).join('. ') + (c.length > 2 ? '. And ' + (c.length - 2) + ' more' : '')), [['Undo', 'undo()'], ['Save in the game', 'openCheck()']]])
     else if (w.length) out.push(['ok', '<b>Saved.</b> ' + (w.length === 1 ? '1 change is' : w.length + ' changes are') + ' written to ' + esc(L.channel) + ' as soon as the game closes, with a backup first.', [['Take ' + (w.length === 1 ? 'it' : 'them') + ' back', 'dropWaiting()']]])
     else if (wroteNow()) out.push(['ok', '<b>Saved in the game.</b> Start ' + esc(L.channel) + ' to use ' + (L.last_write.n === 1 ? 'it' : 'them') + '. A backup was taken first.', [['Undo', 'undoWrite()']]])
+    if (!L.may_change) return out
     if (U.page === 'new') out.push(['plain', 'Nothing is written until you save. Then it is saved in Star Citizen\'s own file, with a backup first.', []])
     else out.push(['plain', '<b>Backup</b>&ensp;' + (L.backup_at ? 'Last one ' + esc(when(L.backup_at)) + '. ' : 'None yet. ') + 'One is taken before every save.', [['Restore…', 'toMain(\'restore\')'], ['Back up now', 'backUp()']]])
     return out
@@ -1685,6 +1700,17 @@
     if (e.key !== 'Escape') return
     if (U.ask) askNo(); else if (CK) closeDialog(); else if (U.page === 'new') { if (N.q) { N.q = ''; N.group = -1; paintNew() } else closeNew() } else if ($('q').value || M.only) { $('q').value = ''; M.only = null; paint() } else if (U.teach) setTeach(false); else if (U.page === 'all') openPage('one')
   }, true)
+  // The mouse over that same box: a button on it is an answer, the wheel once the box has been clicked. Back and forward go nowhere.
+  for (const ev of ['mousedown', 'mouseup', 'auxclick', 'contextmenu']) document.addEventListener(ev, e => {
+    if (e.button > 2) e.preventDefault()
+    if (!onPress(e)) return
+    if (ev === 'contextmenu' || e.button) e.preventDefault()
+    if (ev === 'mouseup' && MBTN[e.button]) { e.stopPropagation(); typeMouse(MBTN[e.button]) }       // as it is let go, so that no menu or click comes after it
+  }, true)
+  document.addEventListener('wheel', e => {
+    if (!onPress(e) || document.activeElement.id !== 'nPress' || !e.deltaY) return
+    e.preventDefault(); typeMouse(e.deltaY < 0 ? 'mwheel_up' : 'mwheel_down')
+  }, { capture: true, passive: false })
   document.addEventListener('keyup', e => { keyUp(e); const k = FIND.HELD[e.code]; if (k && N.held.includes(k)) { N.held = N.held.filter(x => x !== k); paintPress() } }, true)
   window.addEventListener('blur', () => { if (K.down.length) { K.down = []; K.peek = null; if (U.page === 'keys') paintKeys() } })
   for (const ev of ['focusin', 'focusout']) document.addEventListener(ev, e => { if (e.target.id === 'nPress') { N.held = []; setTimeout(paintPress, 0) } })

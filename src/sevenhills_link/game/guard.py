@@ -70,10 +70,9 @@ def label_input(inp: str | None) -> str:
     text = actionmaps.input_label(b)
     if kind == "joystick":
         return f"JS{inst} {text}"
-    if kind == "keyboard":
-        return f"Key {text}"
-    if kind == "mouse":
-        return f"Mouse {text}"
+    if kind in ("keyboard", "mouse"):       # the game writes "kb1_mouse4" and "mo1_n" too
+        mouse = any(t.startswith(("mouse", "mwheel", "maxis")) for t in key.lower().split("+"))
+        return text if mouse and text.startswith("Mouse") else f"{'Mouse' if mouse else 'Key'} {text}"
     return f"Gamepad {text}"
 
 

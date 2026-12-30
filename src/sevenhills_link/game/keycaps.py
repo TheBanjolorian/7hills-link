@@ -178,6 +178,34 @@ def joined(inp: str) -> str:
     return "+".join([*held, key])
 
 
+MOUSE = ("mouse", "mwheel", "maxis")
+
+
+def on_mouse(inp: str) -> bool:
+    return any(k.startswith(MOUSE) for k in str(inp or "").lower().split("+"))
+
+
+def spot(raw: str) -> str:
+    """"kb1_mouse4" and "mo1_mouse4" -> "km_mouse4". To the game the keyboard and the mouse are one device: it writes a mouse
+    button with either, by which of the two the action has in its own list."""
+    dev, _, key = str(raw or "").lower().partition("_")
+    return "km_" + joined(key) if dev[:2] in ("kb", "mo") else str(raw or "").lower()
+
+
+def written(raw: str, lines: dict, entry: dict | None, actionmap: str, action: str) -> str:
+    """A key or a mouse button as the game would write it for this action, so that it takes the place of what the action has there
+    and does not come beside it. By the player's own line (lines: guard.rebinds) when there is one. Without one a mouse button
+    goes by the game's list, and a key is "kb1_" as before."""
+    dev, _, key = str(raw or "").partition("_")
+    if dev[:2].lower() not in ("kb", "mo") or not key.strip():
+        return raw
+    own = [d for d in ("kb", "mo") if ((lines.get((actionmap, action, d)) or ("",))[0] or "").partition("_")[2].strip()]
+    mine = own or [d for d in ("kb", "mo") if (actionmap, action, d) in lines]
+    has = [d for d in ("kb", "mo") if (((entry or {}).get("defaults") or {}).get(d) or "").strip()]
+    to = mine[0] if mine else has[0] if has and on_mouse(key) else "kb"
+    return f"{to}1_{key}"
+
+
 def face(row: dict) -> dict:
     """What the drawing needs of a line from bindlist.bound() that is on a key or a mouse button."""
     m, a = row["map"], row["action"]
