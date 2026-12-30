@@ -118,6 +118,21 @@ class JsApi:
         self._core.ensure_stream()
         return self.status()
 
+    # The game's shader cache (game/shaders.py). Read and cleared here, in the bridge's own thread.
+
+    def shader_look(self):
+        from .game import shaders
+        return shaders.look([i.folder for i in self._core.installs])
+
+    def shader_clear(self):
+        from .game import shaders
+        folders = [i.folder for i in self._core.installs]
+        try:
+            done = shaders.clear(folders)
+        except shaders.Running:
+            return {"error": "Close Star Citizen first. Its shaders are in use."}
+        return {**done, "look": shaders.look(folders)}
+
     def set_channel(self, channel):
         self._core.set_channel(str(channel))
         return self.status()

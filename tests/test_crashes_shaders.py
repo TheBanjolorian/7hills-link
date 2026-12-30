@@ -111,3 +111,17 @@ def test_a_link_to_somewhere_else_is_left_alone(cache, tmp_path):
     inside.symlink_to(other, target_is_directory=True)
     shaders.clear([channel])
     assert (other / "keep.txt").exists()
+
+
+def test_the_button_answers_the_page(cache, monkeypatch):
+    from types import SimpleNamespace
+
+    from sevenhills_link.app import JsApi
+    channel, _ = cache
+    api = JsApi(SimpleNamespace(installs=[detect.Install("LIVE", channel)]), False)
+    assert api.shader_look()["files"] == 2
+    monkeypatch.setattr(detect, "running_game_folders", lambda: [channel])
+    assert "Close Star Citizen" in api.shader_clear()["error"]
+    monkeypatch.setattr(detect, "running_game_folders", lambda: [])
+    done = api.shader_clear()
+    assert (done["files"], done["left"], done["look"]["files"]) == (2, 0, 0)

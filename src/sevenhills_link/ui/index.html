@@ -1050,6 +1050,10 @@
 
         <section class="spane hidden" id="spGame">
           <div class="shead"><h2>Game</h2><span>Where Star Citizen is, and what Link reads from it.</span></div>
+          <!-- 0.61.0: game/shaders.py -->
+          <div class="sg"><div class="sgl">Shader cache</div><div class="scard">
+            <div class="srow"><div class="grow"><div>Shader cache</div><div class="sd" id="shText">What the game has prepared for your graphics card. Clear it after a patch, or if the picture stutters or the game crashes. The game makes it again, so the next start takes longer. Your settings and bindings are not touched.</div><div class="sd" id="shLine" style="color:#ddd" role="status"></div></div><button class="btn outline small" id="shBtn" onclick="shClear()" disabled>Clear shader cache</button></div>
+          </div></div>
           <div class="sg" id="secInstalls"><div class="sgl">Installs</div><div class="scard" style="padding-top:6px;padding-bottom:12px">
             <div class="srow"><div class="grow sd">The dot marks the channel Link reads from. Your bindings and backups are under <button type="button" class="link" style="font-size:12px" onclick="showView('assist')">Assist</button>.</div><button class="btn outline small" onclick="call('rescan')">Scan again</button></div>
             <div id="channels"></div>
@@ -1273,6 +1277,33 @@
     $('sSearch').value = ''
     sFilter('')
     $('sPanes').scrollTop = 0
+    if (key === 'game') shLook()
+  }
+  // The shader cache (0.61.0). Its size is read when the section opens, not all the time: it can be thousands of files.
+  let SH = null, SH_BUSY = false, SH_SAID = ''
+  const shSize = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB'
+  async function shLook() {
+    SH_SAID = ''
+    const r = await api('shader_look')
+    if (r && !SH_BUSY) { SH = r; paintShaders(S) }
+  }
+  async function shClear() {
+    if (SH_BUSY) return
+    SH_BUSY = true; paintShaders(S)
+    let r = null
+    try { r = await api('shader_clear') } catch (e) { r = null }
+    SH_BUSY = false
+    if (r && r.look) SH = r.look
+    SH_SAID = !r ? 'Could not clear it. Try again.' : r.error ? r.error
+      : (r.files ? 'Cleared ' + shSize(r.bytes) + '. The next start of the game takes longer than usual.' : 'Nothing was cleared.')
+        + (r.left ? ' ' + r.left + (r.left === 1 ? ' file is' : ' files are') + ' in use by another program and still there.' : '')
+    paintShaders(S)
+  }
+  function paintShaders(s) {
+    const on = (((s && s.game) || {}).channels || []).some(c => c.running)
+    $('shBtn').disabled = SH_BUSY || on || !SH || !SH.files
+    $('shLine').textContent = SH_BUSY ? 'Clearing…' : on ? 'Close Star Citizen first. Its shaders are in use.' : SH_SAID ? SH_SAID : !SH ? ''
+      : SH.files ? shSize(SH.bytes) + (SH.builds > 1 ? ' from ' + SH.builds + ' versions of the game.' : '.') : 'Nothing to clear.'
   }
   // The search box: every section's rows that hold the words, or the chosen section when it is empty.
   function sFilter(q) {
@@ -1312,7 +1343,7 @@
     const starts = [pr.start_with_windows, pr.tray, pr.online_on_start !== false, v.on_start, v.with_game].filter(Boolean).length
     sStat('startup', starts + ' of 5 on', starts ? '' : 'off')
     sStat('voice', !v.available ? 'Not in this build' : v.on ? (v.deaf ? 'On \u00b7 comms muted' : 'On') : 'Off', !v.available || !v.on ? 'off' : v.deaf ? 'warn' : '')
-    if (!$('settingsView').classList.contains('hidden')) paintVoiceAudio(s)
+    if (!$('settingsView').classList.contains('hidden')) { paintVoiceAudio(s); paintShaders(s) }
     const need = !!pp.state && !s.game_connected
     sStat('game', need ? 'Passphrase needed' : s.game_connected ? 'Telemetry connected' : s.game_found ? (s.channel || 'Game found') : 'Game not found', need || !s.game_found ? 'warn' : s.game_connected ? '' : 'off')
     sStat('callouts', a.callouts_own === false ? 'Not for your rank' : c.on ? 'On' + (c.count ? ' \u00b7 ' + c.count + ' published' : '') : 'Off', c.on && a.callouts_own !== false ? '' : 'off')
