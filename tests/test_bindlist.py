@@ -306,7 +306,7 @@ def test_the_page_stands_under_assist_and_in_its_own_window():
     assert "openBindings" in re.findall(r"HOST\.(\w+)\(", own) and callable(app.JsApi.open_bindings)
     # The parts of Assist it can ask for: here and in the window (bindwin.BindApi.main).
     parts = set(re.findall(r"toMain\(\\?'(\w+)\\?'\)", own))
-    assert parts == {"backup", "restore", "copy", "flight"} and all('"%s"' % p in bindwin.BindApi.main.__doc__ for p in parts)
+    assert parts == {"backup", "restore", "copy", "flight", "bind"} and all('"%s"' % p in bindwin.BindApi.main.__doc__ for p in parts)
     body = main[main.index("function openAssist(part) {"):main.index("async function openBindings()")]
     assert all("'%s'" % p in body for p in parts)
     assert (UI / "bindfind.js").exists() and '<script src="bindfind.js"></script>' in own
