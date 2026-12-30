@@ -421,6 +421,10 @@ def _changes_of(m, ch: str, step: dict, at, now: dict) -> list[editor.Change]:
 
     am, act, do = str(step.get("map") or ""), str(step.get("action") or ""), step.get("do")
     old, home = at.old(am, act), at.home(am, act)
+    if do == "on" and str(step.get("input") or "")[:2].lower() in ("kb", "mo"):
+        from . import keycaps               # it needs this module itself
+        set_ = profiles(m, ch)[2] or actionmaps.Profile([], [])         # with what is not saved yet
+        step = {**step, "input": keycaps.written(step["input"], guard.rebinds(set_), m.catalogue.entry(ch, home, act), home, act)}
     k = (am, act, str(step.get("input") or "js")[:2].lower())
     if old and do in ("off", "game"):       # it does nothing: the line goes, and the other one like it
         return [away(x) for x in now if k in now and at.old(x[0], x[1]) and at.line(x) == at.line(k) and now[x][0].lower() == now[k][0].lower()]

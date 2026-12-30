@@ -58,7 +58,8 @@ Every axis on *Joysticks* shows what it gives right now (0.53.0): the cards unde
 - **The words** are Link's own (`keycaps.WORDS`), since the game's names are too long for a key. An action that is not in the list gets its name from the game, cut down. After a patch, look for new ones there. A word that is still too wide is set in narrower letters, measured on the page.
 - **Where an action answers** goes by its section in the game's list (`press.PLACE`), as everywhere else. The film maker's and the spectator's cameras are left out, because their defaults would cover half the keyboard; what the player has put there himself is shown everywhere.
 - The colours: gold is the player's own, dim gold the game's own, green Link's own, struck through what was taken off, red a clash or a line a patch has moved.
-- New bindings on mouse buttons, and on the few keys whose name in the game Link does not know, are still made in the game. The page says so on those.
+- **Mouse buttons and the wheel** can be bound from 0.61.0: *Put something here* on the drawn mouse, or in *New binding* click the box and press the button (the left one only from the drawing, since it is the click itself). To the game the keyboard and the mouse are one device, and it writes a mouse button as `kb1_mouse4` or `mo1_mouse4`, by which of the two the action has in its own list. `keycaps.written()` does the same, so that the new button takes the place of what the action has there, and `keycaps.spot()` sees that both are the same button. Seen in layouts players have exported from the game; not yet tried in the game with a file Link has written.
+- Moving the mouse, and the few keys whose name in the game Link does not know, are still bound in the game. The page says so on those.
 
 ## Finding an action
 
@@ -87,7 +88,7 @@ Everything goes through `change()`: put an action on a button, an axis or a key 
 
 Link's own buttons are Link's own setting: they work at once, with *Undo* beside.
 
-Not from here yet: two buttons held together, mouse buttons, and keys whose name is not in the game's own list (`bindfind.js`, `keyOf`). Bind those in the game.
+Not from here yet: two buttons held together, and keys whose name is not in the game's own list (`bindfind.js`, `keyOf`). Bind those in the game.
 
 ## What a patch has moved
 

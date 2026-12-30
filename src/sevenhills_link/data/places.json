@@ -1,6 +1,6 @@
 {
  "version": 1,
- "build": "LIVE dump 2026-11",
+ "build": "5.0.0-LIVE.13468618, checked 2026-12-30 (without the sites on Nyx I, which only 7Net's search uses)",
  "source": "Star Citizen game files: system object containers, starmap records, english/global.ini",
  "places": [
   {
@@ -755,14 +755,14 @@
   {
    "id": "stanton/jump-magnus",
    "kind": "jump",
-   "name": "Magnus Gateway",
+   "name": "Nyx Gateway",
    "parent": "stanton",
    "match": [
     "Magnus Gateway",
     "OOC_JumpPoint_stanton_magnus",
     "Stanton_magnus_JPStation"
    ],
-   "to": "magnus",
+   "to": "nyx",
    "pos": [
     -62.284,
     23.468
@@ -6142,6 +6142,10 @@
    "parent": "nyx",
    "match": [
     "Delamar"
+   ],
+   "pos": [
+    -9.642,
+    -11.491
    ]
   },
   {
@@ -6194,13 +6198,14 @@
   {
    "id": "nyx/jump-castra",
    "kind": "jump",
-   "name": "Castra jump point",
+   "name": "Stanton Gateway",
    "parent": "nyx",
    "match": [
+    "Castra Jump Point",
     "Nyx_castra_JPStation",
     "jumppoint_nyx_castra"
    ],
-   "to": "castra",
+   "to": "stanton",
    "pos": [
     -13.5,
     -23.383
@@ -16801,6 +16806,1994 @@
     22.28
    ],
    "unnamed": true
+  },
+  {
+   "id": "nyx/peoples-service-station-delta",
+   "kind": "station",
+   "name": "People's Service Station Delta",
+   "parent": "nyx",
+   "pos": [
+    6.448,
+    -3.814
+   ]
+  },
+  {
+   "id": "nyx/peoples-service-station-theta",
+   "kind": "station",
+   "name": "People's Service Station Theta",
+   "parent": "nyx",
+   "pos": [
+    40.473,
+    -25.806
+   ]
+  },
+  {
+   "id": "nyx/peoples-service-station-lambda",
+   "kind": "station",
+   "name": "People's Service Station Lambda",
+   "parent": "nyx",
+   "pos": [
+    43.328,
+    20.657
+   ]
+  },
+  {
+   "id": "nyx/peoples-service-station-alpha",
+   "kind": "station",
+   "name": "People's Service Station Alpha",
+   "parent": "nyx",
+   "pos": [
+    -45.804,
+    -14.351
+   ]
+  },
+  {
+   "id": "nyx/transit-point-glaciem-alpha",
+   "kind": "station",
+   "name": "Transit Point Glaciem Alpha",
+   "parent": "nyx",
+   "pos": [
+    -13.592,
+    6.338
+   ]
+  },
+  {
+   "id": "nyx/transit-point-glaciem-bravo",
+   "kind": "station",
+   "name": "Transit Point Glaciem Bravo",
+   "parent": "nyx",
+   "pos": [
+    9.64,
+    -11.489
+   ]
+  },
+  {
+   "id": "nyx/transit-point-glaciem-charlie",
+   "kind": "station",
+   "name": "Transit Point Glaciem Charlie",
+   "parent": "nyx",
+   "pos": [
+    9.64,
+    11.489
+   ]
+  },
+  {
+   "id": "nyx/qv-extraction-station",
+   "kind": "station",
+   "name": "QV Extraction Station",
+   "parent": "nyx",
+   "pos": [
+    35.921,
+    7.183
+   ]
+  },
+  {
+   "id": "nyx/qv-logistics-station",
+   "kind": "station",
+   "name": "QV Logistics Station",
+   "parent": "nyx",
+   "pos": [
+    20.213,
+    43.537
+   ]
+  },
+  {
+   "id": "nyx/qv-breaker-station-brk-127",
+   "kind": "station",
+   "name": "QV Breaker Station BRK-127",
+   "parent": "nyx",
+   "pos": [
+    47.27,
+    -8.335
+   ]
+  },
+  {
+   "id": "nyx/qv-breaker-station-brk-204",
+   "kind": "station",
+   "name": "QV Breaker Station BRK-204",
+   "parent": "nyx",
+   "pos": [
+    -45.105,
+    16.417
+   ]
+  },
+  {
+   "id": "nyx/qv-breaker-station-brk-235",
+   "kind": "station",
+   "name": "QV Breaker Station BRK-235",
+   "parent": "nyx",
+   "pos": [
+    -36.77,
+    30.854
+   ]
+  },
+  {
+   "id": "nyx/qv-breaker-station-brk-267",
+   "kind": "station",
+   "name": "QV Breaker Station BRK-267",
+   "parent": "nyx",
+   "pos": [
+    -40.706,
+    -25.436
+   ]
+  },
+  {
+   "id": "nyx/qv-breaker-station-brk-304",
+   "kind": "station",
+   "name": "QV Breaker Station BRK-304",
+   "parent": "nyx",
+   "pos": [
+    -45.282,
+    15.909
+   ]
+  },
+  {
+   "id": "nyx/qv-breaker-station-brk-320",
+   "kind": "station",
+   "name": "QV Breaker Station BRK-320",
+   "parent": "nyx",
+   "pos": [
+    -27.531,
+    39.319
+   ]
+  },
+  {
+   "id": "nyx/qv-breaker-station-brk-425",
+   "kind": "station",
+   "name": "QV Breaker Station BRK-425",
+   "parent": "nyx",
+   "pos": [
+    27.531,
+    -39.318
+   ]
+  },
+  {
+   "id": "nyx/qv-breaker-station-brk-521",
+   "kind": "station",
+   "name": "QV Breaker Station BRK-521",
+   "parent": "nyx",
+   "pos": [
+    -47.999,
+    0.0
+   ]
+  },
+  {
+   "id": "nyx/qv-breaker-station-brk-546",
+   "kind": "station",
+   "name": "QV Breaker Station BRK-546",
+   "parent": "nyx",
+   "pos": [
+    16.417,
+    45.105
+   ]
+  },
+  {
+   "id": "nyx/qv-breaker-station-brk-608",
+   "kind": "station",
+   "name": "QV Breaker Station BRK-608",
+   "parent": "nyx",
+   "pos": [
+    -8.335,
+    47.271
+   ]
+  },
+  {
+   "id": "nyx/moraine-base",
+   "kind": "outpost",
+   "name": "Moraine Base",
+   "parent": "nyx",
+   "pos": [
+    16.529,
+    -45.064
+   ]
+  },
+  {
+   "id": "pyro/rmb-lest",
+   "kind": "outpost",
+   "name": "RMB-LEST",
+   "parent": "pyro",
+   "pos": [
+    -13.714,
+    7.625
+   ]
+  },
+  {
+   "id": "pyro/pyam-exhang-0-1",
+   "kind": "station",
+   "name": "PYAM-EXHANG-0-1",
+   "parent": "pyro",
+   "pos": [
+    -2.125,
+    -1.196
+   ]
+  },
+  {
+   "id": "pyro/rmb-plex",
+   "kind": "outpost",
+   "name": "RMB-PLEX",
+   "parent": "pyro",
+   "pos": [
+    -58.427,
+    27.358
+   ]
+  },
+  {
+   "id": "pyro/rab-ignition",
+   "kind": "outpost",
+   "name": "RAB-IGNITION",
+   "parent": "pyro",
+   "pos": [
+    11.942,
+    13.213
+   ]
+  },
+  {
+   "id": "pyro/rmb-oxid",
+   "kind": "outpost",
+   "name": "RMB-OXID",
+   "parent": "pyro",
+   "pos": [
+    -15.352,
+    5.766
+   ]
+  },
+  {
+   "id": "pyro/rab-alpha",
+   "kind": "outpost",
+   "name": "RAB-ALPHA",
+   "parent": "pyro",
+   "pos": [
+    7.043,
+    2.993
+   ]
+  },
+  {
+   "id": "pyro/rab-gulf",
+   "kind": "outpost",
+   "name": "RAB-GULF",
+   "parent": "pyro",
+   "pos": [
+    -25.094,
+    11.122
+   ]
+  },
+  {
+   "id": "pyro/rab-roth",
+   "kind": "outpost",
+   "name": "RAB-ROTH",
+   "parent": "pyro",
+   "pos": [
+    -10.3,
+    -25.847
+   ]
+  },
+  {
+   "id": "pyro/rmb-sowl",
+   "kind": "outpost",
+   "name": "RMB-SOWL",
+   "parent": "pyro",
+   "pos": [
+    -49.431,
+    45.05
+   ]
+  },
+  {
+   "id": "pyro/rab-xeno",
+   "kind": "outpost",
+   "name": "RAB-XENO",
+   "parent": "pyro",
+   "pos": [
+    -21.309,
+    -29.573
+   ]
+  },
+  {
+   "id": "pyro/rab-mat",
+   "kind": "outpost",
+   "name": "RAB-MAT",
+   "parent": "pyro",
+   "pos": [
+    -24.5,
+    37.608
+   ]
+  },
+  {
+   "id": "pyro/rab-cook",
+   "kind": "outpost",
+   "name": "RAB-COOK",
+   "parent": "pyro",
+   "pos": [
+    -48.6,
+    56.851
+   ]
+  },
+  {
+   "id": "pyro/rmb-oaks",
+   "kind": "outpost",
+   "name": "RMB-OAKS",
+   "parent": "pyro",
+   "pos": [
+    -3.659,
+    -42.805
+   ]
+  },
+  {
+   "id": "pyro/rab-ion",
+   "kind": "outpost",
+   "name": "RAB-ION",
+   "parent": "pyro",
+   "pos": [
+    -52.762,
+    45.054
+   ]
+  },
+  {
+   "id": "pyro/rab-ultra",
+   "kind": "outpost",
+   "name": "RAB-ULTRA",
+   "parent": "pyro",
+   "pos": [
+    -35.625,
+    25.331
+   ]
+  },
+  {
+   "id": "pyro/rmb-nary",
+   "kind": "outpost",
+   "name": "RMB-NARY",
+   "parent": "pyro",
+   "pos": [
+    -3.746,
+    -37.998
+   ]
+  },
+  {
+   "id": "pyro/rab-foxtrot",
+   "kind": "outpost",
+   "name": "RAB-FOXTROT",
+   "parent": "pyro",
+   "pos": [
+    3.253,
+    -28.504
+   ]
+  },
+  {
+   "id": "pyro/rmb-cedi",
+   "kind": "outpost",
+   "name": "RMB-CEDI",
+   "parent": "pyro",
+   "pos": [
+    -5.975,
+    4.763
+   ]
+  },
+  {
+   "id": "pyro/rmb-jute",
+   "kind": "outpost",
+   "name": "RMB-JUTE",
+   "parent": "pyro",
+   "pos": [
+    -3.163,
+    -38.881
+   ]
+  },
+  {
+   "id": "pyro/cluster-bgr-560",
+   "kind": "cluster",
+   "name": "Cluster BGR-560",
+   "parent": "pyro",
+   "pos": [
+    -13.585,
+    12.866
+   ]
+  },
+  {
+   "id": "pyro/rmb-alme",
+   "kind": "outpost",
+   "name": "RMB-ALME",
+   "parent": "pyro",
+   "pos": [
+    -4.06,
+    -42.825
+   ]
+  },
+  {
+   "id": "pyro/rmb-kain",
+   "kind": "outpost",
+   "name": "RMB-KAIN",
+   "parent": "pyro",
+   "pos": [
+    -9.555,
+    -2.777
+   ]
+  },
+  {
+   "id": "pyro/rmb-zarf",
+   "kind": "outpost",
+   "name": "RMB-ZARF",
+   "parent": "pyro",
+   "pos": [
+    5.031,
+    -6.916
+   ]
+  },
+  {
+   "id": "pyro/rab-tung",
+   "kind": "outpost",
+   "name": "RAB-TUNG",
+   "parent": "pyro",
+   "pos": [
+    8.38,
+    3.88
+   ]
+  },
+  {
+   "id": "pyro/rab-kilo",
+   "kind": "outpost",
+   "name": "RAB-KILO",
+   "parent": "pyro",
+   "pos": [
+    14.908,
+    -9.618
+   ]
+  },
+  {
+   "id": "pyro/rab-bravo",
+   "kind": "outpost",
+   "name": "RAB-BRAVO",
+   "parent": "pyro",
+   "pos": [
+    0.55,
+    16.772
+   ]
+  },
+  {
+   "id": "pyro/rmb-mugg",
+   "kind": "outpost",
+   "name": "RMB-MUGG",
+   "parent": "pyro",
+   "pos": [
+    -21.981,
+    4.015
+   ]
+  },
+  {
+   "id": "pyro/rab-november",
+   "kind": "outpost",
+   "name": "RAB-NOVEMBER",
+   "parent": "pyro",
+   "pos": [
+    -5.478,
+    -8.764
+   ]
+  },
+  {
+   "id": "pyro/rab-lynx",
+   "kind": "outpost",
+   "name": "RAB-LYNX",
+   "parent": "pyro",
+   "pos": [
+    -43.705,
+    50.805
+   ]
+  },
+  {
+   "id": "pyro/rab-whiskey",
+   "kind": "outpost",
+   "name": "RAB-WHISKEY",
+   "parent": "pyro",
+   "pos": [
+    -18.333,
+    6.881
+   ]
+  },
+  {
+   "id": "pyro/rmb-verd",
+   "kind": "outpost",
+   "name": "RMB-VERD",
+   "parent": "pyro",
+   "pos": [
+    -2.657,
+    -46.828
+   ]
+  },
+  {
+   "id": "pyro/rab-york",
+   "kind": "outpost",
+   "name": "RAB-YORK",
+   "parent": "pyro",
+   "pos": [
+    -13.733,
+    -2.092
+   ]
+  },
+  {
+   "id": "pyro/rmb-qins",
+   "kind": "outpost",
+   "name": "RMB-QINS",
+   "parent": "pyro",
+   "pos": [
+    -51.348,
+    49.212
+   ]
+  },
+  {
+   "id": "pyro/rab-charlie",
+   "kind": "outpost",
+   "name": "RAB-CHARLIE",
+   "parent": "pyro",
+   "pos": [
+    -16.207,
+    0.721
+   ]
+  },
+  {
+   "id": "pyro/rmb-flag",
+   "kind": "outpost",
+   "name": "RMB-FLAG",
+   "parent": "pyro",
+   "pos": [
+    -2.061,
+    -47.165
+   ]
+  },
+  {
+   "id": "pyro/rmb-arid",
+   "kind": "outpost",
+   "name": "RMB-ARID",
+   "parent": "pyro",
+   "pos": [
+    -3.559,
+    -43.136
+   ]
+  },
+  {
+   "id": "pyro/rmb-kiff",
+   "kind": "outpost",
+   "name": "RMB-KIFF",
+   "parent": "pyro",
+   "pos": [
+    -21.755,
+    3.965
+   ]
+  },
+  {
+   "id": "pyro/rmb-umus",
+   "kind": "outpost",
+   "name": "RMB-UMUS",
+   "parent": "pyro",
+   "pos": [
+    -46.4,
+    44.739
+   ]
+  },
+  {
+   "id": "pyro/rmb-dory",
+   "kind": "outpost",
+   "name": "RMB-DORY",
+   "parent": "pyro",
+   "pos": [
+    -2.611,
+    -41.337
+   ]
+  },
+  {
+   "id": "pyro/rmb-hark",
+   "kind": "outpost",
+   "name": "RMB-HARK",
+   "parent": "pyro",
+   "pos": [
+    -45.775,
+    47.216
+   ]
+  },
+  {
+   "id": "pyro/rmb-shew",
+   "kind": "outpost",
+   "name": "RMB-SHEW",
+   "parent": "pyro",
+   "pos": [
+    6.596,
+    -6.997
+   ]
+  },
+  {
+   "id": "pyro/rmb-tack",
+   "kind": "outpost",
+   "name": "RMB-TACK",
+   "parent": "pyro",
+   "pos": [
+    -14.427,
+    7.825
+   ]
+  },
+  {
+   "id": "pyro/rmb-nene",
+   "kind": "outpost",
+   "name": "RMB-NENE",
+   "parent": "pyro",
+   "pos": [
+    -50.303,
+    55.631
+   ]
+  },
+  {
+   "id": "pyro/rmb-rigg",
+   "kind": "outpost",
+   "name": "RMB-RIGG",
+   "parent": "pyro",
+   "pos": [
+    -5.841,
+    6.525
+   ]
+  },
+  {
+   "id": "pyro/rmb-dari",
+   "kind": "outpost",
+   "name": "RMB-DARI",
+   "parent": "pyro",
+   "pos": [
+    -13.521,
+    12.916
+   ]
+  },
+  {
+   "id": "pyro/rmb-mage",
+   "kind": "outpost",
+   "name": "RMB-MAGE",
+   "parent": "pyro",
+   "pos": [
+    -13.64,
+    12.814
+   ]
+  },
+  {
+   "id": "pyro/rmb-tian",
+   "kind": "outpost",
+   "name": "RMB-TIAN",
+   "parent": "pyro",
+   "pos": [
+    -6.003,
+    -9.628
+   ]
+  },
+  {
+   "id": "pyro/rmb-nigh",
+   "kind": "outpost",
+   "name": "RMB-NIGH",
+   "parent": "pyro",
+   "pos": [
+    5.792,
+    -6.348
+   ]
+  },
+  {
+   "id": "pyro/rmb-voes",
+   "kind": "outpost",
+   "name": "RMB-VOES",
+   "parent": "pyro",
+   "pos": [
+    -0.86,
+    -8.172
+   ]
+  },
+  {
+   "id": "pyro/rmb-peke",
+   "kind": "outpost",
+   "name": "RMB-PEKE",
+   "parent": "pyro",
+   "pos": [
+    -22.113,
+    3.616
+   ]
+  },
+  {
+   "id": "pyro/rmb-tyro",
+   "kind": "outpost",
+   "name": "RMB-TYRO",
+   "parent": "pyro",
+   "pos": [
+    -3.184,
+    -38.179
+   ]
+  },
+  {
+   "id": "pyro/rmb-gray",
+   "kind": "outpost",
+   "name": "RMB-GRAY",
+   "parent": "pyro",
+   "pos": [
+    -13.6,
+    12.718
+   ]
+  },
+  {
+   "id": "pyro/rmb-buck",
+   "kind": "outpost",
+   "name": "RMB-BUCK",
+   "parent": "pyro",
+   "pos": [
+    -16.989,
+    9.152
+   ]
+  },
+  {
+   "id": "pyro/rmb-lanx",
+   "kind": "outpost",
+   "name": "RMB-LANX",
+   "parent": "pyro",
+   "pos": [
+    -3.769,
+    -43.305
+   ]
+  },
+  {
+   "id": "pyro/rmb-gade",
+   "kind": "outpost",
+   "name": "RMB-GADE",
+   "parent": "pyro",
+   "pos": [
+    -13.633,
+    12.938
+   ]
+  },
+  {
+   "id": "pyro/rmb-helm",
+   "kind": "outpost",
+   "name": "RMB-HELM",
+   "parent": "pyro",
+   "pos": [
+    -18.394,
+    8.596
+   ]
+  },
+  {
+   "id": "pyro/rmb-lune",
+   "kind": "outpost",
+   "name": "RMB-LUNE",
+   "parent": "pyro",
+   "pos": [
+    -13.535,
+    12.791
+   ]
+  },
+  {
+   "id": "pyro/rmb-dreg",
+   "kind": "outpost",
+   "name": "RMB-DREG",
+   "parent": "pyro",
+   "pos": [
+    -2.459,
+    -7.273
+   ]
+  },
+  {
+   "id": "pyro/rmb-horn",
+   "kind": "outpost",
+   "name": "RMB-HORN",
+   "parent": "pyro",
+   "pos": [
+    -21.902,
+    3.149
+   ]
+  },
+  {
+   "id": "pyro/rmb-lire",
+   "kind": "outpost",
+   "name": "RMB-LIRE",
+   "parent": "pyro",
+   "pos": [
+    -6.048,
+    -7.933
+   ]
+  },
+  {
+   "id": "pyro/rmb-hade",
+   "kind": "outpost",
+   "name": "RMB-HADE",
+   "parent": "pyro",
+   "pos": [
+    -3.603,
+    -42.92
+   ]
+  },
+  {
+   "id": "pyro/rmb-olla",
+   "kind": "outpost",
+   "name": "RMB-OLLA",
+   "parent": "pyro",
+   "pos": [
+    -4.037,
+    -47.679
+   ]
+  },
+  {
+   "id": "pyro/rmb-puri",
+   "kind": "outpost",
+   "name": "RMB-PURI",
+   "parent": "pyro",
+   "pos": [
+    -6.211,
+    -2.069
+   ]
+  },
+  {
+   "id": "pyro/rmb-even",
+   "kind": "outpost",
+   "name": "RMB-EVEN",
+   "parent": "pyro",
+   "pos": [
+    6.87,
+    -10.689
+   ]
+  },
+  {
+   "id": "pyro/rmb-sijo",
+   "kind": "outpost",
+   "name": "RMB-SIJO",
+   "parent": "pyro",
+   "pos": [
+    -3.564,
+    -43.329
+   ]
+  },
+  {
+   "id": "pyro/rmb-knap",
+   "kind": "outpost",
+   "name": "RMB-KNAP",
+   "parent": "pyro",
+   "pos": [
+    -14.474,
+    5.553
+   ]
+  },
+  {
+   "id": "pyro/rmb-ikan",
+   "kind": "outpost",
+   "name": "RMB-IKAN",
+   "parent": "pyro",
+   "pos": [
+    -1.949,
+    -9.177
+   ]
+  },
+  {
+   "id": "pyro/rmb-jong",
+   "kind": "outpost",
+   "name": "RMB-JONG",
+   "parent": "pyro",
+   "pos": [
+    -13.805,
+    6.169
+   ]
+  },
+  {
+   "id": "pyro/rmb-mara",
+   "kind": "outpost",
+   "name": "RMB-MARA",
+   "parent": "pyro",
+   "pos": [
+    -47.978,
+    51.292
+   ]
+  },
+  {
+   "id": "pyro/rmb-howe",
+   "kind": "outpost",
+   "name": "RMB-HOWE",
+   "parent": "pyro",
+   "pos": [
+    -6.852,
+    -8.396
+   ]
+  },
+  {
+   "id": "pyro/rmb-rine",
+   "kind": "outpost",
+   "name": "RMB-RINE",
+   "parent": "pyro",
+   "pos": [
+    -4.05,
+    -42.74
+   ]
+  },
+  {
+   "id": "pyro/rmb-meff",
+   "kind": "outpost",
+   "name": "RMB-MEFF",
+   "parent": "pyro",
+   "pos": [
+    -47.941,
+    43.358
+   ]
+  },
+  {
+   "id": "pyro/rmb-nong",
+   "kind": "outpost",
+   "name": "RMB-NONG",
+   "parent": "pyro",
+   "pos": [
+    -3.87,
+    -43.006
+   ]
+  },
+  {
+   "id": "pyro/rmb-saic",
+   "kind": "outpost",
+   "name": "RMB-SAIC",
+   "parent": "pyro",
+   "pos": [
+    -58.158,
+    26.968
+   ]
+  },
+  {
+   "id": "pyro/rmb-lazo",
+   "kind": "outpost",
+   "name": "RMB-LAZO",
+   "parent": "pyro",
+   "pos": [
+    7.44,
+    -10.249
+   ]
+  },
+  {
+   "id": "pyro/rmb-rode",
+   "kind": "outpost",
+   "name": "RMB-RODE",
+   "parent": "pyro",
+   "pos": [
+    -1.906,
+    -41.874
+   ]
+  },
+  {
+   "id": "pyro/rmb-myal",
+   "kind": "outpost",
+   "name": "RMB-MYAL",
+   "parent": "pyro",
+   "pos": [
+    -8.084,
+    -4.105
+   ]
+  },
+  {
+   "id": "pyro/rmb-raik",
+   "kind": "outpost",
+   "name": "RMB-RAIK",
+   "parent": "pyro",
+   "pos": [
+    -54.546,
+    48.921
+   ]
+  },
+  {
+   "id": "pyro/rmb-kyus",
+   "kind": "outpost",
+   "name": "RMB-KYUS",
+   "parent": "pyro",
+   "pos": [
+    -1.985,
+    -40.986
+   ]
+  },
+  {
+   "id": "pyro/rmb-rawn",
+   "kind": "outpost",
+   "name": "RMB-RAWN",
+   "parent": "pyro",
+   "pos": [
+    -48.933,
+    53.389
+   ]
+  },
+  {
+   "id": "pyro/rmb-lown",
+   "kind": "outpost",
+   "name": "RMB-LOWN",
+   "parent": "pyro",
+   "pos": [
+    -45.254,
+    51.203
+   ]
+  },
+  {
+   "id": "pyro/rmb-mosk",
+   "kind": "outpost",
+   "name": "RMB-MOSK",
+   "parent": "pyro",
+   "pos": [
+    -53.372,
+    47.535
+   ]
+  },
+  {
+   "id": "pyro/rmb-axil",
+   "kind": "outpost",
+   "name": "RMB-AXIL",
+   "parent": "pyro",
+   "pos": [
+    -17.247,
+    7.999
+   ]
+  },
+  {
+   "id": "pyro/rmb-pize",
+   "kind": "outpost",
+   "name": "RMB-PIZE",
+   "parent": "pyro",
+   "pos": [
+    -49.758,
+    47.753
+   ]
+  },
+  {
+   "id": "pyro/rmb-elms",
+   "kind": "outpost",
+   "name": "RMB-ELMS",
+   "parent": "pyro",
+   "pos": [
+    5.839,
+    -10.782
+   ]
+  },
+  {
+   "id": "pyro/rmb-crue",
+   "kind": "outpost",
+   "name": "RMB-CRUE",
+   "parent": "pyro",
+   "pos": [
+    -46.035,
+    49.496
+   ]
+  },
+  {
+   "id": "pyro/rmb-lyes",
+   "kind": "outpost",
+   "name": "RMB-LYES",
+   "parent": "pyro",
+   "pos": [
+    -4.108,
+    -42.775
+   ]
+  },
+  {
+   "id": "pyro/rmb-nain",
+   "kind": "outpost",
+   "name": "RMB-NAIN",
+   "parent": "pyro",
+   "pos": [
+    7.883,
+    -8.919
+   ]
+  },
+  {
+   "id": "pyro/rmb-warb",
+   "kind": "outpost",
+   "name": "RMB-WARB",
+   "parent": "pyro",
+   "pos": [
+    -13.578,
+    12.992
+   ]
+  },
+  {
+   "id": "pyro/rmb-yead",
+   "kind": "outpost",
+   "name": "RMB-YEAD",
+   "parent": "pyro",
+   "pos": [
+    -21.672,
+    3.612
+   ]
+  },
+  {
+   "id": "pyro/rmb-seer",
+   "kind": "outpost",
+   "name": "RMB-SEER",
+   "parent": "pyro",
+   "pos": [
+    -46.809,
+    53.17
+   ]
+  },
+  {
+   "id": "pyro/rmb-dirk",
+   "kind": "outpost",
+   "name": "RMB-DIRK",
+   "parent": "pyro",
+   "pos": [
+    -58.214,
+    27.419
+   ]
+  },
+  {
+   "id": "pyro/rmb-jade",
+   "kind": "outpost",
+   "name": "RMB-JADE",
+   "parent": "pyro",
+   "pos": [
+    -52.374,
+    55.51
+   ]
+  },
+  {
+   "id": "pyro/rmb-kelt",
+   "kind": "outpost",
+   "name": "RMB-KELT",
+   "parent": "pyro",
+   "pos": [
+    -54.811,
+    51.473
+   ]
+  },
+  {
+   "id": "pyro/rmb-pall",
+   "kind": "outpost",
+   "name": "RMB-PALL",
+   "parent": "pyro",
+   "pos": [
+    -17.908,
+    7.512
+   ]
+  },
+  {
+   "id": "pyro/rmb-tigs",
+   "kind": "outpost",
+   "name": "RMB-TIGS",
+   "parent": "pyro",
+   "pos": [
+    -58.473,
+    27.036
+   ]
+  },
+  {
+   "id": "pyro/rmb-spaw",
+   "kind": "outpost",
+   "name": "RMB-SPAW",
+   "parent": "pyro",
+   "pos": [
+    -4.046,
+    -46.347
+   ]
+  },
+  {
+   "id": "pyro/rmb-grex",
+   "kind": "outpost",
+   "name": "RMB-GREX",
+   "parent": "pyro",
+   "pos": [
+    4.355,
+    -8.019
+   ]
+  },
+  {
+   "id": "pyro/rmb-cham",
+   "kind": "outpost",
+   "name": "RMB-CHAM",
+   "parent": "pyro",
+   "pos": [
+    -45.525,
+    52.884
+   ]
+  },
+  {
+   "id": "pyro/rmb-bors",
+   "kind": "outpost",
+   "name": "RMB-BORS",
+   "parent": "pyro",
+   "pos": [
+    -2.019,
+    -46.147
+   ]
+  },
+  {
+   "id": "pyro/rmb-bale",
+   "kind": "outpost",
+   "name": "RMB-BALE",
+   "parent": "pyro",
+   "pos": [
+    -6.886,
+    5.418
+   ]
+  },
+  {
+   "id": "pyro/rmb-bask",
+   "kind": "outpost",
+   "name": "RMB-BASK",
+   "parent": "pyro",
+   "pos": [
+    -17.887,
+    9.357
+   ]
+  },
+  {
+   "id": "pyro/rmb-murk",
+   "kind": "outpost",
+   "name": "RMB-MURK",
+   "parent": "pyro",
+   "pos": [
+    -4.636,
+    -47.5
+   ]
+  },
+  {
+   "id": "pyro/rmb-balm",
+   "kind": "outpost",
+   "name": "RMB-BALM",
+   "parent": "pyro",
+   "pos": [
+    -6.408,
+    -3.839
+   ]
+  },
+  {
+   "id": "pyro/rmb-surd",
+   "kind": "outpost",
+   "name": "RMB-SURD",
+   "parent": "pyro",
+   "pos": [
+    -7.415,
+    -0.624
+   ]
+  },
+  {
+   "id": "pyro/cluster-nbd-102",
+   "kind": "cluster",
+   "name": "Cluster NBD-102",
+   "parent": "pyro",
+   "pos": [
+    16.482,
+    -12.482
+   ]
+  },
+  {
+   "id": "pyro/rmb-oner",
+   "kind": "outpost",
+   "name": "RMB-ONER",
+   "parent": "pyro",
+   "pos": [
+    -8.81,
+    -1.506
+   ]
+  },
+  {
+   "id": "pyro/cluster-jwy-925",
+   "kind": "cluster",
+   "name": "Cluster JWY-925",
+   "parent": "pyro",
+   "pos": [
+    -38.686,
+    -2.152
+   ]
+  },
+  {
+   "id": "pyro/cluster-caj-445",
+   "kind": "cluster",
+   "name": "Cluster CAJ-445",
+   "parent": "pyro",
+   "pos": [
+    -21.873,
+    3.676
+   ]
+  },
+  {
+   "id": "pyro/cluster-emm-567",
+   "kind": "cluster",
+   "name": "Cluster EMM-567",
+   "parent": "pyro",
+   "pos": [
+    -46.83,
+    50.782
+   ]
+  },
+  {
+   "id": "pyro/cluster-dlo-486",
+   "kind": "cluster",
+   "name": "Cluster DLO-486",
+   "parent": "pyro",
+   "pos": [
+    -58.278,
+    27.146
+   ]
+  },
+  {
+   "id": "pyro/cluster-lhb-976",
+   "kind": "cluster",
+   "name": "Cluster LHB-976",
+   "parent": "pyro",
+   "pos": [
+    -29.544,
+    55.454
+   ]
+  },
+  {
+   "id": "pyro/cluster-hjs-232",
+   "kind": "cluster",
+   "name": "Cluster HJS-232",
+   "parent": "pyro",
+   "pos": [
+    -52.302,
+    51.448
+   ]
+  },
+  {
+   "id": "pyro/cluster-mnk-833",
+   "kind": "cluster",
+   "name": "Cluster MNK-833",
+   "parent": "pyro",
+   "pos": [
+    -41.386,
+    35.306
+   ]
+  },
+  {
+   "id": "pyro/rab-delta",
+   "kind": "outpost",
+   "name": "RAB-DELTA",
+   "parent": "pyro",
+   "pos": [
+    -3.993,
+    -42.594
+   ]
+  },
+  {
+   "id": "pyro/rab-helio",
+   "kind": "outpost",
+   "name": "RAB-HELIO",
+   "parent": "pyro",
+   "pos": [
+    0.714,
+    -42.29
+   ]
+  },
+  {
+   "id": "pyro/rab-victory",
+   "kind": "outpost",
+   "name": "RAB-VICTORY",
+   "parent": "pyro",
+   "pos": [
+    -0.897,
+    -46.432
+   ]
+  },
+  {
+   "id": "pyro/rab-quagmire",
+   "kind": "outpost",
+   "name": "RAB-QUAGMIRE",
+   "parent": "pyro",
+   "pos": [
+    -9.868,
+    -55.09
+   ]
+  },
+  {
+   "id": "pyro/rab-echo",
+   "kind": "outpost",
+   "name": "RAB-ECHO",
+   "parent": "pyro",
+   "pos": [
+    -3.762,
+    -43.101
+   ]
+  },
+  {
+   "id": "pyro/rab-jak",
+   "kind": "outpost",
+   "name": "RAB-JAK",
+   "parent": "pyro",
+   "pos": [
+    4.626,
+    -51.469
+   ]
+  },
+  {
+   "id": "pyro/rab-lamda",
+   "kind": "outpost",
+   "name": "RAB-LAMDA",
+   "parent": "pyro",
+   "pos": [
+    -3.697,
+    -43.019
+   ]
+  },
+  {
+   "id": "pyro/rab-over",
+   "kind": "outpost",
+   "name": "RAB-OVER",
+   "parent": "pyro",
+   "pos": [
+    -3.631,
+    -43.054
+   ]
+  },
+  {
+   "id": "pyro/rab-zeta",
+   "kind": "outpost",
+   "name": "RAB-ZETA",
+   "parent": "pyro",
+   "pos": [
+    -7.686,
+    -45.997
+   ]
+  },
+  {
+   "id": "pyro/rab-point",
+   "kind": "outpost",
+   "name": "RAB-POINT",
+   "parent": "pyro",
+   "pos": [
+    -3.969,
+    -38.678
+   ]
+  },
+  {
+   "id": "pyro/rab-sierra",
+   "kind": "outpost",
+   "name": "RAB-SIERRA",
+   "parent": "pyro",
+   "pos": [
+    -4.989,
+    -46.968
+   ]
+  },
+  {
+   "id": "pyro/cluster-kke-717",
+   "kind": "cluster",
+   "name": "Cluster KKE-717",
+   "parent": "pyro",
+   "pos": [
+    -2.308,
+    -46.782
+   ]
+  },
+  {
+   "id": "pyro/cluster-wdh-387",
+   "kind": "cluster",
+   "name": "Cluster WDH-387",
+   "parent": "pyro",
+   "pos": [
+    -3.536,
+    -39.205
+   ]
+  },
+  {
+   "id": "pyro/cluster-fsn-704",
+   "kind": "cluster",
+   "name": "Cluster FSN-704",
+   "parent": "pyro",
+   "pos": [
+    -3.664,
+    -43.199
+   ]
+  },
+  {
+   "id": "pyro/cluster-grp-839",
+   "kind": "cluster",
+   "name": "Cluster GRP-839",
+   "parent": "pyro",
+   "pos": [
+    -3.74,
+    -42.954
+   ]
+  },
+  {
+   "id": "pyro/cluster-rsc-340",
+   "kind": "cluster",
+   "name": "Cluster RSC-340",
+   "parent": "pyro",
+   "pos": [
+    -2.288,
+    -41.412
+   ]
+  },
+  {
+   "id": "pyro/cluster-yka-011",
+   "kind": "cluster",
+   "name": "Cluster YKA-011",
+   "parent": "pyro",
+   "pos": [
+    -4.071,
+    -42.776
+   ]
+  },
+  {
+   "id": "pyro/pyam-supvisr-3-4",
+   "kind": "station",
+   "name": "PYAM-SUPVISR-3-4",
+   "parent": "pyro",
+   "pos": [
+    -14.607,
+    -10.15
+   ]
+  },
+  {
+   "id": "pyro/pyam-supvisr-3-5",
+   "kind": "station",
+   "name": "PYAM-SUPVISR-3-5",
+   "parent": "pyro",
+   "pos": [
+    12.613,
+    12.539
+   ]
+  },
+  {
+   "id": "pyro/pyro-v/vatra/seers-canyon",
+   "kind": "outpost",
+   "name": "Seer's Canyon",
+   "parent": "pyro/pyro-v/vatra",
+   "geo": [
+    -19.0,
+    76.02
+   ]
+  },
+  {
+   "id": "pyro/pyro-v/fairo/feo-canyon-depot",
+   "kind": "outpost",
+   "name": "Feo Canyon Depot",
+   "parent": "pyro/pyro-v/fairo",
+   "geo": [
+    12.01,
+    -148.92
+   ]
+  },
+  {
+   "id": "pyro/pyro-v/adir/prophets-peak",
+   "kind": "outpost",
+   "name": "Prophet's Peak",
+   "parent": "pyro/pyro-v/adir",
+   "geo": [
+    20.97,
+    -125.46
+   ]
+  },
+  {
+   "id": "pyro/pyro-v/ignis/ashland",
+   "kind": "outpost",
+   "name": "Ashland",
+   "parent": "pyro/pyro-v/ignis",
+   "geo": [
+    42.14,
+    -175.0
+   ]
+  },
+  {
+   "id": "pyro/pyro-v/ignis/kabirs-post",
+   "kind": "outpost",
+   "name": "Kabir's Post",
+   "parent": "pyro/pyro-v/ignis",
+   "geo": [
+    15.93,
+    114.12
+   ]
+  },
+  {
+   "id": "pyro/terminus/ghost-arena",
+   "kind": "landmark",
+   "name": "Ghost Arena",
+   "parent": "pyro/terminus",
+   "geo": [
+    -12.97,
+    136.19
+   ]
+  },
+  {
+   "id": "stanton/wikelo-emporium-dasi-station",
+   "kind": "station",
+   "name": "Wikelo Emporium Dasi Station",
+   "parent": "stanton",
+   "pos": [
+    14.333,
+    2.001
+   ]
+  },
+  {
+   "id": "stanton/wikelo-emporium-selo-station",
+   "kind": "station",
+   "name": "Wikelo Emporium Selo Station",
+   "parent": "stanton",
+   "pos": [
+    -20.157,
+    -1.263
+   ]
+  },
+  {
+   "id": "stanton/wikelo-emporium-kinga-station",
+   "kind": "station",
+   "name": "Wikelo Emporium Kinga Station",
+   "parent": "stanton",
+   "pos": [
+    23.761,
+    39.225
+   ]
+  },
+  {
+   "id": "stanton/stanton-pyro-jump-point-wreck-site",
+   "kind": "wreck",
+   "name": "Stanton-Pyro Jump Point Wreck Site",
+   "parent": "stanton",
+   "pos": [
+    3.311,
+    -27.979
+   ]
+  },
+  {
+   "id": "stanton/microtech/mining-base-q9q-090",
+   "kind": "outpost",
+   "name": "Mining Base #Q9Q-090",
+   "parent": "stanton/microtech"
+  },
+  {
+   "id": "stanton/microtech/mining-base-5u5-tlc",
+   "kind": "outpost",
+   "name": "Mining Base #5U5-TLC",
+   "parent": "stanton/microtech"
+  },
+  {
+   "id": "stanton/microtech/mining-base-rcd-ob3",
+   "kind": "outpost",
+   "name": "Mining Base #RCD-OB3",
+   "parent": "stanton/microtech"
+  },
+  {
+   "id": "stanton/microtech/mining-base-r7j-wj7",
+   "kind": "outpost",
+   "name": "Mining Base #R7J-WJ7",
+   "parent": "stanton/microtech"
+  },
+  {
+   "id": "stanton/microtech/mining-base-sag-2un",
+   "kind": "outpost",
+   "name": "Mining Base #SAG-2UN",
+   "parent": "stanton/microtech"
+  },
+  {
+   "id": "stanton/arccorp/mining-base-0yx-o7z",
+   "kind": "outpost",
+   "name": "Mining Base #0YX-O7Z",
+   "parent": "stanton/arccorp"
+  },
+  {
+   "id": "stanton/arccorp/mining-base-bsk-ij5",
+   "kind": "outpost",
+   "name": "Mining Base #BSK-IJ5",
+   "parent": "stanton/arccorp"
+  },
+  {
+   "id": "stanton/arccorp/mining-base-4r0-nvx",
+   "kind": "outpost",
+   "name": "Mining Base #4R0-NVX",
+   "parent": "stanton/arccorp"
+  },
+  {
+   "id": "stanton/arccorp/mining-base-8pv-wne",
+   "kind": "outpost",
+   "name": "Mining Base #8PV-WNE",
+   "parent": "stanton/arccorp"
+  },
+  {
+   "id": "stanton/arccorp/mining-base-xjz-jr2",
+   "kind": "outpost",
+   "name": "Mining Base #XJZ-JR2",
+   "parent": "stanton/arccorp"
+  },
+  {
+   "id": "stanton/arccorp/mining-base-7yh-jx7",
+   "kind": "outpost",
+   "name": "Mining Base #7YH-JX7",
+   "parent": "stanton/arccorp"
+  },
+  {
+   "id": "stanton/arccorp/mining-base-74h-2do",
+   "kind": "outpost",
+   "name": "Mining Base #74H-2DO",
+   "parent": "stanton/arccorp"
+  },
+  {
+   "id": "stanton/arccorp/mining-base-a73-htj",
+   "kind": "outpost",
+   "name": "Mining Base #A73-HTJ",
+   "parent": "stanton/arccorp"
+  },
+  {
+   "id": "stanton/arccorp/mining-base-bre-582",
+   "kind": "outpost",
+   "name": "Mining Base #BRE-582",
+   "parent": "stanton/arccorp"
+  },
+  {
+   "id": "stanton/crusader/mining-base-51f-ogh",
+   "kind": "outpost",
+   "name": "Mining Base #51F-OGH",
+   "parent": "stanton/crusader"
+  },
+  {
+   "id": "stanton/crusader/mining-base-io3-h1f",
+   "kind": "outpost",
+   "name": "Mining Base #IO3-H1F",
+   "parent": "stanton/crusader"
+  },
+  {
+   "id": "stanton/crusader/mining-base-r75-5pz",
+   "kind": "outpost",
+   "name": "Mining Base #R75-5PZ",
+   "parent": "stanton/crusader"
+  },
+  {
+   "id": "stanton/hurston/mining-base-7li-0oa",
+   "kind": "outpost",
+   "name": "Mining Base #7LI-0OA",
+   "parent": "stanton/hurston"
+  },
+  {
+   "id": "stanton/hurston/mining-base-lbp-un5",
+   "kind": "outpost",
+   "name": "Mining Base #LBP-UN5",
+   "parent": "stanton/hurston"
+  },
+  {
+   "id": "stanton/hurston/mining-base-365-ynz",
+   "kind": "outpost",
+   "name": "Mining Base #365-YNZ",
+   "parent": "stanton/hurston"
+  },
+  {
+   "id": "stanton/hurston/mining-base-wuo-zru",
+   "kind": "outpost",
+   "name": "Mining Base #WUO-ZRU",
+   "parent": "stanton/hurston"
+  },
+  {
+   "id": "stanton/microtech/euterpe/mining-base-xjz-jr2",
+   "kind": "outpost",
+   "name": "Mining Base #XJZ-JR2",
+   "parent": "stanton/microtech/euterpe"
+  },
+  {
+   "id": "stanton/microtech/euterpe/mining-base-x92-iva",
+   "kind": "outpost",
+   "name": "Mining Base #X92-IVA",
+   "parent": "stanton/microtech/euterpe"
+  },
+  {
+   "id": "stanton/microtech/calliope/mining-base-cvf-t6h",
+   "kind": "outpost",
+   "name": "Mining Base #CVF-T6H",
+   "parent": "stanton/microtech/calliope"
+  },
+  {
+   "id": "stanton/microtech/calliope/mining-base-go4-ch0",
+   "kind": "outpost",
+   "name": "Mining Base #GO4-CH0",
+   "parent": "stanton/microtech/calliope"
+  },
+  {
+   "id": "stanton/microtech/calliope/mining-base-al5-xpd",
+   "kind": "outpost",
+   "name": "Mining Base #AL5-XPD",
+   "parent": "stanton/microtech/calliope"
+  },
+  {
+   "id": "stanton/microtech/calliope/mining-base-1xa-3gi",
+   "kind": "outpost",
+   "name": "Mining Base #1XA-3GI",
+   "parent": "stanton/microtech/calliope"
+  },
+  {
+   "id": "stanton/microtech/clio/mining-base-udk-ijx",
+   "kind": "outpost",
+   "name": "Mining Base #UDK-IJX",
+   "parent": "stanton/microtech/clio"
+  },
+  {
+   "id": "stanton/microtech/clio/mining-base-u5x-ngq",
+   "kind": "outpost",
+   "name": "Mining Base #U5X-NGQ",
+   "parent": "stanton/microtech/clio"
+  },
+  {
+   "id": "stanton/microtech/clio/mining-base-jug-0kz",
+   "kind": "outpost",
+   "name": "Mining Base #JUG-0KZ",
+   "parent": "stanton/microtech/clio"
+  },
+  {
+   "id": "stanton/arccorp/wala/mining-base-rsv-8hl",
+   "kind": "outpost",
+   "name": "Mining Base #RSV-8HL",
+   "parent": "stanton/arccorp/wala"
+  },
+  {
+   "id": "stanton/arccorp/wala/mining-base-8cg-osa",
+   "kind": "outpost",
+   "name": "Mining Base #8CG-OSA",
+   "parent": "stanton/arccorp/wala"
+  },
+  {
+   "id": "stanton/arccorp/wala/mining-base-oyv-jke",
+   "kind": "outpost",
+   "name": "Mining Base #OYV-JKE",
+   "parent": "stanton/arccorp/wala"
+  },
+  {
+   "id": "stanton/arccorp/lyria/mining-base-n6j-xkh",
+   "kind": "outpost",
+   "name": "Mining Base #N6J-XKH",
+   "parent": "stanton/arccorp/lyria"
+  },
+  {
+   "id": "stanton/arccorp/lyria/mining-base-czw-rry",
+   "kind": "outpost",
+   "name": "Mining Base #CZW-RRY",
+   "parent": "stanton/arccorp/lyria"
+  },
+  {
+   "id": "stanton/arccorp/lyria/mining-base-7iq-29q",
+   "kind": "outpost",
+   "name": "Mining Base #7IQ-29Q",
+   "parent": "stanton/arccorp/lyria"
+  },
+  {
+   "id": "stanton/crusader/cellin/mining-base-4pi-3yy",
+   "kind": "outpost",
+   "name": "Mining Base #4PI-3YY",
+   "parent": "stanton/crusader/cellin"
+  },
+  {
+   "id": "stanton/crusader/cellin/mining-base-qxs-nbs",
+   "kind": "outpost",
+   "name": "Mining Base #QXS-NBS",
+   "parent": "stanton/crusader/cellin"
+  },
+  {
+   "id": "stanton/crusader/cellin/mining-base-urb-h3v",
+   "kind": "outpost",
+   "name": "Mining Base #URB-H3V",
+   "parent": "stanton/crusader/cellin"
+  },
+  {
+   "id": "stanton/crusader/daymar/mining-base-w79-2h7",
+   "kind": "outpost",
+   "name": "Mining Base #W79-2H7",
+   "parent": "stanton/crusader/daymar"
+  },
+  {
+   "id": "stanton/crusader/daymar/mining-base-e38-s5g",
+   "kind": "outpost",
+   "name": "Mining Base #E38-S5G",
+   "parent": "stanton/crusader/daymar"
+  },
+  {
+   "id": "stanton/crusader/yela/mining-base-q4u-i20",
+   "kind": "outpost",
+   "name": "Mining Base #Q4U-I20",
+   "parent": "stanton/crusader/yela"
+  },
+  {
+   "id": "stanton/crusader/yela/mining-base-z48-013",
+   "kind": "outpost",
+   "name": "Mining Base #Z48-013",
+   "parent": "stanton/crusader/yela"
+  },
+  {
+   "id": "stanton/crusader/yela/mining-base-uu6-1ei",
+   "kind": "outpost",
+   "name": "Mining Base #UU6-1EI",
+   "parent": "stanton/crusader/yela"
+  },
+  {
+   "id": "stanton/hurston/arial/mining-base-6in-p02",
+   "kind": "outpost",
+   "name": "Mining Base #6IN-P02",
+   "parent": "stanton/hurston/arial"
+  },
+  {
+   "id": "stanton/hurston/aberdeen/mining-base-bbr-4jq",
+   "kind": "outpost",
+   "name": "Mining Base #BBR-4JQ",
+   "parent": "stanton/hurston/aberdeen"
+  },
+  {
+   "id": "stanton/hurston/aberdeen/mining-base-01k-i43",
+   "kind": "outpost",
+   "name": "Mining Base #01K-I43",
+   "parent": "stanton/hurston/aberdeen"
+  },
+  {
+   "id": "stanton/hurston/magda/mining-base-r08-y3k",
+   "kind": "outpost",
+   "name": "Mining Base #R08-Y3K",
+   "parent": "stanton/hurston/magda"
+  },
+  {
+   "id": "stanton/hurston/magda/mining-base-odd-e9b",
+   "kind": "outpost",
+   "name": "Mining Base #ODD-E9B",
+   "parent": "stanton/hurston/magda"
+  },
+  {
+   "id": "stanton/hurston/ita/mining-base-yto-glq",
+   "kind": "outpost",
+   "name": "Mining Base #YTO-GLQ",
+   "parent": "stanton/hurston/ita"
+  },
+  {
+   "id": "stanton/hurston/ita/mining-base-igb-fxw",
+   "kind": "outpost",
+   "name": "Mining Base #IGB-FXW",
+   "parent": "stanton/hurston/ita"
+  },
+  {
+   "id": "stanton/arccorp/lyria/operations-depot-lyria-5",
+   "kind": "outpost",
+   "name": "Operations Depot Lyria-5",
+   "parent": "stanton/arccorp/lyria",
+   "geo": [
+    48.34,
+    -173.25
+   ]
+  },
+  {
+   "id": "stanton/arccorp/bevic-convention-center",
+   "kind": "landmark",
+   "name": "Bevic Convention Center",
+   "parent": "stanton/arccorp",
+   "geo": [
+    -19.11,
+    -171.12
+   ]
+  },
+  {
+   "id": "stanton/crusader/vision-center",
+   "kind": "landmark",
+   "name": "Vision Center",
+   "parent": "stanton/crusader",
+   "geo": [
+    44.55,
+    -9.26
+   ]
+  },
+  {
+   "id": "stanton/crusader/cellin/security-post-kareah",
+   "kind": "station",
+   "name": "Security Post Kareah",
+   "parent": "stanton/crusader/cellin",
+   "geo": [
+    25.46,
+    -88.42
+   ],
+   "alt": 1.79
+  },
+  {
+   "id": "stanton/crusader/daymar/covalex-shipping-hub-gundo",
+   "kind": "station",
+   "name": "Covalex Shipping Hub Gundo",
+   "parent": "stanton/crusader/daymar",
+   "geo": [
+    -30.96,
+    118.84
+   ],
+   "alt": 1.98
   }
  ]
 }

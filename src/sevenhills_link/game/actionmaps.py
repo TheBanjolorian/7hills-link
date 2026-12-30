@@ -245,7 +245,7 @@ def category(actionmap: str) -> str:
 _KEY_NAMES = {"lalt": "L-Alt", "ralt": "R-Alt", "lctrl": "L-Ctrl", "rctrl": "R-Ctrl", "lshift": "L-Shift",
               "rshift": "R-Shift", "space": "Space", "tab": "Tab", "escape": "Esc", "enter": "Enter",
               "backspace": "Backspace", "capslock": "Caps Lock", "mouse1": "Left button", "mouse2": "Right button",
-              "mouse3": "Middle button", "mwheel_up": "Wheel up", "mwheel_down": "Wheel down",
+              "mouse3": "Middle button", "mouse4": "Mouse 4", "mouse5": "Mouse 5", "mwheel_up": "Wheel up", "mwheel_down": "Wheel down",
               "maxis_x": "Move X", "maxis_y": "Move Y"}
 
 
