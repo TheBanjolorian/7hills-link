@@ -120,6 +120,7 @@ class GameSettings:
         self.pins = putback.Pins()
         self.known_bindings = changed.Known()     # 0.61.0: what the player knows of (changed())
         self._changed_cache: dict[str, tuple] = {}
+        self._filled: set[str] = set()            # new channels fill_new() has tried
         self.gremlin = gremlin.Status()
         self._known_cache: dict[str, tuple] = {}
         self._places: dict[str, tuple] = {}       # channel -> (what it was made from, moved.Places)
@@ -751,9 +752,45 @@ class GameSettings:
         files = gamefiles.read_channel(s.folder)
         if not files:
             raise ops.OpError(f"{s.channel} has no settings to copy yet. Start the game once.")
+        if "characters" in groups:
+            files |= gamefiles.read_characters(s.folder)
         plan = ops.make_plan("copy", f"{s.channel} (now)", s.channel, files, t, list(self._installs()), groups)
         plan.lookup = self.lookup(t.channel)
-        return self._keep(plan)
+        a, b = version.short(version.game_build(s.folder)["version"]), version.short(version.game_build(t.folder)["version"])
+        return self._keep(plan) | {"versions": [a, b] if a and b and a != b else None}
+
+    def copy_targets(self, source: str) -> list[dict]:
+        """Where the source can be copied to, and what is there now."""
+        source, out = str(source).upper(), []
+        prof = self.profile(source)
+        for inst in self._installs():
+            if inst.channel == source:
+                continue
+            have, at = self.profile(inst.channel), self.places(inst.channel)
+            n = len(putback.diff(at.counting(guard.rebinds(have)), at.today(guard.rebinds(prof)), None,
+                                 self.lookup(inst.channel) if self.catalogue.has(inst.channel) else None)) if have and prof else None
+            out.append({"channel": inst.channel, "running": self.game_running(inst.channel), "new": gamefiles.is_new(inst.folder), "differ": n})
+        return sorted(out, key=lambda x: (x["channel"] == "LIVE", detect.CHANNELS.index(x["channel"]) if x["channel"] in detect.CHANNELS else 99))
+
+    def fill_new(self) -> list[str]:
+        """"Fill a new channel from LIVE by itself" (0.61.0): a channel the game has never run in gets LIVE's settings.
+        One that has settings is never touched, and never LIVE. Tried once per channel while Link runs."""
+        live = self.install("LIVE")
+        if not self.prefs.get("game_fill") or not self.may_change() or not live or gamefiles.is_new(live.folder):
+            return []
+        done = []
+        for inst in list(self._installs()):
+            if inst.channel == "LIVE" or inst.channel in self._filled or self.game_running(inst.channel) or not gamefiles.is_new(inst.folder):
+                continue
+            self._filled.add(inst.channel)
+            try:
+                self.run_plan(self.plan_copy("LIVE", inst.channel, [*gamefiles.DEFAULT_GROUPS, "characters"])["id"])
+            except (ops.OpError, writer.Refused, guard.Refused, OSError, ET.ParseError) as e:
+                self.log(f"{inst.channel} not filled from LIVE: {str(e)[:100]}")
+                continue
+            done.append(inst.channel)
+            self._tell(f"{inst.channel} has your settings from LIVE", "Your bindings, game settings and characters are in place for the first start.")
+        return done
 
     def plan_restore(self, backup_id: str, target: str, groups: list[str]) -> dict:
         self._must_change()
@@ -785,7 +822,7 @@ class GameSettings:
         plan = self.plans.get(plan_id)
         if not plan:
             raise ops.OpError("This step expired. Start again.")
-        confirmation = writer.confirm(typed or "", plan.target_channel) if plan.mode == "restore" else None
+        confirmation = writer.confirm(typed or "", plan.target_channel) if plan.needs_word else None
         self.busy = True
         try:
             with self.change_lock:
@@ -1243,10 +1280,13 @@ class GameSettings:
             self._note_order(inst.channel)
             self._write_waiting(inst.channel)
             self._look_changed(inst.channel)
-        last_cat = 0.0
+        last_cat = last_fill = 0.0
         while not self._stop.wait(TICK):
             try:
                 self._watch()
+                if time.time() - last_fill > 20:
+                    last_fill = time.time()
+                    self.fill_new()
                 if time.time() - self._last_sync >= SYNC_EVERY:
                     self._last_sync = time.time()
                     self._sync()
@@ -1504,7 +1544,7 @@ class GameSettings:
                 "backups": [dict(m, what=backup.describe(m)) for m in backups[:100]],
                 "backup_count": len(backups),
                 "events": self.events[:8],
-                "groups": gamefiles.GROUPS,
+                "groups": gamefiles.GROUPS, "copy_groups": gamefiles.COPY_GROUPS,
                 "conflicts": actionmaps.conflicts(prof, self.kinds(self.view_channel)) if prof else [],
                 "joysticks": self.sticks(self.view_channel),
                 "editor": self.editor_status(self.view_channel),

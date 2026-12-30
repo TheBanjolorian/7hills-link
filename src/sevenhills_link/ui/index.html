@@ -95,6 +95,7 @@
   .switch.on { background: var(--gold); justify-content: flex-end; }
   .switch span { width: 18px; height: 18px; border-radius: 50%; background: var(--text); display: block; }
   .switch:disabled { cursor: default; opacity: .4; }
+  #gCopy input[type=checkbox] { accent-color: var(--gold); }
   .srow { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
   .srow:first-of-type { border-top: 0; }
   .chrow { display: grid; grid-template-columns: 20px 190px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
@@ -927,13 +928,16 @@
    <div class="page hidden" id="gCopy">
     <div class="ghead"><button class="link" style="font-size:13px" onclick="gSub('main')">← Back</button><h2>Copy settings</h2></div>
     <section class="gcard">
-      <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap">
-        <label class="grow" style="display:flex;flex-direction:column;gap:4px"><span class="glab">From</span><select id="cpFrom" class="gsel" onchange="gPlanCopy()"></select></label>
-        <label class="grow" style="display:flex;flex-direction:column;gap:4px"><span class="glab">To</span><select id="cpTo" class="gsel" onchange="gPlanCopy()"></select></label>
+      <div style="display:flex;gap:14px 34px;align-items:flex-start;flex-wrap:wrap">
+        <label style="display:flex;flex-direction:column;gap:6px;flex:1 1 190px;max-width:260px"><span class="glab">From</span><select id="cpFrom" class="gsel" onchange="gCopyTargets()"></select></label>
+        <div style="flex:3 1 380px"><span class="glab" id="cpToH">To, one or several</span><div id="cpTo" role="group" aria-labelledby="cpToH" onchange="gPlanCopy()" style="margin-top:6px"></div></div>
       </div>
-      <fieldset id="cpGroups" style="border:1px solid var(--line);border-radius:8px;padding:4px 14px 8px;margin:0" onchange="gPlanCopy()"><legend class="glab" style="padding:0 6px">What to copy</legend></fieldset>
+      <fieldset style="border:0;padding:0;margin:0;min-width:0"><legend class="glab" style="padding:0 0 4px">What to copy</legend>
+        <div id="cpGroups" onchange="gPlanCopy()" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:0 20px"></div></fieldset>
       <div id="cpChecks" style="display:flex;flex-direction:column;gap:6px;font-size:13px"></div>
-      <p class="dim" style="margin:0;font-size:12px">LIVE is the template: copy never writes to it. The target's current files are backed up first and kept on this PC for 30 days.</p>
+      <div class="srow" style="padding:12px 0 0;align-items:flex-start;border-top:1px solid var(--line);border-bottom:0"><button class="switch" id="gFill" onclick="call('game_pref', 'game_fill', !(S && S.prefs && S.prefs.game_fill))" aria-label="Fill a new channel from LIVE by itself"><span></span></button>
+        <div class="grow"><div>Fill a new channel from LIVE by itself</div><div class="mute" style="font-size:13px">When you install PTU or HOTFIX and it has no settings yet, Link copies yours in. A channel that already has settings is never touched.</div></div></div>
+      <p class="dim" style="margin:0;font-size:12px">Each channel is backed up first. Copying to LIVE asks you to type RESTORE. A saved character is never replaced.</p>
       <button class="btn" id="cpGo" style="align-self:flex-end" onclick="gRunCopy()" disabled>Copy</button>
     </section>
    </div>
@@ -971,7 +975,7 @@
      <label style="display:flex;flex-direction:column;gap:6px"><span style="font-size:13px">Type <b class="mono" style="color:var(--crit);font-size:13px">RESTORE</b> to confirm</span>
        <input id="cfWord" class="ginput" autocomplete="off" spellcheck="false" placeholder="RESTORE" oninput="gCfCheck()" style="font:16px 'JetBrains Mono',monospace;letter-spacing:.1em"></label>
      <p class="err" id="cfErr"></p>
-     <div style="display:flex;justify-content:flex-end;gap:10px"><button class="btn outline small grey" onclick="show('gConfirm', false)">Cancel</button><button class="btn small" id="cfGo" style="background:var(--crit)" disabled onclick="gRunRestore()"></button></div>
+     <div style="display:flex;justify-content:flex-end;gap:10px"><button class="btn outline small grey" onclick="show('gConfirm', false)">Cancel</button><button class="btn small" id="cfGo" style="background:var(--crit)" disabled onclick="this.disabled = true; cfRun($('cfWord').value)"></button></div>
    </div></div>
    <div class="gtoast hidden" id="gToast" role="status"></div>
   </div>
@@ -3040,10 +3044,11 @@
     if (was !== G.ch) bindShown()
     paintChans()
     $('gAuto').classList.toggle('on', !!(s.prefs && s.prefs.game_backup))
+    $('gFill').classList.toggle('on', !!(s.prefs && s.prefs.game_fill))
     $('gCloud').classList.toggle('on', !!(s.prefs && s.prefs.game_cloud))
     const may = gMay()
     $('gChange').classList.toggle('on', may)
-    $('gChangeLine').innerHTML = may ? 'Link writes to the game only when you press Save, Undo, Put back, Restore or Copy. If the game is running, it writes when the game closes.'
+    $('gChangeLine').innerHTML = may ? 'Link writes to the game only when you press Save, Undo, Put back, Restore or Copy' + (s.prefs && s.prefs.game_fill ? ', and to fill a new channel from LIVE' : '') + '. If the game is running, it writes when the game closes.'
       : '<b style="color:var(--text)">Off.</b> Link never writes to your bindings and asks nothing about them. You still see them here. Use this if another program, such as SC Launch Configurator, looks after your bindings.'
     document.querySelectorAll('.gch').forEach(b => { b.disabled = !may })
     const cl = g.cloud || {}
@@ -3322,8 +3327,8 @@
   }
 
   // ---- copy between channels
-  function gGroupBoxes(el, chosen) {
-    const names = (S.game && S.game.groups) || {}
+  function gGroupBoxes(el, chosen, of) {
+    const names = of || (S.game && S.game.groups) || {}
     el.querySelectorAll('label').forEach(l => l.remove())
     for (const [k, v] of Object.entries(names)) el.insertAdjacentHTML('beforeend', '<label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:4px 0"><input type="checkbox" value="' + esc(k) + '"' + (chosen.includes(k) ? ' checked' : '') + '> ' + esc(v) + '</label>')
   }
@@ -3332,36 +3337,72 @@
   function gOpenCopy() {
     const inst = gInstalled()
     $('cpFrom').innerHTML = inst.map(c => '<option>' + esc(c) + '</option>').join('')
-    $('cpTo').innerHTML = inst.filter(c => c !== 'LIVE').map(c => '<option>' + esc(c) + '</option>').join('')
     if (inst.includes('LIVE')) $('cpFrom').value = 'LIVE'
-    gGroupBoxes($('cpGroups'), GROUP_DEFAULT)
-    gSub('copy'); gPlanCopy()
+    gGroupBoxes($('cpGroups'), [...GROUP_DEFAULT, 'characters'], S.game.copy_groups)
+    gSub('copy'); gCopyTargets()
+  }
+  // Where it can go, with a line on what is there now. Nothing is ticked but a new channel; LIVE never is.
+  async function gCopyTargets() {
+    const from = $('cpFrom').value
+    $('cpGo').disabled = true; $('cpTo').innerHTML = ''; G.cp = null
+    const r = from ? await api('game_copy_targets', from) : { ok: [] }
+    if (!r || $('cpFrom').value !== from) return
+    if (r.error) { $('cpChecks').innerHTML = gCheck(false, esc(r.error)); return }
+    const line = t => t.running ? 'Close Star Citizen ' + t.channel + ' first' : t.new ? 'New, has no settings yet'
+      : t.differ === null ? 'Has settings of its own' : t.differ ? t.differ + (t.differ === 1 ? ' binding differs from ' : ' bindings differ from ') + from : 'Same bindings as ' + from
+    $('cpTo').innerHTML = r.ok.map(t => '<label style="display:flex;gap:12px;align-items:center;padding:8px 2px;border-top:1px solid var(--line);font-size:14px' + (t.running ? ';opacity:.5' : '') + '"><input type="checkbox" value="' + esc(t.channel) + '"' + (t.running ? ' disabled' : t.new && t.channel !== 'LIVE' ? ' checked' : '') + '><b style="min-width:110px">' + esc(t.channel) + '</b><span class="mute" style="font-size:13px">' + esc(line(t)) + '</span></label>').join('')
+    gPlanCopy()
   }
   function gCheck(ok, text, warn) { return '<div style="display:flex;gap:8px;align-items:center"><span style="color:' + (ok ? 'var(--ok)' : warn ? 'var(--gold)' : 'var(--crit)') + '">' + (ok ? '✓' : '!') + '</span><span>' + text + '</span></div>' }
+  let cpAsk = 0
   async function gPlanCopy() {
-    const from = $('cpFrom').value, to = $('cpTo').value
-    $('cpGo').disabled = true; G.cp = null
-    if (!from || !to) { $('cpChecks').innerHTML = gCheck(false, 'Install a second channel (PTU, EPTU…) to copy into.'); return }
-    if (from === to) { $('cpChecks').innerHTML = gCheck(false, 'Pick two different channels.'); return }
-    const r = await api('game_plan_copy', from, to, gGroupsOf($('cpGroups')))
-    if (!r) return
-    if (r.error) { $('cpChecks').innerHTML = gCheck(false, esc(r.error)); return }
-    const p = G.cp = r.ok
-    const moved = p.devices.filter(d => d.status === 'moved').length, miss = p.devices.filter(d => d.status === 'missing')
-    $('cpChecks').innerHTML = gCheck(!p.game_running, p.game_running ? 'Close Star Citizen ' + esc(to) + ' first.' : 'Star Citizen ' + esc(to) + ' is closed') +
-      (p.devices_known ? gCheck(!miss.length, miss.length ? miss.length + ' device(s) are not on this PC; their ' + p.skipped_bindings + ' bindings are skipped' : moved ? moved + ' device(s) get the right js number in ' + esc(to) : 'All ' + p.devices.length + ' devices have the same number in ' + esc(from) + ' and ' + esc(to), !!miss.length)
-        : gCheck(false, 'No device list yet on this PC. Numbers are kept as they are.', true)) +
-      gCheck(!p.target_custom_bindings, p.target_custom_bindings ? 'Replaces ' + esc(to) + "'s " + p.target_custom_bindings + ' custom binding(s)' : esc(to) + ' has no custom bindings yet', true) +
-      (p.guard || []).map(x => gCheck(false, esc(x.text), x.level === 'warn')).join('')
-    $('cpGo').textContent = 'Copy to ' + to
-    $('cpGo').disabled = p.game_running
+    const ask = ++cpAsk, from = $('cpFrom').value, to = gGroupsOf($('cpTo')), groups = gGroupsOf($('cpGroups'))
+    $('cpGo').disabled = true; $('cpGo').textContent = 'Copy'; G.cp = null
+    const say = t => { $('cpChecks').innerHTML = t }
+    if (!$('cpTo').querySelector('input')) return say(gCheck(false, 'Install a second channel (PTU, EPTU…) to copy into.', true))
+    if (!to.length) return say('<span class="mute">Tick where to copy to.</span>')
+    if (!groups.length) return say('<span class="mute">Tick what to copy.</span>')
+    const plans = [], lines = []
+    for (const t of to) {
+      const r = await api('game_plan_copy', from, t, groups)
+      if (ask !== cpAsk) return
+      if (!r || r.error) { say(gCheck(false, esc(t) + ': ' + esc((r && r.error) || 'Link did not answer'))); return }
+      const p = r.ok; plans.push(p)
+      const moved = p.devices.filter(d => d.status === 'moved').length, miss = p.devices.filter(d => d.status === 'missing').length
+      const out = []
+      if (p.game_running) out.push(gCheck(false, 'Close Star Citizen ' + esc(t) + ' first.'))
+      if (p.versions) out.push(gCheck(false, esc(from) + ' is version ' + esc(p.versions[0]) + ' and ' + esc(t) + ' ' + esc(p.versions[1]) + '. Look through your settings the first time you start.', true))
+      if (groups.includes('bindings')) {
+        if (!p.devices_known) out.push(gCheck(false, 'No joystick list yet on this PC. Joystick numbers are kept as they are.', true))
+        else if (miss) out.push(gCheck(false, miss + ' joystick(s) are not on this PC. Their ' + p.skipped_bindings + ' bindings are skipped.', true))
+        else if (moved) out.push(gCheck(true, moved + ' joystick(s) get the right number in ' + esc(t)))
+        if (p.target_custom_bindings) out.push(gCheck(false, 'Replaces the ' + p.target_custom_bindings + ' bindings of your own in ' + esc(t), true))
+        out.push(...(p.guard || []).map(x => gCheck(false, esc(x.text), x.level === 'warn')))
+      }
+      lines.push((to.length > 1 && out.length ? '<b>' + esc(t) + '</b>' : '') + out.join(''))
+    }
+    say(lines.join('')); G.cp = plans
+    $('cpGo').textContent = 'Copy to ' + gAnd(to)
+    $('cpGo').disabled = plans.some(p => p.game_running)
   }
-  async function gRunCopy() {
+  function gAnd(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] }
+  function gRunCopy() {
     if (!G.cp) return
-    $('cpGo').disabled = true
-    const r = await gCall('game_run_plan', G.cp.id, null)
-    if (!r) { gPlanCopy(); return }
-    gToast('Copied into ' + G.cp.target + '. Start the game to use it.'); gSub('main')
+    const live = G.cp.find(p => p.needs_word)
+    if (live) return gOpenConfirm(live, gRunCopies, 'Copy into ' + live.target)
+    $('cpGo').disabled = true; gRunCopies(null)
+  }
+  // One channel at a time. If one stops, those before it are done, and the text says which.
+  async function gRunCopies(word) {
+    const done = [], plans = G.cp || []; let err = ''
+    for (const p of plans) {
+      const r = await api('game_run_plan', p.id, p.needs_word ? word : null)
+      if (!r || r.error) { err = p.target + ': ' + ((r && r.error) || 'Copy failed'); break }
+      done.push(p.target)
+    }
+    show('gConfirm', false); tick()
+    if (err) { gToast((done.length ? 'Copied into ' + gAnd(done) + '. ' : '') + err, true); gCopyTargets(); return }
+    G.cp = null; gToast('Copied into ' + gAnd(done) + '. Start the game to use it.'); gSub('main')
   }
 
   // ---- restore
@@ -3425,12 +3466,15 @@
     $('rsGo').disabled = p.game_running
   }
   async function gOverride(from, to) { const r = await api('game_override', G.rs.plan.id, from, to); if (r && r.ok) { G.rs.plan = r.ok; gRenderPlan() } }
-  function gOpenConfirm() {
-    const p = G.rs.plan; if (!p) return
+  // The one dialog for RESTORE: Restore, and Copy when it goes to LIVE.
+  let cfRun = null
+  function gOpenConfirm(plan, run, label) {
+    const p = plan || G.rs.plan; if (!p) return
+    cfRun = run || gRunRestore
     $('cfH').textContent = 'Replace your ' + p.target + ' settings?'
     $('cfD').innerHTML = esc(p.target) + ' gets the setup from <b>' + esc(p.source) + '</b>.'
-    $('cfSafe').innerHTML = 'Your current ' + esc(p.target) + ' setup is backed up first as <b>Before restore</b>. Star Citizen must be closed.' + (p.target_is_live ? ' Restore is the only way besides the unlocked editor that Link writes to LIVE.' : '')
-    $('cfWord').value = ''; $('cfErr').textContent = ''; $('cfGo').textContent = 'Restore into ' + p.target; gCfCheck()
+    $('cfSafe').innerHTML = 'Your current ' + esc(p.target) + ' setup is backed up first as <b>Before restore</b>. Star Citizen must be closed.' + (p.target_is_live ? ' LIVE is the channel you play, so Link asks every time.' : '')
+    $('cfWord').value = ''; $('cfErr').textContent = ''; $('cfGo').textContent = label || 'Restore into ' + p.target; gCfCheck()
     show('gConfirm', true); setTimeout(() => $('cfWord').focus(), 50)
   }
   function gCfCheck() { $('cfGo').disabled = $('cfWord').value !== 'RESTORE' }

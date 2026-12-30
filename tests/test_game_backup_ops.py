@@ -54,9 +54,18 @@ def test_copy_live_to_ptu_never_touches_live(home, game):
     assert s.get(r["before_restore"])["channel"] == "PTU"
 
 
-def test_copy_into_live_refused(home, game):
+def test_copy_into_live_needs_the_word_and_backs_up_first(home, game):
+    s = Store()
+    plan = ops.make_plan("copy", "PTU", "PTU", gamefiles.read_channel(game["PTU"]), inst(game, "LIVE"), installs(game), ["bindings"])
+    assert plan.as_dict()["needs_word"]
     with pytest.raises(ops.OpError):
-        ops.make_plan("copy", "PTU", "PTU", gamefiles.read_channel(game["PTU"]), inst(game, "LIVE"), installs(game), ["bindings"])
+        ops.execute(plan, s)
+    with pytest.raises(writer.Refused):
+        ops.execute(plan, s, writer.confirm("RESTORE", "PTU"))       # the word was for another channel
+    assert (game["LIVE"] / AM).read_bytes() == fixture_bytes("live_actionmaps.xml")
+    r = ops.execute(plan, s, writer.confirm("RESTORE", "LIVE"))
+    assert r["written"] == [AM] and s.get(r["before_restore"])["channel"] == "LIVE"
+    assert s.files(r["before_restore"])[AM] == fixture_bytes("live_actionmaps.xml")
 
 
 def test_restore_needs_restore_word(home, game):

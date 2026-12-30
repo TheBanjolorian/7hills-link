@@ -263,7 +263,7 @@ class JsApi:
     def game_pref(self, key, on):
         if str(key) == "game_change":
             self._core.game.set_may_change(bool(on))
-        elif str(key) in ("game_backup", "game_cloud"):
+        elif str(key) in ("game_backup", "game_cloud", "game_fill"):
             self._core.prefs.set(str(key), bool(on))
             if str(key) == "game_cloud":
                 self._core.game._last_sync = 0
@@ -271,6 +271,9 @@ class JsApi:
 
     def game_backup_now(self, name=None):
         return self._game(self._core.game.backup_now, (name or "").strip() or None)
+
+    def game_copy_targets(self, source):
+        return self._game(self._core.game.copy_targets, str(source))
 
     def game_plan_copy(self, source, target, groups):
         return self._game(self._core.game.plan_copy, str(source), str(target), list(groups or []))

@@ -64,6 +64,9 @@ DEFAULTS = {
     # 0.61.0: Link may change the member's bindings in the game (Assist → Backup). Off: it never writes
     # them and asks nothing about them, for whoever has another program for that. On, as it always was.
     "game_change": True,
+    # 0.61.0: a channel that is installed and has no settings yet gets LIVE's (Assist → Backup → Copy).
+    # Off until the member turns it on: it writes without being asked.
+    "game_fill": False,
     # 0.35.0: the sticks are read through DirectInput, shared (game/dinput.py), for the talk
     # buttons and Assist. On: read them the old way, through SDL, for a stick that
     # misbehaves (Settings → Voice). Off by default.

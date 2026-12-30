@@ -9,7 +9,9 @@ Both go plan -> (player checks) -> execute. Execute always:
 5. checks the bindings it puts in place (guard.py, 0.34.2): the plan lists the flight controls and
    axes that change, and typing RESTORE (or pressing Copy) is the yes to them,
 6. writes through writer.write_files (which guards LIVE).
-Copy never targets LIVE. Restore needs the player to type RESTORE, for any channel.
+Restore needs the player to type RESTORE, for any channel. So does Copy when it goes to LIVE (Costas,
+2026-12-30; until 0.60 Copy never did). Copy also takes the faces the player has saved: only those the
+target does not have, so none is ever replaced.
 """
 
 from __future__ import annotations
@@ -51,6 +53,10 @@ class Plan:
     created: float = field(default_factory=time.time)
     lookup: object = None             # action name -> the game's catalogue entry (guard.py)
 
+    @property
+    def needs_word(self) -> bool:
+        return self.mode == "restore" or self.target_channel == "LIVE"
+
     def mapping(self) -> dict[int, int | None]:
         if not self.devices_known:
             return {}
@@ -71,7 +77,7 @@ class Plan:
             "id": self.id, "mode": self.mode, "source": self.source_label, "source_channel": self.source_channel,
             "backup_id": self.backup_id, "target": self.target_channel, "groups": self.groups,
             "group_names": gamefiles.GROUPS,
-            "target_is_live": self.target_channel == "LIVE",
+            "target_is_live": self.target_channel == "LIVE", "needs_word": self.needs_word,
             "devices_known": self.devices_known,
             "devices": [m.as_dict(per.get(m.source.instance, 0)) | {"to": mapping.get(m.source.instance, m.source.instance) if self.devices_known else m.source.instance,
                                                                        "status": _status(m, mapping, self.devices_known)}
@@ -123,11 +129,9 @@ def _devices_on_pc(target_folder: Path, other_folders: list[Path]) -> tuple[list
 def make_plan(mode: str, source_label: str, source_channel: str, source_files: dict[str, bytes],
               target: detect.Install, all_installs: list[detect.Install], groups: list[str],
               backup_id: str | None = None) -> Plan:
-    if mode == "copy" and target.channel == "LIVE":
-        raise OpError("LIVE is the template. Copy never writes to it.")
     if mode == "copy" and target.channel == source_channel:
         raise OpError("Pick two different channels.")
-    groups = [g for g in groups if g in gamefiles.GROUPS] or list(gamefiles.DEFAULT_GROUPS)
+    groups = [g for g in groups if g in (gamefiles.COPY_GROUPS if mode == "copy" else gamefiles.GROUPS)] or list(gamefiles.DEFAULT_GROUPS)
     src = _profile(source_files)
     devices, known = _devices_on_pc(target.folder, [i.folder for i in all_installs])
     matches = remap.match_devices(src, devices) if src else []
@@ -161,6 +165,8 @@ def prune_safety() -> None:
 
 def build_files(plan: Plan) -> tuple[dict[str, bytes], dict]:
     chosen = gamefiles.pick(plan.source_files, plan.groups)
+    for rel in [r for r in chosen if gamefiles.group_of(r) == "characters" and (plan.target_folder / r).exists()]:
+        del chosen[rel]
     stats = {"skipped": 0, "moved": 0}
     am = chosen.get(gamefiles.ACTIONMAPS)
     if am and plan.devices_known:
@@ -202,15 +208,14 @@ def _guard_lines(plan: Plan, current: bytes | None) -> list[dict]:
 
 
 def execute(plan: Plan, store: Store, confirmation: writer.Confirmation | None = None) -> dict:
-    if plan.mode == "copy" and plan.target_channel == "LIVE":
-        raise OpError("LIVE is the template. Copy never writes to it.")
-    if plan.mode == "restore" and not isinstance(confirmation, writer.Confirmation):
-        raise OpError(f"Type {writer.CONFIRM_WORD} to confirm the restore.")
+    if plan.needs_word and not isinstance(confirmation, writer.Confirmation):
+        raise OpError(f"Type {writer.CONFIRM_WORD} to confirm the {plan.mode}.")
     if game_running(plan.target_folder):
         raise OpError(f"Close Star Citizen ({plan.target_channel}) first. The game rewrites these files when it exits.")
     files, stats = build_files(plan)
     if not files:
-        raise OpError("Nothing to write: the source has none of the chosen files.")
+        raise OpError("Nothing to write: the source has none of the chosen files"
+                      + (", or the channel has them already." if plan.mode == "copy" else "."))
     current = gamefiles.read_channel(plan.target_folder).get(gamefiles.ACTIONMAPS)
     rep = guard_report(plan, files, current)
     # The plan listed what the check found; typing RESTORE (or pressing Copy) is the yes to it.
