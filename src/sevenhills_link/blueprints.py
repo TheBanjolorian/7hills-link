@@ -19,7 +19,8 @@ What is sent, and when:
   - Settings → Blueprints → Read all old logs: every logbackups file again     (a log read)
 7Net sends a Discord DM only for "live"; a log read gives one bell notification.
 
-The line is sent as it stands, from "Received Blueprint:" on. 7Net extracts the name, so
+The line is sent as it stands, from "Received Blueprint:" on (put into English first when the
+game runs in another language: wording.py). 7Net extracts the name, so
 a change in how the game words it needs no new client. Which logbackups files have been
 read is kept in %LOCALAPPDATA%\\7HillsLink\\blueprints.json.
 """
@@ -34,8 +35,10 @@ from pathlib import Path
 from typing import Callable
 
 from .log import log
+from .wording import Words
 
 MARK = b"Received Blueprint:"
+NOTICE = b"Added notification"      # a game in another language says it in other words (wording.py)
 _TS = re.compile(r"^<(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)>")
 
 LIVE_WAIT = 5.0          # s a new blueprint waits for more before it is sent
@@ -61,7 +64,16 @@ def first_timestamp(line: str) -> str | None:
     return m.group(1) if m else None
 
 
-def scan_file(path: Path) -> tuple[str | None, list[dict]]:
+def _may_hold(raw: bytes, words: Words | None) -> bool:
+    return MARK in raw or bool(words and words.active and NOTICE in raw)
+
+
+def _text(raw: bytes, words: Words | None) -> str:
+    line = raw.decode("utf-8", errors="replace")
+    return words.english(line) if words else line
+
+
+def scan_file(path: Path, words: Words | None = None) -> tuple[str | None, list[dict]]:
     """A whole log file: (the first timestamp in it, its Received Blueprint lines)."""
     started: str | None = None
     items: list[dict] = []
@@ -69,8 +81,8 @@ def scan_file(path: Path) -> tuple[str | None, list[dict]]:
         for raw in f:
             if started is None and raw[:1] == b"<":
                 started = first_timestamp(raw[:48].decode("ascii", errors="replace"))
-            if MARK in raw:
-                item = parse_line(raw.decode("utf-8", errors="replace"))
+            if _may_hold(raw, words):
+                item = parse_line(_text(raw, words))
                 if item:
                     items.append(item)
     return started, items
@@ -100,6 +112,8 @@ class Watcher:
         self._orders: list[str] = []  # "on", "fresh", "off", "all": left by other threads, taken by tick()
         self._want_all = False        # read every logbackups file again
         self._backups_due = False     # look for logbackups files not read yet
+        self._words = Words()
+        self._worded = False          # the logs have been read with the game's own wording
         self._read: dict[str, list] = self._load()
         # Game.log being followed
         self._log_path: Path | None = None
@@ -153,14 +167,16 @@ class Watcher:
 
     def _load(self) -> dict[str, list]:
         try:
-            read = json.loads(self.state_path.read_text(encoding="utf-8")).get("read") or {}
+            kept = json.loads(self.state_path.read_text(encoding="utf-8"))
+            read = kept.get("read") or {}
+            self._worded = kept.get("worded") is True
             return {str(k): list(v) for k, v in read.items() if isinstance(v, list)} if isinstance(read, dict) else {}
         except (OSError, ValueError, AttributeError):
             return {}
 
     def _save(self) -> None:
         try:
-            self.state_path.write_text(json.dumps({"read": self._read}), encoding="utf-8")
+            self.state_path.write_text(json.dumps({"read": self._read, "worded": self._worded}), encoding="utf-8")
         except OSError:
             pass
 
@@ -198,6 +214,11 @@ class Watcher:
         if not self._ready():
             self.state = "not_linked"
             return
+        if self._head is None or self._backups_due:
+            self._words.load(folder)
+            if self._words.active and not self._worded:
+                # Logs from before 0.61 were read for the English words only: once more, all of them.
+                self._worded = self._want_all = True
         if self._want_all:
             self._want_all = False
             self._read = {}
@@ -234,7 +255,7 @@ class Watcher:
             if self._read.get(p.name) == sig or p.name in waiting:
                 continue
             try:
-                started, items = scan_file(p)
+                started, items = scan_file(p, self._words)
             except OSError:
                 continue
             if not items:
@@ -288,9 +309,9 @@ class Watcher:
         for raw in lines:
             if self._started is None and raw[:1] == b"<":
                 self._started = first_timestamp(raw[:48].decode("ascii", errors="replace"))
-            if MARK not in raw:
+            if not _may_hold(raw, self._words):
                 continue
-            item = parse_line(raw.decode("utf-8", errors="replace"))
+            item = parse_line(_text(raw, self._words))
             if not item:
                 continue
             if self._caught_up:

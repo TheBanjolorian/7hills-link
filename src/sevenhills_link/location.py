@@ -62,6 +62,7 @@ from pathlib import Path
 
 from .log import log
 from .paths import data_dir, resource
+from .wording import Words
 
 BURST_S = 3.0           # planets loaded this close together are streaming, not where you are
 PORT_HINT_S = 600.0     # an ATC hint counts for this long when you then land or enter armistice
@@ -1219,6 +1220,7 @@ class GameLogFollower:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._logged: str | None = None
+        self.words = Words()        # a game in another language: its notices in English
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, name="gamelog", daemon=True)
@@ -1230,6 +1232,7 @@ class GameLogFollower:
     def _feed(self, line: str) -> None:
         """One line to the tracker. A line it cannot handle must never end this thread:
         the place would then freeze until the client is restarted."""
+        line = self.words.english(line)
         for listen in self.listeners:
             try:
                 listen(line)
@@ -1268,6 +1271,10 @@ class GameLogFollower:
                             except Exception:  # noqa: BLE001
                                 pass
                 ident, pos, buf = now_ident, 0, b""
+                try:
+                    self.words.load(self.path.parent)
+                except Exception:  # noqa: BLE001
+                    log.warning("language files not read", exc_info=True)
             if st.st_size > pos:
                 try:
                     with open(self.path, "rb") as f:
