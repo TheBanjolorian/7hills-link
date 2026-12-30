@@ -34,7 +34,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .. import detect
-from . import (actionmaps, backup, changed, devwatch, editor, export, flight, gamefiles, gremlin, guard, joysticks, keyfind, moved, ops,
+from . import (actionmaps, backup, changed, devwatch, editor, export, flight, gamefiles, gremlin, guard, joysticks, keycaps, keyfind, moved, ops,
                press, putback, version, writer)
 from .catalogue import Catalogue, mode_label
 from .paths import sub
@@ -1062,21 +1062,23 @@ class GameSettings:
         channel = channel.upper()
         prof = self.profile(channel)
         inp_l = (inp or "").lower()
+        here = keycaps.spot(inp_l)          # a mouse button can stand as "kb1_mouse4" and as "mo1_mouse4"
         out = []
         mine = set()
         if prof:
             at = self.places(channel)
             for b, old in at.shown(prof.bindings):
-                if not b.removed and b.input.lower() == inp_l:
+                if not b.removed and keycaps.spot(b.input) == here:
                     mine.add((b.actionmap, b.action))
                     said = f" ({at.words(b.actionmap, b.action).lower()})" if old else ""
                     out.append({"actionmap": b.actionmap, "action": b.action, "label": actionmaps.action_label(b.action) + said,
                                 "press": b.activation or b.press, "source": "mine"} | ({"idle": True} if old else {}))
         prefix = inp_l[:2]
         key = inp_l.split("_", 1)[1] if "_" in inp_l else ""
-        changed = {(b.actionmap, b.action) for b in prof.bindings if (b.input or "").lower()[:2] == prefix} if prof else set()
-        for a in self.catalogue.default_users(channel, prefix, key):
-            if (a["map"], a["name"]) in changed or (a["map"], a["name"]) in mine:
+        both = ("kb", "mo") if prefix in ("kb", "mo") else (prefix,)
+        changed = {(b.actionmap, b.action, (b.input or "").lower()[:2]) for b in prof.bindings} if prof else set()
+        for dev, a in [(d, a) for d in both for a in self.catalogue.default_users(channel, d, key)]:
+            if (a["map"], a["name"], dev) in changed or (a["map"], a["name"]) in mine:
                 continue
             if prefix == "js" and not inp_l.startswith("js1_"):
                 continue    # the game's joystick defaults are for js1
@@ -1084,7 +1086,7 @@ class GameSettings:
                         "press": a.get("mode") or "", "source": "default"})
         if link:
             for it in self._link_inputs(channel):
-                if it.get("input") and it["input"].lower() == inp_l:
+                if it.get("input") and keycaps.spot(it["input"]) == here:
                     out.append({"actionmap": "", "action": "", "label": "7Hills Link · " + (it.get("name") or it["key"]),
                                 "press": "hold", "source": "link"})
         return out
