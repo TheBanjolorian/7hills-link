@@ -326,6 +326,14 @@ class JsApi:
     def game_set_known_good(self, channel, backup_id=None):
         return self._game(self._core.game.set_known_good, str(channel), str(backup_id) if backup_id else None)
 
+    # 0.61.0: bindings that changed, and not from Link.
+    def game_keep_changed(self, channel):
+        self._core.game.keep_changed(str(channel))
+        return self.status()
+
+    def game_put_back_changed(self, channel, keys):
+        return self._game(self._core.game.put_back_changed, str(channel), [str(k) for k in (keys or [])])
+
     def game_dismiss_patch_day(self, channel):
         self._core.game.dismiss_patch_day(str(channel))
         return self.status()

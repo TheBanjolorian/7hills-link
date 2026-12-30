@@ -1,12 +1,14 @@
 """Assist › Backup, "Let Link change my bindings" (0.61.0): off, no way leads to the game's bindings file."""
 
 import hashlib
+import os
+import time
 
 import pytest
 
 from gamefix import game, home  # noqa: F401
 from sevenhills_link import detect
-from sevenhills_link.game import actionmaps, gamefiles, guard, layout, ops
+from sevenhills_link.game import actionmaps, editor, gamefiles, guard, layout, ops
 from sevenhills_link.game.editor import Change
 from sevenhills_link.game.manager import GameSettings
 
@@ -121,3 +123,108 @@ def test_the_page_hears_of_the_switch(m):
     was = layout.revision(m, "LIVE")
     m.set_may_change(False)
     assert layout.revision(m, "LIVE") != was
+
+
+# ---------------------------------------------------------------- bindings that changed, and not from Link (changed.py)
+
+def rows(m) -> dict:
+    return {r["key"]: (r["backup"], r["now"]) for r in (m.changed("LIVE") or {"rows": []})["rows"]}
+
+
+def outside(game, *changes) -> bytes:  # noqa: F811
+    """The game, or another program, changes the file."""
+    f = game["LIVE"] / gamefiles.ACTIONMAPS
+    new = editor.apply(f.read_bytes(), list(changes))
+    f.write_bytes(new)
+    os.utime(f, ns=(time.time_ns(), time.time_ns() + 1_000_000))
+    return new
+
+
+def two(m) -> list:
+    return [b for b in m.profile("LIVE").active if b.kind == "joystick" and "button" in b.input][:2]
+
+
+def to(b, inp) -> Change:
+    return Change(b.actionmap, b.action, inp, b.activation, b.multitap, acks=[guard.ALL])
+
+
+def key(b) -> str:
+    return f"{b.actionmap}|{b.action}|js"
+
+
+def test_the_first_look_and_a_file_written_again_are_no_news(m, game):  # noqa: F811
+    assert m.changed("LIVE") is None
+    outside(game)
+    assert m.changed("LIVE") is None
+
+
+def test_a_change_from_outside_is_told_until_it_is_kept(m, game, monkeypatch):  # noqa: F811
+    a, b = two(m)
+    m.changed("LIVE")
+    outside(game, to(a, "js1_button31"), to(b, "js1_ "))
+    assert rows(m) == {key(a): (a.input, "js1_button31"), key(b): (b.input, None)}
+    assert m.status()["changed"]["n"] == 2
+    again = GameSettings(token=lambda: None, installs=m._installs, prefs=Prefs(), on_refused=lambda e: None, owner=lambda: None,
+                         telemetry_ok=lambda ch: True, base="https://example.invalid", user_agent="test", api_module=None)
+    assert len(rows(again)) == 2                                # also after Link was restarted
+    m.running = {"LIVE"}
+    assert m.changed("LIVE") is None                            # the game writes the file when it closes
+    m.running = set()
+    m.keep_changed("LIVE")
+    session(m, monkeypatch, game["LIVE"])
+    assert m.changed("LIVE") is None
+
+
+def test_put_back_the_ticked_and_keep_the_rest(m, game):  # noqa: F811
+    a, b = two(m)
+    m.changed("LIVE")
+    outside(game, to(a, "js1_button31"), to(b, "js1_button32"))
+    assert m.put_back_changed("LIVE", [key(a)])["written"]
+    now = guard.rebinds(m.profile("LIVE"))
+    assert now[(a.actionmap, a.action, "js")][0] == a.input and now[(b.actionmap, b.action, "js")][0] == "js1_button32"
+    assert m.changed("LIVE") is None
+    assert m.store.latest("LIVE")["kind"] == "before_restore"
+
+
+def test_what_link_wrote_is_no_news_but_the_rest_still_is(m, game):  # noqa: F811
+    a, b = two(m)
+    m.changed("LIVE")
+    outside(game, to(a, "js1_button31"))
+    m.apply_now("LIVE", [to(b, "js1_button32")], "editor")
+    assert list(rows(m)) == [key(a)]
+
+
+def test_off_it_is_quiet_and_on_again_it_starts_from_there(m, game):  # noqa: F811
+    a, _ = two(m)
+    m.changed("LIVE")
+    m.set_may_change(False)
+    outside(game, to(a, "js1_button31"))
+    assert m.changed("LIVE") is None
+    with pytest.raises(ops.OpError):
+        m.put_back_changed("LIVE", [key(a)])
+    assert [x["result"] for x in m.backup_now() if x["channel"] == "LIVE"] == ["saved"]        # a backup can always be taken
+    m.set_may_change(True)
+    assert m.changed("LIVE") is None
+
+
+def test_kept_the_watch_does_not_ask_the_same_again(m, game):  # noqa: F811
+    m.backup("LIVE")
+    m.changed("LIVE")
+    axis = next(b for b in m.profile("LIVE").active if (b.actionmap, b.action) in guard.FLIGHT)
+    outside(game, to(axis, "js1_ "))
+    assert [w["key"] for w in m.flight_watch("LIVE")] == [key(axis)] == list(rows(m))
+    m.keep_changed("LIVE")
+    assert not m.flight_watch("LIVE") and not m.changed("LIVE")
+
+
+def test_a_patch_is_asked_about_once(m, game):  # noqa: F811
+    a, b = two(m)
+    m.backup("LIVE")
+    m.changed("LIVE")
+    outside(game, to(a, "js1_ "), to(b, "js1_button32"))
+    d = game["LIVE"] / gamefiles.DEFAULT_ACTIONS
+    d.write_text(d.read_text().replace("4.10.201.48085", "5.0.202.10025"))
+    m.backup("LIVE")
+    assert m.patch_day("LIVE") and m.changed("LIVE") is None
+    m.dismiss_patch_day("LIVE")
+    assert m.patch_day("LIVE") is None and m.changed("LIVE") is None

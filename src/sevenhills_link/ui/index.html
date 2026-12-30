@@ -817,6 +817,8 @@
     <!-- 0.34.2: the watch (flight controls without their stick), Keep or undo, Last change -->
     <div id="gWatch" class="hidden" style="display:flex;flex-direction:column;gap:10px"></div>
     <div id="gKeep" class="hidden"></div>
+    <!-- 0.61.0: bindings that changed, and not from Link -->
+    <div id="gChanged" class="hidden" style="display:flex;flex-direction:column;gap:10px"></div>
     <div id="gPatch" class="hidden"></div>
     <div class="notice red hidden" id="gReset" role="alert" style="margin-top:0;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <span class="grow" style="font-size:13px"><b>Your bindings may have been reset.</b> <span id="gResetWhy"></span> The backup from just before Link wrote is ready to put back.</span>
@@ -3028,7 +3030,7 @@
   function paintGameDot(s) {
     const g = s.game || {}, e = g.editor || {}, j = g.joysticks || {}
     show('asTabDot', !!(e.reset || (j.swaps && j.swaps.length) || (gMay() && j.moved && j.moved.length) || (g.watch && g.watch.length) ||
-                       (j.lost && j.lost.length) || (j.session && j.session.swaps && j.session.swaps.length) || g.keep))
+                       (j.lost && j.lost.length) || (j.session && j.session.swaps && j.session.swaps.length) || g.keep || g.changed))
   }
   function paintGame(s) {
     const g = s.game
@@ -3211,15 +3213,17 @@
   function gIsoAgo(iso) { const t = Date.parse(iso || ''); return isNaN(t) ? '' : gAgo(t / 1000) }
   const G_KIND = { editor: 'changed here', undo: 'Undo', putback: 'Put back', restore: 'Restore', copy: 'Copy' }
   function paintWatch(g) {
-    const ws = g.watch || [], running = (g.channels || []).some(c => c.channel === G.ch && c.running)
+    paintChanged(g)
+    const told = new Set(((g.changed || {}).rows || []).map(r => r.key))          // one card for one binding
+    const ws = (g.watch || []).filter(w => !told.has(w.key)), running = (g.channels || []).some(c => c.channel === G.ch && c.running)
     show('gWatch', !!ws.length)
     $('gWatch').innerHTML = ws.map((w, i) => '<div class="notice red" role="alert" style="margin-top:0;display:flex;align-items:center;gap:14px;flex-wrap:wrap">' +
       '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--crit)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3 2 21h20zM12 10v5M12 18v.5"/></svg>' +
       '<div class="grow" style="min-width:240px"><div style="font-weight:600;font-size:15px">' + esc(w.label) + ' has no stick in ' + esc(G.ch) + '</div>' +
       '<div class="mute" style="font-size:13px">It was on ' + esc(w.was_label) + (w.until ? ' until ' + esc(gIsoAgo(w.until)) : '') + '. Put back writes that one line again, with a backup first' + (running ? ', when the game closes. To fly with it now, bind it in the game' : '') + '.</div></div>' +
-      '<button class="btn small" onclick="gPutBack(' + i + ')">Put back ' + esc(w.label) + '</button>' +
+      '<button class="btn small" onclick="gPutBack(\'' + esc(w.key) + '\')">Put back ' + esc(w.label) + '</button>' +
       '<button class="btn outline small" onclick="gOpenPutBack(\'' + esc(w.backup) + '\')">What changed</button>' +
-      '<button class="btn outline small grey" onclick="gDismissWatch(' + i + ')">It is on purpose</button></div>').join('')
+      '<button class="btn outline small grey" onclick="gDismissWatch(\'' + esc(w.key) + '\')">It is on purpose</button></div>').join('')
     const k = g.keep
     show('gKeep', !!k)
     if (k) $('gKeep').innerHTML = '<div class="notice gold" style="margin-top:0;display:flex;align-items:center;gap:14px;flex-wrap:wrap">' +
@@ -3242,12 +3246,37 @@
         lw.lines.map(x => '<tr><td><input type="checkbox" class="lwsel" value="' + esc(x.actionmap + '|' + x.action + '|' + x.prefix) + '" aria-label="Undo ' + esc(x.label) + '" style="accent-color:#F0B443"></td><th scope="row" class="wrap" style="font-weight:600">' + esc(x.label) + '</th><td class="mono">' + esc(x.before_label) + '</td><td class="mono">' + esc(x.after_label) + '</td></tr>').join('') +
         '</tbody></table></div><div style="display:flex;justify-content:flex-end;gap:10px;padding:10px 16px;border-top:1px solid var(--line)"><button class="btn small"' + (gMay() ? '' : ' disabled') + ' onclick="gUndoChosen(\'' + esc(lw.id) + '\')">Undo the ticked lines</button></div></section>' : '')
   }
-  async function gPutBack(i) {
-    const w = ((S.game || {}).watch || [])[i]; if (!w) return
+  async function gPutBack(key) {
+    const w = ((S.game || {}).watch || []).find(x => x.key === key); if (!w) return
     const r = await gCall('game_put_back', G.ch, w.actionmap, w.action, w.prefix, w.backup)
     if (r) gToast(r.waiting ? w.label + ' goes back when the game closes.' : w.label + ' is back on ' + w.was_label + '.')
   }
-  function gDismissWatch(i) { const w = ((S.game || {}).watch || [])[i]; if (w) call('game_dismiss_watch', G.ch, w.key) }
+  const gDismissWatch = key => call('game_dismiss_watch', G.ch, key)
+  // ---- bindings that changed, and not from Link (0.61.0): all of them under Backup, one line under Bindings
+  function paintChanged(g) {
+    const c = g.changed, box = $('gChanged'), all = AS_TAB === 'backup'
+    show('gChanged', !!c)
+    const sig = c ? JSON.stringify([G.ch, all, c.rows]) : ''
+    if (box.dataset.sig === sig) return                       // the ticks stay while Link looks again
+    box.dataset.sig = sig
+    if (!c) { box.innerHTML = ''; return }
+    const one = c.n === 1
+    box.innerHTML = '<div class="notice gold" role="alert" style="margin-top:0;display:flex;align-items:center;gap:14px;flex-wrap:wrap"><div class="grow" style="min-width:240px">' +
+      '<div style="font-weight:600;font-size:15px">' + c.n + ' binding' + (one ? '' : 's') + ' changed in ' + esc(G.ch) + ', and not from Link</div>' +
+      '<div class="mute" style="font-size:13px">Did you change ' + (one ? 'it' : 'them') + ' in the game? Then keep ' + (one ? 'it' : 'them') + '. If not, Link puts ' + (one ? 'it' : 'them') + ' back, with a backup first.</div></div>' +
+      (all ? '<button class="btn small" onclick="gChangedBack()">Put back the ticked</button>' : '<button class="btn small" onclick="asTab(\'backup\')">Look</button>') +
+      '<button class="btn outline small" onclick="call(\'game_keep_changed\', G.ch)">Keep ' + (one ? 'it' : 'them') + '</button></div>' +
+      (all ? '<section class="gcard" style="padding:0;gap:0"><div style="overflow:auto;max-height:330px"><table class="gtable"><thead><tr><th scope="col"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Put back</span></th><th scope="col">Binding</th><th scope="col">Before</th><th scope="col">Now</th></tr></thead><tbody>' +
+        c.rows.map(r => '<tr><td><input type="checkbox" checked class="gchsel" value="' + esc(r.key) + '" aria-label="Put back ' + esc(r.label) + '" style="accent-color:#F0B443"></td><th scope="row" class="wrap" style="font-weight:600">' + esc(r.label) +
+          (r.goes_with_label ? ' <span class="mute" style="font-weight:400">goes with ' + esc(r.goes_with_label) + '</span>' : '') + '</th><td class="mono">' + esc(r.backup ? r.backup_label : 'nothing') + '</td><td class="mono" style="color:' + (r.now ? 'var(--gold)' : 'var(--crit)') + '">' + esc(r.now ? r.now_label : 'nothing') + '</td></tr>').join('') +
+        '</tbody></table></div></section>' : '')
+  }
+  async function gChangedBack() {
+    const keys = [...document.querySelectorAll('.gchsel:checked')].map(x => x.value)
+    if (!keys.length) return gToast('Tick the bindings to put back first.', true)
+    const r = await gCall('game_put_back_changed', G.ch, keys)
+    if (r) gToast(r.waiting ? 'Put back when the game closes.' : 'Put back as they were. Undo is under Backup.')
+  }
   async function gUndoWrite(id, keys) {
     const r = await gCall('game_undo_write', id, keys || null)
     if (r) { gToast(r.waiting ? 'Put back when the game closes.' : 'Put back as it was.'); G.lastOpen = false; $('gLast').dataset.sig = '' }

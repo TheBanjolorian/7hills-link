@@ -34,7 +34,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .. import detect
-from . import (actionmaps, backup, devwatch, editor, export, flight, gamefiles, gremlin, guard, joysticks, keyfind, moved, ops,
+from . import (actionmaps, backup, changed, devwatch, editor, export, flight, gamefiles, gremlin, guard, joysticks, keyfind, moved, ops,
                press, putback, version, writer)
 from .catalogue import Catalogue, mode_label
 from .paths import sub
@@ -118,6 +118,8 @@ class GameSettings:
         self._start_told: set[str] = set()
         # 0.35.0
         self.pins = putback.Pins()
+        self.known_bindings = changed.Known()     # 0.61.0: what the player knows of (changed())
+        self._changed_cache: dict[str, tuple] = {}
         self.gremlin = gremlin.Status()
         self._known_cache: dict[str, tuple] = {}
         self._places: dict[str, tuple] = {}       # channel -> (what it was made from, moved.Places)
@@ -175,6 +177,8 @@ class GameSettings:
         with self.change_lock:                    # a write that has begun is finished first
             self.prefs.set("game_change", bool(on))
             held = self.pending.hold()
+            for ch in list(self.known_bindings.of) if on else ():     # what the other program did meanwhile is no news
+                self.known_bindings.set(ch, None)
         self.pending.edit_error = None
         self.lock_live()
         self.log("Link may change your bindings" if on else "Link does not change your bindings any more"
@@ -236,6 +240,7 @@ class GameSettings:
             rb = guard.rebinds(actionmaps.parse(new)) if new else {}
         except ET.ParseError:
             ra, rb = {}, {}
+        self.known_bindings.wrote(channel, ra, rb)
         lines, at = [], self.places(channel)
         for r in rows or []:
             k = (r.actionmap, r.action, r.prefix)
@@ -645,6 +650,17 @@ class GameSettings:
         self._note_order(channel)
         self._write_waiting(channel)
         self._watch_cache.pop(channel, None)
+        self._look_changed(channel)
+
+    def _look_changed(self, channel: str) -> None:
+        """Also for a channel nobody looks at: what it has now is known from here, and a change is in the log."""
+        try:
+            told = self.changed(channel)
+        except Exception as e:  # noqa: BLE001 - the backup and the rest go on
+            log.warning("changed bindings %s: %s", channel, e)
+            return
+        if told:
+            self.log(f"{channel}: {told['n']} binding(s) changed, and not from Link")
 
     def _note_order(self, channel: str) -> None:
         prof = self.profile(channel)
@@ -1226,6 +1242,7 @@ class GameSettings:
                     self.log(f"{inst.channel} backup failed: {str(e)[:80]}")
             self._note_order(inst.channel)
             self._write_waiting(inst.channel)
+            self._look_changed(inst.channel)
         last_cat = 0.0
         while not self._stop.wait(TICK):
             try:
@@ -1385,8 +1402,77 @@ class GameSettings:
                 "build": build, "n": len(rows), "catalogue_current": cat_ok}
 
 
+    # Bindings that changed, and not from Link (0.61.0, changed.py).
+
+    def changed(self, channel: str) -> dict | None:
+        """The bindings that are not as the player last knew them: {"n", "rows"}, or None. Told while the game is
+        closed, once per change: until they are put back or kept. A patch or a reset has its own card first."""
+        channel = str(channel).upper()
+        if not self.may_change() or channel in self.running or channel in self._due:
+            return None
+        prof = self.profile(channel)
+        if prof is None:
+            return None
+        known = self.known_bindings.get(channel)
+        if known is None:
+            self.known_bindings.set(channel, guard.rebinds(prof))
+            return None
+        if (self.pending.after.get(channel) or {}).get("reset") or self.pending.waiting(channel) or self.patch_day(channel):
+            return None
+        at, cat = self.places(channel), self.catalogue.has(channel)
+        sig = (prof, self.known_bindings.turn, at, cat)
+        cached = self._changed_cache.get(channel)
+        if cached and all(a is b or (isinstance(a, int) and a == b) for a, b in zip(cached[0], sig)):
+            return cached[1]
+        rows = putback.diff(at.counting(guard.rebinds(prof)), at.today(known), self.label_of(channel), self.lookup(channel) if cat else None)
+        rows = [r for r in rows if not (at.sure and r.get("exists") is False)]      # the game has no such action any more
+        rows.sort(key=lambda r: (not r["flight"], r["label"].lower()))
+        val = {"n": len(rows), "rows": rows} if rows else None
+        self._changed_cache[channel] = (sig, val)
+        return val
+
+    def keep_changed(self, channel: str, keys: list[str] | None = None) -> None:
+        """They are fine as they are now: all of them, or these. Not told again, nor by the watch."""
+        channel = channel.upper()
+        prof, known = self.profile(channel), self.known_bindings.get(channel)
+        if prof is None or known is None:
+            return
+        at = self.places(channel)
+        now, back = at.counting(guard.rebinds(prof)), at.today(known)
+        for k in {tuple(x.split("|")) for x in keys} if keys is not None else set(now) | set(back):
+            if k in now:
+                back[k] = now[k]
+            else:
+                back.pop(k, None)
+        self.known_bindings.set(channel, back)
+        for w in self.flight_watch(channel):
+            if keys is None or w["key"] in keys:
+                self.dismiss_watch(channel, w["key"])
+
+    def put_back_changed(self, channel: str, keys: list[str]) -> dict:
+        """The ticked ones as they were, and what goes with them. The others are kept."""
+        channel = channel.upper()
+        self._must_change()
+        told = self.changed(channel)
+        if not told:
+            raise ops.OpError("The bindings have changed again. Look at the list once more.")
+        at = self.places(channel)
+        back, now = at.today(self.known_bindings.get(channel) or {}), self._rebinds_of(self._current(channel))
+        changes = putback.changes(told["rows"], [str(k) for k in keys], back)
+        if not changes:
+            raise ops.OpError("Tick the bindings to put back first")
+        ours = {f"{c.actionmap}|{c.action}|{c.prefix}" for c in changes}
+        changes += [editor.Change(k[0], k[1], f"{k[2]}1_ ", remove=True, label=c.label, note="putback", acks=[guard.ALL])
+                    for c in list(changes) for k in at.left(now, (c.actionmap, c.action, c.prefix))]
+        r = self.apply_now(channel, changes, "putback")
+        self.keep_changed(channel, [x["key"] for x in told["rows"] if x["key"] not in ours])
+        return r
+
     def dismiss_patch_day(self, channel: str) -> None:
         channel = channel.upper()
+        pd = self.patch_day(channel)
+        if pd:                                    # what it told of is answered; the rest changed() still tells
+            self.keep_changed(channel, [r["key"] for r in self.backup_diff(channel, pd["backup"])["rows"] if r["status"] == "back"])
         inst = self.install(channel)
         build = version.game_build(inst.folder).get("build") if inst else None
         if build:
@@ -1430,6 +1516,7 @@ class GameSettings:
                 # 0.35.0
                 "known_good": self.known_good(self.view_channel),
                 "patch_day": self.patch_day(self.view_channel),
+                "changed": self.changed(self.view_channel),        # 0.61.0
                 "reader": {"via": self.live.via, "dinput_error": self.live.dinput_error},
             }
 
