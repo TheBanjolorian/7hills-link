@@ -122,6 +122,34 @@ def test_the_choice_is_kept_until_the_pc_is_unlinked(tmp_path):
     assert sharing.Choice(a.path).held() == "starting"
 
 
+def test_on_again_gives_what_the_member_had_before_off(tmp_path):
+    a = sharing.Choice(tmp_path / "share.json")
+    assert a.on_mode == "online"                                   # never chosen: the least
+    for before in ("full", "online"):
+        a.told({"share_mode": before})
+        a.told({"share_mode": "off"})
+        assert a.on_mode == before and sharing.Choice(a.path).on_mode == before     # also after a restart
+    a.told({"share_mode": "full"})
+    assert sharing.shown(a, True, may_full=False)["on_mode"] == "online"            # not for their rank any more
+    a.forget()
+    assert a.on_mode == "online"
+    a.path.write_text('{"mode": "off", "paused": false}', encoding="utf-8")         # kept by 0.61.1 or older
+    assert sharing.Choice(a.path).on_mode == "online"
+
+
+def test_the_row_on_home_says_what_is_so(tmp_path):
+    a = sharing.Choice(tmp_path / "share.json")
+    state = lambda linked=True: sharing.shown(a, linked)["state"]
+    assert state() == "waiting" and state(False) == "unlinked"
+    for mode, paused, word in (("full", False, "on"), ("online", False, "on"), ("off", False, "off"), ("full", True, "paused"), ("off", True, "paused")):
+        a.told({"share_mode": mode}, paused)
+        assert state() == word
+        assert (state() == "on") == (a.held() is None)             # On only when it may be sent
+    a.told({"share_mode": "full"}, False)
+    a.turning_off = True
+    assert state() == "off"
+
+
 def test_an_older_7net_without_a_mode():
     assert [sharing.mode_in(s) for s in (None, {}, {"share_org": True}, {"share_org": False}, {"share_mode": "x"})] == [None, None, "full", "online", None]
 

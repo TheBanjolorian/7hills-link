@@ -1,8 +1,11 @@
-"""The status pills: Game, 7Net, Telemetry, Stream Deck, Voice.
+"""The status pills: Game, 7Net, Game data, Stream Deck, Voice.
 
 One place works them out (0.23.1), so the main window and Cockpit (7Net /edge, through
 edgewin.py) always show the same names and colours. Before, the Edge page made three dots of its
-own (GAME, 7NET, LOCAL) with other meanings: its GAME was this Telemetry.
+own (GAME, 7NET, LOCAL) with other meanings: its GAME was this Game data.
+
+Game data was called Telemetry until 0.62.0. It says whether the game sends to Link, and stayed green
+while the member had switched Telemetry off on Home.
 
 Colours: "g" green, "y" yellow, "r" red, "x" grey (nothing to say yet).
 """
@@ -23,7 +26,7 @@ def pills(s: dict) -> list[dict]:
     net_ok = linked and not upload_error and sent
     out.append({"name": "7Net", "color": "g" if net_ok else "r" if linked and upload_error else "y"})
 
-    # Telemetry. Red: the game runs and sends none, it is switched off, or it could not be read.
+    # Game data (the game's telemetry, read on this PC). Red: the game runs and sends none, it is switched off, or it could not be read.
     # Grey: the game is not running. Yellow while the game waits for its passphrase.
     waiting = (s.get("passphrase") or {}).get("state")
     if s.get("game_connected"):
@@ -34,7 +37,7 @@ def pills(s: dict) -> list[dict]:
         tele = "r"
     else:
         tele = "x"
-    out.append({"name": "Telemetry", "color": tele})
+    out.append({"name": "Game data", "color": tele})
 
     # Stream Deck: shown while the feed is on; green when a plugin is connected.
     deck = s.get("deck") or {}
