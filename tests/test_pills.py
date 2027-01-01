@@ -13,17 +13,17 @@ def colours(s):
 def test_game_not_running_is_not_three_red():
     # Linked, uploads arrive, the game is found but not running: nothing is broken.
     c = colours({"game_found": True, "cfg_ok": True, "linked": True, "last_upload_ago": 3.0})
-    assert c == {"Game": "g", "7Net": "g", "Telemetry": "x"}
+    assert c == {"Game": "g", "7Net": "g", "Game data": "x"}
 
 
 def test_telemetry_colours():
     base = {"game_found": True, "cfg_ok": True, "linked": True, "last_upload_ago": 1.0}
-    assert colours({**base, "game_connected": True})["Telemetry"] == "g"
-    assert colours({**base, "passphrase": {"state": "needed"}})["Telemetry"] == "y"
-    assert colours({**base, "place_only": True})["Telemetry"] == "r"
-    assert colours({**base, "cfg_ok": False})["Telemetry"] == "r"
-    assert colours({**base, "env_ok": False})["Telemetry"] == "r"
-    assert colours({"game_found": False})["Telemetry"] == "x"
+    assert colours({**base, "game_connected": True})["Game data"] == "g"
+    assert colours({**base, "passphrase": {"state": "needed"}})["Game data"] == "y"
+    assert colours({**base, "place_only": True})["Game data"] == "r"
+    assert colours({**base, "cfg_ok": False})["Game data"] == "r"
+    assert colours({**base, "env_ok": False})["Game data"] == "r"
+    assert colours({"game_found": False})["Game data"] == "x"
 
 
 def test_7net_colours():
@@ -34,7 +34,7 @@ def test_7net_colours():
 
 
 def test_stream_deck_and_voice_only_while_on():
-    assert [p["name"] for p in pills({})] == ["Game", "7Net", "Telemetry"]
+    assert [p["name"] for p in pills({})] == ["Game", "7Net", "Game data"]
     c = colours({"deck": {"on": True, "clients": []}, "voice": {"on": True, "running": True, "nets": [{"state": "waiting"}]}})
     assert c["Stream Deck"] == "x" and c["Voice"] == "y"
     c = colours({"deck": {"on": True, "clients": [{"name": "Deck"}]}, "voice": {"on": True, "running": True, "nets": [{"state": "connected"}]}})

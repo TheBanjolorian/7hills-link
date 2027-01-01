@@ -175,7 +175,7 @@ def test_everything_in_the_live_status_is_on_the_page():
         for place in (True, False):
             assert not {"uec_balance", "player_name"} & left(mode, place)
             assert ("crime_stat" in left(mode, place)) == (mode == "full")
-    assert on_page("On Full also your crime stat and the contract you track") and on_page("Your aUEC balance")
+    assert on_page("With Ship and health also your crime stat and the contract you track") and on_page("Your aUEC balance")
 
 
 # Every value of the ship and the body that is named in outgoing.py, with the word for it on the page.

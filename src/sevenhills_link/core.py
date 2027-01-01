@@ -1676,6 +1676,7 @@ class Core:
                 "sharing_stopped": self.sharing.stopped(),
                 "sharing_paused": self.sharing.paused,
                 "share_error": self.share_error,
+                "telemetry": sharing.shown(self.sharing, self.linked, self.may("share_full")),     # the row on Home (0.62.0)
                 "last_upload_ago": round(time.time() - self.last_upload, 1) if self.last_upload else None,
                 "upload_error": self.upload_error,
                 "now": _summary(frame),
