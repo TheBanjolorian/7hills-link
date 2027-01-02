@@ -65,10 +65,13 @@ second time by their black shadow as well (glyphshadow.py, 0.63.0), with the sam
 
 from __future__ import annotations
 
+import logging
 import re
 from operator import mul
 
 from .glyphdata import SHAPES
+
+log = logging.getLogger(__name__)
 
 EDGE = 6                 # px between the end of a line and the window's right edge
 ROWS, COLS = 12, 8       # the part of a character's cell that is compared: 9 px above the baseline to 2 below
@@ -249,12 +252,25 @@ def metres(triple: str) -> tuple[float, ...]:
     return tuple(float(n[:-2]) * 1000.0 if n.endswith("km") else float(n[:-1]) for n in triple.split(" "))
 
 
+# What went wrong when the numbers were to be read by the black as well (0.63.1): shown under
+# "Test screen reading" and in the log, since nothing else tells it from a screen that is hard to read.
+TROUBLE: dict = {"why": None}
+
+
+def _trouble(e: BaseException) -> None:
+    why = f"{type(e).__name__}: {e}"[:200]
+    if why != TROUBLE["why"]:
+        log.warning("reading the numbers by their black failed (%s)", why)
+    TROUBLE["why"] = why
+
+
 def _sheet(g: bytes | None, w: int, h: int):
     """The picture for reading with the characters' black too, or None without numpy."""
     try:
         from .glyphshadow import Sheet
         return Sheet(g, w, h) if g and len(g) >= w * h else None
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        _trouble(e)
         return None
 
 
@@ -273,7 +289,11 @@ def read_numbers(g: bytes | None, w: int, h: int, edge: int = EDGE) -> dict | No
     if found and ((found["planet"] and found["radius"]) or _in_space(found)):
         return found
     sheet = _sheet(g, w, h)
-    more = _numbers(g, w, h, edge, sheet) if sheet else None
+    try:
+        more = _numbers(g, w, h, edge, sheet) if sheet else None
+    except Exception as e:  # noqa: BLE001  (what the white gave still stands)
+        _trouble(e)
+        more = None
     if not more or not found:
         return more or found
     return more if more["planet"] and (more["radius"] or not found["planet"]) else found

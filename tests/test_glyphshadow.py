@@ -190,3 +190,15 @@ def test_a_look_that_reads_nothing_does_not_start_it_over():
     again._look_position(text, 100.0, True)
     again._look_position(text, 100.0 + screen.PREV_COUNTS_S + 1, True)
     assert again.position is None                                    # too long ago to confirm anything
+
+
+def test_a_fault_in_the_second_reading_is_told_and_costs_nothing(monkeypatch):
+    from sevenhills_link import glyphs, glyphshadow
+    monkeypatch.setitem(glyphs.TROUBLE, "why", None)
+
+    def broken(*_a, **_k):
+        raise ImportError("no numpy here")
+    monkeypatch.setattr(glyphshadow.Sheet, "__init__", broken)
+    assert hidden() is None and glyphs.TROUBLE["why"] == "ImportError: no numpy here"
+    r = ScreenReader(Tracker(PLACES), PLACES)
+    assert r.report()["numbers_error"] == "ImportError: no numpy here"

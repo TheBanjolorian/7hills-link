@@ -453,6 +453,7 @@ class ScreenReader:
             last["place_name"] = self.places.name_of(pid) if pid else None
         # `sending`: what the tracker really does with a position, not what the switch says.
         return {"status": self.status, "language": self.language, "error": self.error, "last": last,
+                "numbers_error": glyphs.TROUBLE["why"],
                 "sending": bool(getattr(self.tracker, "share_position", False))}
 
     # ------------------------------------------------------------ work
@@ -1207,7 +1208,8 @@ def check_screenshot(path: str | None) -> int:
         corner = img.crop(_box(0, 0, *img.size, "box"))
         found = numbers_in(corner.tobytes("raw", "BGRX"), corner.width, corner.height, search=True)
         out["matched"] = {"ms": round((time.perf_counter() - began) * 1000), "system": bool(found and found["system"]),
-                          "planet": bool(found and found["planet"]), "radius": bool(found and found["radius"]), "edge": _EDGE["px"]}
+                          "planet": bool(found and found["planet"]), "radius": bool(found and found["radius"]), "edge": _EDGE["px"],
+                          "trouble": glyphs.TROUBLE["why"]}
         began = time.perf_counter()
         server = server_in(corner.tobytes("raw", "BGRX"), corner.width, corner.height)
         out["matched"].update(server=bool(server), server_fps=bool(server and server["fps"] is not None),
