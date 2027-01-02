@@ -339,6 +339,9 @@ def numbers_in(pixels: bytes, w: int, h: int, search: bool | None = None) -> dic
     try:
         g = glyphs.darkest(pixels, w, h)
         found = glyphs.read_numbers(g, w, h, _EDGE["px"])
+        if not found and search is not False:       # paler or dimmer than the game draws it (0.63.1)
+            even = glyphs.levels(g)
+            found = glyphs.read_numbers(even, w, h, _EDGE["px"]) if even else None
         if found or search is False or (search is None and time.time() - _EDGE["searched"] < EDGE_SEARCH_S):
             return found
         _EDGE["searched"] = time.time()

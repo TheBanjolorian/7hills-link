@@ -282,6 +282,19 @@ def _in_space(found: dict) -> bool:
         return False
 
 
+LEVELS = 1.8             # how much darker the middle tones are made (levels)
+
+
+def levels(g: bytes) -> bytes | None:
+    """The picture with its darkest at 0, its brightest at 255 and the middle darkened (0.63.1). The shapes
+    are held against the game's own colours; a game or screen set brighter, paler or dimmer shows others."""
+    some = sorted(g[::7])
+    lo, hi = some[len(some) // 500], some[-1 - len(some) // 1000]
+    if hi - lo < 60:
+        return None
+    return bytes(g).translate(bytes(round(255 * max(0.0, min(1.0, (v - lo) / (hi - lo))) ** LEVELS) for v in range(256)))
+
+
 def read_numbers(g: bytes | None, w: int, h: int, edge: int = EDGE) -> dict | None:
     """The numbers of the debug block (_numbers): by the white of the characters, and where that
     is not enough, in front of something bright, by their black as well (0.63.0)."""

@@ -199,6 +199,19 @@ def test_a_fault_in_the_second_reading_is_told_and_costs_nothing(monkeypatch):
     def broken(*_a, **_k):
         raise ImportError("no numpy here")
     monkeypatch.setattr(glyphshadow.Sheet, "__init__", broken)
-    assert hidden() is None and glyphs.TROUBLE["why"] == "ImportError: no numpy here"
+    found = hidden(rows=())
+    assert found and found["planet"]          # by the white of the evened picture (0.63.1)
+    assert glyphs.TROUBLE["why"] == "ImportError: no numpy here"
     r = ScreenReader(Tracker(PLACES), PLACES)
     assert r.report()["numbers_error"] == "ImportError: no numpy here"
+
+
+@pytest.mark.parametrize("tone", [lambda v: v ** 0.5, lambda v: 0.2 + 0.8 * v, lambda v: 0.65 * v, lambda v: 0.75 * v ** 0.7, lambda v: 2 * v])
+def test_a_paler_or_dimmer_screen_is_read_as_well(tone):
+    from pathlib import Path
+
+    from PIL import Image
+    img = Image.open(Path(__file__).parent / "data" / "debug_numbers_sun_hud.png").convert("RGB")
+    img = img.point([min(255, round(255 * tone(v / 255))) for v in range(256)] * 3)
+    found = numbers_in(img.tobytes("raw", "BGRX"), *img.size)
+    assert found["system"] == "6469299.0857km -3793654.6826km -653.9064km" and found["planet"] == "-118.9627km 762.6077km -653.9064km"
