@@ -243,6 +243,13 @@ jobs:
             }
             if ($t.Result.place -ne 'stanton/crusader/yela/grim-hex') { Write-Host "::warning::${backdrop}: the place was read as '$($t.Result.place)', not Grim HEX (the location line was not read)" }
           }
+          # A member's own screen with the sun and the HUD behind the text (2 January 2027): only the
+          # black under the characters reads it, so this also says that numpy is in the exe (0.63.1).
+          $t = Invoke-ScreenTest @('--screen-test', "`"$(Resolve-Path tests/data/debug_numbers_sun_hud.png)`"")
+          $pos = $t.Result.position
+          if (-not $pos -or $pos.body -ne 'nyx/nyx-i' -or [math]::Abs($pos.alt - 11591) -gt 20) {
+            Write-Error "the sun behind the text: the position was read as [$($pos.body)] $($pos.lat) $($pos.lon) $($pos.alt), not Nyx I at 11591 m"; exit 1
+          }
           # Pyro: the zone there is the short name "pyro6", which the reader takes for "pyr06" on a real
           # screen. Either reading must come back as Terminus with the position on it.
           $shot = Join-Path $env:RUNNER_TEMP "shot-pyro.png"
