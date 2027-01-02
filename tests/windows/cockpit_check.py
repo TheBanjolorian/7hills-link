@@ -512,6 +512,15 @@ def talk(rig):
     time.sleep(2)
     picture("1-talk")
 
+    def drawn():
+        """The page's own light button and text box, as they stand on the screen: the corners of each half."""
+        import mss
+        a, b, c, d = window_rect(hwnd)
+        with mss.mss() as m:
+            shot = m.grab({"left": a, "top": b, "width": c - a, "height": d - b})
+        return [shot.pixel(x, y) for x in (20, c - a - 20) for y in (20, d - b - 20)]
+    until("the page is drawn all over it", lambda: all(min(p) > 200 for p in drawn()), 8, drawn)
+
     def tap(part):
         a, b, c, d = window_rect(hwnd)
         click((a + c) // 2, b + (d - b) * part // 4)
@@ -532,6 +541,7 @@ def talk(rig):
     picture("2-large")
     u.ShowWindow(rig.link, 9)
     until("and back", lies, 8, lambda: (window_rect(hwnd), hole()))
+    until("still drawn all over it", lambda: all(min(p) > 200 for p in drawn()), 8, drawn)
 
     gone = lambda: not edgekit.is_visible(hwnd)  # noqa: E731
     rig.page("togglePresenceMenu()")
@@ -547,6 +557,7 @@ def talk(rig):
     until("Settings takes it away", gone, 5)
     rig.page("toggleSettings()")
     until("and it comes back after them", lies, 5)
+    until("drawn again after it was hidden", lambda: all(min(p) > 200 for p in drawn()), 8, drawn)
     ok("the same page all the time", edgekit.handle_of(pane.window) == hwnd and rig.site.talk == 1, rig.site.talk)
 
     rig.side.show()
