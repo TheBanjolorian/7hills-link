@@ -255,6 +255,8 @@ class Rig:
         core.prefs.set("edge_hide_capture", False)       # or the pictures would be without it
         core.prefs.set("guide_done", True)
         core.prefs.set("cockpit_settled", True)
+        if HOW == "talk":
+            core.prefs.set("edge_window", False)         # the pane signs in first, and Cockpit after it with the same sign-in
         app.Core = lambda: core
         if HOW == "fill":
             edgewin.save_choice(edgewin.monitor_id(next(m for m in edgekit.monitors() if m["main"])), "fill")
@@ -485,7 +487,6 @@ def talk(rig):
     until("Link is on the screen", lambda: edgekit.on_screen(rig.link), 60)
     until("it has the tab Talk", lambda: rig.page("!document.getElementById('tabTalk').classList.contains('hidden')"), 15)
     pane = rig.side.pane
-    rig.core.prefs.set("edge_window", False)
     rig.page("showView('talk')")
     until("7Net's Talk page is made", lambda: pane.window is not None, 30, lambda: pane.error)
     hwnd = edgekit.handle_of(pane.window)
