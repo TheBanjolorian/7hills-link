@@ -150,3 +150,68 @@ def test_a_screen_without_the_text_is_no_position_and_is_not_searched(monkeypatc
     plain = (np.dstack([behind(245, 8).astype(np.uint8)] * 4).tobytes(), W, H)
     r = look(monkeypatch, [plain, plain])
     assert r.status == "no_text" and r.tracker.screen_pos is None and len(tried) == 2
+
+
+# ---- 0.63.1: a line that is covered, and a look that reads nothing
+
+def hidden(name="sun_hud", rows=((350, 378),)):
+    """The picture with the CamPos and Radius lines gone."""
+    from pathlib import Path
+
+    from PIL import Image
+    img = Image.open(Path(__file__).parent / "data" / f"debug_numbers_{name}.png").convert("RGB")
+    for a, b in rows:
+        img.paste((90, 150, 230), (0, a, 760, b))
+    return numbers_in(img.tobytes("raw", "BGRX"), *img.size)
+
+
+def test_the_radius_line_is_worked_out_from_the_body_the_member_was_on():
+    found = hidden()
+    assert found["planet"] and not found["radius"] and not found["cam"]
+    whole, body = screen.with_radius("", found, PLACES, {}, "nyx/nyx-i")
+    text, n = with_names("", whole, PLACES, {}, {}, body)
+    pos = position.body_position(text, PLACES)
+    assert n and body == pos["body"] == "nyx/nyx-i" and 11_580 <= pos["alt"] <= 11_600
+    assert screen.with_radius("Zone: nyx1 Pos: 1", found, PLACES, {}, None)[1] == "nyx/nyx-i"          # by its name
+    for text, recent in (("", None), ("", "pyro/terminus"), ("Zone: pyro6 Pos: 1", "nyx/nyx-i")):      # not known, or not that large
+        assert screen.with_radius(text, found, PLACES, {}, recent) == (found, None)
+
+
+def test_a_look_that_reads_nothing_does_not_start_it_over():
+    r = ScreenReader(Tracker(PLACES), PLACES)
+    whole, body = screen.with_radius("", hidden(), PLACES, {}, "nyx/nyx-i")
+    text = with_names("", whole, PLACES, {}, {}, body)[0]
+    r._look_position(text, 100.0, True)
+    r._look_position("nothing", 102.0)
+    assert r.position is None
+    r._look_position(text, 104.0, True)
+    assert r.position["body"] == "nyx/nyx-i" and r.position["agl"] is None
+    again = ScreenReader(Tracker(PLACES), PLACES)
+    again._look_position(text, 100.0, True)
+    again._look_position(text, 100.0 + screen.PREV_COUNTS_S + 1, True)
+    assert again.position is None                                    # too long ago to confirm anything
+
+
+def test_a_fault_in_the_second_reading_is_told_and_costs_nothing(monkeypatch):
+    from sevenhills_link import glyphs, glyphshadow
+    monkeypatch.setitem(glyphs.TROUBLE, "why", None)
+
+    def broken(*_a, **_k):
+        raise ImportError("no numpy here")
+    monkeypatch.setattr(glyphshadow.Sheet, "__init__", broken)
+    found = hidden(rows=())
+    assert found and found["planet"]          # by the white of the evened picture (0.63.1)
+    assert glyphs.TROUBLE["why"] == "ImportError: no numpy here"
+    r = ScreenReader(Tracker(PLACES), PLACES)
+    assert r.report()["numbers_error"] == "ImportError: no numpy here"
+
+
+@pytest.mark.parametrize("tone", [lambda v: v ** 0.5, lambda v: 0.2 + 0.8 * v, lambda v: 0.65 * v, lambda v: 0.75 * v ** 0.7, lambda v: 2 * v])
+def test_a_paler_or_dimmer_screen_is_read_as_well(tone):
+    from pathlib import Path
+
+    from PIL import Image
+    img = Image.open(Path(__file__).parent / "data" / "debug_numbers_sun_hud.png").convert("RGB")
+    img = img.point([min(255, round(255 * tone(v / 255))) for v in range(256)] * 3)
+    found = numbers_in(img.tobytes("raw", "BGRX"), *img.size)
+    assert found["system"] == "6469299.0857km -3793654.6826km -653.9064km" and found["planet"] == "-118.9627km 762.6077km -653.9064km"

@@ -32,7 +32,8 @@ page check (edgekit.py has the parts):
 - edge_screens() / edge_set_screen(id, mode) / edge_identify(): which screen, filled or floating.
 - edge_capture(hidden): keep Cockpit's windows out of screen capture (on by default: it shows where
   the player is).
-- edge_typing(on): a text box on the page has focus, so the focus guard leaves the window be.
+- edge_typing(on): a text box on the page is written in: the window has the keyboard until it is not,
+  and then the game gets it back (0.63.1; before, only the focus guard left the window be).
 - edge_status()["warnings"] / edge_copy(text) (0.34.2): Assist's watch on the page, and the
   console command for sticks in another order put on the clipboard.
 
@@ -843,7 +844,7 @@ class EdgeApi:
         if not self._ok_page():
             return None
         if self._owner:
-            self._owner.typing = bool(on)
+            self._owner.type_in(self._key, bool(on))
         return {"ok": True}
 
     def edge_popout(self, tab, panel=None):
@@ -1046,13 +1047,37 @@ class EdgeWindow:
         self._mode = "fill"
         self._fence = edgekit.Fence()
         self.locked = False
-        self.typing = False
+        self.typing = ""             # the window a text box is written in now (MAIN, or a key of _pops)
         self._guard = edgekit.FocusGuard(self._guarded_titles)
 
     @property
     def is_open(self) -> bool:
         """Can the member see it, or is it on its way back from another screen?"""
         return self._turning or (self._window is not None and self._hidden_at is None)
+
+    def type_in(self, key: str, on: bool) -> None:
+        """A text box in this window was tapped, or left (0.63.1). During the game no window here can be
+        the active one, so what was typed went to the game: a box had a cursor and took no letters. While
+        one is written in its window is an ordinary one, in front; after it the game has the keyboard again."""
+        if not on and self.typing != key:
+            return                       # the box that is written in is in another window
+        self.typing = key if on else ""
+        if not self._game:
+            return
+        hwnd = self._hwnd(key)
+        if on:
+            edgekit.no_activate_tree(hwnd, False)
+            edgekit.give_focus(hwnd)
+            return
+        # Only from our own window: one the member went on to by themself is left alone.
+        frame = edgekit.game_frame()
+        if frame and edgekit.has_focus(hwnd):
+            edgekit.give_focus(frame["hwnd"])
+        edgekit.no_activate_tree(hwnd, True)
+
+    def _may_type(self) -> bool:
+        """May Cockpit itself have the keyboard during the game?"""
+        return self._keyboard or self.typing == MAIN
 
     def _guarded_titles(self) -> list[str]:
         if self.typing or self._keyboard or not self._core.prefs.get("edge_focus_guard"):
@@ -1341,7 +1366,7 @@ class EdgeWindow:
     def _stand(self, rect: tuple | None = None) -> None:
         """Dresses the window for where it is used, and puts it there."""
         hwnd = self._hwnd(MAIN)
-        edgekit.dress(hwnd, self._game is not None, self._keyboard)
+        edgekit.dress(hwnd, self._game is not None, self._may_type())
         if self._mode == "window":
             rect = rect or self._rect()
             if rect:
@@ -1369,6 +1394,8 @@ class EdgeWindow:
     def _page(self, url) -> None:
         """A new page in the window: a sign-in form may take the keyboard, nothing else during the game."""
         self._keyboard = wants_keyboard(url)
+        if self.typing == MAIN:
+            self.typing = ""             # its box went with the page before
         if self._window is not None and self._hidden_at is None:
             edgekit.dress(self._hwnd(MAIN), self._game is not None, self._keyboard)
 
@@ -1379,7 +1406,7 @@ class EdgeWindow:
         i = 0
         while edgekit.IS_WINDOWS and self._window is w:
             if self._hidden_at is None:
-                edgekit.no_activate_tree(self._hwnd(MAIN), self._game is not None and not self._keyboard)
+                edgekit.no_activate_tree(self._hwnd(MAIN), self._game is not None and not self._may_type())
             time.sleep(0.25 if i < 40 else 30)
             i += 1
 

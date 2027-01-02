@@ -390,11 +390,28 @@ def test_no_camera_line_and_the_radius_line_confirms_the_planet():
                      "radius": ["285000.000000", "2263.687500", "6.248362"]}
 
 
-def test_without_the_radius_line_nothing_confirms_the_planet():
+def test_without_the_radius_line_the_height_confirms_the_planet():
+    """0.63.1: the planet's line and the SolarSystem line end with the same number."""
     img = Image.open(DATA / "debug_numbers_outpost_night.png").convert("RGB")
     img.paste((0, 0, 0), (0, 290, 760, 320))                 # the Radius line gone
     found = numbers_in(img.tobytes("raw", "BGRX"), *img.size)
-    assert found and found["system"] and found["planet"] is None and found["radius"] is None
+    assert found and found["radius"] is None and found["planet"] == "-200.0494km 179.0416km -102.2172km"
+
+
+def test_only_a_body_as_high_as_the_system_line_says():
+    system = "6469299.0857km -3793654.6826km -653.9064km"
+    same = glyphs._same_height
+    assert same(system, ["-97.8717km -143.5354km -3440.19m", "-118.9627km 762.6077km -653.9064km"]) == "-118.9627km 762.6077km -653.9064km"
+    assert same(system, ["-118.9627km 762.6077km -653.9164km"]) is None          # ten metres off: a misread digit
+    assert same("1.0km 2.0km 3.00m", ["0.01m 9.27m 3.00m"]) is None              # a ship, not a planet
+    assert same(system, ["-118.9627km 762.6077km -653.9064km", "-118.9627km 762.0077km -653.9064km"]) is None
+
+
+def test_the_sun_and_the_hud_behind_the_text():
+    """A member's ship over Nyx I, where no position came (2 January 2027)."""
+    assert numbers_in(*corner("sun_hud")) == {
+        "system": "6469299.0857km -3793654.6826km -653.9064km", "planet": "-118.9627km 762.6077km -653.9064km",
+        "cam": ["-118962.667401", "762607.740293", "-653906.427862"], "radius": ["1000000.000000", "242.687500", "11348.286133"]}
 
 
 def test_the_outpost_screen_gives_terminus_and_canard_view():
