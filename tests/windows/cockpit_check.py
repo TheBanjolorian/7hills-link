@@ -1,6 +1,6 @@
 """Cockpit on a real Windows: the job "cockpit" in .github/workflows/build.yml.
 
-    python tests/windows/cockpit_check.py window|clock|fill <StarCitizen.exe> <folder for the pictures>
+    python tests/windows/cockpit_check.py window|clock|fill|talk <StarCitizen.exe> <folder for the pictures>
 
 Link's own windows, page and menu by the clock, the real core without its loops, and nothing else that is
 real: a small site here stands in for 7Net, and game.cs for the game. What is looked at is what Windows
@@ -12,6 +12,8 @@ are Windows' own.
   clock    Link starts by the clock: Cockpit comes with the game, and goes back to waiting with it.
   fill     Cockpit fills a screen, as on an Edge screen (here the only one there is, picked by hand), is hidden
            and shown, floats and fills again, and leaves the game alone.
+  talk     The Talk tab in Link's own window holds 7Net's page: where the tab is empty, signed in, clicked and
+           typed in, away under another tab, a menu and Settings, and Link can be closed with it there.
 
 Exit code 0 when all is well, 1 when something is not, 3 when it did not get through in time."""
 
@@ -50,6 +52,7 @@ class Site(http.server.ThreadingHTTPServer):
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Page)
         self.codes, self.used, self.served, self.clicks, self.typed = set(), 0, 0, 0, ""
+        self.talk = 0            # how often the Talk page was asked for
         self.url = f"http://127.0.0.1:{self.server_address[1]}"
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
@@ -96,6 +99,7 @@ addEventListener('pywebviewready', go); if (window.pywebview && window.pywebview
             if "sid=ok" not in (self.headers.get("Cookie") or ""):
                 return self.answer(302, Location="/login?next=%2Fedge")
             self.server.served += 1
+            self.server.talk += "view=talk" in self.path
             return self.answer(200, self.EDGE)
         self.answer(*{"/login": (200, "<!doctype html><title>login</title>who are you?"), "/auth/cockpit": (200, self.SIGN_IN)}.get(path, (404,)))
 
@@ -251,6 +255,8 @@ class Rig:
         core.prefs.set("edge_hide_capture", False)       # or the pictures would be without it
         core.prefs.set("guide_done", True)
         core.prefs.set("cockpit_settled", True)
+        if HOW == "talk":
+            core.prefs.set("edge_window", False)         # the pane signs in first, and Cockpit after it with the same sign-in
         app.Core = lambda: core
         if HOW == "fill":
             edgewin.save_choice(edgewin.monitor_id(next(m for m in edgekit.monitors() if m["main"])), "fill")
@@ -261,6 +267,12 @@ class Rig:
                 super().__init__(*a, **k)
                 rig.tray = self
         tray_mod.Tray = Seen
+
+        class Side(cockpit.Cockpit):
+            def __init__(self, *a, **k):
+                super().__init__(*a, **k)
+                rig.side = self
+        cockpit.Cockpit = Side
 
     def item(self):
         """Cockpit in the menu by the clock."""
@@ -471,6 +483,96 @@ def fill(rig):
     ordinary(rig, "after the game")
 
 
+def talk(rig):
+    until("Link is on the screen", lambda: edgekit.on_screen(rig.link), 60)
+    until("it has the tab Talk", lambda: rig.page("!document.getElementById('tabTalk').classList.contains('hidden')"), 15)
+    pane = rig.side.pane
+    rig.page("showView('talk')")
+    until("7Net's Talk page is made", lambda: pane.window is not None, 30, lambda: pane.error)
+    hwnd = edgekit.handle_of(pane.window)
+    until("and signed in by Link", lambda: rig.site.talk >= 1, 40, lambda: (rig.site.served, rig.site.used))
+
+    def hole():
+        """Where the tab is empty, on the screen."""
+        x, y, w, h = rig.page("(() => { const b = document.getElementById('talkHole').getBoundingClientRect(), k = devicePixelRatio; return [b.left * k, b.top * k, b.width * k, b.height * k] })()")
+        at = (ctypes.c_long * 2)(0, 0)
+        u.ClientToScreen(rig.link, ctypes.byref(at))
+        return tuple(round(n) for n in (at[0] + x, at[1] + y, at[0] + x + w, at[1] + y + h))
+
+    def lies():
+        a, b = window_rect(hwnd), hole()
+        return edgekit.is_visible(hwnd) and all(abs(m - n) <= 2 for m, n in zip(a, b))
+
+    def window_rect(h):
+        r = (ctypes.c_long * 4)()
+        u.GetWindowRect(h, ctypes.byref(r))
+        return tuple(r)
+    until("it lies where the tab is empty", lies, 10, lambda: (window_rect(hwnd), hole()))
+    ok("it is a part of Link's window", u.IsChild(rig.link, hwnd), hex(u.GetWindowLongPtrW(hwnd, -16) & 0xFFFFFFFF))
+    time.sleep(2)
+    picture("1-talk")
+
+    def drawn():
+        """The page's own light button and text box, as they stand on the screen: the corners of each half."""
+        import mss
+        a, b, c, d = window_rect(hwnd)
+        with mss.mss() as m:
+            shot = m.grab({"left": a, "top": b, "width": c - a, "height": d - b})
+        return [shot.pixel(x, y) for x in (20, c - a - 20) for y in (20, d - b - 20)]
+    until("the page is drawn all over it", lambda: all(min(p) > 200 for p in drawn()), 8, drawn)
+
+    def tap(part):
+        a, b, c, d = window_rect(hwnd)
+        click((a + c) // 2, b + (d - b) * part // 4)
+    for n, text in enumerate(("hej", "hejhej"), 1):
+        had = rig.site.clicks
+        tap(1)
+        until(f"a click reaches it ({n})", lambda: rig.site.clicks == had + 1, 5, lambda: rig.site.clicks - had)
+        tap(3)
+        keys("hej")
+        until(f"it can be typed in ({n})", lambda: rig.site.typed == text, 5, lambda: (rig.site.typed, title(front()), typing_goes_to()))
+        ok(f"and Link is the window in front ({n})", front() == rig.link, title(front()))
+
+    a, b, c, d = edgekit.window_rect(rig.link)
+    edgekit.move_window(rig.link, (a + 40, b + 20, c - 60, d - 50))
+    until("it follows when Link is made smaller", lies, 8, lambda: (window_rect(hwnd), hole()))
+    u.ShowWindow(rig.link, 3)
+    until("and when Link fills the screen", lies, 8, lambda: (window_rect(hwnd), hole()))
+    picture("2-large")
+    u.ShowWindow(rig.link, 9)
+    until("and back", lies, 8, lambda: (window_rect(hwnd), hole()))
+    until("still drawn all over it", lambda: all(min(p) > 200 for p in drawn()), 8, drawn)
+
+    gone = lambda: not edgekit.is_visible(hwnd)  # noqa: E731
+    rig.page("togglePresenceMenu()")
+    until("the status menu is not under it", gone, 5)
+    picture("3-menu")
+    rig.page("togglePresenceMenu()")
+    until("the menu closed, it is back", lies, 5)
+    rig.page("showView('home')")
+    until("another tab takes it away", gone, 5)
+    rig.page("showView('talk')")
+    until("and Talk brings it back", lies, 5)
+    rig.page("toggleSettings()")
+    until("Settings takes it away", gone, 5)
+    rig.page("toggleSettings()")
+    until("and it comes back after them", lies, 5)
+    until("drawn again after it was hidden", lambda: all(min(p) > 200 for p in drawn()), 8, drawn)
+    ok("the same page all the time", edgekit.handle_of(pane.window) == hwnd and rig.site.talk == 1, rig.site.talk)
+
+    rig.side.show()
+    until("Cockpit beside it", rig.seen, 30)
+    until("signed in with the same sign-in", lambda: rig.site.served >= 2 and rig.site.used == 1, 20, lambda: (rig.site.served, rig.site.used))
+    time.sleep(2)
+    picture("4-with-cockpit")
+
+    u.PostMessageW(rig.link, WM_CLOSE, 0, 0)
+    until("Link's cross puts it by the clock", lambda: not edgekit.is_visible(rig.link), 5)
+    app.instance.signal_running()
+    until("and with Link it is there again", lambda: edgekit.on_screen(rig.link) and lies(), 15)
+    memory()
+
+
 def memory():
     import psutil
     me = psutil.Process()
@@ -483,7 +585,7 @@ def main():
 
     def run():
         try:
-            {"window": window, "clock": clock, "fill": fill}[HOW](rig)
+            {"window": window, "clock": clock, "fill": fill, "talk": talk}[HOW](rig)
         except Exception as e:  # noqa: BLE001
             import traceback
             traceback.print_exc()

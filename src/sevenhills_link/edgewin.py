@@ -281,6 +281,39 @@ KEEP_CLICKED = """(() => {
   addEventListener('focusin', e => { if (box && e.target !== box && Date.now() - at < 600) { const b = box; box = null; b.focus() } }, true)
 })()"""
 
+
+def stay_home(w, home: str, page=None) -> None:
+    """The window stays on its page: any other page on the site opens in the normal browser. page: told every address."""
+    def loaded(*_):
+        try:
+            url = w.get_current_url()
+            if page:
+                page(url)
+            what = where_to(url)
+            if what is None:
+                w.evaluate_js(KEEP_CLICKED)
+                return
+            if what == "browser":
+                import webbrowser
+                log.info("cockpit: opening %s in the browser", url)
+                webbrowser.open(url)
+            w.load_url(sign_in_url(home) if what == "sign_in" else home)
+        except Exception as e:
+            log.debug("cockpit: page check failed: %s", e)
+    try:
+        w.events.loaded += loaded
+    except Exception:
+        pass
+
+
+def has_voice(w) -> bool:
+    """Is the member in a VC channel in this very window (0.65.0)? 7Net's page marks itself (components/talk/talkVoice.ts)."""
+    try:
+        return bool(from_site(w.get_current_url()) and w.evaluate_js("document.documentElement.hasAttribute('data-vc')"))
+    except Exception:
+        return False
+
+
 TITLE = "7Hills Link Cockpit"
 GWL_EXSTYLE = -20
 WS_EX_NOACTIVATE = 0x08000000
@@ -387,6 +420,7 @@ def monitor_id(monitor: dict) -> str:
 MAIN = "main"        # Cockpit itself among the places and handles; the others go by their key
 PLAY = "game"        # its other place: over the game (0.48.0)
 LINK = "link"        # Link's own window, kept too so that the two still stand side by side next time
+PANE = "talk-pane"   # Talk inside Link's own window (0.65.0, talkpane.py): no place and no look of its own
 PLACES = ("fill", "window", "wide", "standard", "upright")
 
 
@@ -468,8 +502,8 @@ class EdgeApi:
             "dropout": self._dropout_status(),
             # 0.63.0: why the map has no exact position of you, or "ok" (core.position_state).
             "position": self._position_state(),
-            # 0.64.0: a VC channel that was pressed in Link's own window: told once, to Cockpit itself.
-            "open_vc": self._owner.take_vc() if self._owner and self._key == MAIN else None,
+            # 0.64.0: a VC channel that was pressed in Link's own window: told once, to the window that shows it.
+            "open_vc": self._owner.take_vc(self._key) if self._owner else None,
         }
 
     def _position_state(self):
@@ -1040,6 +1074,7 @@ class EdgeWindow:
         self.error: str | None = None
         self.screen_found: bool | None = None
         self.link = None             # Link's own window (cockpit.LinkWindow), to stand beside
+        self.pane = None             # Talk in Link's own window (talkpane.TalkPane)
         self.on_hide = None          # called when the member hides the window from the window: how ("cross" or "menu")
         self._making = threading.RLock()
         self._hidden_at: float | None = None     # hidden since, None while it shows
@@ -1063,7 +1098,7 @@ class EdgeWindow:
         self._mode = "fill"
         self._vc_words: queue.SimpleQueue = queue.SimpleQueue()
         self._vc_teller: threading.Thread | None = None
-        self._vc_open: tuple[str, float] | None = None
+        self._vc_open: tuple[str, float, str] | None = None
         self._fence = edgekit.Fence()
         self.locked = False
         self.typing = ""             # the window a text box is written in now (MAIN, or a key of _pops)
@@ -1077,7 +1112,10 @@ class EdgeWindow:
     def type_in(self, key: str, on: bool) -> None:
         """A text box in this window was tapped, or left (0.63.1). During the game no window here can be
         the active one, so what was typed went to the game: a box had a cursor and took no letters. While
-        one is written in its window is an ordinary one, in front; after it the game has the keyboard again."""
+        one is written in its window is an ordinary one, in front; after it the game has the keyboard again.
+        Talk in Link's own window needs none of it: that one is an ordinary window all the time."""
+        if key == PANE:
+            return
         if not on and self.typing != key:
             return                       # the box that is written in is in another window
         self.typing = key if on else ""
@@ -1111,27 +1149,7 @@ class EdgeWindow:
                 on_closed()
         w.events.closed += closed
 
-        # The window stays on its page: any other page on the site opens in the normal browser.
-        def loaded(*_):
-            try:
-                url = w.get_current_url()
-                if key == MAIN:
-                    self._page(url)
-                what = where_to(url)
-                if what is None:
-                    w.evaluate_js(KEEP_CLICKED)
-                    return
-                if what == "browser":
-                    import webbrowser
-                    log.info("cockpit: opening %s in the browser", url)
-                    webbrowser.open(url)
-                w.load_url(sign_in_url(home) if what == "sign_in" else home)
-            except Exception as e:
-                log.debug("cockpit: page check failed: %s", e)
-        try:
-            w.events.loaded += loaded
-        except Exception:
-            pass
+        stay_home(w, home, self._page if key == MAIN else None)
 
         # A click must not take the game out of focus, and screen capture does not see the window.
         once = threading.Lock()
@@ -1306,9 +1324,17 @@ class EdgeWindow:
                 log.debug("cockpit: hide: %s", e)
 
     def tidy(self, after_s: float) -> None:
-        """Closes a window that has been hidden that long: it held on to memory and asked 7Net things."""
+        """Closes a window that has been hidden that long: it held on to memory and asked 7Net things. Not while the
+        member is in a VC channel there (0.65.0)."""
+        w, since = self._window, self._hidden_at
+        if w is None or since is None or time.monotonic() - since < after_s:
+            return
+        voice = has_voice(w)             # asked outside the lock: the page may be slow to answer
         with self._making:
-            if self._window is not None and self._hidden_at is not None and time.monotonic() - self._hidden_at >= after_s:
+            if self._window is w and self._hidden_at == since:
+                if voice:
+                    self._hidden_at = time.monotonic()       # looked at again after as long
+                    return
                 log.info("cockpit: closed, it was hidden for %d s", round(after_s))
                 self._let_go(self._window)
 
@@ -1623,13 +1649,17 @@ class EdgeWindow:
 
     # ---- the VC channel of Talk (0.64.0, voicenet.VC)
 
-    def show_vc(self, room: str) -> None:
-        """A VC channel was pressed in Link's own window: Cockpit shows it, on its Talk tab. Going in is pressed there."""
-        self._vc_open = (room, time.monotonic())
+    def show_vc(self, room: str, key: str = MAIN) -> None:
+        """A VC channel was pressed in Link's own window: Cockpit, or the pane in Link (0.65.0), opens Talk on it. Going in
+        is pressed there."""
+        self._vc_open = (room, time.monotonic(), key)
 
-    def take_vc(self) -> str | None:
-        got, self._vc_open = self._vc_open, None
-        return got[0] if got and time.monotonic() - got[1] < VC_OPEN_S else None
+    def take_vc(self, key: str = MAIN) -> str | None:
+        got = self._vc_open
+        if got is None or got[2] != key:
+            return None
+        self._vc_open = None
+        return got[0] if time.monotonic() - got[1] < VC_OPEN_S else None
 
     def tell_vc(self, word: dict) -> None:
         """The talk key for the VC channel went down or up, or the way to talk there was changed: told to every window,
@@ -1650,6 +1680,11 @@ class EdgeWindow:
                         w.evaluate_js(js)
                 except Exception as e:  # noqa: BLE001 - a window on its way out
                     log.debug("cockpit: vc: %s", e)
+            try:
+                if self.pane is not None:
+                    self.pane.tell(js)
+            except Exception as e:  # noqa: BLE001
+                log.debug("talk: vc: %s", e)
 
     def popouts(self) -> list[str]:
         return sorted(self._pops)

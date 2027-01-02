@@ -930,6 +930,51 @@ def handle_of(window):
         return None
 
 
+def put_inside(window, parent) -> bool:
+    """Makes a pywebview window a part of another one (0.65.0, talkpane.py), still hidden. It follows the other's size
+    by itself, until lay_inside says a new place."""
+    if not IS_WINDOWS:
+        return False
+    try:  # pragma: no cover - Windows only
+        from System import Func, Type
+        from System.Windows.Forms import AnchorStyles
+        inner, outer = window.native, parent.native
+
+        def run():
+            inner.TopLevel = False
+            outer.Controls.Add(inner)
+            inner.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
+            _set_noactivate(inner.Handle.ToInt64(), False)
+        inner.Invoke(Func[Type](run))
+        return True
+    except Exception as e:
+        log.warning("a window inside Link's: %s", e)
+        return False
+
+
+def lay_inside(window, place: tuple[int, int, int, int] | None) -> bool:
+    """Shows a window of put_inside at (x, y, width, height), in pixels of the one it is in. None hides it."""
+    if not IS_WINDOWS:
+        return False
+    try:  # pragma: no cover - Windows only
+        from System import Func, Type
+        inner = window.native
+
+        def run():
+            if place is None:
+                inner.Visible = False
+                return
+            inner.SetBounds(*place)
+            if not inner.Visible:
+                inner.Visible = True
+                inner.BringToFront()
+        inner.Invoke(Func[Type](run))
+        return True
+    except Exception as e:
+        log.debug("lay inside: %s", e)
+        return False
+
+
 def shutting_down() -> bool:
     """Is Windows signing out or shutting down? It closes every window then, and nobody pressed a ✕."""
     if not IS_WINDOWS:

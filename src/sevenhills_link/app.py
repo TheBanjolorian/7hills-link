@@ -11,7 +11,7 @@ import time
 import re
 import webbrowser
 
-from . import __version__, api, cockpit, detect, edgekit
+from . import __version__, api, cockpit, detect, edgekit, edgewin
 from . import install as installer
 from . import instance, passphrase, updater
 from .bindwin import BindApi, BindingsWindow
@@ -19,6 +19,7 @@ from .core import Core
 from .edgewin import EdgeWindow
 from .paths import data_dir, resource
 from .prefs import DEFAULTS, apply_startup
+from .talkpane import TalkPane
 
 SITE = "https://www.7hills.space"
 
@@ -492,11 +493,19 @@ class JsApi:
         return self._core.vc_rooms()
 
     def voice_room(self, room):
-        """A VC channel was pressed: Cockpit, which has the voice there, opens on it."""
-        if self._cockpit:
-            self._cockpit.window.show_vc(str(room or "")[:80])
-            self._cockpit.show()
+        """A VC channel was pressed: the Talk tab here opens on it (0.65.0), or Cockpit where there is none."""
+        side, room = self._cockpit, str(room or "")[:80]
+        if side and side.pane and side.pane.possible():
+            side.window.show_vc(room, edgewin.PANE)
+        elif side:
+            side.window.show_vc(room)
+            side.show()
         return self.status()
+
+    def talk_place(self, rect=None):
+        """Where the empty part of the Talk tab is, [x, y, width, height] in pixels, or None while it is not seen."""
+        pane = self._cockpit.pane if self._cockpit else None
+        return pane.place(rect) if pane else None
 
     def voice_step(self, by):
         """The arrows on the Voice tab: as the Next and Previous keys."""
@@ -777,6 +786,7 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
                          lambda: second.is_open, lambda: core.linked and core.cockpit_open()))
     link = cockpit.LinkWindow(window, away=lambda: in_tray["on"])
     side = cockpit.Cockpit(core, second, link, notify=tray.notify)
+    side.pane = TalkPane(core, second, window)
     js_api._cockpit = side
     core.on_kill_key = lambda: side.window.toggle_pop("fight")
     core.on_linked, core.on_unlinked = side.linked, side.unlinked
@@ -822,6 +832,7 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
             in_tray["on"] = True
             ui_hidden(True)
             return False
+        side.pane.quit()         # before this window goes, and not after it
         return True
 
     window.events.minimized += on_minimized

@@ -486,6 +486,7 @@
     <nav class="tabs" aria-label="Views" id="tabs">
       <button type="button" id="tabHome" class="on" aria-current="page" onclick="showView('home')">Home</button>
       <button type="button" id="tabVoice" onclick="showView('voice')">Voice<span class="tdot hidden" id="vTabDot"></span></button>
+      <button type="button" id="tabTalk" class="hidden" onclick="showView('talk')">Talk</button>
       <button type="button" id="tabChat" onclick="showView('chat')">Chat<span class="cbadge hidden" id="cTabBadge" style="margin-left:6px"></span></button>
       <button type="button" id="tabAi" class="hidden" onclick="showView('ai')">AI</button>
       <button type="button" id="tabAssist" onclick="showView('assist')">Assist<span class="tdot hidden" id="asTabDot" style="background:var(--warn)"></span></button>
@@ -737,6 +738,11 @@
 
     </section>
     </div>
+  </div>
+
+  <!-- Talk (0.65.0): 7Net's own page lies over this, the same one as Cockpit's Talk tab (talkpane.py). Nothing of Talk is drawn here. -->
+  <div class="view hidden" id="talkView" style="overflow:hidden">
+    <div id="talkHole" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px"><p class="mute" id="talkNote" role="status" style="margin:0;font-size:14px">Opening Talk…</p></div>
   </div>
 
   <div class="view hidden" id="chatView">
@@ -1275,14 +1281,14 @@
     if (!$('installView').classList.contains('hidden')) return
     show('settingsView', false); $('gearBtn').classList.remove('on')
     show('mainView', v === 'home'); show('voiceView', v === 'voice'); show('chatView', v === 'chat'); show('aiView', v === 'ai')
-    show('assistView', v === 'assist')
+    show('assistView', v === 'assist'); show('talkView', v === 'talk')
     api('ai_open', v === 'ai')
     bindShown()
-    for (const [id, key] of [['tabHome', 'home'], ['tabVoice', 'voice'], ['tabChat', 'chat'], ['tabAi', 'ai'], ['tabAssist', 'assist']]) {
+    for (const [id, key] of [['tabHome', 'home'], ['tabVoice', 'voice'], ['tabTalk', 'talk'], ['tabChat', 'chat'], ['tabAi', 'ai'], ['tabAssist', 'assist']]) {
       $(id).classList.toggle('on', v === key)
       if (v === key) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current')
     }
-    closeInfo()
+    closeInfo(); talkFit()
     if (v === 'home') fitChips()
     if (v === 'voice' && S) paintVoice(S, true)
     if (v === 'chat' && S) paintChats(S)
@@ -1319,7 +1325,8 @@
     if (!open) { showView(VIEW); return }
     closeInfo()
     show('settingsView', true)
-    for (const v of ['mainView', 'voiceView', 'chatView', 'aiView', 'assistView']) show(v, false)
+    for (const v of ['mainView', 'voiceView', 'talkView', 'chatView', 'aiView', 'assistView']) show(v, false)
+    talkFit()
     api('ai_open', false); bindShown()
     document.querySelectorAll('#tabs .on').forEach(t => { t.classList.remove('on'); t.removeAttribute('aria-current') })
     $('gearBtn').classList.add('on')
@@ -2516,6 +2523,7 @@
     const a = s.ai || {}, v = s.voice || {}
     // The tab is there for a member 7Net lets talk to the AI in Link, and for one it has refused with a reason.
     show('tabAi', !!(s.linked && (a.allowed || a.refused)))
+    paintTalk(s)
     if (VIEW === 'ai' && !(s.linked && (a.allowed || a.refused))) showView('home')
     if (VIEW !== 'ai') return
     const learning = v.learning === AI_KEY
@@ -2722,7 +2730,7 @@
       part('To you', direct.map(n => netRow(n, v)).join(''))
   }
   // ---- Talk (0.64.0): the active channel's arrows, voice activation or push to talk, their keys, and the VC channels.
-  // The voice of those is Cockpit's (or a browser's), so a press on one opens Cockpit on it.
+  // The voice of those is 7Net's page's, so a press on one opens the Talk tab on it, or Cockpit where there is none.
   let vcRooms = null, vcAt = 0, vcBusy = false, vcAll = false
   const VC_HEADSET = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0116 0v2M4 14h3v6H5a1 1 0 01-1-1zM20 14h-3v6h2a1 1 0 001-1z"/></svg>'
   const VC_LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>'
@@ -2758,7 +2766,7 @@
     const rooms = vcAll ? every : every.filter(live)
     show('vcRooms', every.length > 0)
     let last = null
-    setHtml('vcRooms', '<div class="row" style="gap:10px;flex-wrap:wrap"><h2 class="display" style="font-size:20px">VC</h2><span class="sd" style="flex:1;min-width:180px">Press one to open it in Cockpit, and join it there.</span></div>' + rooms.map(r => {
+    setHtml('vcRooms', '<div class="row" style="gap:10px;flex-wrap:wrap"><h2 class="display" style="font-size:20px">VC</h2><span class="sd" style="flex:1;min-width:180px">' + (s.edge && s.edge.talk ? 'Press one to open it under Talk, and join it there.' : 'Press one to open it in Cockpit, and join it there.') + '</span></div>' + rooms.map(r => {
       const head = r.section !== last ? '<div class="vgroup">' + esc(r.head || 'Channels') + '</div>' : ''
       last = r.section
       const who = (r.people || []).join(', ')
@@ -2777,7 +2785,36 @@
     if (el.dataset.act === 'learn') call('voice_learn', S && S.voice && S.voice.learning === el.dataset.key ? null : el.dataset.key)
     else unbind(el.dataset.key)
   })
-  $('vcRooms').addEventListener('click', e => { if (e.target.closest('[data-vc=all]')) { vcAll = !vcAll; paintVc(S); return } const el = e.target.closest('[data-room]'); if (el) call('voice_room', el.dataset.room) })
+  $('vcRooms').addEventListener('click', e => { if (e.target.closest('[data-vc=all]')) { vcAll = !vcAll; paintVc(S); return } const el = e.target.closest('[data-room]'); if (!el) return
+    call('voice_room', el.dataset.room)
+    if (S && S.edge && S.edge.talk) showView('talk') })
+  // The Talk tab (0.65.0): the app lays 7Net's page over the empty part, and takes it away while something else is to be
+  // seen there: another tab, or a menu or a question over it.
+  let talkSaid = '', talkAt = 0, talkNext = 0
+  function talkPlace() {
+    if ($('talkView').classList.contains('hidden') || !(S && S.edge && S.edge.talk)) return null
+    const el = $('talkHole'), b = el.getBoundingClientRect(), k = window.devicePixelRatio || 1
+    if (b.width < 1 || b.height < 1) return null
+    // A menu of the header hangs down over the top of it, a question stands in the middle.
+    const clear = (x, y) => el.contains(document.elementFromPoint(x, y))
+    for (let x = b.left + 20; x < b.right; x += 60) if (!clear(x, b.top + 20)) return null
+    if (!clear((b.left + b.right) / 2, (b.top + b.bottom) / 2)) return null
+    return [b.left, b.top, b.width, b.height].map(n => Math.round(n * k))
+  }
+  async function talkFit() {
+    const rect = talkPlace(), said = JSON.stringify(rect)
+    if (said === talkSaid && (!rect || Date.now() - talkAt < 1000)) return
+    talkSaid = said; talkAt = Date.now()
+    const n = ++talkNext, got = await api('talk_place', rect).catch(() => null)
+    if (got && n === talkNext) $('talkNote').textContent = got.error || 'Opening Talk…'
+  }
+  setInterval(() => { if (VIEW === 'talk') talkFit() }, 200)
+  new ResizeObserver(() => talkFit()).observe($('talkHole'))
+  function paintTalk(s) {
+    const may = !!(s.linked && s.edge && s.edge.talk)
+    show('tabTalk', may)
+    if (!may && VIEW === 'talk') showView('home')
+  }
   // Settings → Voice (0.36.0): the active channel's keys, the comms keys, microphone, headphones, volumes and sounds.
   // Painted while Settings is showing.
   function paintVoiceAudio(s) {
