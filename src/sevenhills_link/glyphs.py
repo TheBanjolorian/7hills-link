@@ -58,6 +58,9 @@ Where the text is drawn differently (the window's frame cutting the right edge, 
 stretched or scaled picture, the QR code moving the block) no two lines agree, nothing is
 returned and nothing changes. Needs Pillow for one step (the darkest of each pixel's
 three colours); the matching itself is plain Python, about 0.1 s a look.
+
+In front of something bright the white of the characters is not enough. There they are read a
+second time by their black shadow as well (glyphshadow.py, 0.63.0), with the same checks.
 """
 
 from __future__ import annotations
@@ -174,14 +177,18 @@ def _read(g: bytes, w: int, h: int, base: int, right: int, count: int, start: in
     return "".join(text), scores
 
 
-def read_line(g: bytes, w: int, h: int, base: int, right: int, count: int) -> tuple[str, list[float]] | None:
+def read_line(g: bytes, w: int, h: int, base: int, right: int, count: int, sheet=None) -> tuple[str, list[float]] | None:
     """The last `count` characters of the line on this baseline. How the line stands (which
     half pixel it starts on, a pixel higher or lower) is decided on its last SURE
-    characters, which on every line read here are a number."""
+    characters, which on every line read here are a number. `sheet`: read with the black of
+    the characters too (glyphshadow.Sheet)."""
+    def read(*a, **k):
+        return sheet.read(*a, **k) if sheet else _read(g, w, h, *a, **k)
+
     best = None
     for start in (0, 1):
         for dy in (0, -1, 1):
-            got = _read(g, w, h, base, right, count, start, dy, only_last=SURE)
+            got = read(base, right, count, start, dy, only_last=SURE)
             if not got:
                 continue
             hit = [s for s in got[1] if s]
@@ -194,7 +201,7 @@ def read_line(g: bytes, w: int, h: int, base: int, right: int, count: int) -> tu
         return None
     if count <= SURE:
         return best[3]
-    return _read(g, w, h, base, right, count, best[1], best[2])
+    return read(base, right, count, best[1], best[2])
 
 
 def _baselines(g: bytes, w: int, h: int, right: int) -> list[int]:
@@ -238,7 +245,35 @@ def metres(triple: str) -> tuple[float, ...]:
     return tuple(float(n[:-2]) * 1000.0 if n.endswith("km") else float(n[:-1]) for n in triple.split(" "))
 
 
+def _sheet(g: bytes | None, w: int, h: int):
+    """The picture for reading with the characters' black too, or None without numpy."""
+    try:
+        from .glyphshadow import Sheet
+        return Sheet(g, w, h) if g and len(g) >= w * h else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _in_space(found: dict) -> bool:
+    """The "Radius:" line puts the player far from the nearest planet: no planet's line to look for."""
+    try:
+        return bool(found["radius"]) and float(found["radius"][2]) > 2 * float(found["radius"][0])
+    except ValueError:
+        return False
+
+
 def read_numbers(g: bytes | None, w: int, h: int, edge: int = EDGE) -> dict | None:
+    """The numbers of the debug block (_numbers): by the white of the characters, and where that
+    is not enough, in front of something bright, by their black as well (0.63.0)."""
+    found = _numbers(g, w, h, edge)
+    if found and (found["planet"] or _in_space(found)):
+        return found
+    sheet = _sheet(g, w, h)
+    more = _numbers(g, w, h, edge, sheet) if sheet else None
+    return more if more and (not found or more["planet"]) else found
+
+
+def _numbers(g: bytes | None, w: int, h: int, edge: int = EDGE, sheet=None) -> dict | None:
     """The numbers of the debug block in the top-right corner of a window, or None when
     they are not there to be read this way. `g`: the corner as `darkest` gives it, its
     right and top edges being the window's. `edge`: how far from the right edge the lines
@@ -258,18 +293,18 @@ def read_numbers(g: bytes | None, w: int, h: int, edge: int = EDGE) -> dict | No
     # Every line that ends like a zone line: (baseline, the text its pattern was found in, the text as read, the match)
     lines: list[tuple[int, str, str, re.Match | None, list[float]]] = []
     cam = radius = None
-    for base in _baselines(g, w, h, right):
-        end = read_line(g, w, h, base, right, SURE)
+    for base in (sheet.baselines(right) if sheet else _baselines(g, w, h, right)):
+        end = read_line(g, w, h, base, right, SURE, sheet)
         fit = _fit(RE_LAST, *end) if end else None
         if not fit:
             continue
         if fit[1].endswith("m"):
-            got = read_line(g, w, h, base, right, ZONE_CHARS)
+            got = read_line(g, w, h, base, right, ZONE_CHARS, sheet)
             if got:
                 fit = _fit(RE_ZONE, *got)
                 lines.append((base, fit[1] if fit else got[0], got[0], fit[0] if fit else None, got[1]))
             continue
-        got = read_line(g, w, h, base, right, LONG_CHARS)
+        got = read_line(g, w, h, base, right, LONG_CHARS, sheet)
         if not got:
             continue
         fit = _fit(RE_CAM, *got)
