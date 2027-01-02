@@ -1406,6 +1406,25 @@ class Core:
         """off, online or full: what the member shares with Org Command (7Net settings)."""
         return sharing.mode_in(self.settings) or self.sharing.mode or "online"
 
+    def position_state(self) -> str:
+        """Why the exact position is there or not, for Cockpit's map (0.63.0): ok, or what stands in the way first.
+        telemetry (off or paused), ship_health (Online only), rank, switch (Position is off), no_reader, not_in_front,
+        no_text (r_displayinfo is not on the screen), unread (it is, and no position can be read from it just now)."""
+        if self.sharing.stopped() or self.share_mode() == "off":
+            return "telemetry"
+        if self.share_mode() != "full":
+            return "ship_health"
+        if not self.may("exact_position"):
+            return "rank"
+        if not self.prefs.get("exact_position"):
+            return "switch"
+        status = self.screen.status
+        if status in ("unavailable", "error"):
+            return "no_reader"
+        if self.tracker.screen_pos or self.tracker.screen_space:
+            return "ok"
+        return {"no_text": "no_text", "reading": "unread"}.get(status, "not_in_front")
+
     def _screen_by_share(self) -> None:
         # The screen is read only while the member shares Full with Org Command.
         self.screen.set_enabled(bool(self.token) and self.share_mode() == "full")

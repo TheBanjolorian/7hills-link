@@ -74,11 +74,14 @@ def test_a_nebula_and_no_planet_near():
     assert found["planet"] is None and found["cam"] is None
 
 
-def test_something_white_behind_the_text_gives_nothing():
+def test_something_white_behind_the_text_is_read_by_the_black():
     """A white mesh right behind the first number: its minus sign is washed out on both the
     SolarSystem and the Root line, so the two agree on a number without it, 27 million km
-    from where the player is. The space the sign leaves gives it away."""
-    assert numbers_in(*corner("white_mesh")) is None
+    from where the player is. The space the sign leaves gives it away, and by the white alone
+    nothing is read. The black under each character is there, and by that all of it is (0.63.0)."""
+    pixels, w, h = corner("white_mesh")
+    assert glyphs._numbers(glyphs.darkest(pixels, w, h), w, h) is None
+    assert numbers_in(pixels, w, h)["system"] == "-13499931.5646km -23382702.3809km -36.8952km"
 
 
 def test_not_the_debug_text_gives_nothing():

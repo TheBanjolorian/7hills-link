@@ -36,6 +36,10 @@ showed, and what is done about it:
     is read from are read by matching each character's shape (glyphs.py) and put in place
     of the OCR's (_with_numbers). The names still come from the OCR, and where the
     matching finds nothing the OCR's numbers stand as before.
+  - In front of snow, clouds or a white wall the letters cannot be told from what is behind
+    them. From 0.63.0 the numbers are read there by the black shadow the game draws under each
+    character (glyphshadow.py), and the planet is worked out from them when no name was read
+    (body_of_numbers).
 
 The same text also gives the exact position on a planet or moon (position.py). It is
 read with the place, shown under "Test screen reading", and sent only when the member
@@ -224,6 +228,74 @@ def _space_matched(text: str | None, found: dict | None) -> bool:
     return max(abs(sp["x"] - x), abs(sp["y"] - y), abs(sp["z"] - z)) < 0.05
 
 
+# Which planet the numbers alone are on (0.63.0): in front of snow or a white wall the numbers are
+# read by their black shadow (glyphshadow.py), but Windows' reader gets no name there.
+NEAR_PLANET_MKM = 0.25   # how far, in millions of km, the player may be from where the place list has the planet; its moons lie inside that
+RADIUS_SLACK_KM = 0.6    # the place list has whole kilometres
+RADIUS_KM = {"nyx/nyx-i": 1000.0, "pyro/terminus": 285.0}     # read off the screen; the list has none for these
+
+
+def body_of_numbers(found: dict | None, places, learnt: dict | None = None) -> str | None:
+    """The planet or moon a player is at, from the numbers alone, or None unless it can be only one.
+
+    The SolarSystem line says where in the system: that is near one planet, or two. The
+    "Radius:" line says how large the body is, which tells a planet from its moons. `learnt`: the
+    radius in km of bodies named on the screen earlier in the session. The planet's own line must
+    have been read and confirmed (glyphs.py), so this is never asked of a player in open space."""
+    if not found or not found.get("planet") or not found.get("radius") or not found.get("system"):
+        return None
+    try:
+        x, y, _ = (v / 1e9 for v in glyphs.metres(found["system"]))
+        radius = float(found["radius"][0]) / 1000.0
+    except ValueError:
+        return None
+    near = [p["id"] for p in places.by_id.values() if p["kind"] == "planet" and p.get("pos")
+            and ((p["pos"][0] - x) ** 2 + (p["pos"][1] - y) ** 2) ** 0.5 <= NEAR_PLANET_MKM]
+    known = {**RADIUS_KM, **(learnt or {})}
+    fits, unsure = [], False
+    for p in places.by_id.values():
+        if p["id"] not in near and not (p["kind"] == "moon" and p.get("parent") in near):
+            continue
+        km = p.get("radius") or known.get(p["id"])
+        if km is None:
+            unsure = True            # it could be this one: nothing says it is not
+        elif abs(km - radius) <= RADIUS_SLACK_KM:
+            fits.append(p["id"])
+    return fits[0] if len(fits) == 1 and not unsure else None
+
+
+def with_names(text: str, found: dict | None, places, zones_of: dict | None = None, learnt: dict | None = None) -> tuple[str, int]:
+    """The text with the lines a position is read from written anew, where the numbers were read
+    and the planet's name was not: (the text, how many lines). `zones_of`: the number in the name
+    of each system's SolarSystem line, where the session has seen it."""
+    if not found or position.body_position(text, places):
+        return text, 0
+    pid = body_of_numbers(found, places, learnt)
+    if not pid:
+        return text, 0
+    kept = []
+    for line in text.splitlines():
+        m = RE_ZONE.search(line) or RE_ZONE_NO_HEAD.search(line) or RE_ZONE_NO_TAIL.search(line)
+        name = m.group(1).strip() if m else ""
+        other = (places.named(name) or places.hint(name)) if name else None
+        if other and places.kind(other) in ("planet", "moon") and other != pid:
+            return text, 0           # Windows did read a name, and it is another body's
+        if (other == pid and places.kind(places.named(name)) in ("planet", "moon")) or RE_SYSTEM_NAME.search(name) or name.lower() == "root" \
+                or position.RE_CAMPOS.search(line) or position.RE_RADIUS.search(line):
+            continue
+        kept.append(line)
+    # The name that stands for this body and no other, as the game writes it or as the list does.
+    name = next((k for k in [*places.by_id[pid].get("match", []), places.name_of(pid)] if k and places.named(k) == pid), None)
+    if not name:
+        return text, 0
+    zone = (zones_of or {}).get(places.system_of(pid)) or "0"
+    new = [f"Zone: {name} Pos: {found['planet']}", f"Zone: SolarSystem_{zone} Pos: {found['system']}", f"Zone: Root Pos: {found['system']}"]
+    if found.get("cam"):
+        new.append("CamPos Planet Zone: " + " ".join(found["cam"]))
+    new.append("Radius: {} ElevationUnderCam: {} Altitude {}".format(*found["radius"]))
+    return "\n".join(kept + new), len(new)
+
+
 EDGES = (6, 5, 4, 3, 2, 1, 0, 7, 8)     # px from the window's right edge to the end of a line: the game's own first
 _EDGE = {"px": EDGES[0], "searched": 0.0}
 EDGE_SEARCH_S = 20.0
@@ -314,6 +386,8 @@ class ScreenReader:
         # at (0.30.1, _spot_by_position). Kept for the session, so a look that reads no position
         # still names the spot.
         self._spot_of_name: dict[str, str] = {}
+        # The radius in km of each planet and moon named on the screen this session (body_of_numbers).
+        self._radius_of: dict[str, float] = {}
         self._last: str | None = None
         self._ship_last: str | None = None                 # the ship the look before this one named
         self.ship: str | None = None                       # the ship two looks agreed on, for "Test screen reading"
@@ -566,13 +640,19 @@ class ScreenReader:
                 box = (pixels, bw, bh) if which == "box" else None
                 pixels, bw, bh, scale = _enlarge(pixels, bw, bh, _max_side(self._engine), scale, prep)
                 text = loop.run_until_complete(_recognize(self._engine, pixels, bw, bh))
-                # The numbers by shape: only when the OCR read a zone line to put them on (most
-                # members never switch the debug text on), and once a look.
-                if "found" not in matched and read_debug_text(text)["zones"]:
+                # The numbers by shape, once a look. Without a zone line from the OCR too (0.63.0):
+                # in front of snow it reads none, and the numbers are there all the same. Where the
+                # text ends is then not searched for: most members never switch the debug text on.
+                zones = bool(read_debug_text(text)["zones"])
+                if "found" not in matched or (zones and not matched["zones"]):
                     box = box or _grab(_box(*rect, "box"))
-                    matched["found"] = numbers_in(*box)
-                    matched["server"] = server_in(*box)
+                    matched["zones"] = zones
+                    matched["found"] = numbers_in(*box) if zones else numbers_in(*box, False)
+                    if zones or matched["found"]:
+                        matched["server"] = server_in(*box)
                 text, lines = _with_numbers(text, matched.get("found"), self.places)
+                text, named = with_names(text, matched.get("found"), self.places, self._zone_numbers(), self._radius_of)
+                lines += named
                 return text, bw, bh, scale, round((time.perf_counter() - began) * 1000), prep, lines if "found" in matched else None
             except Exception as e:  # noqa: BLE001
                 raise _LookFailed("reading the text", e) from None
@@ -610,6 +690,10 @@ class ScreenReader:
         self.error = None
         self.look(text, size=(bw, bh), scale=scale, ms=ms, prep=prep, matched=lines, found=matched.get("found"), server=matched.get("server"))
 
+    def _zone_numbers(self) -> dict[str, str]:
+        """The number in each system's SolarSystem line, as the screen last had it."""
+        return {system: zone for zone, system in self._system_of_zone.items() if system and zone != "0"}
+
     def _numbers(self, text: str | None) -> bool:
         """This reading names a place and gives a position, on a body or in space."""
         seen = read_debug_text(text)
@@ -632,6 +716,8 @@ class ScreenReader:
         pos = self._look_position(text, time.time()) if seen["block"] else None
         pid = self.place_of(seen, pos) if seen["block"] else None
         ship = self._look_ship(seen, time.time()) if seen["block"] else None
+        if pos:
+            self._radius_of[pos["body"]] = pos["radius"] / 1000.0
         space = self._look_space(text, time.time(), pid, sure=_space_matched(text, found)) if seen["block"] else None
         self._look_server(server if seen["block"] else None, time.time())
         self.last = {"at": time.time(), "ship": ship, "space": space, "position": {**{k: pos[k] for k in ("body", "lat", "lon", "alt", "radius", "checked")}, "hdg": self._course} if pos else None, "size": list(size) if size else None, "scale": scale, "prepared": prep, "ms": ms,
@@ -1096,6 +1182,8 @@ def check_screenshot(path: str | None) -> int:
             ms = round((time.perf_counter() - began) * 1000)
             ocr_space = bool(read_debug_text(text)["block"] and position.system_position(text))
             text, lines_matched = _with_numbers(text, found, places)
+            text, named = with_names(text, found, places)
+            lines_matched += named
             seen = read_debug_text(text)
             pos = position.body_position(text, places) if seen["block"] else None
             space = position.system_position(text) if seen["block"] else None
