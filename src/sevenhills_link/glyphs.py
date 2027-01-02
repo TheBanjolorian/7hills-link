@@ -299,7 +299,7 @@ def read_numbers(g: bytes | None, w: int, h: int, edge: int = EDGE) -> dict | No
     """The numbers of the debug block (_numbers): by the white of the characters, and where that
     is not enough, in front of something bright, by their black as well (0.63.0)."""
     found = _numbers(g, w, h, edge)
-    if found and ((found["planet"] and found["radius"]) or _in_space(found)):
+    if found and found["system"] and ((found["planet"] and found["radius"]) or _in_space(found)):
         return found
     sheet = _sheet(g, w, h)
     try:
@@ -309,6 +309,12 @@ def read_numbers(g: bytes | None, w: int, h: int, edge: int = EDGE) -> dict | No
         more = None
     if not more or not found:
         return more or found
+    if more["system"] and found["system"]:
+        pass
+    elif found["system"] and not found["planet"] and abs(metres(found["system"])[2] - metres(more["planet"])[2]) <= CAM_SLACK_M:
+        return {**more, "system": found["system"]}
+    else:
+        return found if found["system"] or not more["system"] else more
     return more if more["planet"] and (more["radius"] or not found["planet"]) else found
 
 
@@ -319,7 +325,8 @@ def _numbers(g: bytes | None, w: int, h: int, edge: int = EDGE, sheet=None) -> d
     end (a window's frame can cover some of it, see screen.numbers_in).
 
     {"system": the three numbers of the SolarSystem line as text ("6468834.6490km ..."),
-               which the Root line under it repeats,
+               which the Root line under it repeats, or None (0.63.3: those two lines are
+               covered, and "planet" is then the camera's line, see _by_camera),
      "planet": the three of the planet's or moon's zone line, or None: the zone line
                above that the camera's line confirms, or with no camera's line on the
                screen the one whose distance from the middle the "Radius:" line confirms, or with
@@ -381,7 +388,10 @@ def _numbers(g: bytes | None, w: int, h: int, edge: int = EDGE, sheet=None) -> d
         if system:
             break
     if not system:
-        return None
+        # The game's mission text lies over those two (0.63.3): the two lowest lines say where on the
+        # planet all the same, and each other right.
+        planet = _by_camera(cam, radius, [m.group(1).replace("?", " ") for _, _, _, m, _ in lines if m])
+        return {"system": None, "planet": planet, "cam": cam, "radius": radius} if planet else None
     # The planet's line: a whole zone line above them that says what the camera's line says.
     planet = None
     if cam:
@@ -410,6 +420,24 @@ def _numbers(g: bytes | None, w: int, h: int, edge: int = EDGE, sheet=None) -> d
     if not planet:
         planet = _same_height(system, [m.group(1).replace("?", " ") for _, _, _, m, _ in lines[:used[0]] if m])
     return {"system": system, "planet": planet, "cam": cam if confirmed else None, "radius": radius}
+
+
+def _by_camera(cam: list[str] | None, radius: list[str] | None, zones: list[str]) -> str | None:
+    """The planet's or moon's line as the camera's line gives it, where the "Radius:" line adds up to the
+    same distance from the middle (0.63.3). The camera is the player's eyes, or a ship's length behind: one
+    of `zones` that says the same is the player's own place, and wins."""
+    if not cam or not radius:
+        return None
+    try:
+        spot = [float(x) for x in cam]
+        out = sum(float(x) for x in radius)
+    except ValueError:
+        return None
+    dist = sum(v * v for v in spot) ** 0.5
+    if not BODY_M[0] <= dist <= BODY_M[1] or abs(dist - out) > RADIUS_SLACK_M:
+        return None
+    own = {z for z in zones if max(abs(a - b) for a, b in zip(metres(z), spot)) <= CAM_SLACK_M}
+    return own.pop() if len(own) == 1 else " ".join(f"{v / 1000:.4f}km" for v in spot)
 
 
 def _same_height(system: str, above: list[str]) -> str | None:

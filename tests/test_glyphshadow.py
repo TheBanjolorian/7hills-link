@@ -75,7 +75,50 @@ def test_two_lines_that_differ_give_nothing_on_snow_either():
     a[57:69, 700:708] = 245                                        # a digit of the Root line wiped out
     a[57:69, 640:648] = 245
     a[57:69, 600:608] = 245
-    assert numbers_in(a.tobytes(), w, h) is None
+    found = numbers_in(a.tobytes(), w, h)
+    assert found["system"] is None
+    # The place on the planet stands: the camera's line and the "Radius:" line say the same (0.63.3).
+    assert found["planet"] and found["cam"] and found["radius"]
+
+
+def covered(*spots):
+    """Dark sky, with the game's mission text over parts of the block: (top, bottom, left, right)."""
+    pixels, w, h = drawn(behind(20))
+    a = np.frombuffer(pixels, np.uint8).reshape(h, w, 4).copy()
+    for top, bottom, left, right in spots:
+        a[top:bottom, left:right] = 235
+    return a.tobytes(), w, h
+
+
+SYSTEM_LINES = (44, 70, 560, 760)
+
+
+def test_the_mission_text_over_the_systems_lines():
+    """0.63.3, seen in the game: no position for as long as the HUD's mission text lay over those two lines."""
+    from sevenhills_link import screen
+    from sevenhills_link.location import Places
+    places = Places.load()
+    found = numbers_in(*covered(SYSTEM_LINES))
+    assert found["system"] is None and found["planet"] == PLANET        # the planet's own line, which the camera's confirms
+    # Windows reads no name there: the planet is the one of a moment ago, when the radius is the same.
+    text, lines = screen.with_names("", found, places, {}, {}, None, "nyx/nyx-i")
+    assert lines and screen.read_debug_text(text)["block"]
+    pos = screen.position.body_position(text, places)
+    assert pos and pos["body"] == "nyx/nyx-i" and not screen.position.system_position(text)
+    assert screen.with_names("", found, places, {}, {}, None, None) == ("", 0)
+    assert screen.with_names("", found, places, {}, {}, None, "pyro/terminus") == ("", 0)      # another radius
+    # The planet's line covered too: the camera's line alone, a few metres off.
+    found = numbers_in(*covered((31, 70, 560, 760)))
+    assert found["planet"] and max(abs(a - b) for a, b in zip(glyphs.metres(found["planet"]), glyphs.metres(PLANET))) < glyphs.CAM_SLACK_M
+
+
+def test_one_line_is_not_enough_when_the_systems_are_covered():
+    """The camera's line and the "Radius:" line must say the same: one of them alone is not believed."""
+    cam, radius = ["-341664.000000", "-322294.000000", "883172.900000"], ["1000000.000000", "298.000000", "2.000000"]
+    assert glyphs._by_camera(cam, radius, [])
+    assert glyphs._by_camera(cam, None, []) is None and glyphs._by_camera(None, radius, []) is None
+    assert glyphs._by_camera(["-341664.000000", "-322294.000000", "888172.900000"], radius, []) is None
+    assert glyphs._by_camera(cam, ["1000000.000000", "298.000000", "20.000000"], []) is None
 
 
 def test_without_numpy_the_old_way_stands(monkeypatch):

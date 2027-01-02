@@ -269,6 +269,14 @@ def body_of_numbers(found: dict | None, places, learnt: dict | None = None) -> s
     return fits[0] if len(fits) == 1 and not unsure else None
 
 
+def _still_on(found: dict, places, learnt: dict | None, recent: str | None) -> str | None:
+    """`recent`, where the SolarSystem line is covered (0.63.3) and the "Radius:" line still gives that body's radius."""
+    if found.get("system") or not found.get("planet") or not found.get("radius") or not recent or recent not in places.by_id:
+        return None
+    km = places.by_id[recent].get("radius") or {**RADIUS_KM, **(learnt or {})}.get(recent)
+    return recent if km and abs(km - float(found["radius"][0]) / 1000.0) <= RADIUS_SLACK_KM else None
+
+
 ON_BODY = (0.97, 1.5)     # from the middle, in radii: as far as a position is believed without its "Radius:" line
 
 
@@ -292,13 +300,15 @@ def with_radius(text: str, found: dict | None, places, learnt: dict | None, rece
     return {**found, "radius": [f"{km * 1000.0:.6f}", "0.000000", f"{out - km * 1000.0:.6f}"]}, pid
 
 
-def with_names(text: str, found: dict | None, places, zones_of: dict | None = None, learnt: dict | None = None, body: str | None = None) -> tuple[str, int]:
+def with_names(text: str, found: dict | None, places, zones_of: dict | None = None, learnt: dict | None = None, body: str | None = None,
+               recent: str | None = None) -> tuple[str, int]:
     """The text with the lines a position is read from written anew, where the numbers were read
     and the planet's name was not: (the text, how many lines). `zones_of`: the number in the name
-    of each system's SolarSystem line, where the session has seen it. `body`: known already (with_radius)."""
+    of each system's SolarSystem line, where the session has seen it. `body`: known already (with_radius).
+    `recent`: where the member was a moment ago (_still_on)."""
     if not found or position.body_position(text, places):
         return text, 0
-    pid = body or body_of_numbers(found, places, learnt)
+    pid = body or body_of_numbers(found, places, learnt) or _still_on(found, places, learnt, recent)
     if not pid:
         return text, 0
     kept = []
@@ -317,7 +327,11 @@ def with_names(text: str, found: dict | None, places, zones_of: dict | None = No
     if not name:
         return text, 0
     zone = (zones_of or {}).get(places.system_of(pid)) or "0"
-    new = [f"Zone: {name} Pos: {found['planet']}", f"Zone: SolarSystem_{zone} Pos: {found['system']}", f"Zone: Root Pos: {found['system']}"]
+    new = [f"Zone: {name} Pos: {found['planet']}"]
+    if found.get("system"):
+        new += [f"Zone: SolarSystem_{zone} Pos: {found['system']}", f"Zone: Root Pos: {found['system']}"]
+    else:
+        new.append("Zone: Root Pos:")       # covered, but it always stands there: two zone lines make the block
     if found.get("cam"):
         new.append("CamPos Planet Zone: " + " ".join(found["cam"]))
     new.append("Radius: {} ElevationUnderCam: {} Altitude {}".format(*found["radius"]))
@@ -342,9 +356,10 @@ def numbers_in(pixels: bytes, w: int, h: int, search: bool | None = None) -> dic
     try:
         g = glyphs.darkest(pixels, w, h)
         found = glyphs.read_numbers(g, w, h, _EDGE["px"])
-        if not found and search is not False:       # paler or dimmer than the game draws it (0.63.1)
+        if search is not False and not (found and found["system"]):       # paler or dimmer than the game draws it (0.63.1)
             even = glyphs.levels(g)
-            found = glyphs.read_numbers(even, w, h, _EDGE["px"]) if even else None
+            more = glyphs.read_numbers(even, w, h, _EDGE["px"]) if even else None
+            found = more if more and (more["system"] or not found) else found
         if found or search is False or (search is None and time.time() - _EDGE["searched"] < EDGE_SEARCH_S):
             return found
         _EDGE["searched"] = time.time()
@@ -701,7 +716,7 @@ class ScreenReader:
                 text, lines = _with_numbers(text, matched.get("found"), self.places)
                 whole, body = with_radius(text, matched.get("found"), self.places, self._radius_of, self._recent_body())
                 matched["worked_out"] = bool(body)
-                text, named = with_names(text, whole, self.places, self._zone_numbers(), self._radius_of, body)
+                text, named = with_names(text, whole, self.places, self._zone_numbers(), self._radius_of, body, self._recent_body())
                 lines += named
                 return text, bw, bh, scale, round((time.perf_counter() - began) * 1000), prep, lines if "found" in matched else None
             except Exception as e:  # noqa: BLE001
