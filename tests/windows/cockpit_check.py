@@ -62,7 +62,13 @@ class Page(http.server.BaseHTTPRequestHandler):
     EDGE = """<!doctype html><title>edge</title><body style="margin:0;background:#101820">
 <button id=b style="position:fixed;left:0;top:0;width:100%;height:50%;font:32px sans-serif">Cockpit's page</button>
 <input id=t placeholder="type here" style="position:fixed;left:0;bottom:0;width:100%;height:50%;font:32px sans-serif;box-sizing:border-box">
-<script>b.onclick = () => fetch('/click', {method: 'POST'}); t.oninput = () => fetch('/typed', {method: 'POST', body: t.value})</script>"""
+<script>b.onclick = () => fetch('/click', {method: 'POST'}); t.oninput = () => fetch('/typed', {method: 'POST', body: t.value})
+// As 7Net's pages do (components/edge/useTyping.ts): Link is told while a text box is written in.
+let on = false
+const set = v => { if (on !== v) { on = v; window.pywebview.api.edge_typing(v) } }
+addEventListener('pointerdown', e => { if (e.target === t) setTimeout(() => { if (document.activeElement === t) set(true) }, 0) }, true)
+addEventListener('click', e => { if (e.target === t) set(true) }, true)
+addEventListener('focusout', () => setTimeout(() => { if (document.activeElement !== t || !document.hasFocus()) set(false) }, 250), true)</script>"""
     SIGN_IN = """<!doctype html><title>signing in</title><script>
 let on = false
 async function go() {
@@ -313,6 +319,22 @@ def taps_leave_the_game_in_front(rig, game, when):
     ok(f"{when}: what is typed goes to the game", game.said("key x") == typed + 1 and rig.site.typed == went, repr(rig.site.typed))
 
 
+def a_text_box_takes_the_keyboard(rig, game, when):
+    """0.63.1: what is typed during the game goes into the box that was tapped, and after it to the game."""
+    a, b, c, d = edgekit.window_rect(rig.cock)
+    for n in (1, 2):
+        typed, went = game.said("key y"), len(rig.site.typed)
+        click((a + c) // 2, b + 40 + (d - b - 40) * 3 // 4)
+        time.sleep(0.6)
+        keys("yyy")
+        until(f"{when}: a tapped text box can be typed in ({n})", lambda: len(rig.site.typed) == went + 3 and game.said("key y") == typed, 5,
+              lambda: (rig.site.typed, game.said("key y") - typed, title(front()), typing_goes_to()))
+        rig.tap()
+        until(f"{when}: beside the box, and the game has the keyboard again ({n})", lambda: front() == game.hwnd(), 5, lambda: title(front()))
+        ok(f"{when}: it cannot take the focus after it ({n})", style(rig.cock) & edgekit.WS_EX_NOACTIVATE, hex(style(rig.cock)))
+    until(f"{when}: still on top after it", lambda: edgekit.is_topmost(rig.cock) and over(rig.cock, game.hwnd()), 5)
+
+
 def window(rig):
     until("Link and Cockpit are on the screen", lambda: edgekit.on_screen(rig.link) and rig.seen(), 60)
     until("Cockpit is signed in by Link", lambda: rig.site.served and rig.site.used == 1, 40, lambda: (rig.site.served, rig.site.used))
@@ -351,6 +373,20 @@ def window(rig):
     over_the_game(rig, game, "the game started")
     picture("3-game")
     taps_leave_the_game_in_front(rig, game, "over the game")
+    # For the record, as it was until 0.63.0: the page only said that a box is written in.
+    now, edgewin.EdgeWindow.type_in = edgewin.EdgeWindow.type_in, lambda self, key, on: setattr(self, "typing", key if on else "")
+    a, b, c, d = edgekit.window_rect(rig.cock)
+    was, typed = rig.site.typed, game.said("key z")
+    click((a + c) // 2, b + 40 + (d - b - 40) * 3 // 4)
+    time.sleep(0.6)
+    keys("zzz")
+    print(f"     BEFORE 0.63.1: the box got {rig.site.typed[len(was):]!r}, the game {game.said('key z') - typed} of 3 keys, front {title(front())}", flush=True)
+    rig.tap()
+    time.sleep(1)
+    edgewin.EdgeWindow.type_in = now
+    game.take_focus()
+    a_text_box_takes_the_keyboard(rig, game, "over the game")
+    taps_leave_the_game_in_front(rig, game, "after the text box")
 
     edgekit.give_focus(rig.link)
     until("Link in front: Cockpit does not lie over it", lambda: front() == rig.link and not edgekit.is_topmost(rig.cock) and over(rig.link, rig.cock), 5,

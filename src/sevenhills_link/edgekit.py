@@ -379,6 +379,17 @@ def _root(hwnd):  # pragma: no cover - Windows only
     return _u32.GetAncestor(hwnd, 2)  # GA_ROOT
 
 
+def has_focus(hwnd) -> bool:
+    """Is this window, or one inside it, the one in front?"""
+    if not IS_WINDOWS or not hwnd:
+        return False
+    try:  # pragma: no cover - Windows only
+        h = _u32.GetForegroundWindow()
+        return bool(h) and (h == hwnd or _root(h) == hwnd)
+    except Exception:
+        return False
+
+
 class FocusGuard:
     """Gives the focus back to the game when a tap on an Edge window took it anyway.
 
