@@ -29,6 +29,10 @@ it may list when they changed. Two more presses are done for it:
             Not done when Talk from Live is off in Settings › Voice.
   net_mute  one channel muted for the member alone, or heard again.
 
+Talk (0.64.0, 7hills.space/talk): the report also says whether the talk key is held for the VC channel ("vc",
+voicenet.VC), for a browser that has the voice there, and the page's arrows step the active channel as Next and
+Previous do ("step").
+
 Nothing else from the site is obeyed here, and no file, key or other setting leaves or changes this way.
 """
 
@@ -47,6 +51,7 @@ MAX_PEOPLE = 200           # the same as on 7Net
 REPORT_EVERY_S = 30.0      # unchanged state is told again this often, so 7Net knows Link is there
 MIN_GAP_S = 0.5            # at most two reports a second
 PANEL_GAP_S = 0.2          # five while a talk panel is open: the button there turns gold when Link says it sends
+VC_EVERY_S = 0.9
 WAIT_S = 25                # how long 7Net may hold the commands request
 RETRY_S = 5.0
 SOURCE = {"live": "7hills.space/live", "mobile": "phone", "edge": "7hills.space/edge"}
@@ -95,7 +100,7 @@ class CommsRelay:
         body = self._voice.comms_payload()
         if self.panel and body.get("talk"):
             page = self._voice.page_payload()
-            body["panel"] = {k: page.get(k) for k in ("nets", "event_all", "sends", "can_send", "mic_error", "refused", "talkers")}
+            body["panel"] = {k: page.get(k) for k in ("nets", "event_all", "sends", "can_send", "mic_error", "refused", "talkers", "cycle")}
         return body
 
     def _players(self) -> list[dict] | None:
@@ -112,7 +117,7 @@ class CommsRelay:
         return there if json.dumps(there, sort_keys=True) != self._people else None
 
     def _report_loop(self) -> None:
-        last_json, last_at, was_on = "", 0.0, False
+        last_json, last_at, was_on, vc_was = "", 0.0, False, False
         while not self._stop.is_set():
             gap = PANEL_GAP_S if self.panel else MIN_GAP_S
             self._nudge.wait(gap)
@@ -131,11 +136,15 @@ class CommsRelay:
             except Exception:  # noqa: BLE001 - a report must never take voice down
                 log.exception("comms report")
                 continue
+            # The talk key held for the VC channel (0.64.0): told at once, and again every second while it is held,
+            # since the page lets go by itself when the word stops.
+            vc_now = bool((body.get("vc") or {}).get("down"))
+            vc_turn = vc_now != vc_was
             text = json.dumps(body if self.watching else _quiet(body), sort_keys=True)
             now = time.time()
-            if text == last_json and people is None and not self._force and now - last_at < REPORT_EVERY_S:
+            if text == last_json and people is None and not self._force and now - last_at < (VC_EVERY_S if vc_now else REPORT_EVERY_S):
                 continue
-            if now - last_at < gap:
+            if now - last_at < gap and not vc_turn:
                 continue
             try:
                 self._force = False
@@ -145,7 +154,7 @@ class CommsRelay:
                     self._people = json.dumps(people, sort_keys=True)
                 if answer.get("people") or not self.panel:
                     self._people = ""            # 7Net was restarted, or the panel closed: told anew next time
-                last_json, last_at, was_on, self.error = text, now, on, None
+                last_json, last_at, was_on, vc_was, self.error = text, now, on, vc_now, None
             except api.ApiError as e:
                 self.error = e.message
                 last_at = now                # try again after the gap, not at once
@@ -194,6 +203,9 @@ class CommsRelay:
             v.set_mute(what == "mute", src)
         elif what in ("down", "up"):
             v.step_voices(-1 if what == "down" else 1, src)
+        elif what == "step" and cmd.get("by") in (1, -1):
+            if not v.step_active(int(cmd["by"])):
+                return False
         elif what == "net_mute" and isinstance(cmd.get("on"), bool):
             if v.set_silenced(str(cmd.get("net") or ""), cmd["on"], src) is None:
                 return False

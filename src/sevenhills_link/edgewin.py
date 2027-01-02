@@ -83,6 +83,7 @@ from __future__ import annotations
 
 import json
 import logging
+import queue
 import re
 import threading
 import time
@@ -389,6 +390,9 @@ LINK = "link"        # Link's own window, kept too so that the two still stand s
 PLACES = ("fill", "window", "wide", "standard", "upright")
 
 
+VC_OPEN_S = 60.0            # a VC channel pressed in Link's window, for Cockpit to open on: it may have to start first
+
+
 class EdgeApi:
     """What /edge may call. Only the edge_* methods are public: pywebview hands every public
     attribute of this object to the page, so everything else starts with an underscore."""
@@ -464,6 +468,8 @@ class EdgeApi:
             "dropout": self._dropout_status(),
             # 0.63.0: why the map has no exact position of you, or "ok" (core.position_state).
             "position": self._position_state(),
+            # 0.64.0: a VC channel that was pressed in Link's own window: told once, to Cockpit itself.
+            "open_vc": self._owner.take_vc() if self._owner and self._key == MAIN else None,
         }
 
     def _position_state(self):
@@ -667,6 +673,16 @@ class EdgeApi:
             return {"ok": False, "error": "Voice is not running"}
         voice.page_ptt(str(net_id or ""), bool(down))
         return {"ok": True}
+
+    def edge_step(self, by):
+        """The arrows beside the talk button on the page (0.64.0): the next (1) or the previous (-1) active channel,
+        as with the keys in the game."""
+        if not self._ok_page():
+            return {"ok": False, "error": "Only www.7hills.space may change the channel"}
+        voice = getattr(self._core, "voice", None)
+        if not voice or by not in (1, -1):
+            return {"ok": False, "error": "Voice is not running"}
+        return {"ok": bool(voice.step_active(int(by)))}
 
     def edge_people(self):
         """The players the talk panel may list (0.54.0). It asks every ten seconds while it is open."""
@@ -1045,6 +1061,9 @@ class EdgeWindow:
         self._held: dict[str, tuple] = {}
         self._later: dict[str, threading.Timer] = {}
         self._mode = "fill"
+        self._vc_words: queue.SimpleQueue = queue.SimpleQueue()
+        self._vc_teller: threading.Thread | None = None
+        self._vc_open: tuple[str, float] | None = None
         self._fence = edgekit.Fence()
         self.locked = False
         self.typing = ""             # the window a text box is written in now (MAIN, or a key of _pops)
@@ -1601,6 +1620,36 @@ class EdgeWindow:
         return {"ok": True, "reopens": True}
 
     # ---- a tab in a window of its own
+
+    # ---- the VC channel of Talk (0.64.0, voicenet.VC)
+
+    def show_vc(self, room: str) -> None:
+        """A VC channel was pressed in Link's own window: Cockpit shows it, on its Talk tab. Going in is pressed there."""
+        self._vc_open = (room, time.monotonic())
+
+    def take_vc(self) -> str | None:
+        got, self._vc_open = self._vc_open, None
+        return got[0] if got and time.monotonic() - got[1] < VC_OPEN_S else None
+
+    def tell_vc(self, word: dict) -> None:
+        """The talk key for the VC channel went down or up, or the way to talk there was changed: told to every window,
+        since any of them may have the voice. From a thread of its own, for the page answers when it has time."""
+        self._vc_words.put(dict(word))
+        with self._making:
+            if self._vc_teller is None:
+                self._vc_teller = threading.Thread(target=self._tell_windows, name="cockpit-vc", daemon=True)
+                self._vc_teller.start()
+
+    def _tell_windows(self) -> None:
+        while True:
+            word = self._vc_words.get()
+            js = "window.dispatchEvent(new CustomEvent('7net-link-vc', {detail: " + json.dumps(word) + "}))"
+            for w in [self._window, *list(self._pops.values())]:
+                try:
+                    if w is not None and from_site(w.get_current_url()):
+                        w.evaluate_js(js)
+                except Exception as e:  # noqa: BLE001 - a window on its way out
+                    log.debug("cockpit: vc: %s", e)
 
     def popouts(self) -> list[str]:
         return sorted(self._pops)

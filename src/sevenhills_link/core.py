@@ -353,6 +353,9 @@ class Core:
         # Comms on 7hills.space (commsrelay.py, 0.30.0): Mute comms and the level from /live and /mobile.
         self.comms = commsrelay.CommsRelay(token=lambda: self.token, voice=self.voice)
         self.voice.on_comms = self.comms.nudge
+        # The VC channel of Talk (0.64.0): told through 7Net to a browser, and to Cockpit's windows when there are any.
+        self.on_vc = None
+        self.voice.on_vc = self._vc_word
         # Chats and Dispatch asks (chat.py, 0.20.0): shown on the Voice tab and on Home.
         self.chats = chat.Chats(token=lambda: self.token, on_new=lambda: self._tone("chat", 40))
         self.chats.set_notify(self.prefs.get("chat_tone"))
@@ -469,6 +472,25 @@ class Core:
         tone while that sound is not on this PC yet; nothing when the member switched it off."""
         if self.voice.say_name(net) == "none":
             self._tone("channel", 60)
+
+    def _vc_word(self, word: dict) -> None:
+        """The talk key for the VC channel, or how the member talks there, changed (voicenet.py)."""
+        if self.on_vc:
+            self.on_vc(word)
+        self.comms.nudge()
+
+    def vc_rooms(self) -> dict:
+        """The VC channels for the Voice tab. {"rooms": None}: not to be had now."""
+        token = self.token
+        if not token:
+            return {"open": False, "rooms": []}
+        try:
+            got = api.get_voice_rooms(token)
+        except api.ApiError as e:
+            # A 7Net without Talk: nothing to show. Anything else: what is shown stays.
+            return {"open": False, "rooms": []} if e.status in (401, 403, 404) else {"open": None, "rooms": None}
+        rooms = [r for r in got.get("rooms") or [] if isinstance(r, dict) and r.get("id") and r.get("name")]
+        return {"open": bool(got.get("open")), "in": got.get("in"), "rooms": rooms}
 
     def _tone(self, name: str, priority: int) -> None:
         """A short tone of the client's own (tones.py), through the callout player."""

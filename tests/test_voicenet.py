@@ -394,9 +394,10 @@ def test_engine_takes_several_buttons_for_one_net():
     np = pytest.importorskip("numpy")  # noqa: F841 - the engine module needs it
     from sevenhills_link import voiceengine
     e = voiceengine.Engine.__new__(voiceengine.Engine)
-    e.bindings = {}
-    voiceengine.Engine.handle(e, {"op": "bindings", "map": {"direct:x": [{"kind": "key", "vk": 1}, {"kind": "key", "vk": 2}], "org": {"kind": "key", "vk": 3}, "bad": [1]}})
+    e.bindings, e._hold_down = {}, {"ai", "vc"}
+    voiceengine.Engine.handle(e, {"op": "bindings", "holds": {"ai": {"kind": "key", "vk": 4}}, "map": {"direct:x": [{"kind": "key", "vk": 1}, {"kind": "key", "vk": 2}], "org": {"kind": "key", "vk": 3}, "bad": [1]}})
     assert set(e.bindings) == {"direct:x", "org"}
+    assert e._hold_down == {"ai"}          # one that is gone is counted from the start when it comes back
 
 
 
@@ -1160,7 +1161,7 @@ def test_comms_keys_mute_and_step_the_level_with_sounds(tmp_path, monkeypatch):
     assert v.set_voices(0.33, "this page") == 0.33
     # Link always starts unmuted
     assert voicenet.VoiceNets(token=lambda: None, folder=tmp_path).deaf is False
-    assert [k["key"] for k in v.status()["comms_keys"]] == [voicenet.COMMS_DOWN, voicenet.COMMS_UP, voicenet.COMMS_MUTE]
+    assert [k["key"] for k in v.status()["comms_keys"]] == [voicenet.COMMS_DOWN, voicenet.COMMS_UP, voicenet.COMMS_MUTE, voicenet.COMMS_MODE]
 
 
 def test_engine_ui_tones_rise_with_the_level():

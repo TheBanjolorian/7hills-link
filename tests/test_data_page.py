@@ -59,7 +59,7 @@ ADDRESSES = {
     "/api/assistant/voice/history": "We keep the text for 90 days",
     "/api/assistant/voice/speak": "Anthropic writes the answer",       # a sentence of the answer, to be read aloud
     # Only fetched. The PC's key goes along, as with every call, and nothing else of the member's.
-    "/api/comms": "", "/api/dispatch/asks": "", "/api/voice/nets": "", "/api/voice/people": "", "/api/voice/names/audio": "",
+    "/api/comms": "", "/api/dispatch/asks": "", "/api/voice/nets": "", "/api/voice/people": "", "/api/voice/rooms": "", "/api/voice/names/audio": "",
     "/api/voice/comms/wait": "", "/api/telemetry/device/view": "", "/api/telemetry/device/timers": "",
     "/api/telemetry/device/callouts": "", "/api/telemetry/device/callouts/audio": "",
     "/api/telemetry/device/callouts/weapon": "",    # the class of a gun that broke, to fetch its spoken name
@@ -231,11 +231,14 @@ def test_what_is_said_about_this_pc_is_all_that_is_sent():
 def test_what_is_said_about_comms_is_all_that_is_sent():
     ret = next(n for n in ast.walk(_find("voicenet.py", "VoiceNets.comms_payload")) if isinstance(n, ast.Return))
     assert {k.value for k in ret.value.keys} == {"on", "muted", "voices", "keys", "active", "nets", "sending", "devices", "log",
-                                                "talk"}          # 0.55.0: whether Talk from Live is on
+                                                "talk",          # 0.55.0: whether Talk from Live is on
+                                                "vc"}            # 0.64.0: the talk key held for the VC channel
+    vc = next(n for n in ast.walk(_find("voicenet.py", "VoiceNets.vc_word")) if isinstance(n, ast.Return))
+    assert {k.value for k in vc.value.keys} == {"down", "mode", "n"}
     # The talk panel of Live › Chat, while it is open (0.55.0): the same channels, who may be talked to, and why not.
     body = ast.unparse(_find("commsrelay.py", "CommsRelay._body"))
-    assert "('nets', 'event_all', 'sends', 'can_send', 'mic_error', 'refused', 'talkers')" in body
-    assert on_page("Muted or not, the volume, your channels and who talks on them, your talk keys")
+    assert "('nets', 'event_all', 'sends', 'can_send', 'mic_error', 'refused', 'talkers', 'cycle')" in body
+    assert on_page("Muted or not, the volume, your channels and who talks on them, your talk keys, whether the talk key is held for your VC channel and how you talk there")
 
 
 # ------------------------------------------------------------------ the choices

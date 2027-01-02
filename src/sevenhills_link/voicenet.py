@@ -143,8 +143,19 @@ DECK_ACTIVE = "active"
 # playing. Comms - and Comms + move the Voices level 10 at a time. Kept in "bind" like every other
 # button. Link always starts unmuted.
 COMMS_MUTE, COMMS_DOWN, COMMS_UP = "comms:mute", "comms:down", "comms:up"
-COMMS_LABELS = {COMMS_MUTE: "Mute comms", COMMS_DOWN: "Comms -", COMMS_UP: "Comms +"}
-COMMS_ACTIONS = {"mute": COMMS_MUTE, "comms_down": COMMS_DOWN, "comms_up": COMMS_UP}
+# The VC channel of Talk (0.64.0). The member is in it with Cockpit or the browser, which has the microphone and the
+# sound there; Link never joins it. 7Net says which one it is ("vc" beside the nets), and here it is one more stop for
+# Next and Previous, with its name spoken. Held with it active, the talk key is told to Cockpit's windows and, through
+# 7Net, to the browser (on_vc), again every second while it is held: whoever has the voice opens the microphone and
+# lets go by itself when the word stops. COMMS_MODE changes between voice activation and push to talk there.
+VC = "vc"
+VC_REPEAT_S = 1.0
+VC_MODE_KEEP_S = 6.0        # a list of nets that was asked for before the key was pressed does not change it back
+VC_SAY_S = 5.0              # a name that comes later than this after the channel changed is not said any more
+VC_NAMES = 30               # names of VC channels kept on this PC: those members make themselves come and go
+COMMS_MODE = "comms:mode"
+COMMS_LABELS = {COMMS_MUTE: "Mute comms", COMMS_DOWN: "Comms -", COMMS_UP: "Comms +", COMMS_MODE: "Voice activation / Push to talk"}
+COMMS_ACTIONS = {"mute": COMMS_MUTE, "comms_down": COMMS_DOWN, "comms_up": COMMS_UP, "mode": COMMS_MODE}
 # A key or stick button for one of the member's game bindings (bindings.py, 0.39.0): "game:<id>".
 # Learned and read like the AI talk key: the engine reports it going down and up.
 GAME = "game:"
@@ -153,6 +164,7 @@ VOICES_MAX = 1.5
 # The spoken "Comms muted" / "Comms unmuted" (7Net lib/voice-name-rules.mjs NET_NAMES), in the ship
 # voice of the callouts. Asked for once per start; until it is here a short tone plays instead.
 MUTE_SOUNDS = ("comms_muted", "comms_unmuted")
+MODE_SOUNDS = {"ptt": "mode_ptt", "open": "mode_open"}      # "Push to talk", "Voice activation" (0.64.0)
 NAME_RETRY_S = 600          # a channel name 7Net had no sound for is asked for again after ten minutes
 TO = "to:"                   # a Stream Deck talk to one person, without a send binding: "to:<profile id>"
 AUTO_NOTE_S = 15 * 60        # the "voice came on because…" hint on Home stays this long (0.31.0)
@@ -228,7 +240,14 @@ class VoiceNets:
         # Who or what last muted, unmuted or moved the comms level, and when (0.30.0): shown on
         # 7hills.space/live. Kept for this run only, like the mute itself.
         self.comms_log: list[dict] = []
+        self._vc_say: str | None = None    # the VC channel's name to say as soon as it is on this PC
         self.on_comms = None               # called with no arguments after a mute or level change
+        # The VC channel (0.64.0): {room, label, say, can_talk, ptt} from 7Net, or None.
+        self.vc: dict | None = None
+        self.on_vc = None                  # called with {down, mode, n} when the talk key or the way to talk there changes
+        self._vc_by: set[str] = set()      # the buttons held for it now: "key" or a key of _deck
+        self._vc_mode: tuple[str | None, int] = (None, 0)      # what COMMS_MODE chose last, and when (ms)
+        self._vc_beat: threading.Thread | None = None
         self._muted_press_at = 0.0         # a talk button pressed while muted, when (0.30.2)
         self._mute_fetched = False
         self._joined: dict[str, tuple] = {}      # net id -> (version, can_talk, token time)
@@ -424,6 +443,8 @@ class VoiceNets:
         with self._lock:
             changed = self.deaf != bool(on)
             self.deaf = bool(on)
+        if self.deaf:
+            self._vc_release()               # silence both ways: the VC channel hears no talk key either
         self._send({"op": "deafen", "on": self.deaf})
         if changed:
             self._mute_sound(self.deaf)
@@ -482,7 +503,7 @@ class VoiceNets:
             self._mute_fetched = True
 
         def work() -> None:
-            for ref in MUTE_SOUNDS:
+            for ref in (*MUTE_SOUNDS, *MODE_SOUNDS.values()):
                 try:
                     data = api.get_voice_name_audio(token, ref)
                     self.names_dir.mkdir(parents=True, exist_ok=True)
@@ -519,7 +540,10 @@ class VoiceNets:
             # 0.55.0: whether Live › Chat may hold a talk button here. An older Link says nothing about it.
             "talk": bool(s.get("page_talk")),
             "keys": {"mute": keys.get(COMMS_MUTE), "down": keys.get(COMMS_DOWN), "up": keys.get(COMMS_UP)},
-            "active": {"label": active if act.get("on") else None,
+            # 0.64.0: the talk key held for the VC channel, and how the member chose to talk there. Not in
+            # "sending": that one tells the page to keep its own microphone out of the way.
+            "vc": self.vc_word(),
+            "active": {"id": act.get("net") if act.get("on") else None, "label": active if act.get("on") else None,
                        "keys": {k["key"].split(":", 1)[1]: k.get("binding") for k in act.get("keys") or []}},
             "nets": nets,
             "sending": any(n["me"] for n in nets),
@@ -646,7 +670,7 @@ class VoiceNets:
     def ptt(self, net_id: str, down: bool) -> None:
         """A touch talk button in Cockpit (edgewin.py): held as long as the finger is on it."""
         for room in self._ptt_rooms(str(net_id)):
-            self._send({"op": "ptt", "net": room, "down": bool(down)})
+            self._press(room, bool(down), "touch")
 
     def deck_ptt(self, net_id: str, down: bool) -> None:
         """A talk key on the Stream Deck (deckfeed.py).
@@ -690,27 +714,116 @@ class VoiceNets:
                 self._deck_watch = threading.Thread(target=self._watch_deck, name="voice-deck", daemon=True)
                 self._deck_watch.start()
         for room in rooms:
-            self._send({"op": "ptt", "net": room, "down": bool(down)})
+            self._press(room, bool(down), key)
 
     def release_deck(self) -> None:
         """Let go of every Stream Deck talk key (the plugin went away). A button held in Cockpit goes on."""
         with self._lock:
             held = {k: self._deck.pop(k) for k in list(self._deck) if not k.startswith(PAGE)}
-        for rooms, _ in held.values():
+        for key, (rooms, _) in held.items():
             for room in rooms:
-                self._send({"op": "ptt", "net": room, "down": False})
+                self._press(room, False, key)
 
     def _expire_deck(self, now: float) -> None:
         with self._lock:
             stale = [k for k, (_, at) in self._deck.items() if now - at > DECK_HOLD_S]
-            gone = [self._deck.pop(k)[0] for k in stale]
-        for rooms in gone:
+            gone = {k: self._deck.pop(k)[0] for k in stale}
+        for key, rooms in gone.items():
             for room in rooms:
-                self._send({"op": "ptt", "net": room, "down": False})
+                self._press(room, False, key)
 
     def _watch_deck(self) -> None:
         while not self._stop.wait(0.5):
             self._expire_deck(time.time())
+
+    def _press(self, room: str, down: bool, by: str) -> None:
+        """A talk button held or let go: in a net, which the engine has, or in the VC channel, which the page has."""
+        if room == VC:
+            self._vc_press(down, by)
+        else:
+            self._send({"op": "ptt", "net": room, "down": down})
+
+    # ------------------------------------------------------------ the VC channel (0.64.0)
+
+    def vc_word(self) -> dict:
+        """What whoever has the voice there is told: is the talk key held, and what COMMS_MODE chose last (n: when)."""
+        with self._lock:
+            return {"down": bool(self._vc_by), "mode": self._vc_mode[0], "n": self._vc_mode[1]}
+
+    def _tell_vc(self) -> None:
+        if self.on_vc:
+            try:
+                self.on_vc(self.vc_word())
+            except Exception:  # noqa: BLE001 - voice goes on
+                log.exception("VC channel")
+
+    def _vc_press(self, down: bool, by: str) -> None:
+        with self._lock:
+            if down and self.deaf:
+                self._muted_press_at = time.time()       # as for every other talk button: comms are muted
+                return
+            if down and not (self.vc and self.vc.get("can_talk")):
+                return
+            was = bool(self._vc_by)
+            (self._vc_by.add if down else self._vc_by.discard)(by)
+            now = bool(self._vc_by)
+            if now and self._vc_beat is None:
+                self._vc_beat = threading.Thread(target=self._vc_repeat, name="voice-vc", daemon=True)
+                self._vc_beat.start()
+        if now != was:
+            self._tell_vc()
+
+    def _vc_release(self) -> None:
+        with self._lock:
+            held = bool(self._vc_by)
+            self._vc_by.clear()
+        if held:
+            self._tell_vc()
+
+    def _vc_repeat(self) -> None:
+        """Says a held key again every second. Ends with the press."""
+        while not self._stop.wait(VC_REPEAT_S):
+            with self._lock:
+                if not self._vc_by:
+                    self._vc_beat = None
+                    return
+            self._tell_vc()
+
+    def _take_vc(self, got) -> bool:
+        """The VC channel as 7Net has it now. Returns whether it is another one than before, by room or by name.
+        Call with the lock held."""
+        was = self.vc
+        ok = isinstance(got, dict) and isinstance(got.get("room"), str) and isinstance(got.get("label"), str) and got["label"]
+        self.vc = {"room": got["room"], "label": got["label"][:60], "say": str(got.get("say") or "")[:40],
+                   "can_talk": bool(got.get("can_talk")), "ptt": bool(got.get("ptt"))} if ok else None
+        if self.vc and self._vc_mode[0] and time.time() * 1000 - self._vc_mode[1] < VC_MODE_KEEP_S * 1000:
+            self.vc["ptt"] = self._vc_mode[0] == "ptt"
+        return (was or {}).get("room") != (self.vc or {}).get("room") or (was or {}).get("say") != (self.vc or {}).get("say")
+
+    def _vc_net(self) -> dict | None:
+        """It as a stop in the cycle, in the shape of a net. Nothing else here treats it as one."""
+        v = self.vc
+        return {"id": VC, "type": VC, "label": v["label"], "sub": "VC channel", "say": v["say"], "can_talk": True} if v and v["can_talk"] else None
+
+    def toggle_mode(self, want: str | None = None) -> str | None:
+        """Voice activation or push to talk in the VC channel, changed with a key (COMMS_MODE). Said aloud.
+        None outside a VC channel: there is nothing to change then, and it is not known how it stands."""
+        with self._lock:
+            if not self.vc or self.deaf:
+                return None
+            mode = "open" if self.vc["ptt"] else "ptt"
+            if want and want != mode:
+                return None                  # it is that already
+            self.vc["ptt"] = mode == "ptt"
+            self._vc_mode = (mode, max(int(time.time() * 1000), self._vc_mode[1] + 1))
+        path = self.names_dir / (MODE_SOUNDS[mode] + ".wav")
+        if path.exists():
+            self._send({"op": "play", "path": str(path), "ui": True})
+        else:
+            self._send({"op": "tone", "kind": "mute" if mode == "ptt" else "unmute"})
+            self.fetch_mute_sounds()
+        self._tell_vc()
+        return mode
 
     # ------------------------------------------------------------ callouts (voice.Player.route)
 
@@ -768,8 +881,10 @@ class VoiceNets:
     # ------------------------------------------------------------ the active channel (0.22.0)
 
     def _cycle(self) -> list[dict]:
-        """The nets Next and Previous step through, in list order: on, and yours to talk in."""
-        return [n for n in self.nets if n.get("type") != "direct" and n.get("can_talk", True) and self._is_on(n)]
+        """The nets Next and Previous step through, in list order: on, and yours to talk in. First of all the VC
+        channel the member is in (0.64.0)."""
+        vc = self._vc_net()
+        return ([vc] if vc else []) + [n for n in self.nets if n.get("type") != "direct" and n.get("can_talk", True) and self._is_on(n)]
 
     def _stand_ins(self) -> list[dict]:
         """Rows for the Ship net and its four sections while 7Net has not put you in a ship with
@@ -854,12 +969,15 @@ class VoiceNets:
             if self.p["active"]:
                 return next((n for n in cycle if bind_key(n) == self.p["active"]), None)
             beside = self._active_left[1] if self._active_left else ()
-            return next((n for n in cycle if bind_key(n) not in beside), None)
+            # The VC channel last (0.64.0): who never picked one does not find the radio's key moved by going into a room.
+            return next((n for n in cycle if n["id"] != VC and bind_key(n) not in beside), None) or next((n for n in cycle if n["id"] == VC), None)
 
     def _take_nets(self, fresh: list[dict]) -> None:
         """A new list from 7Net. With nothing picked, note when the net the active button talked in by
         itself is gone from it, and which others were open then (active_net). Call with the lock held."""
         was, beside = self.active_net(), {bind_key(n) for n in self._cycle()}
+        if was and was["id"] == VC:
+            was = None                       # only the radio's nets are waited for here
         self.nets = fresh
         have = {bind_key(n) for n in fresh}
         if was and not self.p["active"] and bind_key(was) not in have:
@@ -874,6 +992,8 @@ class VoiceNets:
         key = self.p["active"] or (self._active_left[0] if self._active_left else None)
         if not key or not self.p["on"] or not self.server.get("enabled") or not self.p["active_on"] or self.active_net():
             return None
+        if key == VC:
+            return {"key": key, "label": "VC channel", "off": False}
         row = next((n for n in self._rows() if bind_key(n) == key), None)
         return {"key": key, "label": self._label_of(key) if key in BY_KIND else row["label"] if row else None,
                 "off": bool(row and not row.get("placeholder") and not self._is_on(row))}
@@ -905,7 +1025,7 @@ class VoiceNets:
         seen: set[str] = set()
         with self._lock:
             for n in nets:
-                if n and n["id"] not in seen:
+                if n and n["id"] not in seen and n["id"] != VC:
                     seen.add(n["id"])
                     self._send({"op": "volume", "net": n["id"], "volume": self._vol(n), "pan": self._ear(n)})
 
@@ -942,7 +1062,10 @@ class VoiceNets:
 
     def _name_file(self, net: dict) -> Path:
         """Where a net's spoken name is kept: a squadron by itself, every other net by its kind.
-        The label is part of it, so a renamed squadron is fetched again."""
+        The label is part of it, so a renamed squadron is fetched again. A VC channel (0.64.0) is kept by
+        what 7Net asks to have its name asked for by, which changes with the name."""
+        if net.get("type") == VC:
+            return self.names_dir / ("vc-" + hashlib.sha1(str(net.get("say")).encode()).hexdigest()[:20] + ".wav")
         key = net["id"] if net.get("type") == "squadron" else str(net.get("section") or net.get("type"))
         label = net.get("label") if net.get("type") == "squadron" else ""
         return self.names_dir / (hashlib.sha1((key + "|" + str(label)).encode()).hexdigest()[:20] + ".wav")
@@ -956,16 +1079,19 @@ class VoiceNets:
                     or time.time() - self._name_tried.get(path.name, 0.0) < NAME_RETRY_S:
                 return
             self._name_busy.add(path.name)
-            self._name_tried[path.name] = time.time()
+            self._name_tried[path.name] = asked = time.time()
 
         def work() -> None:
             try:
                 # A section of the ship is asked for by its name ("gunnery"); every other net by its id.
-                data = api.get_voice_name_audio(token, str(net.get("section") or net["id"]))
+                ref = VC + ":" + str(net.get("say")) if net.get("type") == VC else str(net.get("section") or net["id"])
+                data = api.get_voice_name_audio(token, ref)
                 self.names_dir.mkdir(parents=True, exist_ok=True)
                 tmp = path.with_suffix(".part")
                 tmp.write_bytes(data)
                 tmp.replace(path)
+                if net.get("type") == VC:
+                    self._vc_named(net, asked)
             except api.ApiError as e:
                 if e.status not in (404, 0):
                     log.info("channel name %s: %s", net.get("label"), e.message)
@@ -975,6 +1101,21 @@ class VoiceNets:
                 with self._lock:
                     self._name_busy.discard(path.name)
         threading.Thread(target=work, name="channel-name", daemon=True).start()
+
+    def _vc_named(self, net: dict, asked: float) -> None:
+        """The name of a VC channel came. Members name those themselves, so it is often new to this PC: said now if
+        the member stepped to it while it was on its way. The oldest names are cleared."""
+        with self._lock:
+            act, want = self.active_net(), self._vc_say
+            say = bool(act and act.get("say") == net.get("say") and want == net.get("say") and time.time() - asked < VC_SAY_S)
+            self._vc_say = None if say else want
+        if say:
+            self.say_name(net)
+        try:
+            for old in sorted(self.names_dir.glob("vc-*.wav"), key=lambda p: p.stat().st_mtime)[:-VC_NAMES]:
+                old.unlink()
+        except OSError:
+            pass
 
     def fetch_names(self) -> None:
         """The names of the nets that can be active, fetched ahead so the first change already speaks."""
@@ -994,6 +1135,8 @@ class VoiceNets:
         if path.exists() and self._sock is not None:
             self._send({"op": "play", "path": str(path), "name": True, "pan": "both"})
             return "said"
+        if net.get("type") == VC:
+            self._vc_say = net.get("say")
         self._fetch_name(net)
         return "none"
 
@@ -1019,7 +1162,8 @@ class VoiceNets:
                              if n.get("type") != "direct" and self.p["bind"].get(bind_key(n))}
             # The active talk button is one more talk button of the active net.
             act, talk = self.active_net(), self.p["bind"].get(ACTIVE_TALK)
-            if act and talk:
+            in_vc = bool(act and act["id"] == VC)
+            if act and talk and not in_vc:
                 mapping[act["id"]] = [b for b in (mapping.get(act["id"]), talk) if b]
             actions = {k: self.p["bind"][key] for k, key in (("next", ACTIVE_NEXT), ("prev", ACTIVE_PREV))
                        if self.p["bind"].get(key) and self.p["active_on"]}
@@ -1040,6 +1184,12 @@ class VoiceNets:
                 mapping[room] = (have if isinstance(have, list) else [have] if have else []) + [all_key]
             holds = {"ai": self.p["bind"][AI_TALK]} if isinstance(self.p["bind"].get(AI_TALK), dict) else {}
             holds.update({k: b for k, b in self.p["bind"].items() if k.startswith(GAME) and isinstance(b, dict)})
+            # The VC channel (0.64.0): no room of the engine's, so the key is told here when it goes down and up.
+            if in_vc and isinstance(talk, dict):
+                holds[VC] = talk
+            lost = VC not in holds and "key" in self._vc_by
+        if lost:
+            self._vc_press(False, "key")     # stepped on, or the key was taken away, while it was held
         self._send({"op": "bindings", "map": mapping, "actions": actions, "holds": holds})
 
     # ------------------------------------------------------------ direct and groups
@@ -1332,6 +1482,7 @@ class VoiceNets:
                 sock.close()
             except OSError:
                 pass
+        self._vc_release()                   # nobody reads the keys any more
         proc, self._proc = self._proc, None
         if proc:
             try:
@@ -1440,6 +1591,8 @@ class VoiceNets:
                 self.step_active(1 if msg["key"] == "next" else -1)
             elif msg.get("key") == "mute":
                 self.toggle_mute((self.p["bind"].get(COMMS_MUTE) or {}).get("label") or "key")
+            elif msg.get("key") == "mode":
+                self.toggle_mode()
             elif msg.get("key") in ("comms_down", "comms_up"):
                 key = COMMS_DOWN if msg["key"] == "comms_down" else COMMS_UP
                 self.step_voices(-1 if msg["key"] == "comms_down" else 1, (self.p["bind"].get(key) or {}).get("label") or "key")
@@ -1449,6 +1602,8 @@ class VoiceNets:
                     self.on_game_key(msg["key"][len(GAME):], bool(msg.get("down")))
                 except Exception as e:  # noqa: BLE001
                     log.warning("game binding key: %s", e)
+            elif msg.get("key") == VC:
+                self._vc_press(bool(msg.get("down")), "key")
             elif msg.get("key") == "ai" and self.on_ai_key:
                 try:
                     self.on_ai_key(bool(msg.get("down")))
@@ -1473,6 +1628,8 @@ class VoiceNets:
         if key.startswith(SEND):
             b = next((x for x in self.bindings_list() if x["key"] == key), None)
             return b["name"] if b else "a send binding"
+        if key == VC:
+            return "the VC channel"
         if key in BY_KIND:
             return {"party": "Party", "event_squad": "Event squad", "command": "Command", "ship": "Ship"}[key]
         n = next((n for n in self.nets if n["id"] == key), None)
@@ -1495,7 +1652,8 @@ class VoiceNets:
         token = self._token()
         if not self.p["on"] or not token or not available():
             with self._lock:
-                self.nets = []
+                self.nets, self.vc = [], None
+            self._vc_release()
             if not self._buttons_only():
                 self._stop_engine()
             return POLL_S
@@ -1515,7 +1673,11 @@ class VoiceNets:
             if [n["id"] for n in fresh] != [n.get("id") for n in self.nets]:
                 log.info("voice: nets from 7Net (enabled=%s): %s", bool(got.get("enabled")),
                          ", ".join(f"{n['id']} {n.get('label')!r}" for n in fresh) or "none")
+            was_vc = self.vc
             self._take_nets(fresh)
+            new_vc = self._take_vc(got.get("vc") if self.server["enabled"] else None)
+            same_room = (was_vc or {}).get("room") == (self.vc or {}).get("room")
+            act = self.active_net()
             d = got.get("direct") or {}
             self.direct = {"can_send": bool(d.get("can_send")), "dnd": bool(d.get("dnd"))}
             ea = [e for e in (got.get("event_all") or []) if isinstance(e, dict) and e.get("rooms")]
@@ -1523,6 +1685,8 @@ class VoiceNets:
                 log.info("voice: All squads from 7Net: %s", ", ".join(f"{e.get('sub')!r} ({len(e['rooms'])} squads)" for e in ea) or "none")
                 self.event_errors = {}
             self.event_all = ea
+        if not same_room or not self._vc_net():
+            self._vc_release()               # held for the one before: not for the people in this one
         if self.server["enabled"] and time.time() - self._people_at > self._people_every():
             self._refresh_people(token)
         if not self.server["enabled"]:
@@ -1535,6 +1699,8 @@ class VoiceNets:
         if not self._start_engine():
             return RETRY_S * 3
         self._send_bindings()
+        if new_vc and act and act["id"] == VC:
+            self._tell_active(act)           # the active channel is another room now: its name is said
         self.fetch_names()
         now = time.time()
         soonest = POLL_S
@@ -1730,7 +1896,10 @@ class VoiceNets:
                                     for k in (ACTIVE_TALK, ACTIVE_NEXT, ACTIVE_PREV)]},
                 # Comms keys (0.30.0), under Audio › Keys.
                 "comms_keys": [{"key": k, "name": COMMS_LABELS[k], "binding": (self.p["bind"].get(k) or {}).get("label")}
-                               for k in (COMMS_DOWN, COMMS_UP, COMMS_MUTE)],
+                               for k in (COMMS_DOWN, COMMS_UP, COMMS_MUTE, COMMS_MODE)],
+                # The VC channel the member is in (0.64.0), for its row on the Voice tab.
+                "vc": {"room": self.vc["room"], "label": self.vc["label"], "can_talk": self.vc["can_talk"], "ptt": self.vc["ptt"],
+                       "active": bool(act and act["id"] == VC), "can_active": VC in cycle, "me": bool(self._vc_by)} if self.vc else None,
             }
 
     def _event_all_status(self, states: dict) -> dict | None:
@@ -1789,6 +1958,10 @@ class VoiceNets:
         out = self.deck_payload()
         with self._lock:
             eng, states = self.engine, self.engine.get("nets") or {}
+            # 0.64.0: what Next and Previous step through, so the arrows on the page step the same (edge_step). The
+            # Stream Deck has the active channel as an object; the page only needs its id.
+            out["cycle"] = [n["id"] for n in self._cycle()] if self.p["active_on"] else []
+            out["active"] = out["active"]["net"]
             mine = {n["id"]: n for n in self.nets}
             for n in out["nets"]:
                 # Which event a squad or Command belongs to and when it starts, and which section of the ship.
