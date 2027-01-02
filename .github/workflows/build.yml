@@ -295,6 +295,20 @@ jobs:
           if ($live.Code -ne 0 -or -not $live.Result.captured) {
             Write-Host "::warning::this runner's screen could not be captured and read (exit code $($live.Code)): $($live.Result.error) The live path was NOT confirmed"
           }
+      - name: Mining RS number
+        shell: pwsh
+        run: |
+          # Drawn pictures read with Windows' own text recognition, every way the Mining tab has (0.64.0).
+          $env:PYTHONPATH = 'src'
+          foreach ($back in @('dark', 'sky', 'snow', 'hud')) {
+            $shot = Join-Path $env:RUNNER_TEMP "rs-$back.png"
+            python tools/make_rs_picture.py $shot $back
+            $text = (python -m sevenhills_link --rs-test $shot 4270) -join "`n"
+            if ($LASTEXITCODE -eq 3) { Write-Host '::warning::no OCR language on this runner: the RS number was NOT tried'; exit 0 }
+            $r = $text | ConvertFrom-Json
+            $r.ways | ForEach-Object { Write-Host ("{0,-5} x{1} {2,-9} {3,5} ms  rs [{4}]  text [{5}]" -f $back, $_.scale, $_.prepared, $_.ms, ($_.rs -join ','), ($_.text -join ' / ')) }
+            if ($r.rs -notcontains 25620) { Write-Error "${back}: the RS number was read as [$($r.rs -join ',')], not 25620"; exit 1 }
+          }
       - name: Single instance test
         shell: pwsh
         run: |

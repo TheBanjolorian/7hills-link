@@ -5,15 +5,17 @@ Two things are read, with the same Windows OCR as the debug text (screen.py), on
 - The RS number. After a radar ping each find gets a number by a small orange pin just above
   the crosshair, e.g. "25,620": the rock's signature times the number of rocks (6 × Iron 4 270).
   Read from a band round the crosshair. A number counts when it is one of the signatures the page
-  hands over (edge_mining) times 1 to MAX_ROCKS, and when two looks in a row read the same.
+  hands over (edge_mining) times 1 to MAX_ROCKS, and when two looks within CONFIRM_S read the same.
+  Since 0.64.0 a look that reads nothing between them no longer starts it over, and the band is
+  read in several ways (RS_WAYS): the one that last gave a number, and one of the others.
 - The scan panel, once you aim at one rock: its mass, resistance, instability and what it is made
   of ("Iron 11.63%"). Read from the whole game window, less often. The game's own words (Mass,
   Resistance, Instability, Composition) and StarStrings' short ones (Mass:, Res:, Inst:, Comp.)
   both work: only the start of each word is looked for. It counts when two looks agree.
 
 Only while the Mining tab on the Edge page asks (edge_mining, about once a second), only while
-the game is the window in front, and not while the game says you are in another operator mode
-than scanning or mining. Nothing is sent anywhere: the result goes to the page in Link's own
+the game shows: in front, or behind a window that lies somewhere else (Cockpit, say). While the
+game says you are in another operator mode than scanning or mining it looks less often. Nothing is sent anywhere: the result goes to the page in Link's own
 window, and no picture is kept.
 
 `7HillsLink.exe --rs-test picture.png` reads a saved screenshot the same way (check_picture).
@@ -31,6 +33,10 @@ from .log import log
 ASK_KEEP_S = 4.0         # the page stopped asking this long ago: stop looking
 RS_EVERY_S = 1.0
 PANEL_EVERY_S = 2.5
+OTHER_MODE_EVERY_S = 3.0  # in another operator mode than scanning or mining: a ping can still show a number
+CONFIRM_S = 8.0          # two looks this far apart may still confirm each other
+# How the band is read: (enlarged how many times, prepared how; see screen._enlarge).
+RS_WAYS = [(2, "none"), (2, "warm_inv"), (2, "white_inv"), (2, "soft_inv")]
 KEEP_RESULT_S = 30.0     # a reading older than this is dropped
 MAX_ROCKS = 12
 # The band the RS number is looked for in, as parts of the game window (left, top, right, bottom).
@@ -155,7 +161,9 @@ class MiningReader:
         self.state = "off"
         self.error: str | None = None
         self._rs: tuple[int, float] | None = None
-        self._rs_seen: list[int] = []
+        self._rs_seen: dict[int, float] = {}      # every number a look read, and when it last did
+        self._way = 0                             # the way that last gave a number
+        self._other = 0                           # the one of the others whose turn it was last
         self._panel: tuple[dict, float] | None = None
         self._panel_seen: dict | None = None
         self._rs_at = self._panel_at = 0.0
@@ -202,15 +210,17 @@ class MiningReader:
                 mode = operator_mode(self._core._peek_frame())
             except Exception:  # noqa: BLE001
                 mode = None
-            if mode and not any(k in mode for k in ("scan", "mining")):
-                self.state = "not_scanning"
-                self._stop.wait(1.0)
+            other = bool(mode) and not any(k in mode for k in ("scan", "mining"))
+            if other and time.time() - self._rs_at < OTHER_MODE_EVERY_S:
+                self._stop.wait(0.5)
                 continue
             try:
                 from . import screen
                 rect = screen._game_rect()
+                behind = not rect
+                rect = rect or screen._game_rect_behind(band)
             except Exception as e:  # noqa: BLE001
-                rect, self.error = None, f"{type(e).__name__}: {e}"[:160]
+                rect, behind, self.error = None, False, f"{type(e).__name__}: {e}"[:160]
             if not rect:
                 self.state = "not_in_front"
                 self._stop.wait(1.0)
@@ -223,7 +233,7 @@ class MiningReader:
                 self._stop.wait(5.0)
                 continue
             try:
-                self._look(loop, engine, rect)
+                self._look(loop, engine, rect, other, behind)
                 self.error = None
             except Exception as e:  # noqa: BLE001
                 self.state, self.error = "error", f"{type(e).__name__}: {e}"[:160]
@@ -231,20 +241,46 @@ class MiningReader:
             self._stop.wait(0.25)
         loop.close()
 
-    def _look(self, loop, engine, rect) -> None:
+    def _read_band(self, read) -> list[int]:
+        """One look at the band: the way that last gave a number, and when it gives none, the next
+        of the others. `read`: a way in, the numbers that can be an RS number out."""
+        vals = read(RS_WAYS[self._way])
+        if vals:
+            return vals
+        others = [i for i in range(len(RS_WAYS)) if i != self._way]
+        self._other = (self._other + 1) % len(others)
+        vals = read(RS_WAYS[others[self._other]])
+        if vals:
+            self._way = others[self._other]
+        return vals
+
+    def _count(self, vals: list[int], now: float) -> None:
+        """A number counts once another look within CONFIRM_S read it too."""
+        self._rs_seen = {v: at for v, at in self._rs_seen.items() if now - at <= CONFIRM_S}
+        again = next((v for v in vals if v in self._rs_seen), None)
+        if again is not None:
+            self._rs = (again, now)
+        for v in vals[:3]:
+            self._rs_seen[v] = now
+
+    def _look(self, loop, engine, rect, other_mode: bool = False, behind: bool = False) -> None:
         from . import screen
         now = time.time()
         if now - self._rs_at >= RS_EVERY_S:
             self._rs_at = now
-            px, w, h = screen._grab(band(rect))
-            px, w, h, _ = screen._enlarge(px, w, h, screen._max_side(engine), 2, "none")
-            vals = rs_values(loop.run_until_complete(screen._recognize(engine, px, w, h)), self._sigs)
+            shot = screen._grab(band(rect))
+
+            def read(way) -> list[int]:
+                px, w, h, _ = screen._enlarge(*shot, screen._max_side(engine), *way)
+                return rs_values(loop.run_until_complete(screen._recognize(engine, px, w, h)), self._sigs)
+
+            vals = self._read_band(read)
             with self._lock:
-                if vals and vals[0] in self._rs_seen:
-                    self._rs = (vals[0], time.time())
-                self._rs_seen = vals[:3]
-                self.state = "reading" if self._rs and time.time() - self._rs[1] < 3 else "looking"
-        if now - self._panel_at >= PANEL_EVERY_S:
+                self._count(vals, time.time())
+                fresh = self._rs and time.time() - self._rs[1] < 3
+                self.state = "reading" if fresh else "not_scanning" if other_mode else "looking"
+        # The panel is read from the whole window: not while something else may lie over part of it.
+        if not behind and now - self._panel_at >= PANEL_EVERY_S:
             self._panel_at = now
             px, w, h = screen._grab(rect)
             panel = read_panel(loop.run_until_complete(screen._recognize(engine, px, w, h)))
@@ -273,15 +309,20 @@ def check_picture(path: str, signatures: list[int] | None = None) -> int:
     loop = asyncio.new_event_loop()
     w, h = img.size
 
-    def ocr(box, scale):
+    def ocr(box, scale, prep="none"):
         part = img.crop(box)
         px = part.tobytes("raw", "BGRX")
-        px, pw, ph, _ = screen._enlarge(px, part.size[0], part.size[1], screen._max_side(engine), scale, "none")
+        px, pw, ph, _ = screen._enlarge(px, part.size[0], part.size[1], screen._max_side(engine), scale, prep)
         return loop.run_until_complete(screen._recognize(engine, px, pw, ph))
 
-    band_text = ocr(band((0, 0, w, h)), 2)
+    ways = []
+    for scale, prep in RS_WAYS:
+        began = time.perf_counter()
+        text = ocr(band((0, 0, w, h)), scale, prep)
+        ways.append({"scale": scale, "prepared": prep, "ms": round((time.perf_counter() - began) * 1000),
+                     "rs": rs_values(text, signatures), "text": text.splitlines()[:20]})
     full_text = ocr((0, 0, w, h), 1)
-    out = {"picture": f"{w} x {h}", "rs": rs_values(band_text, signatures), "panel": read_panel(full_text),
-           "band_text": band_text.splitlines()[:20]}
+    out = {"picture": f"{w} x {h}", "rs": next((x["rs"] for x in ways if x["rs"]), []), "panel": read_panel(full_text),
+           "ways": ways}
     print(json.dumps(out, indent=2))
     return 0

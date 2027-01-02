@@ -487,6 +487,27 @@ class JsApi:
         r = self._core.voice.set_pin(str(net_id or ""), pin)
         return {**self.status(), "pin_result": r}
 
+    def voice_rooms(self):
+        """The VC channels of Talk with who is in them (0.64.0), asked for while the Voice tab shows."""
+        return self._core.vc_rooms()
+
+    def voice_room(self, room):
+        """A VC channel was pressed: Cockpit, which has the voice there, opens on it."""
+        if self._cockpit:
+            self._cockpit.window.show_vc(str(room or "")[:80])
+            self._cockpit.show()
+        return self.status()
+
+    def voice_step(self, by):
+        """The arrows on the Voice tab: as the Next and Previous keys."""
+        self._core.voice.step_active(1 if int(by) > 0 else -1)
+        return self.status()
+
+    def voice_mode(self, mode):
+        """Voice activation ("open") or push to talk ("ptt") in the VC channel."""
+        self._core.voice.toggle_mode(str(mode))
+        return self.status()
+
     def voice_learn(self, key=None):
         self._core.voice.learn(None if key is None else str(key))
         return self.status()
@@ -678,6 +699,7 @@ def run_window(updated_from: str | None = None, autostart: bool = False) -> int:
     # Where the member left it (0.48.0: it and Cockpit stand side by side), else in the middle.
     edgekit.dpi_aware()
     second = EdgeWindow(core)
+    core.on_vc = second.tell_vc
     window = webview.create_window("7Hills Link", url=page, js_api=js_api, min_size=(760, 560), background_color="#0D0D0D",
                                    hidden=autostart, **cockpit.link_frame(second.link_place(), edgekit.monitors(), edgekit.scale()))
 

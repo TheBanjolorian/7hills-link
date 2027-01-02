@@ -308,6 +308,25 @@
   .meter { flex: 1; height: 6px; border-radius: 3px; background: #1F1F1F; overflow: hidden; }
   .meter div { height: 6px; background: var(--ok); width: 0; transition: width .1s linear; }
   .arow { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  /* Talk (0.64.0): the active channel with its arrows, how one talks in VC, their keys, and the VC channels. */
+  .vcbar { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; border: 1px solid rgba(240,180,67,.4); border-radius: 10px; background: #15110A; padding: 8px; }
+  .vcbar .step { width: 42px; min-height: 44px; border: 1px solid #5A4A24; border-radius: 8px; background: #1F1A10; color: var(--gold); font-size: 22px; line-height: 1; cursor: pointer; }
+  .vcbar .step:hover:not(:disabled), .vcbar .step:focus-visible { border-color: var(--gold); }
+  .vcbar .step:disabled { opacity: .4; cursor: default; }
+  .vcnow { flex: 1 1 150px; min-width: 0; border: 1px solid rgba(240,180,67,.55); border-radius: 8px; padding: 4px 12px; display: flex; flex-direction: column; justify-content: center; }
+  .vcnow.me { background: var(--gold); color: #0D0D0D; } .vcnow.me .vsub { color: #3A2A06; }
+  .seg { display: inline-flex; align-items: center; gap: 2px; border: 1px solid #333; border-radius: 22px; padding: 3px; }
+  .seg button { min-height: 36px; padding: 0 12px; border: 0; border-radius: 18px; background: transparent; color: #B5B5B5; font: 500 13px Barlow, sans-serif; cursor: pointer; }
+  .seg button.on { background: #33363B; color: #fff; }
+  .seg button:disabled { opacity: .5; cursor: default; }
+  .vckeys { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 2px 4px; }
+  .vckeys .akey { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #B5B5B5; }
+  .vcroom { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; text-align: left; border: 1px solid #222; border-radius: 10px; background: #111; color: inherit; font: inherit; padding: 7px 12px; cursor: pointer; }
+  .vcroom:hover, .vcroom:focus-visible { border-color: rgba(240,180,67,.55); }
+  .vcroom.in { border-color: var(--gold); background: rgba(240,180,67,.1); }
+  .vcroom svg { width: 17px; height: 17px; fill: none; stroke: #C9C9C9; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .vcroom.in svg { stroke: var(--gold); }
+  .vcn { font-size: 13px; color: #B5B5B5; } .vcroom.in .vcn { color: var(--gold); }
   /* Comms keys (0.30.0): Comms -, Comms + and Mute comms under Audio */
   .ckeys { display: flex; flex-direction: column; gap: 6px; }
   .ckrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; }
@@ -790,8 +809,12 @@
       </div>
       <div class="vgrid">
         <section class="vnets" aria-labelledby="vNetsH">
+          <!-- Talk (0.64.0): the VC channel the member is in is the first stop of Previous and Next. -->
+          <div class="vcbar hidden" id="vcBar"></div>
+          <div class="vckeys hidden" id="vcKeys"></div>
+          <div id="vcRooms" class="hidden" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px"></div>
           <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:2px">
-            <h1 class="display" id="vNetsH" style="font-size:20px">Channels</h1>
+            <h1 class="display" id="vNetsH" style="font-size:20px">Radio</h1>
             <span class="sd" style="flex:1;min-width:200px">Hold a channel's talk button to speak in it. You hear every channel that is on.</span>
             <button type="button" class="info" aria-label="About channels" onclick="toggleInfoEl('vNetsPop', this)" aria-expanded="false">i</button>
           </div>
@@ -2670,6 +2693,7 @@
     $('vBarTitle').textContent = !ready ? 'Voice is off' : mutedNow ? 'Comms muted: you hear nobody and nobody hears you' : 'Voice is on'
     $('vBarSub').textContent = big || (mutedNow ? 'Nothing is sent either. Callouts and the AI keep working.' : 'Encrypted \u00b7 ' + onCount + (onCount === 1 ? ' channel on' : ' channels on') + (silCount ? ' \u00b7 ' + silCount + ' muted for you' : ''))
     paintPeople(false)
+    paintVc(s)
     $('vErr').textContent = v.learn_error || v.error || ''
     $('vFoot').innerHTML = '<span class="bub ' + (v.running ? 'g' : 'x') + '"></span><span>' + esc((v.server || {}).url ? String(v.server.url).replace(/^wss?:\/\//, '') : 'voice') + '</span><span class="grow"></span><span>' +
       (v.learning ? 'Press a key, a combo (e.g. Ctrl+F9) or a joystick button, then let go · Esc cancels' : 'Hold a talk button to talk. Nothing is sent otherwise.') + '</span>'
@@ -2697,6 +2721,63 @@
       part('Your ship', ship.concat(secShown ? sections : []).map(n => netRow(n, v)).join('') + secLine) +
       part('To you', direct.map(n => netRow(n, v)).join(''))
   }
+  // ---- Talk (0.64.0): the active channel's arrows, voice activation or push to talk, their keys, and the VC channels.
+  // The voice of those is Cockpit's (or a browser's), so a press on one opens Cockpit on it.
+  let vcRooms = null, vcAt = 0, vcBusy = false, vcAll = false
+  const VC_HEADSET = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0116 0v2M4 14h3v6H5a1 1 0 01-1-1zM20 14h-3v6h2a1 1 0 001-1z"/></svg>'
+  const VC_LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>'
+  const setHtml = (id, html) => { if ($(id).dataset.sig !== html) { $(id).innerHTML = html; $(id).dataset.sig = html } }
+  async function readRooms() {
+    if (vcBusy || document.hidden || Date.now() - vcAt < 8000) return
+    vcBusy = true; vcAt = Date.now()
+    const got = await api('voice_rooms').catch(() => null)
+    vcBusy = false
+    if (got && got.rooms) { vcRooms = got.open ? got : null; if (S && VIEW === 'voice') paintVc(S) }
+  }
+  function paintVc(s) {
+    const v = s.voice || {}, act = v.active || {}, vc = v.vc, ready = !!v.on && !!v.running && !!s.linked
+    const n = (v.nets || []).find(x => x.active), steps = (v.nets || []).filter(x => x.can_active).length + (vc && vc.can_active ? 1 : 0)
+    show('vcBar', ready && act.on !== false && steps > 0)
+    const inVc = !!(vc && vc.active), me = inVc ? vc.me : !!(n && n.me)
+    const line = inVc ? (vc.me ? 'You talk' : 'VC, ' + (vc.ptt ? 'push to talk' : 'voice activation')) : n ? (n.me ? 'You talk' : 'Radio, push to talk')
+      : act.waits ? (act.waits.label || 'The one you picked') + ' is closed. Step to another.' : 'Step to a channel'
+    const mode = (k, t) => '<button type="button" data-vc="mode" data-mode="' + k + '" aria-pressed="' + !!(vc && vc.ptt === (k === 'ptt')) + '" class="' + (vc && vc.ptt === (k === 'ptt') ? 'on' : '') + '"' + (vc ? '' : ' disabled title="Go into a VC channel first"') + '>' + t + '</button>'
+    setHtml('vcBar', '<button type="button" class="step" data-vc="step" data-by="-1" aria-label="Previous channel"' + (steps > 1 || !act.net ? '' : ' disabled') + '>\u2039</button>' +
+      '<div class="vcnow' + (me ? ' me' : '') + '" aria-live="polite"><div class="vname">' + esc(act.label || 'No channel') + '</div><div class="vsub">' + esc(line) + '</div></div>' +
+      '<button type="button" class="step" data-vc="step" data-by="1" aria-label="Next channel"' + (steps > 1 || !act.net ? '' : ' disabled') + '>\u203A</button>' +
+      '<span class="seg" role="group" aria-label="How you talk in VC">' + mode('open', 'Voice activation') + mode('ptt', 'Push to talk') + '</span>')
+    const keys = [...(act.on === false ? [] : act.keys || []), ...(v.comms_keys || []).filter(k => k.key === 'comms:mode')]
+    show('vcKeys', ready && keys.length > 0)
+    setHtml('vcKeys', keys.map(k => { const learning = v.learning === k.key
+      return '<span class="akey">' + esc(k.name.replace(' on active channel', '').replace(' channel', '')) + '<span class="keycell"><button type="button" class="key' + (learning ? ' learn' : k.binding ? '' : ' unset') + '" data-act="learn" data-key="' + esc(k.key) +
+        '" aria-label="' + esc(k.name) + ' button: ' + esc(k.binding || 'not set') + '. Change">' + (learning ? 'Press\u2026' : esc(k.binding || 'Set')) + '</button>' +
+        (k.binding ? '<button type="button" class="unbind" data-act="unbind" data-key="' + esc(k.key) + '" aria-label="Remove ' + esc(k.name) + ' button" title="Remove button">\u2715</button>' : '') + '</span></span>' }).join(''))
+    // The radio's rows are under these: the channels with nobody in them wait behind a button.
+    const every = s.linked && vcRooms ? vcRooms.rooms : [], here = vc ? vc.room : vcRooms && vcRooms.in
+    const live = r => r.count > 0 || r.id === here || r.section === 'play' || r.section === 'own', empty = every.filter(r => !live(r)).length
+    const rooms = vcAll ? every : every.filter(live)
+    show('vcRooms', every.length > 0)
+    let last = null
+    setHtml('vcRooms', '<div class="row" style="gap:10px;flex-wrap:wrap"><h2 class="display" style="font-size:20px">VC</h2><span class="sd" style="flex:1;min-width:180px">Press one to open it in Cockpit, and join it there.</span></div>' + rooms.map(r => {
+      const head = r.section !== last ? '<div class="vgroup">' + esc(r.head || 'Channels') + '</div>' : ''
+      last = r.section
+      const who = (r.people || []).join(', ')
+      return head + '<button type="button" class="vcroom' + (r.id === here ? ' in' : '') + '" data-vc="room" data-room="' + esc(r.id) + '"' + (r.id === here ? ' aria-current="true"' : '') + '>' + (r.locked ? VC_LOCK : VC_HEADSET) +
+        '<span style="min-width:0"><span class="vname">' + esc(r.name) + (r.id === here ? ' <span class="badge2">you are here</span>' : '') + '</span><span class="vsub" style="display:block">' + esc(who || r.sub || '') + '</span></span>' +
+        '<span class="vcn">' + (r.count ? r.count + ' in' : '') + '</span></button>' }).join('') +
+      (empty ? '<button type="button" class="link" data-vc="all" aria-expanded="' + vcAll + '" style="font-size:13px;align-self:flex-start;padding:4px 2px">' + (vcAll ? 'Hide the empty channels' : 'Show ' + empty + ' empty channel' + (empty === 1 ? '' : 's')) + '</button>' : ''))
+    void readRooms()
+  }
+  $('vcBar').addEventListener('click', e => {
+    const el = e.target.closest('[data-vc]'); if (!el || el.disabled) return
+    if (el.dataset.vc === 'step') call('voice_step', Number(el.dataset.by)); else call('voice_mode', el.dataset.mode)
+  })
+  $('vcKeys').addEventListener('click', e => {
+    const el = e.target.closest('[data-act]'); if (!el) return
+    if (el.dataset.act === 'learn') call('voice_learn', S && S.voice && S.voice.learning === el.dataset.key ? null : el.dataset.key)
+    else unbind(el.dataset.key)
+  })
+  $('vcRooms').addEventListener('click', e => { if (e.target.closest('[data-vc=all]')) { vcAll = !vcAll; paintVc(S); return } const el = e.target.closest('[data-room]'); if (el) call('voice_room', el.dataset.room) })
   // Settings → Voice (0.36.0): the active channel's keys, the comms keys, microphone, headphones, volumes and sounds.
   // Painted while Settings is showing.
   function paintVoiceAudio(s) {

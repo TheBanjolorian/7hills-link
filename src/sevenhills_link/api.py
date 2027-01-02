@@ -515,7 +515,13 @@ def patch_settings(token: str, patch: dict) -> dict:
 def get_voice_nets(token: str) -> dict:
     """The voice nets the member is in now (voicenet.py): {enabled, reason, url, nets: [...]}."""
     # sections=1 (0.29.0): the ship's sections too; 7Net leaves them out for a client that does not ask.
-    return _call("GET", "/api/voice/nets?sections=1", token=token, timeout=8)
+    # vc=1 (0.64.0): and "vc", the VC channel of Talk that the member's Cockpit or browser is in.
+    return _call("GET", "/api/voice/nets?sections=1&vc=1", token=token, timeout=8)
+
+
+def get_voice_rooms(token: str) -> dict:
+    """The VC channels of Talk with who is in them (0.64.0): {open, in, rooms: [...]}, as on 7hills.space/talk."""
+    return _call("GET", "/api/voice/rooms", token=token, timeout=8)
 
 
 def post_voice_comms(token: str, body: dict) -> dict:

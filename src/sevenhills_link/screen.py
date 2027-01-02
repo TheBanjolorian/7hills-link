@@ -973,7 +973,7 @@ _BEHIND = {"hwnd": None, "searched": 0.0}
 BEHIND_SEARCH_S = 10.0       # how often every window is gone through to find the game's
 
 
-def _game_rect_behind() -> tuple[int, int, int, int] | None:
+def _game_rect_behind(part=None) -> tuple[int, int, int, int] | None:
     """Screen rectangle of the game's client area while another window is in front: the
     game window is still showing (not minimized) and nothing lies over the corner the debug
     text is in. None otherwise.
@@ -981,6 +981,9 @@ def _game_rect_behind() -> tuple[int, int, int, int] | None:
     The corner must be the game's own: what is captured is the screen, and a picture of
     somebody else's debug text over that corner (a screenshot open in a chat window) would
     else be read as this member's place.
+
+    `part`: what of the window must be the game's own, a function of its rectangle (miningread.py
+    asks for the band round the crosshair); the corner when left out.
     """
     import psutil  # type: ignore
     import win32gui  # type: ignore
@@ -1020,7 +1023,7 @@ def _game_rect_behind() -> tuple[int, int, int, int] | None:
     x, y = win32gui.ClientToScreen(hwnd, (l, t))
     rect = (x, y, x + (r - l), y + (b - t))
     # Nothing over the corner: the window found at a few spots of it must be the game's own.
-    bl, bt, br, bb = _box(*rect, "corner")
+    bl, bt, br, bb = part(rect) if part else _box(*rect, "corner")
     for fx, fy in ((0.05, 0.1), (0.5, 0.1), (0.95, 0.1), (0.5, 0.5), (0.05, 0.9), (0.95, 0.9)):
         at = win32gui.WindowFromPoint((int(bl + (br - bl - 1) * fx), int(bt + (bb - bt - 1) * fy)))
         if not at or win32gui.GetAncestor(at, 2) != hwnd:      # 2: GA_ROOT
@@ -1042,6 +1045,7 @@ SOFT_FROM, SOFT_TO = 90, 190    # "soft": darker than the first is black, bright
 # (29 Nov 2026): a daylight sky and a cyan nebula have a darkest colour of 60 to 120, the
 # white text 230 and up.
 WHITE_FROM, WHITE_TO = 140, 210
+WARM_FROM, WARM_TO = 40, 130     # "warm": red less blue. Rock and sand lie below 60, an orange sign above 130
 
 
 def _enlarge(pixels: bytes, w: int, h: int, max_side: int, scale: int = 2, prep: str = "none") -> tuple[bytes, int, int, int]:
@@ -1060,6 +1064,8 @@ def _enlarge(pixels: bytes, w: int, h: int, max_side: int, scale: int = 2, prep:
     a cyan cloud is not, so on the darkest colour the text stands out again. The yellow and
     orange lines of the block are lost this way; no line the place or the position is read
     from is one of them. "white_inv": the same, black text on white.
+    "warm_inv": how much more red than blue there is (0.64.0), black on white: an orange number
+    stands alone in front of snow, cloud and sky, which have as much blue or more.
     """
     while scale > 1 and (w * scale > max_side or h * scale > max_side):
         scale -= 1
@@ -1077,12 +1083,12 @@ def _enlarge(pixels: bytes, w: int, h: int, max_side: int, scale: int = 2, prep:
         big = img.resize((w * scale, h * scale), bicubic)
     else:
         r, g, b = img.split()
-        white = prep.startswith("white")
+        white, warm = prep.startswith("white"), prep.startswith("warm")
         pick = ImageChops.darker if white else ImageChops.lighter
-        light = pick(pick(r, g), b)
+        light = ImageChops.subtract(r, b) if warm else pick(pick(r, g), b)
         if scale > 1:
             light = light.resize((w * scale, h * scale), bicubic)
-        lo, hi = (WHITE_FROM, WHITE_TO) if white else (SOFT_FROM, SOFT_TO)
+        lo, hi = (WHITE_FROM, WHITE_TO) if white else (WARM_FROM, WARM_TO) if warm else (SOFT_FROM, SOFT_TO)
         light = light.point([0 if v <= lo else 255 if v >= hi else round((v - lo) * 255 / (hi - lo)) for v in range(256)])
         if prep.endswith("_inv"):
             light = ImageChops.invert(light)

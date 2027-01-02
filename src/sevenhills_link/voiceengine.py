@@ -667,7 +667,8 @@ class Engine:
                     else:
                         self._action_held.discard(key)
                 for key, b in self.holds.items():
-                    down = inputs.held(b)
+                    # The VC channel's talk key (0.64.0) is a talk button: F9 is not it while Ctrl+F9 talks in Party.
+                    down = inputs.held(b) and not (key == "vc" and any(part_ids(b) < part_ids(o) for o in held_b.values()))
                     if down != (key in self._hold_down):
                         (self._hold_down.add if down else self._hold_down.discard)(key)
                         self.send({"op": "hold", "key": key, "down": down})
@@ -738,6 +739,7 @@ class Engine:
                                  if isinstance(v, dict) or (isinstance(v, list) and all(isinstance(x, dict) for x in v))}
                 self.actions = {str(k): v for k, v in (msg.get("actions") or {}).items() if isinstance(v, dict)}
                 self.holds = {str(k): v for k, v in (msg.get("holds") or {}).items() if isinstance(v, dict)}
+                self._hold_down &= set(self.holds)       # gone while it was held: counted from the start if it comes back
             elif op == "learn":
                 self.learning = "start" if msg.get("on") else None
             elif op == "ptt":

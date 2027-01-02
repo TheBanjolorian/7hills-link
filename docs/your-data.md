@@ -119,7 +119,7 @@
 <tr><th scope="row"><strong>What you carry, and your contract</strong> The item in each slot, and the contract you follow with its objectives. <span class="meta"><a href="../src/sevenhills_link/loadout.py#Loadout.snapshot">Code</a> <a href="../src/sevenhills_link/contracts.py#Contracts.snapshot">Code</a></span></th>
 <td>The loadout and contract cards in Cockpit.</td>
 <td>Only you. Only the latest is kept.</td></tr>
-<tr><th scope="row"><strong>Your comms</strong> Muted or not, the volume, your channels and who talks on them, your talk keys, and the names of your microphone and headphones. While Chat is open under Live on 7Net, also the players you can talk to. <span class="meta"><a href="../src/sevenhills_link/voicenet.py#VoiceNets.comms_payload">Code</a></span></th>
+<tr><th scope="row"><strong>Your comms</strong> Muted or not, the volume, your channels and who talks on them, your talk keys, whether the talk key is held for your VC channel and how you talk there, and the names of your microphone and headphones. While Chat is open under Live on 7Net, also the players you can talk to. <span class="meta"><a href="../src/sevenhills_link/voicenet.py#VoiceNets.comms_payload">Code</a></span></th>
 <td>See your comms, mute them and talk from Live on 7Net, and mute them from your phone.</td>
 <td>Only you. Never saved.</td></tr>
 <tr><th scope="row"><strong>This PC</strong> Its name, the Windows version, Link's version, a random number for the installation, and the key and one-time codes that sign it in. <span class="meta"><a href="../src/sevenhills_link/api.py#device_name..start_link">Code</a></span></th>
