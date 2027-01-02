@@ -83,6 +83,9 @@ STALE_S = 15.0           # a screen place older than this no longer counts
 # as far as a ship near the ground can have moved in between plus some slack.
 POS_SPEED_MS = 3000.0
 POS_SLACK_M = 300.0
+# Further away than could be flown since the last position that counted: a quantum hop round the same
+# planet, or waking up somewhere else on it. It counts once this many looks in a row agree (0.63.2).
+HOP_LOOKS = 4
 COURSE_MIN_M = 20.0      # the course is taken between two positions at least this far apart
 # The position in the solar system's frame (position.system_position): two readings in a row
 # must lie this close together. A ship in quantum travel moves far faster, so nothing counts
@@ -403,6 +406,7 @@ class ScreenReader:
         # The last positions that counted, and when: a new one must be reachable from there (_reachable).
         self._pos_ok: tuple[dict, float] | None = None
         self._space_ok: tuple[dict, float] | None = None
+        self._hop = 0                       # pairs of looks in a row that agree on a place out of reach of _pos_ok
         self.space: dict | None = None                     # the last one that counted: {"sys", "x", "y", "z" (km), "at"}
         self._server_prev: tuple[dict, float] | None = None   # the game server's line as last read, and when
         # Which solar system a SolarSystem zone line belongs to (0.9.1). The numbers on that line do
@@ -501,9 +505,14 @@ class ScreenReader:
                 with self.tracker._lock:
                     self.tracker.screen_pos = None
             return None
-        if (prev and prev[0]["body"] == pos["body"] and position.apart_m(prev[0], pos) <= POS_SLACK_M + POS_SPEED_MS * max(0.0, now - prev[1])
-                and self._reachable(self._pos_ok, pos, now)):
-            self._pos_ok = (pos, now)
+        agree = bool(prev and prev[0]["body"] == pos["body"]
+                     and position.apart_m(prev[0], pos) <= POS_SLACK_M + POS_SPEED_MS * max(0.0, now - prev[1]))
+        near = self._reachable(self._pos_ok, pos, now)
+        self._hop = self._hop + 1 if agree and not near else 0
+        # Out of reach of the last one that counted, and still right (0.63.2): a quantum hop to the other
+        # side of the planet takes half a minute, and its place was refused for up to ten minutes after.
+        if agree and (near or self._hop >= HOP_LOOKS - 1):
+            self._pos_ok, self._hop = (pos, now), 0
             # The course: from the spot it was last measured from to here, once that is far
             # enough to say anything. Standing still keeps the last course.
             here = pos["exact"]
@@ -569,7 +578,10 @@ class ScreenReader:
                     self.tracker.screen_space = None
             return sp
         speed = LIGHT_KMS if prev and sp["sure"] and prev[0].get("sure") else SPACE_SPEED_KMS
-        if (prev and prev[0].get("zone") == sp["zone"] and position.space_apart_km(prev[0], sp) <= SPACE_SLACK_KM + speed * max(0.0, now - prev[1])
+        # The same system, not the same name (0.63.2): the OCR reads the long number in the zone's name a
+        # little differently from look to look, and each time the two looks did not count as a pair.
+        same = prev and (prev[0].get("zone") == sp["zone"] or (sp["sure"] and prev[0].get("sure") and prev[0].get("sys") == sp["sys"]))
+        if (same and position.space_apart_km(prev[0], sp) <= SPACE_SLACK_KM + speed * max(0.0, now - prev[1])
                 and self._reachable(self._space_ok, sp, now)):
             self._space_ok = (sp, now)
             self.space = {"sys": sp["sys"], "x": sp["x"], "y": sp["y"], "z": sp["z"], "at": now}
@@ -763,7 +775,9 @@ class ScreenReader:
             self._radius_of[pos["body"]] = pos["radius"] / 1000.0
         space = self._look_space(text, time.time(), pid, sure=_space_matched(text, found)) if seen["block"] else None
         self._look_server(server if seen["block"] else None, time.time())
-        self.last = {"at": time.time(), "ship": ship, "space": space, "position": {**{k: pos[k] for k in ("body", "lat", "lon", "alt", "radius", "checked")}, "hdg": self._course} if pos else None, "size": list(size) if size else None, "scale": scale, "prepared": prep, "ms": ms,
+        self.last = {"at": time.time(), "ship": ship, "space": space, "position": {**{k: pos[k] for k in ("body", "lat", "lon", "alt", "radius", "checked")}, "hdg": self._course,
+                                  # False: read, and not counted (a first look, or out of reach of the last one)
+                                  "counted": bool(self.position and self._pos_ok and self._pos_ok[0] is pos)} if pos else None, "size": list(size) if size else None, "scale": scale, "prepared": prep, "ms": ms,
                      "matched": matched,      # how many lines got their numbers by shape (glyphs.py); None: not tried
                      "server": server if seen["block"] else None,      # the game server's line (serverline.py)
                      "lines": len([x for x in (text or "").splitlines() if x.strip()]),

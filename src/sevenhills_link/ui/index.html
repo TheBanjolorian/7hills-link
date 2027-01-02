@@ -1932,7 +1932,7 @@
     const radius = p && typeof p.radius === 'number' ? ' · radius ' + (p.radius / 1000).toFixed(3) + ' km' : ''
     // The height above the ground under you (0.34.1): what 7Net's 3D view of a place stands you on.
     const agl = p && typeof p.agl === 'number' ? ' · ' + p.agl + ' m above the ground' : ''
-    lines.push(p ? 'Position: ' + deg(p.lat, 'N', 'S') + ', ' + deg(p.lon, 'E', 'W') + ', ' + (p.alt >= 1000 ? (p.alt / 1000).toFixed(1) + ' km' : p.alt + ' m') + ' above the radius' + radius + agl + ' · checked against: ' + (p.checked || []).join(', ') + ' · ' + (p.hdg != null ? 'course ' + p.hdg + '° · ' : '') + (sending ? 'shared' : 'not shared (Share exact position is off)')
+    lines.push(p ? 'Position: ' + deg(p.lat, 'N', 'S') + ', ' + deg(p.lon, 'E', 'W') + ', ' + (p.alt >= 1000 ? (p.alt / 1000).toFixed(1) + ' km' : p.alt + ' m') + ' above the radius' + radius + agl + ' · checked against: ' + (p.checked || []).join(', ') + ' · ' + (p.hdg != null ? 'course ' + p.hdg + '° · ' : '') + (!sending ? 'not shared (Share exact position is off)' : p.counted === false ? 'not shared yet: waiting for more looks that agree' : 'shared')
       : 'Position: none that checks out on this look (it needs the planet\'s Zone line and the Radius line, both read without a wrong digit)')
     const sp = l.space
     // The game server's line (0.47.0). "NO AUTHORITY" in the game: between two servers, no number to show.

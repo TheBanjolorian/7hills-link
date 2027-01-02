@@ -560,6 +560,54 @@ def test_a_position_must_be_reachable_from_the_last_one_that_counted():
         screen_mod.time.time = real
 
 
+def test_a_hop_round_the_planet_counts_after_four_looks(monkeypatch):
+    """0.63.2: a quantum jump to the other side of Nyx I, seen in the game: the place was read right
+    in every look and refused for eight minutes, since nobody flies that far in that time."""
+    import sevenhills_link.screen as screen_mod
+    now = [1000.0]
+    monkeypatch.setattr(screen_mod.time, "time", lambda: now[0])
+    here = {"body": "nyx/nyx-i", "radius": 1000000.0, "alt": 7700, "checked": ["distance"]}
+    places = {"north": {**here, "lat": 20.1405, "lon": 165.44093}, "south": {**here, "lat": -53.1706, "lon": 79.47489},
+              "west": {**here, "lat": 5.0, "lon": -100.0}}
+    for p in places.values():
+        p["exact"] = (p["lat"], p["lon"])
+    monkeypatch.setattr(screen_mod.position, "body_position", lambda text, _places: dict(places[text]) if text else None)
+    r, t = reader(True)
+
+    def look(what):
+        now[0] += 2
+        r._look_position(what, now[0])
+        return t.screen_pos and t.screen_pos["lat"]
+
+    assert [look("north"), look("north")] == [None, 20.1405]
+    now[0] += 34
+    assert [look("south") for _ in range(4)] == [20.1405, 20.1405, 20.1405, -53.1706]
+    # Two or three looks misread the same way are not believed, and do not add up.
+    assert [look(w) for w in ("west", "west", "west", "south", "west", "west", "west")][-1] == -53.1706
+    # Nor does a look between them that reads nothing start it over.
+    now[0] += 60
+    assert [look(w) for w in ("north", "north", None, "north", "north")][-1] == 20.1405
+
+
+def test_the_place_in_space_counts_when_the_systems_number_is_read_differently():
+    """0.63.2: "SolarSystem 990393156068" in one look and "996393156068" in the next."""
+    import re
+    r, t = reader(True)
+    name = re.search(r"SolarSystem_(\d+)", AT_CASTRA).group(1)
+    other = AT_CASTRA.replace(name, name[:2] + "6" + name[3:])
+    pid = "stanton/hurston"
+    now = 1000.0
+    for text in (AT_CASTRA, other):
+        now += 2
+        r._look_space(text, now, pid, sure=True)
+    assert t.screen_space
+    r, t = reader(True)
+    for text in (AT_CASTRA, other):      # the OCR's own numbers: as strict as before
+        now += 2
+        r._look_space(text, now, pid)
+    assert not t.screen_space
+
+
 def test_height_above_the_ground():
     """0.34.1: the screen's Altitude goes with the position as "agl", for 7Net's 3D view of a place."""
     p = position.body_position(ON_FOOT, PLACES)
