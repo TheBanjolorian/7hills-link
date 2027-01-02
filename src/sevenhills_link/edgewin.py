@@ -461,7 +461,15 @@ class EdgeApi:
             "demo": bool(self._core.prefs.get("edge_demo")),
             # 0.40.0: auto drop-out for the Snare tab: the front's switch, and the jump that is armed.
             "dropout": self._dropout_status(),
+            # 0.63.0: why the map has no exact position of you, or "ok" (core.position_state).
+            "position": self._position_state(),
         }
+
+    def _position_state(self):
+        try:
+            return self._core.position_state()
+        except Exception:  # noqa: BLE001
+            return None
 
     def _rrr(self):
         r = getattr(self._core, "rrr", None)
