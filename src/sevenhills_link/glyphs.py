@@ -240,6 +240,10 @@ def _sure(text: str, scores: list[float], m: re.Match, least: float) -> bool:
     return all(scores[i] >= least for g in range(1, (m.lastindex or 0) + 1) for i in range(m.start(g), m.end(g)) if text[i] not in " ?")
 
 
+SAME_HEIGHT_M = 1.0          # the two lines are written in the same picture: only rounding differs
+BODY_M = (50_000.0, 30_000_000.0)      # from the middle of a body to somebody at it
+
+
 def metres(triple: str) -> tuple[float, ...]:
     """Three numbers as the block writes them ("12.7409km -3.16m ...") in metres."""
     return tuple(float(n[:-2]) * 1000.0 if n.endswith("km") else float(n[:-1]) for n in triple.split(" "))
@@ -266,11 +270,13 @@ def read_numbers(g: bytes | None, w: int, h: int, edge: int = EDGE) -> dict | No
     """The numbers of the debug block (_numbers): by the white of the characters, and where that
     is not enough, in front of something bright, by their black as well (0.63.0)."""
     found = _numbers(g, w, h, edge)
-    if found and (found["planet"] or _in_space(found)):
+    if found and ((found["planet"] and found["radius"]) or _in_space(found)):
         return found
     sheet = _sheet(g, w, h)
     more = _numbers(g, w, h, edge, sheet) if sheet else None
-    return more if more and (not found or more["planet"]) else found
+    if not more or not found:
+        return more or found
+    return more if more["planet"] and (more["radius"] or not found["planet"]) else found
 
 
 def _numbers(g: bytes | None, w: int, h: int, edge: int = EDGE, sheet=None) -> dict | None:
@@ -283,7 +289,8 @@ def _numbers(g: bytes | None, w: int, h: int, edge: int = EDGE, sheet=None) -> d
                which the Root line under it repeats,
      "planet": the three of the planet's or moon's zone line, or None: the zone line
                above that the camera's line confirms, or with no camera's line on the
-               screen the one whose distance from the middle the "Radius:" line confirms,
+               screen the one whose distance from the middle the "Radius:" line confirms, or with
+               neither the one that lies as high as the SolarSystem line (_same_height),
      "cam":    the three of the "CamPos Planet Zone:" line (metres, no unit), or None,
      "radius": the three of the "Radius:" line, or None}
     """
@@ -366,4 +373,21 @@ def _numbers(g: bytes | None, w: int, h: int, edge: int = EDGE, sheet=None) -> d
                 dist = None
             if dist and out > 1000 and abs(dist - out) <= RADIUS_SLACK_M:
                 planet = triple
-    return {"system": system, "planet": planet, "cam": cam if planet else None, "radius": radius}
+    confirmed = bool(planet)
+    if not planet:
+        planet = _same_height(system, [m.group(1).replace("?", " ") for _, _, _, m, _ in lines[:used[0]] if m])
+    return {"system": system, "planet": planet, "cam": cam if confirmed else None, "radius": radius}
+
+
+def _same_height(system: str, above: list[str]) -> str | None:
+    """The planet's or moon's line when neither the camera's line nor the "Radius:" line can be read
+    (0.63.1: in a ship the game's own markers lie over those two). Every planet and moon stands
+    upright in its system's plane, so the third number is the same on its line and on the
+    SolarSystem line, to the last decimal on every screen we have. A ship or an object container
+    has its own middle and its own way up, and is a few kilometres large at most."""
+    try:
+        z = metres(system)[2]
+        fits = {t for t in above if abs(metres(t)[2] - z) <= SAME_HEIGHT_M and BODY_M[0] <= sum(v * v for v in metres(t)) ** 0.5 <= BODY_M[1]}
+    except ValueError:
+        return None
+    return fits.pop() if len(fits) == 1 else None

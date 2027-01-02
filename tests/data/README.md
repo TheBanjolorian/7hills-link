@@ -48,6 +48,7 @@ left is zone names and a position in Nyx on a test server.
 | `clouds` | cloud and sky | the same with cloud behind the text |
 | `nebula` | cyan nebula, open space | no planet near: the zone above the system line is not taken for one |
 | `white_mesh` | a white mesh right behind the numbers | must give nothing: the first minus sign is washed out on two lines alike |
+| `sun_hud` | the sun, cloud and a mission text of the HUD, in a ship 12 km over Nyx I (LIVE 5.0, 2 January 2027) | the white alone gives nothing; with the black every line is read (0.63.0) |
 | `outpost_night` | rock at night, on foot at Canard View on Terminus (LIVE 4.10, 13 December 2026) | no `CamPos` line on the screen: the planet's line is confirmed by the `Radius:` line instead (0.30.1) |
 
 `outpost_night` is from a LIVE screen, not PTU: what is left in it is the three zone lines

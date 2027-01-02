@@ -76,6 +76,8 @@ from .log import log
 POLL_S = 2.0
 SEARCH_EVERY_S = 20.0    # how often the other ways are tried when the reader's own reads a place but no numbers
 IDLE_POLL_S = 10.0       # how often it looks once the debug text has not been there for a while
+PREV_COUNTS_S = 10.0     # two readings this far apart may still confirm each other, with looks between them that read nothing
+RECENT_BODY_S = 600.0    # a position without its planet's name is held against the body of the last one for this long
 STALE_S = 15.0           # a screen place older than this no longer counts
 # The exact position (position.py): two readings in a row must lie this close together,
 # as far as a ship near the ground can have moved in between plus some slack.
@@ -264,13 +266,36 @@ def body_of_numbers(found: dict | None, places, learnt: dict | None = None) -> s
     return fits[0] if len(fits) == 1 and not unsure else None
 
 
-def with_names(text: str, found: dict | None, places, zones_of: dict | None = None, learnt: dict | None = None) -> tuple[str, int]:
+ON_BODY = (0.97, 1.5)     # from the middle, in radii: as far as a position is believed without its "Radius:" line
+
+
+def with_radius(text: str, found: dict | None, places, learnt: dict | None, recent: str | None) -> tuple[dict | None, str | None]:
+    """The numbers with a "Radius:" line worked out, where that one could not be read and the planet's
+    could (0.63.1), and the body they are on: (the numbers, the body), or (found, None) where there is nothing
+    to do or nothing to go by. The body is the one the zones name, else `recent`, where the member was a moment ago;
+    its radius is the one the screen has given for it before (`learnt`, km)."""
+    if not found or not found.get("planet") or found.get("radius"):
+        return found, None
+    named = {pid for z in read_debug_text(text)["zones"] if (pid := places.named(z) or places.hint(z)) and places.kind(pid) in ("planet", "moon")}
+    if len(named) > 1:
+        return found, None
+    pid = named.pop() if named else recent
+    km = ({**RADIUS_KM, **(learnt or {})}).get(pid) if pid else None
+    if not km:
+        return found, None
+    out = sum(v * v for v in glyphs.metres(found["planet"])) ** 0.5
+    if not ON_BODY[0] <= out / (km * 1000.0) <= ON_BODY[1]:
+        return found, None
+    return {**found, "radius": [f"{km * 1000.0:.6f}", "0.000000", f"{out - km * 1000.0:.6f}"]}, pid
+
+
+def with_names(text: str, found: dict | None, places, zones_of: dict | None = None, learnt: dict | None = None, body: str | None = None) -> tuple[str, int]:
     """The text with the lines a position is read from written anew, where the numbers were read
     and the planet's name was not: (the text, how many lines). `zones_of`: the number in the name
-    of each system's SolarSystem line, where the session has seen it."""
+    of each system's SolarSystem line, where the session has seen it. `body`: known already (with_radius)."""
     if not found or position.body_position(text, places):
         return text, 0
-    pid = body_of_numbers(found, places, learnt)
+    pid = body or body_of_numbers(found, places, learnt)
     if not pid:
         return text, 0
     kept = []
@@ -453,12 +478,19 @@ class ScreenReader:
                 self.tracker.screen_space = None
             self.tracker.screen_ship = None
 
-    def _look_position(self, text: str | None, now: float) -> dict | None:
+    def _look_position(self, text: str | None, now: float, worked_out: bool = False) -> dict | None:
         """The exact position this reading gives (position.py). It counts, and is handed to the
         tracker, once it lies close to the reading before it; the tracker sends it only when
-        the member has turned on "Share exact position"."""
+        the member has turned on "Share exact position". `worked_out`: the "Radius:" line was not
+        on the screen to be read (with_radius), so the height over the ground is not known."""
         pos = position.body_position(text, self.places)
-        prev, self._pos_prev = self._pos_prev, ((pos, now) if pos else None)
+        if pos and worked_out:
+            pos.pop("agl", None)
+        # A look that reads nothing says nothing against the one before it (0.63.1): in flight, with
+        # the game's markers over the text, every other look could fail and no position ever counted.
+        prev = self._pos_prev if self._pos_prev and now - self._pos_prev[1] <= PREV_COUNTS_S else None
+        if pos or not prev:
+            self._pos_prev = (pos, now) if pos else None
         if not pos:
             if self.position and now - self.position["at"] > STALE_S:
                 self.position = None
@@ -651,7 +683,9 @@ class ScreenReader:
                     if zones or matched["found"]:
                         matched["server"] = server_in(*box)
                 text, lines = _with_numbers(text, matched.get("found"), self.places)
-                text, named = with_names(text, matched.get("found"), self.places, self._zone_numbers(), self._radius_of)
+                whole, body = with_radius(text, matched.get("found"), self.places, self._radius_of, self._recent_body())
+                matched["worked_out"] = bool(body)
+                text, named = with_names(text, whole, self.places, self._zone_numbers(), self._radius_of, body)
                 lines += named
                 return text, bw, bh, scale, round((time.perf_counter() - began) * 1000), prep, lines if "found" in matched else None
             except Exception as e:  # noqa: BLE001
@@ -688,7 +722,12 @@ class ScreenReader:
                 self.status = "idle"
             return
         self.error = None
-        self.look(text, size=(bw, bh), scale=scale, ms=ms, prep=prep, matched=lines, found=matched.get("found"), server=matched.get("server"))
+        self.look(text, size=(bw, bh), scale=scale, ms=ms, prep=prep, matched=lines, found=matched.get("found"), server=matched.get("server"),
+                  worked_out=bool(matched.get("worked_out")))
+
+    def _recent_body(self) -> str | None:
+        """The planet or moon the last position that counted was on, when that was not long ago."""
+        return self._pos_ok[0]["body"] if self._pos_ok and time.time() - self._pos_ok[1] <= RECENT_BODY_S else None
 
     def _zone_numbers(self) -> dict[str, str]:
         """The number in each system's SolarSystem line, as the screen last had it."""
@@ -707,13 +746,13 @@ class ScreenReader:
         return bool(seen["block"] and self.place_of(seen)) and not self._numbers(text)
 
     def look(self, text: str | None, size: tuple[int, int] | None = None, scale: int = 1, ms: int | None = None,
-             prep: str | None = None, matched: int | None = None, found: dict | None = None, server: dict | None = None) -> str | None:
+             prep: str | None = None, matched: int | None = None, found: dict | None = None, server: dict | None = None, worked_out: bool = False) -> str | None:
         """One reading of the corner: update the status, the last look and, after two that
         agree, the place. A look that names no place moves the reader on to the next of
         WAYS. Returns the place this reading names (also used by the tests)."""
         seen = read_debug_text(text)
         # The position first: it can say which spot an unknown location-line name is (0.30.1).
-        pos = self._look_position(text, time.time()) if seen["block"] else None
+        pos = self._look_position(text, time.time(), worked_out) if seen["block"] else None
         pid = self.place_of(seen, pos) if seen["block"] else None
         ship = self._look_ship(seen, time.time()) if seen["block"] else None
         if pos:

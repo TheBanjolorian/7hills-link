@@ -373,18 +373,6 @@ def window(rig):
     over_the_game(rig, game, "the game started")
     picture("3-game")
     taps_leave_the_game_in_front(rig, game, "over the game")
-    # For the record, as it was until 0.63.0: the page only said that a box is written in.
-    now, edgewin.EdgeWindow.type_in = edgewin.EdgeWindow.type_in, lambda self, key, on: setattr(self, "typing", key if on else "")
-    a, b, c, d = edgekit.window_rect(rig.cock)
-    was, typed = rig.site.typed, game.said("key z")
-    click((a + c) // 2, b + 40 + (d - b - 40) * 3 // 4)
-    time.sleep(0.6)
-    keys("zzz")
-    print(f"     BEFORE 0.63.1: the box got {rig.site.typed[len(was):]!r}, the game {game.said('key z') - typed} of 3 keys, front {title(front())}", flush=True)
-    rig.tap()
-    time.sleep(1)
-    edgewin.EdgeWindow.type_in = now
-    game.take_focus()
     a_text_box_takes_the_keyboard(rig, game, "over the game")
     taps_leave_the_game_in_front(rig, game, "after the text box")
 
