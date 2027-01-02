@@ -286,7 +286,7 @@ Link's second window: Flight, On foot, Crew, Org, Chat, Nav, Map, Sweep, Reach, 
 - It comes up by itself when the PC has been linked, when Link's own window opens and when the game starts. Started with Windows and by the clock, Link waits with it for one of those; on an Edge screen it is there at once. What came up with the game while Link was by the clock goes back to waiting when the game closes.
 - Hidden is hidden, also after a restart, until the member asks for it. Ways to hide it: ✕ on the window, *Hide Cockpit* in its own menu (on an Edge screen it has no ✕), *Cockpit* in the menu by the clock, and Settings → Cockpit. Minimised while the game runs counts too: it has no button on the taskbar then.
 - Ways back: the card at the top of Home, which is there only while the window is closed, the menu by the clock, and Settings. Hidden from the window itself while Link's own cannot be seen, a notice tells where it went.
-- Hidden for five minutes it is closed for real, so that it neither holds memory nor asks 7Net for anything.
+- Hidden for five minutes it is closed for real, so that it neither holds memory nor asks 7Net for anything. Not while you are in a VC channel there (from 0.65.0).
 - The member's wish is the setting `edge_window`; nothing but the member turns it off. Whoever had Link before 0.48.0 keeps what they had (`Prefs.settle_cockpit`): shown if it opened with Link or there is an Edge screen for it, else the card.
 - A rank that may not open /edge on 7Net (`/admin/menu`) sees neither the window nor the card.
 
@@ -311,6 +311,16 @@ Link's second window: Flight, On foot, Crew, Org, Chat, Nav, Map, Sweep, Reach, 
 
 **Looked at on a real Windows** by the build (`tests/windows/cockpit_check.py`, the job *cockpit*): Link's own windows with a stand-in for the game and for 7Net. Where the windows are, what lies on top, that a tap in Cockpit reaches its page while the keyboard stays with the game, hiding, coming back, and quitting. Its pictures are kept with the run.
 
+## Talk in Link's own window (0.65.0)
+
+The tab **Talk**, between Voice and Chat, is Cockpit's Talk tab. Decided 2027-01-02: the two are always the same. So nothing of Talk is drawn in Link. 7Net's own page lies over the empty part of the tab ([`talkpane.py`](src/sevenhills_link/talkpane.py)), and a change on 7Net is in both at once.
+
+- 7Net lets no other site hold it in a frame, so it is a window of its own, made a part of Link's (`put_inside` in [`edgekit.py`](src/sevenhills_link/edgekit.py)). The page says where the empty part is, and takes it away while another tab, Settings, a menu or a question is to be seen there.
+- It is signed in as Cockpit is, and stays on its page as Cockpit does. The two share one sign-in and one voice: go into a VC channel in one and the other shows it.
+- It is made the first time the tab opens. Under another tab it is kept, so you stay in your channel. After five minutes out of sight it is closed, unless you are in a VC channel there.
+- Who may not open Cockpit has no Talk tab. Neither has Linux, where a window cannot be put inside another.
+- The build looks at it on a real Windows too (`cockpit_check.py talk`).
+
 ## Your VC channel among the radio channels (0.64.0)
 
 VC is the other half of [Talk](https://www.7hills.space/talk) on 7Net: channels you go into and talk in, in Cockpit or in a browser. Link is not in them. The microphone and the sound there are Cockpit's or the browser's. Link knows which one you are in, and its keys reach it.
@@ -319,7 +329,7 @@ VC is the other half of [Talk](https://www.7hills.space/talk) on 7Net: channels 
 - **Talk on active channel** talks there while it is the active one. With voice activation your microphone is open anyway; the key opens it also when your voice is too low for it, or when your microphone is off.
 - **Voice activation / Push to talk** is a new key. It changes how you talk in VC and says which it is now. It does nothing while you are in no VC channel.
 - **Mute comms** keeps the talk key from sending there too. It does not turn off the sound of VC, which is not Link's.
-- The **Voice** tab has the active channel with its arrows, the switch and the four keys at the top, and the VC channels with who is in them. A press on one opens Cockpit on it; you go in, make your own and lock it with a PIN there.
+- The **Voice** tab has the active channel with its arrows, the switch and the four keys at the top, and the VC channels with who is in them. A press on one opens it under Talk (in Cockpit until 0.64.0); you go in, make your own and lock it with a PIN there.
 - **How a press gets there.** Cockpit's windows are told directly, a browser through 7Net ([`commsrelay.py`](src/sevenhills_link/commsrelay.py)). A held key is said again every second, and the page lets go by itself when that stops. Your microphone's sound does not pass through Link.
 - It needs Voice on in Link, and that you may talk in the channel. The Stream Deck's Active keys work the same.
 

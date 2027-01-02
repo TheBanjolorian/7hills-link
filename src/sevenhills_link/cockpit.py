@@ -103,6 +103,7 @@ class Cockpit:
         self._steady: tuple | None = None            # the screens there were when they last stood still
         self._edge: tuple | None = None              # the Edge screen among them, by its place
         self._unplugged = True                       # when it goes: was it unplugged, or are the screens asleep?
+        self.pane = None                             # Talk in Link's own window (talkpane.TalkPane), set by app.py
         window.link, window.on_hide = link, self._hidden_from_the_window
 
     # ---------------------------------------------------------------- what happens to Link
@@ -123,7 +124,11 @@ class Cockpit:
         """The key is gone, and with it the window's sign-in."""
         self._due_at = None
         # From a thread of its own: whoever unlinks does not wait for a window.
-        threading.Thread(target=self.window.forget, name="cockpit-forget", daemon=True).start()
+        def forget():
+            if self.pane:
+                self.pane.forget()
+            self.window.forget()
+        threading.Thread(target=forget, name="cockpit-forget", daemon=True).start()
 
     def link_shown(self) -> None:
         """Link's own window opened: the two belong together."""
@@ -133,6 +138,8 @@ class Cockpit:
 
     def quit(self) -> None:
         self._stop.set()
+        if self.pane:
+            self.pane.quit()
         self.window.close()
 
     def before_update(self) -> None:
@@ -185,7 +192,9 @@ class Cockpit:
         st = self.window.status()
         may = bool(self.core.linked) and self.core.cockpit_open()
         coming = may and self.wanted and self._due_at is not None and self._clock() - self._due_at < COMING_S
-        return {**st, "may": may, "coming": coming, "card": may and not st["open"] and not coming}
+        # talk: Link's own window has the tab Talk, and how the pane in it is doing (0.65.0).
+        talk = self.pane.status() if may and self.pane and self.pane.possible() else None
+        return {**st, "may": may, "coming": coming, "card": may and not st["open"] and not coming, "talk": talk}
 
     # ---------------------------------------------------------------- by itself
 
@@ -218,6 +227,8 @@ class Cockpit:
             if not self.window.is_open:
                 self.window.open()
         self.window.tidy(HIDDEN_S)
+        if self.pane:
+            self.pane.tidy(HIDDEN_S)
 
     # ---- the game
 
