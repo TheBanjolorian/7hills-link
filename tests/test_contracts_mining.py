@@ -75,6 +75,62 @@ def test_operator_mode_and_band():
     assert l < 1290 < r and t < 488 < b      # where the RS number sat on the 2026-12-15 screenshot
 
 
+def reader_with(reads):
+    """A MiningReader whose ways read what `reads` says: one {way: numbers} a look."""
+    r = miningread.MiningReader(None)
+    asked = []
+
+    def look(i, now):
+        def read(way):
+            asked.append(way)
+            return reads[i].get(way, [])
+        r._count(r._read_band(read), now)
+        return r._rs and r._rs[0]
+    return r, look, asked
+
+
+def test_a_look_that_reads_nothing_does_not_start_the_rs_number_over():
+    """0.63.4: the same as 0.63.1 did for the position."""
+    plain = miningread.RS_WAYS[0]
+    r, look, _ = reader_with([{plain: [25620]}, {}, {plain: [25620]}])
+    assert [look(i, T0 + i) for i in range(3)] == [None, None, 25620]
+    # Once alone is still not enough, nor two looks too far apart, nor two numbers that differ.
+    r, look, _ = reader_with([{plain: [25620]}, {plain: [25620]}])
+    assert look(0, T0) is None and look(1, T0 + miningread.CONFIRM_S + 1) is None
+    r, look, _ = reader_with([{plain: [25620]}, {plain: [21350]}])
+    assert look(0, T0) is None and look(1, T0 + 1) is None
+    # A second number beside the right one does not hide it.
+    r, look, _ = reader_with([{plain: [25620]}, {plain: [8540, 25620]}])
+    assert look(0, T0) is None and look(1, T0 + 1) == 25620
+
+
+def test_the_rs_number_is_read_another_way_when_the_first_gives_nothing():
+    warm = miningread.RS_WAYS[1]
+    r, look, asked = reader_with([{warm: [25620]}] * 8)
+    seen = [look(i, T0 + i) for i in range(8)]
+    assert seen[-1] == 25620 and seen.index(25620) <= 4
+    assert miningread.RS_WAYS[r._way] == warm
+    asked.clear(); look(0, T0 + 9)
+    assert asked == [warm]                                    # the way that works comes first, and alone
+    assert len(set(miningread.RS_WAYS)) == len(miningread.RS_WAYS)
+
+
+def test_an_orange_number_stands_alone_on_snow():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+    from make_rs_picture import draw
+    from PIL import Image
+    from sevenhills_link import screen
+    for backdrop in ("dark", "sky", "snow", "hud"):
+        part = draw(backdrop).crop((1200, 440, 1360, 560))
+        px, w, h, _ = screen._enlarge(part.tobytes("raw", "BGRX"), *part.size, 4000, 2, "warm_inv")
+        img = Image.frombuffer("RGB", (w, h), px, "raw", "BGRX", 0, 1).convert("L")
+        assert img.getpixel((4, 4)) == 255 and min(img.crop((80, 70, 240, 120)).getdata()) == 0
+        black = sum(1 for v in img.getdata() if v < 128) / (w * h)
+        assert 0.01 < black < 0.12, backdrop                  # the number and its pin, and nothing else
+
+
 def test_new_flight_buttons_are_allowed_and_known_to_the_game():
     for a in ("v_ifcs_vector_decoupling_toggle", "v_invoke_ping", "v_power_toggle_shields", "v_set_mining_mode",
               "v_enter_remote_turret_3", "v_toggle_docking_request"):
